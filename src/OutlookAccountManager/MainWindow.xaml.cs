@@ -553,7 +553,8 @@ public partial class MainWindow : Window
     private void DoExport(List<Account> accounts)
     {
         var folder = string.IsNullOrWhiteSpace(ExportFolderBox.Text) ? ExportService.DefaultFolder : ExportFolderBox.Text.Trim();
-        if (ResourceMonitorService.FreeDiskMb(folder) is long free and free >= 0 and < 50)
+        var free = ResourceMonitorService.FreeDiskMb(folder);
+        if (free >= 0 && free < 50)
         { MessageBox.Show("Very little disk space is free. Free some space before exporting.", "Insufficient disk space", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var name = string.IsNullOrWhiteSpace(ExportFileName.Text) ? "Outlook Accounts" : ExportFileName.Text.Trim();
         try
