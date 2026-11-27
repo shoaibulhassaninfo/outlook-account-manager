@@ -23,10 +23,10 @@ public partial class App : System.Windows.Application
         };
         DispatcherUnhandledException += (_, args) =>
         {
+            // ReportCrash shows the dialog and then exits the process
+            // (non-zero) — marking the event handled would leave a
+            // half-dead app running with no window.
             ReportCrash("Unhandled exception (UI thread)", args.Exception);
-            // Dialog shown + crash.log written; keep the app alive when a
-            // window is already open, so one bad event does not kill it.
-            args.Handled = true;
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
@@ -47,5 +47,10 @@ public partial class App : System.Windows.Application
             "\n\nPoori detail is file me likh di gayi hai:\n" + CrashLog.LogPath +
             "\nAgar ye dobara ho to ye file bhej dein, is se asal wajah pata chalegi.",
             "Outlook Account Manager — Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        // The process must NOT stay alive behind the dialog: on CI the
+        // dialog is never dismissed, so a crashed app looked like a healthy
+        // running one and the smoke test passed it. A crash is a crash —
+        // exit non-zero once the user has seen the dialog.
+        Environment.Exit(1);
     }
 }

@@ -15,6 +15,17 @@
   are appended to `%LocalAppData%\OutlookAccountManager\crash.log`
   (scrubbed — never passwords/OTPs/tokens), so a hidden crash can be
   diagnosed even when the SQLite log database is the thing that failed.
+  After the dialog the process exits non-zero — a crash no longer hides
+  behind an open dialog while the process stays alive.
+- **Smoke test was blind — fixed:** the old test only checked "process is
+  still running", and a crash dialog keeps the process alive, so v1.1.0
+  passed CI yet crashed on first launch. The test now also requires a
+  non-empty main-window title AND no fresh `crash.log`, and prints the
+  crash.log content on failure, so a startup crash can never pass again.
+- **Runtime install robustness:** `PrepareToInstall` now treats "runtime is
+  detectable after the install attempt" as success whatever the installer
+  exit code was (0 / 3010 / 1638 = already installed) — only a still-missing
+  runtime fails the install.
 - **Resilient startup:** every MainWindow startup step runs in its own
   try/catch — one failing section shows a warning instead of killing the
   app. `DatabaseService` (temp-folder fallback + readable init errors),

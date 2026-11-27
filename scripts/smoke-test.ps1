@@ -16,6 +16,11 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
   if (-not (Test-Path $ExePath)) { throw "Smoke test ($Label): exe not found: $ExePath" }
   $ver = (Get-Item $ExePath).VersionInfo.FileVersion
   if ($ver -notlike "$ExpectedVersion*") { throw "Smoke test ($Label): version $ver does not match expected $ExpectedVersion" }
+  # Fresh-crash detection: the app writes %LocalAppData%\OutlookAccountManager\
+  # crash.log on any unhandled exception. Remove any stale one first, so a
+  # crash in THIS run is unmistakable.
+  $crashLog = Join-Path $env:LOCALAPPDATA 'OutlookAccountManager\crash.log'
+  if (Test-Path $crashLog) { Remove-Item $crashLog -Force }
   $proc = $null
   $tries = 0
   while ($tries -lt 2) {
@@ -26,8 +31,28 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
     if (-not $proc.HasExited) { break }
     if ($tries -lt 2) { Start-Sleep -Seconds 10 }
   }
-  if ($proc.HasExited) { throw "Smoke test ($Label): app exited during startup (ExitCode $($proc.ExitCode))" }
-  Write-Host "Smoke test ($Label): running, version $ver, PID $($proc.Id)"
+  if ($proc.HasExited) {
+    $detail = "Smoke test ($Label): app exited during startup (ExitCode $($proc.ExitCode))"
+    if (Test-Path $crashLog) { $detail += "`n--- crash.log ---`n" + (Get-Content $crashLog -Raw) }
+    throw $detail
+  }
+  # HasExited alone is BLIND: a crash dialog keeps the process alive, so a
+  # crashed app used to pass this test. Two extra proofs are required:
+  # (1) the main window must actually be open (non-empty title), and
+  # (2) no crash.log may have appeared during startup.
+  $proc.Refresh()
+  if ([string]::IsNullOrWhiteSpace($proc.MainWindowTitle)) {
+    $detail = "Smoke test ($Label): process is running but the main window did not open (MainWindowTitle is empty) - the app likely crashed behind a dialog."
+    if (Test-Path $crashLog) { $detail += "`n--- crash.log ---`n" + (Get-Content $crashLog -Raw) }
+    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    throw $detail
+  }
+  if (Test-Path $crashLog) {
+    $detail = "Smoke test ($Label): crash.log was written during startup - the app crashed (window title: '$($proc.MainWindowTitle)').`n--- crash.log ---`n" + (Get-Content $crashLog -Raw)
+    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    throw $detail
+  }
+  Write-Host "Smoke test ($Label): running, version $ver, PID $($proc.Id), window: '$($proc.MainWindowTitle)'"
   Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 3
 }

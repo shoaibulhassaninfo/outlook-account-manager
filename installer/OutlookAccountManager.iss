@@ -104,15 +104,15 @@ begin
     Exit;
   end;
   // 0 = installed, 3010 = installed, restart required (not needed: the
-  // runtime is usable by new processes right away).
-  if (ResultCode <> 0) and (ResultCode <> 3010) then
-  begin
-    Result := '.NET 8.0 Desktop Runtime install fail ho gaya (code ' + IntToStr(ResultCode) + '). Microsoft se "WindowsDesktop Runtime 8.0 (x64)" install karke dobara koshish karein.';
-    Exit;
-  end;
+  // runtime is usable by new processes right away), 1638 = a version is
+  // already installed. The DECIDING check is the registry: if the runtime
+  // is detectable afterwards, the install did its job whatever the code was.
   if not DotNetDesktopRuntimeInstalled() then
   begin
-    Result := '.NET 8.0 Desktop Runtime install hone ke baad bhi nahi mila. PC restart karke installer dobara chalaiye.';
+    if (ResultCode = 0) or (ResultCode = 3010) or (ResultCode = 1638) then
+      Result := '.NET 8.0 Desktop Runtime install hone ke baad bhi nahi mila. PC restart karke installer dobara chalaiye.'
+    else
+      Result := '.NET 8.0 Desktop Runtime install fail ho gaya (code ' + IntToStr(ResultCode) + '). Microsoft se "WindowsDesktop Runtime 8.0 (x64)" install karke dobara koshish karein.';
     Exit;
   end;
 end;
