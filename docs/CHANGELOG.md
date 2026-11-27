@@ -2,6 +2,7 @@
 
 ## Build history
 - 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.
+- 2026-11-27 — Runs #1–#3 failed at "Restore and build" (CS1073 invalid pattern, then CS0104 ambiguous WPF/WinForms references, then CS0103/CS0246 missing `System.IO` using). Run #5 failed at the smoke-test script (ParserError: `param` must be the first statement in a script). Each was fixed and verified — run #6 (head `23a7bf64`) passed build + installer + smoke test. Release v1.1.0 was created from this release commit.
 
 ## v1.1.0 — 2026-11-27 (auto-update release)
 - **In-app auto-update:** checks official GitHub Releases on startup + every
