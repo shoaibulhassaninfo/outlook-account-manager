@@ -75,6 +75,13 @@ if (Test-Path $rtKey) {
 } else {
   Write-Host "Desktop runtime registry: key NOT FOUND - no .NET desktop runtime registered under HKLM"
 }
+# Shared-folder check, printed for the CI log: the runtime files can exist
+# (the built exe runs on them) with NO registry entry, so the registry
+# alone cannot decide "missing". Same check the installer now uses.
+$rtFolder = Join-Path ${env:ProgramFiles} 'dotnet\shared\Microsoft.WindowsDesktop.App'
+$rtFolders = @()
+if (Test-Path $rtFolder) { $rtFolders = @(Get-ChildItem $rtFolder -Directory -Filter '8.*' | Select-Object -ExpandProperty Name) }
+Write-Host "Desktop runtime folder: $rtFolder -> $(if ($rtFolders) { $rtFolders -join ', ' } else { 'no 8.* folder found' })"
 # /LOG: Inno Setup writes its own log (including why PrepareToInstall
 # aborted, if it did). On failure the tail is printed into the CI log,
 # so the exact cause is visible without opening the runner.

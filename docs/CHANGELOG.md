@@ -39,6 +39,14 @@
   detectable after the install attempt" as success whatever the installer
   exit code was (0 / 3010 / 1638 = already installed) — only a still-missing
   runtime fails the install.
+- **Runtime detection fixed (root cause of ExitCode 7, run #12):** registry-only
+  detection was WRONG — the CI runner had no registry entry yet the built exe
+  ran (impossible without the runtime files). Detection now checks the registry
+  OR the shared-framework folder (`dotnet\shared\Microsoft.WindowsDesktop.App\8.*`,
+  checked under `{pf}`, `{commonpf}` and `{sd}\Program Files`). The bundled
+  runtime installer's exit code is now written to the Inno log, and 1638
+  ("already installed") is always success. The smoke test prints the folder
+  check next to the registry check.
 - **Resilient startup:** every MainWindow startup step runs in its own
   try/catch — one failing section shows a warning instead of killing the
   app. `DatabaseService` (temp-folder fallback + readable init errors),
@@ -47,11 +55,13 @@
 - **.NET 8.0 Desktop Runtime bundled in the installer:** the Setup exe now
   carries `windowsdesktop-runtime-8.0.34-win-x64.exe` inside it (downloaded
   at build time from Microsoft, hash-verified — never committed). At install
-  time it checks the registry for a .NET 8.x desktop runtime and, only if
+  time it checks for a .NET 8.x desktop runtime and, only if
   missing, installs the bundled copy silently (`/install /quiet /norestart`)
   before the app files are installed. No separate runtime download anymore.
-  (Runs #10/#11: silent install still failed with ExitCode 7 — PrepareToInstall
-  aborted; the Inno log tail in the smoke test will show the exact cause.)
+  (Runs #10–#12: silent install failed with ExitCode 7 — PrepareToInstall
+  aborted. Run #12's Inno log gave the exact cause: registry said "not
+  found" although the runtime files were present; detection is now
+  registry OR shared-framework folder — see bullet above.)
 
 ## Build history
 - 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.

@@ -65,8 +65,41 @@ begin
   Result := True;
 end;
 
-// True when any .NET 8.x WindowsDesktop runtime is installed (x64 view of
-// the registry — that is where the x64 runtime registers its version).
+// True when a .NET 8.x WindowsDesktop shared-framework folder exists
+// under BasePath (e.g. 'C:\Program Files\dotnet\shared\...').
+// (Declared before DotNetDesktopRuntimeInstalled, which calls it.)
+function DesktopRuntimeFolderExists(const BasePath: String): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if FindFirst(BasePath + '\8.*', faDirectory, FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') and ((FindRec.Attributes and faDirectory) <> 0) then
+        begin
+          Log('Desktop runtime found on disk: ' + BasePath + '\' + FindRec.Name);
+          Result := True;
+          Exit;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+// True when any .NET 8.x WindowsDesktop runtime is installed.
+// TWO checks — either one is enough:
+//  (a) registry — where the x64 runtime normally registers its version, and
+//  (b) the shared-framework folder on disk — because a runtime can exist
+//      (the app itself runs on it) with NO registry entry at all, and a
+//      registry-only check then wrongly reports "missing": the bundled
+//      installer exits 1638 ("already installed") without registering
+//      anything, the re-check still sees nothing, and setup aborts.
+//      (Proven on CI run #12: built exe ran — impossible without the
+//      runtime files — yet the registry key was NOT FOUND.)
 function DotNetDesktopRuntimeInstalled(): Boolean;
 var
   Names: TArrayOfString;
@@ -79,10 +112,26 @@ begin
     begin
       if Copy(Names[I], 1, 2) = '8.' then
       begin
+        Log('Desktop runtime found in registry: ' + Names[I]);
         Result := True;
         Exit;
       end;
     end;
+  end;
+  if DesktopRuntimeFolderExists(ExpandConstant('{pf}\dotnet\shared\Microsoft.WindowsDesktop.App')) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if DesktopRuntimeFolderExists(ExpandConstant('{commonpf}\dotnet\shared\Microsoft.WindowsDesktop.App')) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if DesktopRuntimeFolderExists(ExpandConstant('{sd}\Program Files\dotnet\shared\Microsoft.WindowsDesktop.App')) then
+  begin
+    Result := True;
+    Exit;
   end;
 end;
 
@@ -106,13 +155,21 @@ begin
     Result := '.NET 8.0 Desktop Runtime install shuru nahi ho saka. Is tool ko .NET 8.0 Desktop Runtime (x64) chahiye — Microsoft se "WindowsDesktop Runtime 8.0 (x64)" install karke dobara koshish karein.';
     Exit;
   end;
+  // Log the bundled installer's exit code into the Inno log, so the exact
+  // outcome is visible (run #12 never printed it: 1638 was only a guess).
+  Log('Bundled .NET runtime installer exit code: ' + IntToStr(ResultCode));
+  // 1638 = a version of this runtime is already installed. That IS
+  // success — the runtime files are on disk (the installer itself says
+  // so), even when no registry entry was ever written for them.
+  if ResultCode = 1638 then
+    Exit;
   // 0 = installed, 3010 = installed, restart required (not needed: the
-  // runtime is usable by new processes right away), 1638 = a version is
-  // already installed. The DECIDING check is the registry: if the runtime
+  // runtime is usable by new processes right away). The DECIDING check
+  // is detection (registry OR shared-framework folder): if the runtime
   // is detectable afterwards, the install did its job whatever the code was.
   if not DotNetDesktopRuntimeInstalled() then
   begin
-    if (ResultCode = 0) or (ResultCode = 3010) or (ResultCode = 1638) then
+    if (ResultCode = 0) or (ResultCode = 3010) then
       Result := '.NET 8.0 Desktop Runtime install hone ke baad bhi nahi mila. PC restart karke installer dobara chalaiye.'
     else
       Result := '.NET 8.0 Desktop Runtime install fail ho gaya (code ' + IntToStr(ResultCode) + '). Microsoft se "WindowsDesktop Runtime 8.0 (x64)" install karke dobara koshish karein.';
