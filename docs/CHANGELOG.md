@@ -61,7 +61,7 @@
   auto-updater will NOT offer 0.03 — install 0.03 manually once;
   0.03 → 0.04 then auto-updates.
 - **CI green:** build + installer + smoke test all pass on the v0.03
-  commit. Release triggered by this commit.
+  commit (run 46033482589, 14/14 steps). Release triggered by this commit.
 
 ## v0.02 — 2026-11-27 (Design 4 center redesign — visuals only, no logic changed)
 - **All 10 center pages rebuilt to Design 4 (Command Workspace) standard:**
