@@ -3,12 +3,14 @@
 # then silent-installs the installer and starts the installed exe the same way.
 # Uses Start-Process -Wait with ExitCode (never a shell operator that can
 # return a blank exit code) and retries once for slow runners.
-$ErrorActionPreference = 'Stop'
+# NOTE: the param block must be the first statement in the script (PowerShell
+# rule) — do not put assignments above it, or the parser rejects the block.
 param(
   [string]$BuiltExe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe',
   [string]$Installer = 'out\OutlookAccountManager-Setup-1.1.0.exe',
   [string]$ExpectedVersion = '1.1.0'
 )
+$ErrorActionPreference = 'Stop'
 
 function Test-AppStart([string]$ExePath, [string]$Label) {
   if (-not (Test-Path $ExePath)) { throw "Smoke test ($Label): exe not found: $ExePath" }
