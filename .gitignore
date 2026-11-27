@@ -6,3 +6,6 @@ out/
 # .NET Desktop Runtime installer, downloaded at build time by scripts/build.ps1
 # (hash-verified). Never committed — 58 MB, and it is fetched from Microsoft.
 installer/windowsdesktop-runtime-*.exe
+# App icon binary: only the base64 form (app.ico.b64) is committed; CI
+# decodes it back to app.ico before the build.
+src/OutlookAccountManager/Assets/app.ico

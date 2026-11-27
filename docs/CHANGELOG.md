@@ -1,6 +1,18 @@
 # Changelog
 
-## v1.1.1 (unreleased — code ready, release pending workflow version update)
+## v0.01 (unreleased — code ready, release after the workflow version update)
+- **Version scheme changed:** 0.01, 0.02, 0.03... (+0.01 per update/feature).
+  Standing rule: every update/feature bumps the version. Installed v1.1.0
+  is numerically newer than 0.01, so the auto-updater will NOT offer 0.01 —
+  it must be installed manually once; 0.01 → 0.02 → 0.03 then auto-updates.
+- **Logo 3 — Orbit O (picked):** amber "O" ring + 3 dots on charcoal. New
+  `app.ico` (16/32/48/64/128/256, transparent corners) + `app.ico.b64`.
+- **Desktop shortcut renamed:** "Outlook AM" (Start menu / app name stays
+  "Outlook Account Manager").
+- **Installer diagnostics (ExitCode 7 hunt):** the smoke test now runs the
+  installer with `/LOG`, prints the last 80 lines of the Inno log on
+  failure, and prints the .NET desktop runtime registry keys — so the exact
+  PrepareToInstall abort reason is visible in the CI log.
 - **Startup crash fixed (root cause, Event 1026):** v1.1.0 died on launch with
   `TargetInvocationException` wrapping a `NullReferenceException` in
   `MainWindow.ApplyFilter()` (line 140): during `InitializeComponent()` the
@@ -8,8 +20,9 @@
   are still null. Fix: `ApplyFilter()` is null-safe (`TopSearchBox?.Text`,
   grid null checks) and a `_initialized` flag — set only at the end of the
   constructor — gates `ApplyFilter()` and the filter/search handlers, so
-  events fired during XAML load can no longer crash startup. The .NET
-  runtime was NOT the cause (.NET 8.0.34 was installed).
+  events fired during XAML load can no longer crash startup. CI run #11
+  proved it: built exe opened with window 'Outlook Account Manager'. The
+  .NET runtime was NOT the cause (.NET 8.0.34 was installed).
 - **Crash diagnostics:** unhandled exceptions now show the FULL chain
   (type + message + every InnerException + stack trace) in the dialog, and
   are appended to `%LocalAppData%\OutlookAccountManager\crash.log`
@@ -37,6 +50,8 @@
   time it checks the registry for a .NET 8.x desktop runtime and, only if
   missing, installs the bundled copy silently (`/install /quiet /norestart`)
   before the app files are installed. No separate runtime download anymore.
+  (Runs #10/#11: silent install still failed with ExitCode 7 — PrepareToInstall
+  aborted; the Inno log tail in the smoke test will show the exact cause.)
 
 ## Build history
 - 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.

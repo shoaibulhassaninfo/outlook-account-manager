@@ -15,7 +15,12 @@ $ErrorActionPreference = 'Stop'
 function Test-AppStart([string]$ExePath, [string]$Label) {
   if (-not (Test-Path $ExePath)) { throw "Smoke test ($Label): exe not found: $ExePath" }
   $ver = (Get-Item $ExePath).VersionInfo.FileVersion
-  if ($ver -notlike "$ExpectedVersion*") { throw "Smoke test ($Label): version $ver does not match expected $ExpectedVersion" }
+  # Version scheme is Major.Minor (0.01, 0.02, ...) but the Windows file
+  # version is 4-part (0.01 -> 0.1.0.0), so compare as [Version] parts
+  # instead of a string prefix.
+  $expected = [System.Version]$ExpectedVersion
+  $actual = [System.Version]$ver
+  if ($actual.Major -ne $expected.Major -or $actual.Minor -ne $expected.Minor -or ($expected.Build -ge 0 -and $actual.Build -ne $expected.Build)) { throw "Smoke test ($Label): version $ver does not match expected $ExpectedVersion" }
   # Fresh-crash detection: the app writes %LocalAppData%\OutlookAccountManager\
   # crash.log on any unhandled exception. Remove any stale one first, so a
   # crash in THIS run is unmistakable.
@@ -60,8 +65,29 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
 Test-AppStart $BuiltExe 'built exe'
 
 if (-not (Test-Path $Installer)) { throw "Smoke test: installer not found: $Installer" }
-$install = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
-if ($install.ExitCode -ne 0) { throw "Smoke test: silent install failed with ExitCode $($install.ExitCode)" }
+# Registry check, printed for the CI log: does this machine already have a
+# .NET 8.x desktop runtime registered? The installer skips its bundled
+# runtime when one is found, so this tells us which path it should take.
+$rtKey = 'HKLM:\SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App'
+if (Test-Path $rtKey) {
+  $rtVers = @(Get-ChildItem $rtKey | Select-Object -ExpandProperty PSChildName)
+  Write-Host "Desktop runtime registry: $($rtVers -join ', ')"
+} else {
+  Write-Host "Desktop runtime registry: key NOT FOUND - no .NET desktop runtime registered under HKLM"
+}
+# /LOG: Inno Setup writes its own log (including why PrepareToInstall
+# aborted, if it did). On failure the tail is printed into the CI log,
+# so the exact cause is visible without opening the runner.
+$installLog = Join-Path $env:TEMP 'oam-install.log'
+if (Test-Path $installLog) { Remove-Item $installLog -Force }
+$install = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$installLog" -Wait -PassThru
+if ($install.ExitCode -ne 0) {
+  $detail = "Smoke test: silent install failed with ExitCode $($install.ExitCode)"
+  if (Test-Path $installLog) { $detail += "`n--- installer log (last 80 lines) ---`n" + ((Get-Content $installLog -Tail 80) -join "`n") }
+  else { $detail += "`n(installer log not found at $installLog)" }
+  throw $detail
+}
+Write-Host "Silent install OK. Installer log: $installLog"
 $installed = Join-Path ${env:ProgramFiles} 'Outlook Account Manager\OutlookAccountManager.exe'
 if (-not (Test-Path $installed)) { $installed = Join-Path ${env:ProgramFiles(x86)} 'Outlook Account Manager\OutlookAccountManager.exe' }
 Test-AppStart $installed 'installed exe'

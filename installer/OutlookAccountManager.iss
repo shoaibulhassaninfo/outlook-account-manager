@@ -1,7 +1,10 @@
 ; Outlook Account Manager - Inno Setup installer
 ; Version source of truth: VERSION file at repo root (1.1.0).
 ; scripts/check-version.ps1 fails the build if this AppVersion disagrees.
+; Version scheme: 0.01, 0.02, 0.03... (+0.01 per update/feature) — the
+; 0.01 bump lands in the next commit, after the workflow is updated.
 #define MyAppName "Outlook Account Manager"
+#define MyAppShortName "Outlook AM"
 #define MyAppVersion "1.1.0"
 #define MyAppPublisher "Shoaib Azeez"
 #define MyAppExeName "OutlookAccountManager.exe"
@@ -46,7 +49,7 @@ Source: "{#DotNetRuntimeExe}"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
