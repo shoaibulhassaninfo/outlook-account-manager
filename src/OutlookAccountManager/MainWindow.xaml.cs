@@ -35,35 +35,84 @@ public partial class MainWindow : Window
     private double _lastCpuShown = -1, _lastRamShown = -1;
     private string _lastWarning = "\u0001";
 
+    // Startup problems are collected, not fatal: one failing section must
+    // never kill the whole app. The user sees a warning listing what did
+    // not load, and the full cause goes to crash.log.
+    private readonly List<string> _startupProblems = new();
+
     public MainWindow()
     {
         InitializeComponent();
         _logs = new LogService(_db);
-        _logs.LoadRecent(_settings.Current.LogRetentionDays);
+        SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
         VersionText.Text = $"{AppVersion.Display}  •  Command Workspace";
         AboutVersionText.Text = $"Outlook Account Manager {AppVersion.Display}";
-        LoadAccounts();
-        LoadSettingsIntoUi();
-        RefreshBrowsers();
-        RefreshEmulators();
-        ExportFolderBox.Text = _settings.Current.ExportFolder;
-        SetExportFolder.Text = _settings.Current.ExportFolder;
-        LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
-        LogsList.ItemsSource = _logs.Entries;
-        LogsList.DisplayMemberPath = "Display";
-        RecentLogsList.ItemsSource = _logs.Entries;
-        RecentLogsList.DisplayMemberPath = "Display";
-        _resourceTimer.Tick += (_, _) => RefreshResources();
+        SafeStartupStep("LoadAccounts", LoadAccounts);
+        SafeStartupStep("LoadSettingsIntoUi", LoadSettingsIntoUi);
+        SafeStartupStep("RefreshBrowsers", RefreshBrowsers);
+        SafeStartupStep("RefreshEmulators", RefreshEmulators);
+        SafeStartupStep("ExportFolder", () =>
+        {
+            ExportFolderBox.Text = _settings.Current.ExportFolder;
+            SetExportFolder.Text = _settings.Current.ExportFolder;
+        });
+        SafeStartupStep("LowResourceToggle", () => LowResourceToggle.IsChecked = _settings.Current.LowResourceMode);
+        SafeStartupStep("BindLogLists", () =>
+        {
+            LogsList.ItemsSource = _logs.Entries;
+            LogsList.DisplayMemberPath = "Display";
+            RecentLogsList.ItemsSource = _logs.Entries;
+            RecentLogsList.DisplayMemberPath = "Display";
+        });
+        _resourceTimer.Tick += (_, _) =>
+        {
+            try { RefreshResources(); }
+            catch (Exception ex) { CrashLog.Write("Resource timer tick", ex); }
+        };
         _resourceTimer.Start();
-        RefreshResources();
-        _logs.Log("Application Started", "Outlook Account Manager started.");
-        _db.PruneLogs(_settings.Current.LogRetentionDays);
-        ShowPage("Dashboard");
+        SafeStartupStep("RefreshResources", RefreshResources);
+        SafeStartupStep("StartupLog", () => _logs.Log("Application Started", "Outlook Account Manager started."));
+        SafeStartupStep("PruneLogs", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
+        SafeStartupStep("ShowPage", () => ShowPage("Dashboard"));
         // Auto-update: polite check on startup + every configured interval (default 6 hours).
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
         ApplyUpdateTimerInterval();
         _updateTimer.Start();
         if (_settings.Current.CheckForUpdatesOnStartup) _ = CheckForUpdatesAsync(false);
+        // XAML is fully loaded now: events may run. Populate the grids once
+        // (LoadAccounts' ApplyFilter returned early while _initialized was false).
+        _initialized = true;
+        SafeStartupStep("ApplyFilter", ApplyFilter);
+        if (_startupProblems.Count > 0)
+        {
+            var msg = "App khul gayi hai, lekin kuch hissay theek se load nahi hue:\n- " + string.Join("\n- ", _startupProblems) +
+                "\n\nPoori detail is file me hai:\n" + CrashLog.LogPath;
+            try { _logs.Log("Error Occurred", "Startup problems: " + string.Join("; ", _startupProblems)); } catch { }
+            System.Windows.MessageBox.Show(msg, "Startup warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void SafeStartupStep(string name, Action step)
+    {
+        try { step(); }
+        catch (Exception ex)
+        {
+            _startupProblems.Add(name + ": " + InnermostMessage(ex));
+            CrashLog.Write("Startup step failed: " + name, ex);
+            try { _logs.Log("Error Occurred", "Startup step failed (" + name + "): " + ex.Message); } catch { }
+        }
+    }
+
+    // The innermost message is the real cause (TargetInvocationException and
+    // friends only wrap it).
+    private static string InnermostMessage(Exception ex)
+    {
+        var e = ex;
+        while (e.InnerException != null) e = e.InnerException;
+        var m = e.Message ?? "";
+        var nl = m.IndexOf('\n');
+        if (nl >= 0) m = m.Substring(0, nl);
+        return m.Length > 200 ? m.Substring(0, 200) + "..." : m;
     }
 
     private static string ComboText(System.Windows.Controls.ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
@@ -112,9 +161,18 @@ public partial class MainWindow : Window
         CardEmulators.Text = _emulatorInstances.Count(i => i.Status == "Running").ToString();
     }
 
+    // Set true only at the END of the constructor, after every XAML element
+    // exists. During InitializeComponent() ComboBox SelectionChanged events
+    // already fire (FilterCombo default selection) — before this flag those
+    // handlers must do nothing, or ApplyFilter touches fields that are
+    // still null and the app dies with a NullReferenceException wrapped in
+    // a TargetInvocationException (Event 1026, 2026-11-27).
+    private bool _initialized;
+
     private void ApplyFilter()
     {
-        var q = (SearchBox?.Text ?? TopSearchBox.Text ?? "").Trim().ToLowerInvariant();
+        if (!_initialized) return;
+        var q = (SearchBox?.Text ?? TopSearchBox?.Text ?? "").Trim().ToLowerInvariant();
         var filter = FilterCombo?.SelectedItem is ComboBoxItem f ? f.Content?.ToString() : "All statuses";
         var sort = SortCombo?.SelectedItem is ComboBoxItem s ? s.Content?.ToString() : "Sort: Client Name";
         IEnumerable<Account> list = _accounts;
@@ -130,15 +188,16 @@ public partial class MainWindow : Window
             "Sort: Last Accessed" => list.OrderByDescending(a => a.LastAccessed ?? DateTime.MinValue),
             _ => list.OrderBy(a => a.ClientName).ThenBy(a => a.AccountName)
         };
+        if (DashboardGrid == null || AccountsGrid == null) return;
         var result = list.ToList();
         DashboardGrid.ItemsSource = result;
         AccountsGrid.ItemsSource = result;
     }
 
-    private void SearchBox_TextChanged(object s, TextChangedEventArgs e) => ApplyFilter();
-    private void TopSearchBox_TextChanged(object s, TextChangedEventArgs e) { if (SearchBox != null && SearchBox.Text != TopSearchBox.Text) { SearchBox.Text = TopSearchBox.Text; } ApplyFilter(); }
-    private void FilterCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyFilter();
-    private void SortCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyFilter();
+    private void SearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
+    private void TopSearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; if (SearchBox != null && SearchBox.Text != TopSearchBox.Text) { SearchBox.Text = TopSearchBox.Text; } ApplyFilter(); }
+    private void FilterCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
+    private void SortCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
     private void SelectAllBtn_Click(object s, RoutedEventArgs e) => AccountsGrid.SelectAll();
 
     private List<Account> SelectedAccounts()
@@ -583,6 +642,9 @@ public partial class MainWindow : Window
     // ---------- Logs ----------
     private void LogFilterCombo_Changed(object s, SelectionChangedEventArgs e)
     {
+        // Can fire during InitializeComponent (IsSelected in XAML) while
+        // _logs is still null — guard like the other filter handlers.
+        if (!_initialized) return;
         var f = ComboText(LogFilterCombo);
         if (LogsList == null) return;
         LogsList.ItemsSource = f == "All events" ? _logs.Entries : _logs.Entries.Where(x => x.Category.Contains(f, StringComparison.OrdinalIgnoreCase) || x.Message.Contains(f, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -632,6 +694,7 @@ public partial class MainWindow : Window
 
     private void LowResourceToggle_Changed(object s, RoutedEventArgs e)
     {
+        if (!_initialized) return;
         if (_settings == null) return;
         _settings.Current.LowResourceMode = LowResourceToggle.IsChecked == true;
         try { _settings.Save(); } catch { }

@@ -21,7 +21,16 @@ public sealed class ResourceMonitorService
         public ulong ullAvailExtendedVirtual;
     }
 
-    private readonly PerformanceCounter _cpu = new("Processor", "% Processor Time", "_Total");
+    // PerformanceCounter can throw on machines where the counter category
+    // is missing or corrupt — that must never kill the app at startup.
+    // A missing counter just means CPU reads 0%.
+    private readonly PerformanceCounter? _cpu;
+
+    public ResourceMonitorService()
+    {
+        try { _cpu = new PerformanceCounter("Processor", "% Processor Time", "_Total"); }
+        catch { _cpu = null; }
+    }
     private double _lastCpu; private ulong _lastAvailMb; private int _lastLoad;
 
     public double CpuPercent { get; private set; }
@@ -49,7 +58,7 @@ public sealed class ResourceMonitorService
 
     public void Refresh()
     {
-        try { _lastCpu = _cpu.NextValue(); } catch { _lastCpu = 0; }
+        try { _lastCpu = _cpu?.NextValue() ?? 0; } catch { _lastCpu = 0; }
         var s = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
         if (GlobalMemoryStatusEx(ref s))
         {

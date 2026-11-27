@@ -10,3 +10,27 @@ $info = (Get-Item $exe).VersionInfo
 if ([string]::IsNullOrEmpty($info.FileVersion)) { throw "Build failed: exe has no version info" }
 Write-Host "Build OK: $exe ($($info.FileVersion))"
 Get-FileHash $exe -Algorithm SHA256 | Format-List
+
+# .NET 8.0 Desktop Runtime (x64) — bundled INSIDE the installer so the user
+# never has to download it separately. Downloaded at build time from the
+# official Microsoft builds host (never committed to the repo — 58 MB).
+# Hash-verified; a failed download or a hash mismatch FAILS the build, so an
+# installer without its runtime can never be produced silently.
+$runtimeUrl = 'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.34/windowsdesktop-runtime-8.0.34-win-x64.exe'
+$runtimeHash = '37aa8a02acc1973ddd7e3de993a02007ccef26b48fa35b09d087fa8ab4602795'
+$runtimeExe = Join-Path $root 'installer\windowsdesktop-runtime-8.0.34-win-x64.exe'
+$needDownload = $true
+if (Test-Path $runtimeExe) {
+  $existing = (Get-FileHash $runtimeExe -Algorithm SHA256).Hash.ToLower()
+  if ($existing -eq $runtimeHash) { $needDownload = $false; Write-Host "Runtime already present, hash OK: $runtimeExe" }
+  else { Write-Host "Runtime present but hash mismatch - re-downloading." }
+}
+if ($needDownload) {
+  Write-Host "Downloading .NET 8.0 Desktop Runtime (x64) from Microsoft..."
+  Invoke-WebRequest -Uri $runtimeUrl -OutFile $runtimeExe -UseBasicParsing
+  $actual = (Get-FileHash $runtimeExe -Algorithm SHA256).Hash.ToLower()
+  if ($actual -ne $runtimeHash) { throw "Runtime download hash mismatch: expected $runtimeHash, got $actual" }
+  $size = (Get-Item $runtimeExe).Length
+  if ($size -lt 50000000) { throw "Runtime download looks incomplete: $size bytes" }
+  Write-Host "Runtime downloaded: $runtimeExe ($size bytes, SHA256 OK)"
+}

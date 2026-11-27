@@ -13,19 +13,54 @@ public sealed class DatabaseService
     private readonly string _path;
     public string DbPath => _path;
 
+    // If the database cannot be opened at all (locked folder, bad path,
+    // corrupt file), the app must still open and say so — never die in the
+    // constructor with a generic TargetInvocationException.
+    public string? InitError { get; private set; }
+    public bool IsAvailable => InitError == null;
+
     public DatabaseService()
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutlookAccountManager");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "accounts.db");
-        Initialize();
+        // Primary location first; temp folder as a fallback so a strange
+        // profile path (spaces, trailing space, redirected folders) does not
+        // kill the app on first run.
+        string? lastError = null;
+        string? chosenDir = null;
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutlookAccountManager"),
+            Path.Combine(Path.GetTempPath(), "OutlookAccountManager")
+        };
+        foreach (var dir in candidates)
+        {
+            try { Directory.CreateDirectory(dir); chosenDir = dir; break; }
+            catch (Exception ex) { lastError = ex.Message; }
+        }
+        if (chosenDir == null)
+        {
+            _path = Path.Combine(candidates[0], "accounts.db");
+            InitError = "Database folder nahi ban saka: " + lastError;
+            return;
+        }
+        _path = Path.Combine(chosenDir, "accounts.db");
+        try { Initialize(); }
+        catch (Exception ex) { InitError = "Database init fail hua (" + _path + "): " + ex.Message; }
     }
 
     private SqliteConnection Connect()
     {
-        var c = new SqliteConnection($"Data Source={_path}");
-        c.Open();
-        return c;
+        try
+        {
+            var c = new SqliteConnection($"Data Source={_path}");
+            c.Open();
+            return c;
+        }
+        catch (Exception ex)
+        {
+            // Readable error with the real path — this is what lands in
+            // crash.log when the DB is the thing that failed.
+            throw new InvalidOperationException("Database open nahi ho saki (" + _path + "): " + ex.Message, ex);
+        }
     }
 
     private void Initialize()

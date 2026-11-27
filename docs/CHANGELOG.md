@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.1.1 (unreleased — code ready, release pending workflow version update)
+- **Startup crash fixed (root cause, Event 1026):** v1.1.0 died on launch with
+  `TargetInvocationException` wrapping a `NullReferenceException` in
+  `MainWindow.ApplyFilter()` (line 140): during `InitializeComponent()` the
+  FilterCombo `SelectionChanged` event fires while `SearchBox` / `TopSearchBox`
+  are still null. Fix: `ApplyFilter()` is null-safe (`TopSearchBox?.Text`,
+  grid null checks) and a `_initialized` flag — set only at the end of the
+  constructor — gates `ApplyFilter()` and the filter/search handlers, so
+  events fired during XAML load can no longer crash startup. The .NET
+  runtime was NOT the cause (.NET 8.0.34 was installed).
+- **Crash diagnostics:** unhandled exceptions now show the FULL chain
+  (type + message + every InnerException + stack trace) in the dialog, and
+  are appended to `%LocalAppData%\OutlookAccountManager\crash.log`
+  (scrubbed — never passwords/OTPs/tokens), so a hidden crash can be
+  diagnosed even when the SQLite log database is the thing that failed.
+- **Resilient startup:** every MainWindow startup step runs in its own
+  try/catch — one failing section shows a warning instead of killing the
+  app. `DatabaseService` (temp-folder fallback + readable init errors),
+  `ResourceMonitorService` (guarded PerformanceCounter) and `SettingsService`
+  can no longer throw from their constructors.
+- **.NET 8.0 Desktop Runtime bundled in the installer:** the Setup exe now
+  carries `windowsdesktop-runtime-8.0.34-win-x64.exe` inside it (downloaded
+  at build time from Microsoft, hash-verified — never committed). At install
+  time it checks the registry for a .NET 8.x desktop runtime and, only if
+  missing, installs the bundled copy silently (`/install /quiet /norestart`)
+  before the app files are installed. No separate runtime download anymore.
+
 ## Build history
 - 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.
 - 2026-11-27 — Runs #1–#3 failed at "Restore and build" (CS1073 invalid pattern, then CS0104 ambiguous WPF/WinForms references, then CS0103/CS0246 missing `System.IO` using). Run #5 failed at the smoke-test script (ParserError: `param` must be the first statement in a script). Each was fixed and verified — run #6 (head `23a7bf64`) passed build + installer + smoke test. Release v1.1.0 is created by the follow-up commit carrying the exact `[release]` marker (note: `[release v1.1.0]` does not match the workflow's `contains(..., '[release]')` check — the closing bracket matters).

@@ -13,7 +13,9 @@ public sealed class SettingsService
     public SettingsService()
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutlookAccountManager");
-        Directory.CreateDirectory(dir);
+        // A folder that cannot be created must not kill startup: Load() is
+        // defensive and falls back to defaults, Save() reports a readable error.
+        try { Directory.CreateDirectory(dir); } catch { }
         _path = Path.Combine(dir, "settings.json");
         if (string.IsNullOrEmpty(Current.ExportFolder))
             Current.ExportFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Outlook Accounts");

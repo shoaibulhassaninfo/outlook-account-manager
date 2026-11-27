@@ -39,6 +39,9 @@ public sealed class LogService
     public void LoadRecent(int days = 30)
     {
         Entries.Clear();
-        foreach (var e in _db.GetLogs(days)) Entries.Add(e);
+        // DB down (or not initialised yet): show an empty log list instead
+        // of crashing the window that is trying to open.
+        try { foreach (var e in _db.GetLogs(days)) Entries.Add(e); }
+        catch { /* empty list is the degraded state */ }
     }
 }
