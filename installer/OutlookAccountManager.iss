@@ -168,8 +168,10 @@ var
 begin
   ManifestPath := ExpandConstant('{app}\NativeHost\com.outlookaccountmanager.host.json');
   ExePath := ExpandConstant('{app}\NativeHost\OutlookAccountManager.NativeHost.exe');
-  // JSON needs backslashes escaped.
-  ExePath := StringChange(ExePath, '\', '\\');
+  // JSON needs backslashes escaped. StringChange returns Integer (the
+  // replacement count) and edits ExePath in place via its var param,
+  // so it must be called as a statement, NOT assigned to a String.
+  StringChange(ExePath, '\', '\\');
   Json := '{' + #13#10 +
     '  "name": "com.outlookaccountmanager.host",' + #13#10 +
     '  "description": "Outlook Account Manager native messaging host",' + #13#10 +
