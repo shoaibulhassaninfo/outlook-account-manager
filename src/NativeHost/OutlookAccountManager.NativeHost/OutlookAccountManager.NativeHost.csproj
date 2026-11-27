@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>OutlookAccountManager.NativeHost</AssemblyName>
+    <RootNamespace>OutlookAccountManager.NativeHost</RootNamespace>
+    <!-- Plain console app: no WPF / WindowsDesktop, so it also builds on Linux. -->
+  </PropertyGroup>
+
+  <!-- No PackageReference needed: Microsoft.Win32.Registry ships in the
+       Microsoft.NETCore.App shared framework for net8.0. (The 8.0.0
+       NuGet package is not reachable from this machine's feed.) -->
+</Project>

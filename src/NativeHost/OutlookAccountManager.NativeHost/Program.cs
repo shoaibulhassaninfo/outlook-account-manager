@@ -1,0 +1,328 @@
+// Outlook Account Manager — native messaging host (Chrome/Edge, MV3).
+// Plain .NET 8 console app (no WPF), so it also builds on Linux.
+// Two modes:
+//   --register [--extension-id <id>]  write the host manifest + registry keys (Windows only)
+//   --unregister                      remove the manifest + registry keys (Windows only)
+//   (no args)                         native messaging loop on stdin/stdout:
+//                                     4-byte little-endian length-prefixed UTF-8 JSON.
+//
+// Protocol (from the extension's background service worker):
+//   {"type":"getFill"}                                   -> {"type":"fill","data":<pending fill JSON or null>}
+//   {"type":"usernameAccepted","originalEmail":..,"username":..} -> writes accepted-username.json, {"type":"ok"}
+//   {"type":"fillDone","originalEmail":..}               -> deletes pending-fill.json if it matches, {"type":"ok"}
+//   anything else                                        -> {"type":"error","message":"unknown type"}
+//
+// Files live under %LocalAppData%\OutlookAccountManager\:
+//   NativeHost\com.outlookaccountmanager.host.json   host manifest (Chrome/Edge read it via the registry)
+//   native-host\pending-fill.json                    written by the main app (WritePendingFill)
+//   native-host\accepted-username.json               written here when the extension reports an accepted variant
+//
+// The extension ID is unknown until the extension is loaded unpacked
+// (Chrome generates it, stable per folder). Chrome does NOT accept
+// wildcards in allowed_origins, so: if --extension-id is given, the
+// manifest lists that one ID; if not, allowed_origins is [] and the
+// console tells the user to re-run with the ID from chrome://extensions.
+using System.Text;
+using System.Text.Json;
+using Microsoft.Win32;
+
+namespace OutlookAccountManager.NativeHost;
+
+internal static class Program
+{
+    private const string HostName = "com.outlookaccountmanager.host";
+
+    private static string LocalAppData =>
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    private static string HostDir =>
+        Path.Combine(LocalAppData, "OutlookAccountManager", "NativeHost");
+
+    private static string ManifestPath =>
+        Path.Combine(HostDir, HostName + ".json");
+
+    private static string PendingDir =>
+        Path.Combine(LocalAppData, "OutlookAccountManager", "native-host");
+
+    private static string PendingFillPath =>
+        Path.Combine(PendingDir, "pending-fill.json");
+
+    private static string AcceptedPath =>
+        Path.Combine(PendingDir, "accepted-username.json");
+
+    private static int Main(string[] args)
+    {
+        try
+        {
+            if (args.Length > 0 && args[0] == "--register")
+            {
+                string? extensionId = null;
+                for (int i = 1; i < args.Length - 1; i++)
+                {
+                    if (args[i] == "--extension-id")
+                        extensionId = args[i + 1];
+                }
+                return Register(extensionId);
+            }
+
+            if (args.Length > 0 && args[0] == "--unregister")
+                return Unregister();
+
+            RunLoop();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[NativeHost] fatal: " + ex.Message);
+            return 1;
+        }
+    }
+
+    // ---------- registration ----------
+
+    private static int Register(string? extensionId)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("Native host registration must run on Windows.");
+            Console.WriteLine("Manifest path would be: " + ManifestPath);
+            return 0;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(HostDir);
+
+            string exePath = Environment.ProcessPath
+                ?? Path.Combine(AppContext.BaseDirectory, "OutlookAccountManager.NativeHost.exe");
+
+            var allowedOrigins = new List<string>();
+            if (!string.IsNullOrWhiteSpace(extensionId))
+                allowedOrigins.Add("chrome-extension://" + extensionId.Trim() + "/");
+
+            var manifest = new Dictionary<string, object>
+            {
+                ["name"] = HostName,
+                ["description"] = "Outlook Account Manager native messaging host",
+                ["path"] = exePath,
+                ["type"] = "stdio",
+                ["allowed_origins"] = allowedOrigins
+            };
+            string json = JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(ManifestPath, json);
+            Console.WriteLine("Manifest written: " + ManifestPath);
+
+            foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge" })
+            {
+                string keyPath = $@"Software\{browser}\NativeMessagingHosts\{HostName}";
+                using var key = Registry.CurrentUser.CreateSubKey(keyPath);
+                key?.SetValue("", ManifestPath, RegistryValueKind.String);
+                Console.WriteLine($"Registry key set: HKCU\\{keyPath}");
+            }
+
+            if (allowedOrigins.Count == 0)
+            {
+                Console.WriteLine();
+                Console.WriteLine("Extension ID abhi nahi hai: allowed_origins khaali hai.");
+                Console.WriteLine("chrome://extensions (ya edge://extensions) se extension ID copy karein, phir dobara register karein:");
+                Console.WriteLine($"  OutlookAccountManager.NativeHost.exe --register --extension-id <id>");
+            }
+            else
+            {
+                Console.WriteLine("Host registered for Chrome + Edge.");
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[NativeHost] register failed: " + ex.Message);
+            return 1;
+        }
+    }
+
+    private static int Unregister()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("Native host unregistration must run on Windows.");
+            return 0;
+        }
+
+        try
+        {
+            foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge" })
+            {
+                string keyPath = $@"Software\{browser}\NativeMessagingHosts\{HostName}";
+                try { Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false); } catch { }
+                Console.WriteLine($"Registry key removed: HKCU\\{keyPath}");
+            }
+
+            if (File.Exists(ManifestPath))
+            {
+                File.Delete(ManifestPath);
+                Console.WriteLine("Manifest removed: " + ManifestPath);
+            }
+            else
+            {
+                Console.WriteLine("Manifest already absent: " + ManifestPath);
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[NativeHost] unregister failed: " + ex.Message);
+            return 1;
+        }
+    }
+
+    // ---------- native messaging loop ----------
+
+    private static void RunLoop()
+    {
+        using var stdin = Console.OpenStandardInput();
+        using var stdout = Console.OpenStandardOutput();
+        var lenBuf = new byte[4];
+
+        while (true)
+        {
+            try
+            {
+                int read = ReadExact(stdin, lenBuf, 4);
+                if (read == 0) break; // stdin closed (browser closed the host)
+                if (read < 4) break;
+
+                int length = BitConverter.ToInt32(lenBuf, 0);
+                if (length < 0 || length > 1024 * 1024) break; // sanity cap: 1 MB
+
+                var payload = new byte[length];
+                if (ReadExact(stdin, payload, length) < length) break;
+
+                string json = Encoding.UTF8.GetString(payload);
+                string reply = HandleMessage(json);
+
+                byte[] replyBytes = Encoding.UTF8.GetBytes(reply);
+                byte[] replyLen = BitConverter.GetBytes(replyBytes.Length);
+                stdout.Write(replyLen, 0, 4);
+                stdout.Write(replyBytes, 0, replyBytes.Length);
+                stdout.Flush();
+            }
+            catch (Exception ex)
+            {
+                // Never throw out of the loop; log to stderr only.
+                try { Console.Error.WriteLine("[NativeHost] loop error: " + ex.Message); } catch { }
+                break;
+            }
+        }
+    }
+
+    private static int ReadExact(Stream stream, byte[] buffer, int count)
+    {
+        int total = 0;
+        while (total < count)
+        {
+            int n = stream.Read(buffer, total, count - total);
+            if (n == 0) break;
+            total += n;
+        }
+        return total;
+    }
+
+    private static string HandleMessage(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            string type = root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                ? t.GetString() ?? ""
+                : "";
+
+            switch (type)
+            {
+                case "getFill":
+                {
+                    string? dataJson = ReadPendingFillRaw();
+                    // data is embedded as raw JSON (or null) — no re-serialization.
+                    return dataJson is null
+                        ? "{\"type\":\"fill\",\"data\":null}"
+                        : "{\"type\":\"fill\",\"data\":" + dataJson + "}";
+                }
+                case "usernameAccepted":
+                {
+                    string originalEmail = GetString(root, "originalEmail");
+                    string username = GetString(root, "username");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["username"] = username,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(AcceptedPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] accepted-username write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "fillDone":
+                {
+                    string originalEmail = GetString(root, "originalEmail");
+                    try
+                    {
+                        if (File.Exists(PendingFillPath))
+                        {
+                            string existing = File.ReadAllText(PendingFillPath);
+                            using var existingDoc = JsonDocument.Parse(existing);
+                            string existingEmail = GetString(existingDoc.RootElement, "originalEmail");
+                            if (string.IsNullOrEmpty(originalEmail) || existingEmail == originalEmail)
+                                File.Delete(PendingFillPath);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] fillDone cleanup failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                default:
+                    return "{\"type\":\"error\",\"message\":\"unknown type\"}";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("[NativeHost] message error: " + ex.Message);
+            return "{\"type\":\"error\",\"message\":\"bad message\"}";
+        }
+    }
+
+    private static string GetString(JsonElement el, string name)
+    {
+        try
+        {
+            return el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() ?? ""
+                : "";
+        }
+        catch { return ""; }
+    }
+
+    // Returns the raw pending-fill JSON text if the file exists and parses
+    // as JSON; otherwise null (never throws — a missing/malformed file is
+    // simply "no fill data").
+    private static string? ReadPendingFillRaw()
+    {
+        try
+        {
+            if (!File.Exists(PendingFillPath)) return null;
+            string text = File.ReadAllText(PendingFillPath);
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            using var _ = JsonDocument.Parse(text); // validate only
+            return text;
+        }
+        catch { return null; }
+    }
+}
