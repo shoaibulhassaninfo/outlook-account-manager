@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.01 — 2026-11-27
+## v0.01 — 2026-11-27 (released — tag 0.01)
 - **CI run #15 green (14/14 steps):** the run #14 window-open failure was
   slow start, not a crash — the window opened within the 60s poll, and the
   silent install + installed exe passed too. Build + installer + smoke test
