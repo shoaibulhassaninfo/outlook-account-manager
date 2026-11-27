@@ -1,5 +1,38 @@
 # Changelog
 
+## v0.02 — 2026-11-27 (Design 4 center redesign — visuals only, no logic changed)
+- **All 10 center pages rebuilt to Design 4 (Command Workspace) standard:**
+  sidebar + right rail untouched. Every page now has a consistent header
+  (22px SemiBold title + muted subtitle), content grouped in cards with a
+  15px SemiBold section title + thin divider, and the 20px / 16px / 12px
+  spacing system. Dashboard stat cards have icon glyphs; Add Account is
+  grouped into "Account details" / "Security & browser" / "Notes" cards;
+  Create Account into "Account details" / "Personal details" /
+  "Date of birth" / "Recovery & password" / "Browser" cards; Multi-Window
+  into "Mode" / "Windows" / "Launch" / "Queue" cards; Browser Options,
+  Emulator Manager, Export and Logs are card-grouped the same way; Settings
+  tabs live inside one card with amber-underline tab headers.
+- **Buttons:** new `SecondaryButton` (dark #2A2A33, #3A3A44 border) and
+  `DangerButton` (red tint) styles in App.xaml. Amber `PrimaryButton` is
+  now used ONLY for each page's main action; every other button is
+  Secondary (Remove / Stop All = Danger). All buttons Height 36, 8px gaps.
+- **DataGrid:** styled header row (uppercase 11px muted, #232329, 36px),
+  row height 40, alternating #1C1C22 / #232329, subtle horizontal lines
+  only, row hover + amber-tinted selection. Login Status is now a colored
+  pill: Active = green, Login Required / Pending Verification = amber,
+  Failed = red.
+- **Inputs:** TextBox / PasswordBox / ComboBox / DatePicker share one
+  rounded dark style (Height 36, CornerRadius 8, amber border on focus).
+  ComboBox has a full dark template + dark dropdown; the Create Account
+  Date of Birth calendar is dark with an amber today-highlight and amber
+  selected day (no more default white calendar). Labels are 12px muted
+  above each field; CheckBox / RadioButton use amber checks/dots.
+- **Version strings fixed:** the two stale "v1.1.0" labels in MainWindow.xaml
+  (sidebar pill + About tab) now read v0.02.
+- Installed v1.1.0 is still numerically newer than 0.02, so the
+  auto-updater will NOT offer 0.02 — install 0.02 manually once;
+  0.02 → 0.03 then auto-updates.
+
 ## v0.01 — 2026-11-27 (released — tag 0.01)
 - **CI run #15 green (14/14 steps):** the run #14 window-open failure was
   slow start, not a crash — the window opened within the 60s poll, and the
