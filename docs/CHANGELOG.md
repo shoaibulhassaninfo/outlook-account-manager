@@ -3,6 +3,7 @@
 ## Build history
 - 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.
 - 2026-11-27 — Runs #1–#3 failed at "Restore and build" (CS1073 invalid pattern, then CS0104 ambiguous WPF/WinForms references, then CS0103/CS0246 missing `System.IO` using). Run #5 failed at the smoke-test script (ParserError: `param` must be the first statement in a script). Each was fixed and verified — run #6 (head `23a7bf64`) passed build + installer + smoke test. Release v1.1.0 is created by the follow-up commit carrying the exact `[release]` marker (note: `[release v1.1.0]` does not match the workflow's `contains(..., '[release]')` check — the closing bracket matters).
+- 2026-11-27 — Release job failed at "Create GitHub Release" (`gh release create` ran outside a git checkout: `fatal: not a git repository`). Fix: `actions/checkout@v4` added as the first step of the release job in build.yml (commit `afce2815`). This commit re-triggers the release with the exact `[release]` marker.
 
 ## v1.1.0 — 2026-11-27 (auto-update release)
 - **In-app auto-update:** checks official GitHub Releases on startup + every
