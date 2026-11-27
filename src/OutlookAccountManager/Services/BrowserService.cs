@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using OutlookAccountManager.Models;
+
+namespace OutlookAccountManager.Services;
+
+// Detects installed browsers and launches accounts in their own
+// isolated profile folders, so each account keeps its own session.
+public sealed class BrowserService
+{
+    public const string OutlookLoginUrl = "https://outlook.live.com/mail/0/inbox";
+    public const string MicrosoftSignupUrl = "https://signup.live.com/signup";
+    public const string MicrosoftLoginUrl = "https://login.microsoftonline.com/";
+
+    public record InstalledBrowser(string Name, string ExePath, string Kind);
+
+    private static readonly (string Name, string Kind, string[] Paths)[] Known =
+    {
+        ("Microsoft Edge", "Edge", new[] {
+            @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            @"C:\Program Files\Microsoft\Edge\Application\msedge.exe" }),
+        ("Google Chrome", "Chrome", new[] {
+            @"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe") }),
+        ("Mozilla Firefox", "Firefox", new[] {
+            @"C:\Program Files\Mozilla Firefox\firefox.exe",
+            @"C:\Program Files (x86)\Mozilla Firefox\firefox.exe" }),
+    };
+
+    public List<InstalledBrowser> DetectInstalled()
+    {
+        var found = new List<InstalledBrowser>();
+        foreach (var (name, kind, paths) in Known)
+            foreach (var p in paths)
+                if (File.Exists(p)) { found.Add(new InstalledBrowser(name, p, kind)); break; }
+        return found;
+    }
+
+    public string ProfileDirFor(Account a)
+    {
+        var safe = string.Concat(a.Email.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' ? ch : '_'));
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OutlookAccountManager", "Profiles", a.Browser, safe);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    // Opens one account in its own profile. Returns the started process
+    // (null for the built-in browser, which is an in-app WebView2 window).
+    public Process? OpenAccount(Account a, string url, List<BrowserWindowInfo> running)
+    {
+        if (a.Browser == "BuiltIn") return null; // handled by BrowserWindow (WebView2)
+        var installed = DetectInstalled();
+        var browser = installed.FirstOrDefault(b => b.Kind.Equals(a.Browser, StringComparison.OrdinalIgnoreCase))
+                      ?? installed.FirstOrDefault();
+        if (browser == null)
+            throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
+        var profile = ProfileDirFor(a);
+        var args = browser.Kind switch
+        {
+            "Firefox" => $"-profile \"{profile}\" -new-window \"{url}\"",
+            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\""
+        };
+        var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
+        Process proc;
+        try { proc = Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
+        catch (Exception ex) { throw new InvalidOperationException("Browser launch failed: " + ex.Message, ex); }
+        running.Add(new BrowserWindowInfo { AccountEmail = a.Email, Browser = browser.Name, ProcessId = proc.Id });
+        return proc;
+    }
+
+    public static bool IsValidEmail(string email)
+    {
+        try { var addr = new System.Net.Mail.MailAddress(email); return addr.Address == email.Trim(); }
+        catch { return false; }
+    }
+
+    public static string GenerateSecurePassword()
+    {
+        const string chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%&*";
+        var bytes = new byte[16];
+        System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
+        return new string(bytes.Select(b => chars[b % chars.Length]).ToArray());
+    }
+}

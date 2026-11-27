@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.Data.Sqlite;
+using OutlookAccountManager.Models;
+
+namespace OutlookAccountManager.Services;
+
+// Local SQLite store. Passwords are NEVER stored here - only in
+// Windows Credential Manager (see CredentialService).
+public sealed class DatabaseService
+{
+    private readonly string _path;
+    public string DbPath => _path;
+
+    public DatabaseService()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OutlookAccountManager");
+        Directory.CreateDirectory(dir);
+        _path = Path.Combine(dir, "accounts.db");
+        Initialize();
+    }
+
+    private SqliteConnection Connect()
+    {
+        var c = new SqliteConnection($"Data Source={_path}");
+        c.Open();
+        return c;
+    }
+
+    private void Initialize()
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS Accounts (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ClientName TEXT NOT NULL, AccountName TEXT NOT NULL,
+                Email TEXT NOT NULL UNIQUE, BrowserProfile TEXT NOT NULL DEFAULT 'Default',
+                Browser TEXT NOT NULL DEFAULT 'BuiltIn', Notes TEXT NOT NULL DEFAULT '',
+                RecoveryEmail TEXT NOT NULL DEFAULT '', CreatedAt TEXT NOT NULL,
+                LastAccessed TEXT NULL, Status INTEGER NOT NULL DEFAULT 1,
+                AssignedEmulator TEXT NULL, HasStoredPassword INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS Logs (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Time TEXT NOT NULL, Category TEXT NOT NULL, Message TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS EmulatorAssignments (
+                InstanceId TEXT PRIMARY KEY, AccountEmail TEXT NOT NULL);
+            """;
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<Account> GetAccounts()
+    {
+        var list = new List<Account>();
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword FROM Accounts ORDER BY ClientName, AccountName";
+        using var r = cmd.ExecuteReader();
+        while (r.Read())
+        {
+            list.Add(new Account
+            {
+                Id = r.GetInt32(0), ClientName = r.GetString(1), AccountName = r.GetString(2),
+                Email = r.GetString(3), BrowserProfile = r.GetString(4), Browser = r.GetString(5),
+                Notes = r.GetString(6), RecoveryEmail = r.GetString(7),
+                CreatedAt = DateTime.Parse(r.GetString(8)),
+                LastAccessed = r.IsDBNull(9) ? null : DateTime.Parse(r.GetString(9)),
+                Status = (LoginStatus)r.GetInt32(10),
+                AssignedEmulator = r.IsDBNull(11) ? null : r.GetString(11),
+                HasStoredPassword = r.GetInt32(12) == 1
+            });
+        }
+        return list;
+    }
+
+    public int AddAccount(Account a)
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp); SELECT last_insert_rowid();";
+        cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
+        cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
+        cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
+        cmd.Parameters.AddWithValue("$re", a.RecoveryEmail); cmd.Parameters.AddWithValue("$ca", a.CreatedAt.ToString("o"));
+        cmd.Parameters.AddWithValue("$st", (int)a.Status); cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
+        return Convert.ToInt32(cmd.ExecuteScalar());
+    }
+
+    public void UpdateAccount(Account a)
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp WHERE Id=$id";
+        cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
+        cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
+        cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
+        cmd.Parameters.AddWithValue("$re", a.RecoveryEmail);
+        cmd.Parameters.AddWithValue("$la", a.LastAccessed.HasValue ? a.LastAccessed.Value.ToString("o") : DBNull.Value);
+        cmd.Parameters.AddWithValue("$st", (int)a.Status);
+        cmd.Parameters.AddWithValue("$ae", (object?)a.AssignedEmulator ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
+        cmd.Parameters.AddWithValue("$id", a.Id);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void DeleteAccount(int id)
+    {
+        // Removes the row from THIS app only. It never deletes the real
+        // Microsoft account - that can only be done by the user on Microsoft's site.
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "DELETE FROM Accounts WHERE Id=$id";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void InsertLog(LogEntry e)
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "INSERT INTO Logs (Time,Category,Message) VALUES ($t,$c,$m)";
+        cmd.Parameters.AddWithValue("$t", e.Time.ToString("o"));
+        cmd.Parameters.AddWithValue("$c", e.Category); cmd.Parameters.AddWithValue("$m", e.Message);
+        cmd.ExecuteNonQuery();
+    }
+
+    public List<LogEntry> GetLogs(int days)
+    {
+        var list = new List<LogEntry>();
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT Id,Time,Category,Message FROM Logs WHERE Time >= $from ORDER BY Id DESC LIMIT 500";
+        cmd.Parameters.AddWithValue("$from", DateTime.Now.AddDays(-days).ToString("o"));
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) list.Add(new LogEntry { Id = r.GetInt32(0), Time = DateTime.Parse(r.GetString(1)), Category = r.GetString(2), Message = r.GetString(3) });
+        return list;
+    }
+
+    public void PruneLogs(int retentionDays)
+    {
+        try
+        {
+            using var c = Connect();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "DELETE FROM Logs WHERE Time < $from";
+            cmd.Parameters.AddWithValue("$from", DateTime.Now.AddDays(-retentionDays).ToString("o"));
+            cmd.ExecuteNonQuery();
+        }
+        catch { /* pruning is best-effort */ }
+    }
+}

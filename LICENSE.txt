@@ -1,0 +1,7 @@
+Outlook Account Manager & Multi-Window Automation Tool
+Copyright (c) 2026 Shoaib Azeez. All rights reserved.
+
+Personal freelance productivity tool. Accounts managed here must be
+accounts the user is authorised to access. The tool never bypasses
+Microsoft security controls, never evades signup limits, and never
+performs bulk account creation intended to bypass platform restrictions.
