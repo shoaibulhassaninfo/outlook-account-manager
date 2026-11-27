@@ -2,30 +2,34 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="Outlook - Built-in Browser" Width="1100" Height="750"
+        Title="Outlook - Built-in Browser" Width="1100" Height="750" MinWidth="900" MinHeight="600"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
-        FontFamily="Segoe UI" WindowStartupLocation="CenterScreen">
+        FontFamily="Segoe UI" WindowStartupLocation="CenterScreen"
+        Loaded="BrowserWindow_Loaded">
   <Grid>
-    <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="34"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="3"/><RowDefinition Height="*"/><RowDefinition Height="30"/></Grid.RowDefinitions>
     <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
       <Grid Margin="10,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Button x:Name="BackButton" Content="&#8592;" Width="36" Click="BackButton_Click"/>
-          <Button x:Name="ForwardButton" Content="&#8594;" Width="36" Margin="6,0" Click="ForwardButton_Click"/>
-          <Button x:Name="RefreshButton" Content="&#8635;" Width="36" Click="RefreshButton_Click"/>
-          <Button x:Name="HomeButton" Content="Home" Margin="6,0" Click="HomeButton_Click"/>
+          <Button x:Name="BackButton" Content="&#8592;" Width="36" Style="{StaticResource SecondaryButton}" Click="BackButton_Click"/>
+          <Button x:Name="ForwardButton" Content="&#8594;" Width="36" Margin="6,0" Style="{StaticResource SecondaryButton}" Click="ForwardButton_Click"/>
+          <Button x:Name="RefreshButton" Content="&#8635;" Width="36" Style="{StaticResource SecondaryButton}" Click="RefreshButton_Click"/>
+          <Button x:Name="HomeButton" Content="Home" Margin="6,0" Style="{StaticResource SecondaryButton}" Click="HomeButton_Click"/>
         </StackPanel>
         <TextBox x:Name="AddressBox" Grid.Column="1" Margin="8,0" KeyDown="AddressBox_KeyDown"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="FillPill" CornerRadius="10" Padding="9,3" Background="{StaticResource TintGreenBrush}" Margin="0,0,8,0">
+            <TextBlock x:Name="FillStatusLabel" Text="Auto-fill: ready" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource GreenBrush}"/>
+          </Border>
           <Button x:Name="GoButton" Content="Go" Style="{StaticResource PrimaryButton}" Click="GoButton_Click"/>
-          <Button x:Name="NewTabButton" Content="+ New Tab" Margin="6,0" Click="NewTabButton_Click"/>
+          <Button x:Name="NewTabButton" Content="+ New Tab" Margin="6,0" Style="{StaticResource SecondaryButton}" Click="NewTabButton_Click"/>
         </StackPanel>
       </Grid>
     </Border>
     <ProgressBar x:Name="LoadingBar" Grid.Row="1" Height="3" IsIndeterminate="True" Visibility="Collapsed"
-                 Background="Transparent" Foreground="{StaticResource AmberBrush}" BorderThickness="0"/>
-    <TabControl x:Name="Tabs" Grid.Row="2" Margin="0"/>
+                 Background="Transparent" BorderThickness="0"/>
+    <TabControl x:Name="Tabs" Grid.Row="2" Margin="0" Background="{StaticResource BgBrush}"/>
     <StatusBar Grid.Row="3" Background="{StaticResource PanelBrush}" Foreground="{StaticResource MutedBrush}">
       <StatusBarItem><TextBlock x:Name="AccountLabel" Text="Built-in browser"/></StatusBarItem>
       <StatusBarItem><TextBlock x:Name="StatusLabel" Text="Ready"/></StatusBarItem>

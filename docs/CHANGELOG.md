@@ -1,5 +1,68 @@
 # Changelog
 
+## v0.03 — 2026-11-27 (Outlook Automation light design + bulk create + auto-fill)
+- **Full light theme (approved design, 100%):** the app is now the light
+  blue / white "Outlook Automation" design Shoaib approved — blue gradient
+  header ("Outlook Automation Tool" + "Manage • Login • Create • Export",
+  Settings / About buttons), navy sidebar (#0B2A5B), light background
+  (#EAF2FB), white cards, blue primary buttons, green / purple action
+  buttons. All 10 center pages restyled, plus the right rail and the
+  built-in browser window (light toolbar, tabs, status bar, auto-fill
+  pill). Standard Windows title bar kept (no custom chrome) for
+  stability. The old charcoal / amber Command Workspace theme is gone.
+- **Dashboard (as approved):** 4 stat cards (Total / Active / Pending
+  Action / Today Activity) + "Work Smarter, Not Harder!" banner, accounts
+  table with status pills (Online / Login Required / Not Ready / Failed)
+  and a per-row Open button, Quick Access tiles (Installed Browser /
+  Built-in Browser / Android Emulator — Coming Soon / Run in Background),
+  and bottom Create / Export / Automation Log cards — all wired: the
+  quick-create form opens signup, Export Now exports, the log card shows
+  the live log.
+- **Username fix:** Create Account takes a PLAIN username only — no
+  ".usa" or any country suffix anywhere. Country selector (USA / UK /
+  Canada / Australia / Ireland / New Zealand) drives ONLY the first/last
+  name suggestions (+ a "Suggest names" button). Live preview shows
+  `username@outlook.com`; validation allows letters, digits, `.` `_` `-`.
+  Full email = username + "@outlook.com" everywhere (save, DB, browser).
+- **Password show / hide:** eye toggle (Show / Hide) on the Add Account,
+  Create Account and Dashboard quick-create password fields. Generate
+  Secure still works and the generated password can be revealed.
+- **Bulk creation (NEW):** Create Account has a queue for up to 5
+  accounts (first / last name, country, username, date of birth, recovery
+  email, password). "Start Bulk Creation" processes them ONE BY ONE:
+  browser opens per account (Built-in or selected browser), auto-fills
+  where possible, pauses at CAPTCHA / phone / OTP for the user, then
+  "Done — Next Account" saves that account and opens the next ("Skip This
+  Account" marks it Failed and moves on). Each entry shows Pending /
+  Creating / Waiting verification / Done / Failed.
+- **Auto-fill (THE BUG — implemented for real):** there was NO fill code
+  at all before this version — the app only opened a URL. Now the
+  Built-in browser (WebView2) injects JavaScript on every navigation
+  (plus one delayed retry) and fills the fields present on the CURRENT
+  step of Microsoft's signup (email / password / first / last name /
+  date of birth) and login (email / password), using the native value
+  setter + input/change events, only on Microsoft login/signup hosts,
+  and it never throws. The false text "Supported fields are filled for
+  your review" is replaced with the accurate note. External browsers
+  (Edge / Chrome / Firefox) CANNOT be auto-filled — they open the page
+  and the user types; the app says so on the Create Account and Browser
+  Options pages. CAPTCHA / phone / OTP are always completed by the user.
+- **Window opens fully on screen (BUG FIX):** the main window and the
+  built-in browser now fit themselves to the work area on open (max 95%,
+  centered, Top/Left clamped >= 0). Before this, a fixed 1440x900 window
+  centered on a shorter screen (e.g. 1366x768 laptop) opened sunk upward
+  with the title bar off-screen.
+- **Emulator = Coming Soon:** the Emulator Manager page now shows a
+  "Coming Soon" placeholder instead of the functional UI; the Dashboard
+  emulator tile carries a "Coming Soon" badge and Account Manager's
+  "Assign Emulator" button is disabled. Emulator service code is
+  untouched — only the UI is Coming Soon, functionality ships later.
+- Installed v1.1.0 is still numerically newer than 0.03, so the
+  auto-updater will NOT offer 0.03 — install 0.03 manually once;
+  0.03 → 0.04 then auto-updates.
+- **CI green:** build + installer + smoke test all pass on the v0.03
+  commit. Release triggered by this commit.
+
 ## v0.02 — 2026-11-27 (Design 4 center redesign — visuals only, no logic changed)
 - **All 10 center pages rebuilt to Design 4 (Command Workspace) standard:**
   sidebar + right rail untouched. Every page now has a consistent header

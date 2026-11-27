@@ -46,6 +46,21 @@ public sealed class BrowserWindowInfo
     public DateTime StartedAt { get; set; } = DateTime.Now;
 }
 
+// Data the built-in browser (WebView2) may auto-fill on Microsoft
+// login/signup pages. Passed to BrowserWindow only — never written to
+// the database or logs. Passwords come from the form / Credential
+// Manager, never from a stored plain-text field.
+public sealed class BrowserFillData
+{
+    public string? Email { get; set; }
+    public string? Username { get; set; }
+    public string? Password { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public DateTime? Dob { get; set; }
+    public string? RecoveryEmail { get; set; }
+}
+
 public sealed class EmulatorInstance
 {
     public string Id { get; set; } = "";
@@ -69,7 +84,7 @@ public sealed class AppSettings
     public int AutomationTimeoutSeconds { get; set; } = 60;
     public bool SecureCredentialStorage { get; set; } = true;
     public int LogRetentionDays { get; set; } = 30;
-    public string Theme { get; set; } = "Command Workspace";
+    public string Theme { get; set; } = "Outlook Automation (Light)";
     public bool StartWithWindows { get; set; } = false;
     public int LayoutRows { get; set; } = 2;
     public int LayoutColumns { get; set; } = 2;

@@ -1,137 +1,300 @@
 <Window x:Class="OutlookAccountManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Outlook Account Manager" Width="1440" Height="900" MinWidth="1100" MinHeight="650"
+        Title="Outlook Automation Tool" Width="1440" Height="900" MinWidth="980" MinHeight="620"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
-        FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen">
+        FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen"
+        Loaded="MainWindow_Loaded">
   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-    <!-- ============ LEFT SIDEBAR ============ -->
-    <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
-      <Grid Margin="14,16,14,14">
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <StackPanel Grid.Row="0">
-          <StackPanel Orientation="Horizontal">
-            <Border Width="36" Height="36" CornerRadius="9" Background="{StaticResource AmberBrush}">
-              <TextBlock Text="O" FontSize="20" FontWeight="Bold" Foreground="#1C1C22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
-            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="Outlook Manager" FontSize="15" FontWeight="SemiBold"/>
-              <TextBlock Text="Multi-Window Automation" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-            </StackPanel>
+    <!-- ============ TOP HEADER (blue gradient, like the approved design) ============ -->
+    <Border Grid.Row="0" Background="{StaticResource HeaderGradient}">
+      <Grid Margin="16,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="36" Height="36" CornerRadius="9" Background="#FFFFFF">
+            <TextBlock Text="O" FontSize="20" FontWeight="Bold" Foreground="#1E5AA8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="Outlook Automation Tool" FontSize="18" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+            <TextBlock Text="Manage • Login • Create • Export" FontSize="11" Foreground="#CFE3F8"/>
           </StackPanel>
-          <Border Margin="0,12,0,0" Padding="8,4" CornerRadius="12" HorizontalAlignment="Left"
-                  Background="#2A2A33" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-            <TextBlock x:Name="VersionText" Text="v0.02  •  Command Workspace" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
-          </Border>
         </StackPanel>
-        <StackPanel Grid.Row="2" Margin="0,18,0,0">
-          <Button x:Name="NavDashboard" Tag="Dashboard" Content="Dashboard" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavAccounts" Tag="AccountManager" Content="Account Manager" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavAdd" Tag="AddAccount" Content="Add Account" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavCreate" Tag="CreateAccount" Content="Create Account" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavMulti" Tag="MultiWindow" Content="Multi-Window Manager" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavBrowser" Tag="BrowserOptions" Content="Browser Options" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavEmulator" Tag="EmulatorManager" Content="Emulator Manager" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavExport" Tag="Export" Content="Export Accounts" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavLogs" Tag="Logs" Content="Automation Logs" Height="40" Margin="0,0,0,6" Click="Nav_Click"/>
-          <Button x:Name="NavSettings" Tag="Settings" Content="Settings" Height="40" Click="Nav_Click"/>
-        </StackPanel>
-        <StackPanel Grid.Row="3">
-          <Border Padding="10,8" CornerRadius="8" Background="#2A2A33" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-            <StackPanel>
-              <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource GreenBrush}"/>
-              <CheckBox x:Name="LowResourceToggle" Content="Low Resource Mode" Margin="0,8,0,0" Foreground="{StaticResource TextBrush}" Checked="LowResourceToggle_Changed" Unchecked="LowResourceToggle_Changed"/>
-              <TextBlock Text="Theme: Command Workspace" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
-            </StackPanel>
-          </Border>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="⚙ Settings" Style="{StaticResource GhostHeaderButton}" Click="HeaderSettingsBtn_Click"/>
+          <Button Content="ⓘ About" Style="{StaticResource GhostHeaderButton}" Margin="4,0,0,0" Click="HeaderAboutBtn_Click"/>
         </StackPanel>
       </Grid>
     </Border>
 
-    <!-- ============ CENTER ============ -->
-    <Grid Grid.Column="1">
-      <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
-        <Grid Margin="16,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <TextBox x:Name="TopSearchBox" Width="320" HorizontalAlignment="Left" TextChanged="TopSearchBox_TextChanged"/>
-          <Button Grid.Column="1" x:Name="AddAccountTopButton" Content="+ Add Account" Style="{StaticResource PrimaryButton}" Click="AddAccountTopButton_Click"/>
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="220"/><ColumnDefinition Width="*"/><ColumnDefinition Width="300"/></Grid.ColumnDefinitions>
+
+      <!-- ============ LEFT SIDEBAR (navy) ============ -->
+      <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="#1E4A7A" BorderThickness="0,0,1,0">
+        <Grid Margin="14,16,14,14">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel Grid.Row="0">
+            <StackPanel Orientation="Horizontal">
+              <Border Width="36" Height="36" CornerRadius="9" Background="{StaticResource AmberBrush}">
+                <TextBlock Text="O" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="Outlook Automation" FontSize="15" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                <TextBlock Text="Multi-Window Automation" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}"/>
+              </StackPanel>
+            </StackPanel>
+            <Border Margin="0,12,0,0" Padding="8,4" CornerRadius="12" HorizontalAlignment="Left"
+                    Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
+              <TextBlock x:Name="VersionText" Text="v0.03  •  Outlook Automation" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}"/>
+            </Border>
+          </StackPanel>
+          <StackPanel Grid.Row="2" Margin="0,18,0,0">
+            <Button x:Name="NavDashboard" Tag="Dashboard" Content="⌂  Dashboard" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavAccounts" Tag="AccountManager" Content="▤  Account Manager" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavAdd" Tag="AddAccount" Content="＋  Add Account" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavCreate" Tag="CreateAccount" Content="✎  Create Account" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavMulti" Tag="MultiWindow" Content="▦  Multi-Window Manager" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavBrowser" Tag="BrowserOptions" Content="◉  Browser Options" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavEmulator" Tag="EmulatorManager" Content="▣  Emulator Manager" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavExport" Tag="Export" Content="⬇  Export Accounts" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavLogs" Tag="Logs" Content="☰  Automation Logs" Height="40" Margin="0,0,0,6" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+            <Button x:Name="NavSettings" Tag="Settings" Content="⚙  Settings" Height="40" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+          </StackPanel>
+          <StackPanel Grid.Row="3">
+            <Border Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
+              <StackPanel>
+                <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12" FontWeight="SemiBold" Foreground="#4ADE80"/>
+                <CheckBox x:Name="LowResourceToggle" Content="Low Resource Mode" Margin="0,8,0,0" Foreground="#FFFFFF" Checked="LowResourceToggle_Changed" Unchecked="LowResourceToggle_Changed"/>
+                <TextBlock Text="Theme: Outlook Automation" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}" Margin="0,6,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border Margin="0,10,0,0" Padding="12,10" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
+              <StackPanel>
+                <TextBlock Text="Outlook" FontSize="16" FontWeight="Bold" Foreground="#FACC15"/>
+                <TextBlock Text="Automation" FontSize="16" FontWeight="Bold" Foreground="#FFFFFF"/>
+                <TextBlock Text="Developed for Your Productivity" FontSize="11" Foreground="{StaticResource SidebarMutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </Grid>
       </Border>
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20">
-        <Grid>
-          <!-- DASHBOARD -->
-          <Grid x:Name="PageDashboard" Visibility="Visible">
-            <StackPanel>
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+
+      <!-- ============ CENTER ============ -->
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+          <Grid Margin="16,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="TopSearchBox" Width="320" HorizontalAlignment="Left" TextChanged="TopSearchBox_TextChanged"/>
+            <Button Grid.Column="1" x:Name="AddAccountTopButton" Content="+ Add Account" Style="{StaticResource PrimaryButton}" Click="AddAccountTopButton_Click"/>
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20">
+          <Grid>
+            <!-- DASHBOARD -->
+            <Grid x:Name="PageDashboard" Visibility="Visible">
+              <StackPanel>
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="All accounts, windows and emulators at a glance." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <UniformGrid Columns="3" Rows="2">
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,8">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#33333E"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Total Accounts" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                <Grid Margin="0,0,0,16">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="260"/></Grid.ColumnDefinitions>
+                  <UniformGrid Columns="4" Margin="0,0,12,0">
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource TintBlueBrush}"><TextBlock Text="▦" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                          <TextBlock Text="Total Accounts" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CardTotal" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource BlueBrush}" Margin="0,10,0,0"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource TintGreenBrush}"><TextBlock Text="●" FontFamily="Segoe UI Symbol" FontSize="14" Foreground="{StaticResource GreenBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                          <TextBlock Text="Active Accounts" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CardActive" Text="0" FontSize="26" FontWeight="Bold" Margin="0,10,0,0"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource TintOrangeBrush}"><TextBlock Text="◐" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource OrangeBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                          <TextBlock Text="Pending Action" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CardPending" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource OrangeBrush}" Margin="0,10,0,0"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorderStyle}">
+                      <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                          <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource TintPurpleBrush}"><TextBlock Text="▤" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource PurpleBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                          <TextBlock Text="Today Activity" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CardToday" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource PurpleBrush}" Margin="0,10,0,0"/>
+                      </StackPanel>
+                    </Border>
+                  </UniformGrid>
+                  <Border Grid.Column="1" CornerRadius="10" Background="{StaticResource SidebarBrush}" Padding="16">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Text="Work Smarter," FontSize="18" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                      <TextBlock Text="Not Harder!" FontSize="18" FontWeight="Bold" Foreground="#FACC15"/>
+                      <Border Width="34" Height="34" CornerRadius="8" Background="{StaticResource AmberBrush}" Margin="0,10,0,0" HorizontalAlignment="Left">
+                        <TextBlock Text="O" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
                     </StackPanel>
-                    <TextBlock x:Name="CardTotal" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource AmberBrush}" Margin="0,10,0,0"/>
+                  </Border>
+                </Grid>
+                <Grid Margin="0,0,0,16">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1*"/></Grid.ColumnDefinitions>
+                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,12,0">
+                    <StackPanel>
+                      <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <TextBlock Text="▦  Your Outlook Accounts" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
+                        <TextBox x:Name="DashSearchBox" Grid.Column="1" Width="200" TextChanged="DashSearchBox_TextChanged"/>
+                      </Grid>
+                      <DataGrid x:Name="DashboardGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="300" BorderThickness="0">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="#" Binding="{Binding Id}" Width="40"/>
+                          <DataGridTextColumn Header="CLIENT / ACCOUNT NAME" Binding="{Binding ClientName}" Width="*"/>
+                          <DataGridTextColumn Header="EMAIL ADDRESS" Binding="{Binding Email}" Width="1.6*"/>
+                          <DataGridTemplateColumn Header="STATUS" Width="*" CellTemplate="{StaticResource StatusPillTemplate}"/>
+                          <DataGridTextColumn Header="LAST LOGIN" Binding="{Binding LastAccessed}" Width="*"/>
+                          <DataGridTemplateColumn Header="ACTION" Width="90">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate>
+                                <Button Content="Open" Style="{StaticResource PrimaryButton}" Height="28" Padding="10,0" Click="DashRowOpenBtn_Click"/>
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                      </DataGrid>
+                      <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="⚡  Open Selected Account" Style="{StaticResource PrimaryButton}" Click="DashOpenSelectedBtn_Click"/>
+                        <Button Content="＋  Add Account" Style="{StaticResource GreenButton}" Margin="8,0,0,0" Click="DashAddBtn_Click"/>
+                        <Button Content="✎  Create New Account" Style="{StaticResource PurpleButton}" Margin="8,0,0,0" Click="DashCreateBtn_Click"/>
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                  <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                      <TextBlock Text="▸  Quick Access" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                      <UniformGrid Columns="2" Rows="2">
+                        <Button Style="{StaticResource TileButton}" Height="118" Margin="0,0,6,6" Click="TileInstalledBtn_Click">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="◉" FontSize="28" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Use Installed Browser" FontWeight="SemiBold" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="(Chrome / Edge / Firefox)" FontSize="11" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource TileButton}" Height="118" Margin="6,0,0,6" Click="TileBuiltInBtn_Click">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="▣" FontSize="28" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Use Built-in Browser" FontWeight="SemiBold" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="(Inside Tool)" FontSize="11" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource TileButton}" Height="118" Margin="0,6,6,0" Click="TileEmulatorBtn_Click">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="▤" FontSize="28" Foreground="{StaticResource OrangeBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Android Emulator" FontWeight="SemiBold" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="(LDPlayer / MEmu)" FontSize="11" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"/>
+                            <TextBlock Text="Coming Soon" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}" TextAlignment="Center"/>
+                          </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource TileButton}" Height="118" Margin="6,6,0,0" Click="TileBackgroundBtn_Click">
+                          <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="▭" FontSize="28" Foreground="{StaticResource PurpleBrush}" HorizontalAlignment="Center"/>
+                            <TextBlock Text="Run in Background" FontWeight="SemiBold" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock Text="(Minimized Mode)" FontSize="11" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"/>
+                          </StackPanel>
+                        </Button>
+                      </UniformGrid>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+                <UniformGrid Columns="3">
+                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                      <TextBlock Text="＋  Create New Outlook Account" Style="{StaticResource CardTitle}"/>
+                      <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                      <TextBlock Text="Username" Style="{StaticResource FieldLabel}"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBox x:Name="DashCrUsername" Width="200" TextChanged="DashCrUsername_TextChanged"/>
+                        <TextBlock Text="@outlook.com" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                      </StackPanel>
+                      <TextBlock x:Name="DashCrEmailPreview" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,-6,0,10"/>
+                      <TextBlock Text="Account Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrDisplayName" Margin="0,0,0,10"/>
+                      <TextBlock Text="Date of Birth" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="DashCrDob" Margin="0,0,0,10"/>
+                      <TextBlock Text="Recovery Email" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,10"/>
+                      <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
+                      <Grid Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <PasswordBox x:Name="DashCrPassword"/>
+                        <TextBox x:Name="DashCrPasswordVisible" Visibility="Collapsed"/>
+                        <Button x:Name="DashCrEyeBtn" Grid.Column="1" Content="Show" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="DashCrEyeBtn_Click"/>
+                        <Button Content="Generate" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="DashCrGenerateBtn_Click"/>
+                      </Grid>
+                      <Button Content="▸  Start Account Creation" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashCrStartBtn_Click"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
+                    <StackPanel>
+                      <TextBlock Text="⬇  Export Account Details" Style="{StaticResource CardTitle}"/>
+                      <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                      <TextBlock Text="Save newly created account details to your PC" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                      <TextBlock Text="Choose Format:" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                      <RadioButton x:Name="DashExportExcel" Content="Excel File (.xlsx)" IsChecked="True" Margin="0,0,0,8"/>
+                      <RadioButton x:Name="DashExportText" Content="Text File (.txt)" Margin="0,0,0,12"/>
+                      <TextBlock Text="Save Location:" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                      <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+                        <TextBox x:Name="DashExportFolder" Width="200"/>
+                        <Button Content="Browse..." Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="DashBrowseBtn_Click"/>
+                      </StackPanel>
+                      <Button Content="⬇  Export Now" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashExportBtn_Click"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel>
+                      <TextBlock Text="ⓘ  Automation Log" Style="{StaticResource CardTitle}"/>
+                      <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                      <ListBox x:Name="DashLogsList" Height="230" BorderThickness="0" Margin="0,0,0,12"/>
+                      <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8">
+                        <TextBlock Text="●  Tool is ready for next task..." Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12"/>
+                      </Border>
+                    </StackPanel>
+                  </Border>
+                </UniformGrid>
+              </StackPanel>
+            </Grid>
+
+            <!-- ACCOUNT MANAGER -->
+            <Grid x:Name="PageAccountManager" Visibility="Collapsed">
+              <StackPanel>
+                <StackPanel Margin="0,0,0,16">
+                  <TextBlock Text="Account Manager" Style="{StaticResource PageTitle}"/>
+                  <TextBlock Text="Search, filter, sort and manage every authorised Outlook account." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBox x:Name="SearchBox" Width="240" TextChanged="SearchBox_TextChanged"/>
+                    <ComboBox x:Name="FilterCombo" Width="150" Margin="8,0" SelectionChanged="FilterCombo_Changed">
+                      <ComboBoxItem Content="All statuses" IsSelected="True"/><ComboBoxItem Content="Active"/><ComboBoxItem Content="LoginRequired"/><ComboBoxItem Content="PendingVerification"/><ComboBoxItem Content="Failed"/>
+                    </ComboBox>
+                    <ComboBox x:Name="SortCombo" Width="150" SelectionChanged="SortCombo_Changed">
+                      <ComboBoxItem Content="Sort: Client Name" IsSelected="True"/><ComboBoxItem Content="Sort: Email"/><ComboBoxItem Content="Sort: Last Accessed"/>
+                    </ComboBox>
+                    <Button Content="Select All" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="SelectAllBtn_Click"/>
                   </StackPanel>
                 </Border>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,8">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#1F3D2E"><TextBlock Text="●" FontFamily="Segoe UI Symbol" FontSize="14" Foreground="{StaticResource GreenBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Active Accounts" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock x:Name="CardActive" Text="0" FontSize="26" FontWeight="Bold" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#4A3A1A"><TextBlock Text="◐" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Login Required" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock x:Name="CardLoginRequired" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource RedBrush}" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#4A3A1A"><TextBlock Text="◔" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Pending Verification" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock x:Name="CardPending" Text="0" FontSize="26" FontWeight="Bold" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,8,0">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#33333E"><TextBlock Text="▣" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Browser Windows Running" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock x:Name="CardBrowsers" Text="0" FontSize="26" FontWeight="Bold" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,0">
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <Border Width="34" Height="34" CornerRadius="8" Background="#33333E"><TextBlock Text="▤" FontFamily="Segoe UI Symbol" FontSize="16" Foreground="{StaticResource AmberBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-                      <TextBlock Text="Emulator Instances Running" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0"/>
-                    </StackPanel>
-                    <TextBlock x:Name="CardEmulators" Text="0" FontSize="26" FontWeight="Bold" Margin="0,10,0,0"/>
-                  </StackPanel>
-                </Border>
-              </UniformGrid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,16,0,0">
-                <StackPanel>
-                  <TextBlock Text="Accounts" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,12"/>
-                  <DataGrid x:Name="DashboardGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="340" BorderThickness="0">
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <DataGrid x:Name="AccountsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="380" BorderThickness="0">
                     <DataGrid.Columns>
                       <DataGridTextColumn Header="CLIENT NAME" Binding="{Binding ClientName}" Width="*"/>
                       <DataGridTextColumn Header="ACCOUNT NAME" Binding="{Binding AccountName}" Width="*"/>
@@ -141,419 +304,434 @@
                       <DataGridTextColumn Header="LAST ACCESSED" Binding="{Binding LastAccessed}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-          </Grid>
+                </Border>
+                <WrapPanel Margin="0,0,0,12">
+                  <Button Content="Open Account" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="OpenBtn_Click"/>
+                  <Button Content="Edit Account" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="EditBtn_Click"/>
+                  <Button Content="Test Login" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TestLoginBtn_Click"/>
+                  <Button Content="Change Browser Profile" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ChangeProfileBtn_Click"/>
+                  <Button Content="Assign Emulator" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" IsEnabled="False" ToolTip="Emulator support — Coming Soon" ToolTipService.ShowOnDisabled="True" Click="AssignEmulatorBtn_Click"/>
+                  <Button Content="Export Selected" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ExportSelectedBtn_Click"/>
+                  <Button Content="Remove Account" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="RemoveBtn_Click"/>
+                </WrapPanel>
+                <TextBlock Text="Removing an account here removes it from this app only. It never deletes the real Microsoft account." Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+              </StackPanel>
+            </Grid>
 
-          <!-- ACCOUNT MANAGER -->
-          <Grid x:Name="PageAccountManager" Visibility="Collapsed">
-            <StackPanel>
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
-                  <TextBlock Text="Account Manager" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="Search, filter, sort and manage every authorised Outlook account." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
-                </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel Orientation="Horizontal">
-                  <TextBox x:Name="SearchBox" Width="240" TextChanged="SearchBox_TextChanged"/>
-                  <ComboBox x:Name="FilterCombo" Width="150" Margin="8,0" SelectionChanged="FilterCombo_Changed">
-                    <ComboBoxItem Content="All statuses" IsSelected="True"/><ComboBoxItem Content="Active"/><ComboBoxItem Content="LoginRequired"/><ComboBoxItem Content="PendingVerification"/><ComboBoxItem Content="Failed"/>
-                  </ComboBox>
-                  <ComboBox x:Name="SortCombo" Width="150" SelectionChanged="SortCombo_Changed">
-                    <ComboBoxItem Content="Sort: Client Name" IsSelected="True"/><ComboBoxItem Content="Sort: Email"/><ComboBoxItem Content="Sort: Last Accessed"/>
-                  </ComboBox>
-                  <Button Content="Select All" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="SelectAllBtn_Click"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <DataGrid x:Name="AccountsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="380" BorderThickness="0">
-                  <DataGrid.Columns>
-                    <DataGridTextColumn Header="CLIENT NAME" Binding="{Binding ClientName}" Width="*"/>
-                    <DataGridTextColumn Header="ACCOUNT NAME" Binding="{Binding AccountName}" Width="*"/>
-                    <DataGridTextColumn Header="EMAIL ADDRESS" Binding="{Binding Email}" Width="1.6*"/>
-                    <DataGridTemplateColumn Header="LOGIN STATUS" Width="*" CellTemplate="{StaticResource StatusPillTemplate}"/>
-                    <DataGridTextColumn Header="BROWSER PROFILE" Binding="{Binding BrowserProfile}" Width="*"/>
-                    <DataGridTextColumn Header="LAST ACCESSED" Binding="{Binding LastAccessed}" Width="*"/>
-                  </DataGrid.Columns>
-                </DataGrid>
-              </Border>
-              <WrapPanel Margin="0,0,0,12">
-                <Button Content="Open Account" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="OpenBtn_Click"/>
-                <Button Content="Edit Account" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="EditBtn_Click"/>
-                <Button Content="Test Login" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TestLoginBtn_Click"/>
-                <Button Content="Change Browser Profile" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ChangeProfileBtn_Click"/>
-                <Button Content="Assign Emulator" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="AssignEmulatorBtn_Click"/>
-                <Button Content="Export Selected" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ExportSelectedBtn_Click"/>
-                <Button Content="Remove Account" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="RemoveBtn_Click"/>
-              </WrapPanel>
-              <TextBlock Text="Removing an account here removes it from this app only. It never deletes the real Microsoft account." Foreground="{StaticResource MutedBrush}" FontSize="12"/>
-            </StackPanel>
-          </Grid>
-
-          <!-- ADD ACCOUNT -->
-          <Grid x:Name="PageAddAccount" Visibility="Collapsed">
-            <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- ADD ACCOUNT -->
+            <Grid x:Name="PageAddAccount" Visibility="Collapsed">
+              <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Add Account" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Add an existing Outlook account you are authorised to manage." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Account details" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Client Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddClientName" Margin="0,0,0,12"/>
-                  <TextBlock Text="Account Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddAccountName" Margin="0,0,0,12"/>
-                  <TextBlock Text="Email Address" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddEmail"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Security &amp; browser" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Password (optional — stored only in Windows Credential Manager)" Style="{StaticResource FieldLabel}"/><PasswordBox x:Name="AddPassword" Margin="0,0,0,12"/>
-                  <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AddBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                  <TextBlock Text="Browser Profile" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddProfile" Text="Default"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
-                <StackPanel>
-                  <TextBlock Text="Notes" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Notes (optional)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddNotes" Height="64" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8"/>
-                </StackPanel>
-              </Border>
-              <StackPanel Orientation="Horizontal"><Button Content="Save Account" Style="{StaticResource PrimaryButton}" Click="SaveAccountBtn_Click"/><Button Content="Clear" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ClearAddBtn_Click"/></StackPanel>
-            </StackPanel>
-          </Grid>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Account details" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Client Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddClientName" Margin="0,0,0,12"/>
+                    <TextBlock Text="Account Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddAccountName" Margin="0,0,0,12"/>
+                    <TextBlock Text="Email Address" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddEmail"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Security &amp; browser" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Password (optional — stored only in Windows Credential Manager)" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <PasswordBox x:Name="AddPassword"/>
+                      <TextBox x:Name="AddPasswordVisible" Visibility="Collapsed"/>
+                      <Button x:Name="AddEyeBtn" Grid.Column="1" Content="Show" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="AddEyeBtn_Click"/>
+                    </Grid>
+                    <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AddBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                    <TextBlock Text="Browser Profile" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddProfile" Text="Default"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Notes" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Notes (optional)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddNotes" Height="64" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8"/>
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal"><Button Content="Save Account" Style="{StaticResource PrimaryButton}" Click="SaveAccountBtn_Click"/><Button Content="Clear" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ClearAddBtn_Click"/></StackPanel>
+              </StackPanel>
+            </Grid>
 
-          <!-- CREATE ACCOUNT -->
-          <Grid x:Name="PageCreateAccount" Visibility="Collapsed">
-            <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- CREATE ACCOUNT -->
+            <Grid x:Name="PageCreateAccount" Visibility="Collapsed">
+              <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Create Account" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Assisted creation on Microsoft's official signup page. You review every step — CAPTCHA, phone and OTP are completed by you in the browser." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Account details" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Custom Email Address" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrEmail" Margin="0,0,0,12"/>
-                  <TextBlock Text="Account Display Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrDisplayName"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Personal details" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="First Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrFirstName" Margin="0,0,0,12"/>
-                  <TextBlock Text="Last Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrLastName"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Date of birth" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Date of Birth" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="CrDob"/>
-                  <TextBlock Text="Microsoft asks for this date on the official signup page." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,0"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Recovery &amp; password" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Recovery Email" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrRecovery" Margin="0,0,0,12"/>
-                  <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
-                  <StackPanel Orientation="Horizontal"><PasswordBox x:Name="CrPassword" Width="300"/><Button x:Name="CrGenerateBtn" Content="Generate Secure" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"/></StackPanel>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
-                <StackPanel>
-                  <TextBlock Text="Browser" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                </StackPanel>
-              </Border>
-              <StackPanel Orientation="Horizontal"><Button Content="Open Official Signup Page" Style="{StaticResource PrimaryButton}" Click="OpenSignupBtn_Click"/><Button Content="Save Created Account" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="SaveCreatedBtn_Click"/></StackPanel>
-              <TextBlock x:Name="CreateStatusText" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Text="The official Microsoft signup page opens in the selected browser. Supported fields are filled for your review; verification steps pause here for you to complete."/>
-            </StackPanel>
-          </Grid>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Account details" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Country (first / last name style)" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                      <ComboBox x:Name="CrCountryCombo" Width="220" SelectionChanged="CrCountryCombo_Changed">
+                        <ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/>
+                      </ComboBox>
+                      <Button Content="Suggest names" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrSuggestNamesBtn_Click"/>
+                    </StackPanel>
+                    <TextBlock Text="Username (only the name — @outlook.com is added automatically)" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                      <TextBox x:Name="CrUsername" Width="280" TextChanged="CrUsername_TextChanged"/>
+                      <TextBlock Text="@outlook.com" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CrEmailPreview" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="Account Display Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrDisplayName"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Personal details" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="First Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrFirstName" Margin="0,0,0,12"/>
+                    <TextBlock Text="Last Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrLastName"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Date of birth" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Date of Birth" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="CrDob"/>
+                    <TextBlock Text="Microsoft asks for this date on the official signup page." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Recovery &amp; password" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Recovery Email" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrRecovery" Margin="0,0,0,12"/>
+                    <TextBlock Text="Password" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <PasswordBox x:Name="CrPassword"/>
+                      <TextBox x:Name="CrPasswordVisible" Visibility="Collapsed"/>
+                      <Button x:Name="CrEyeBtn" Grid.Column="1" Content="Show" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="CrEyeBtn_Click"/>
+                      <Button Content="Generate Secure" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"/>
+                    </Grid>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Browser" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                    <TextBlock Text="Auto-fill works in the Built-in browser only. In Edge / Chrome / Firefox the page opens and you type the details yourself. CAPTCHA, phone and OTP are always completed by you." Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                  </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal"><Button Content="Open Official Signup Page" Style="{StaticResource PrimaryButton}" Click="OpenSignupBtn_Click"/><Button Content="Save Created Account" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="SaveCreatedBtn_Click"/></StackPanel>
+                <TextBlock x:Name="CreateStatusText" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Text="The official Microsoft signup page opens in the selected browser. In the Built-in browser the fields are filled for you automatically; verification steps pause here for you to complete."/>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,16,0,0">
+                  <StackPanel>
+                    <TextBlock Text="Bulk creation — up to 5 accounts" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Fill the form above, then add it to the queue. Up to 5 accounts are created one by one: the browser opens for each account, you complete CAPTCHA / phone / OTP, then press “Done — Next Account”." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <Button Content="Add current details to queue" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,0,0,12" Click="BulkAddBtn_Click"/>
+                    <ListBox x:Name="BulkQueueList" Height="130" BorderThickness="0" Margin="0,0,0,12"/>
+                    <WrapPanel>
+                      <Button x:Name="BulkStartBtn" Content="Start Bulk Creation" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="BulkStartBtn_Click"/>
+                      <Button x:Name="BulkNextBtn" Content="Done — Next Account" Style="{StaticResource GreenButton}" Margin="0,0,8,8" IsEnabled="False" Click="BulkNextBtn_Click"/>
+                      <Button x:Name="BulkSkipBtn" Content="Skip This Account" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" IsEnabled="False" Click="BulkSkipBtn_Click"/>
+                      <Button x:Name="BulkClearBtn" Content="Clear Queue" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="BulkClearBtn_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="BulkStatusText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
 
-          <!-- MULTI-WINDOW -->
-          <Grid x:Name="PageMultiWindow" Visibility="Collapsed">
-            <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- MULTI-WINDOW -->
+            <Grid x:Name="PageMultiWindow" Visibility="Collapsed">
+              <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Multi-Window Manager" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Open several accounts at once, each in its own isolated profile." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Mode" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <StackPanel Orientation="Horizontal"><RadioButton x:Name="ModeSingle" Content="Single Account Mode" GroupName="Mode" Margin="0,0,16,0" Foreground="{StaticResource TextBrush}"/><RadioButton x:Name="ModeMulti" Content="Multi-Account Mode" GroupName="Mode" IsChecked="True" Foreground="{StaticResource TextBrush}"/></StackPanel>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Windows" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Browser Window Count" Style="{StaticResource FieldLabel}"/>
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <ComboBox x:Name="WinCountCombo" Width="140" SelectionChanged="WinCountCombo_Changed"><ComboBoxItem Content="1" /><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="6"/><ComboBoxItem Content="Custom"/></ComboBox>
-                    <TextBox x:Name="CustomWinCount" Width="90" Margin="8,0,0,0" IsEnabled="False" Text="8"/>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Mode" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <StackPanel Orientation="Horizontal"><RadioButton x:Name="ModeSingle" Content="Single Account Mode" GroupName="Mode" Margin="0,0,16,0" Foreground="{StaticResource TextBrush}"/><RadioButton x:Name="ModeMulti" Content="Multi-Account Mode" GroupName="Mode" IsChecked="True" Foreground="{StaticResource TextBrush}"/></StackPanel>
                   </StackPanel>
-                  <TextBlock Text="Window Layout" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LayoutCombo" Margin="0,0,0,12"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
-                  <TextBlock Text="Maximum Concurrent Sessions" Style="{StaticResource FieldLabel}"/><TextBox x:Name="MaxConcurrent" Text="4"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Launch" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LaunchBrowserCombo" Margin="0,0,0,14"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                  <WrapPanel><Button Content="Launch Windows" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="LaunchWindowsBtn_Click"/><Button Content="Tile Windows" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TileWindowsBtn_Click"/><Button Content="Stop All Browsers" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="StopAllBrowsersBtn_Click"/></WrapPanel>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel>
-                  <TextBlock Text="Queue" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Extra accounts wait here when the count exceeds the safe limit." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8"/>
-                  <ListBox x:Name="QueueList" Height="140" BorderThickness="0"/>
-                </StackPanel>
-              </Border>
-            </StackPanel>
-          </Grid>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Windows" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Browser Window Count" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                      <ComboBox x:Name="WinCountCombo" Width="140" SelectionChanged="WinCountCombo_Changed"><ComboBoxItem Content="1" /><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="6"/><ComboBoxItem Content="Custom"/></ComboBox>
+                      <TextBox x:Name="CustomWinCount" Width="90" Margin="8,0,0,0" IsEnabled="False" Text="8"/>
+                    </StackPanel>
+                    <TextBlock Text="Window Layout" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LayoutCombo" Margin="0,0,0,12"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
+                    <TextBlock Text="Maximum Concurrent Sessions" Style="{StaticResource FieldLabel}"/><TextBox x:Name="MaxConcurrent" Text="4"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Launch" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LaunchBrowserCombo" Margin="0,0,0,14"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                    <WrapPanel><Button Content="Launch Windows" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="LaunchWindowsBtn_Click"/><Button Content="Tile Windows" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TileWindowsBtn_Click"/><Button Content="Stop All Browsers" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="StopAllBrowsersBtn_Click"/></WrapPanel>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}">
+                  <StackPanel>
+                    <TextBlock Text="Queue" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Extra accounts wait here when the count exceeds the safe limit." Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,8"/>
+                    <ListBox x:Name="QueueList" Height="140" BorderThickness="0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </Grid>
 
-          <!-- BROWSER OPTIONS -->
-          <Grid x:Name="PageBrowserOptions" Visibility="Collapsed">
-            <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- BROWSER OPTIONS -->
+            <Grid x:Name="PageBrowserOptions" Visibility="Collapsed">
+              <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Browser Options" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Installed browsers detected on this PC, and the defaults used for new launches." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Detected browsers" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <ListBox x:Name="DetectedBrowsersList" Height="140" BorderThickness="0" Margin="0,0,0,12"/>
-                  <Button Content="Refresh Detection" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="RefreshBrowsersBtn_Click"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Defaults" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Default Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                  <TextBlock Text="Default Browser Mode" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultModeCombo"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
-                </StackPanel>
-              </Border>
-              <TextBlock Text="Each account opens in its own profile folder, so sessions never leak between accounts." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-            </StackPanel>
-          </Grid>
-
-          <!-- EMULATOR MANAGER -->
-          <Grid x:Name="PageEmulatorManager" Visibility="Collapsed">
-            <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
-                  <TextBlock Text="Emulator Manager" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="Lightweight Android emulators (LDPlayer / MEmu). Low Resource Mode starts with 1 instance." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
-                </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Detected emulators" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <ListBox x:Name="EmulatorList" Height="100" BorderThickness="0"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Instances" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <ListBox x:Name="InstanceList" Height="120" BorderThickness="0"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Configuration" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Emulator Instance Count" Style="{StaticResource FieldLabel}"/>
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <ComboBox x:Name="EmuCountCombo" Width="140" SelectionChanged="EmuCountCombo_Changed"><ComboBoxItem Content="1" IsSelected="True"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="Custom"/></ComboBox>
-                    <TextBox x:Name="CustomEmuCount" Width="90" Margin="8,0,0,0" IsEnabled="False" Text="4"/>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Detected browsers" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <ListBox x:Name="DetectedBrowsersList" Height="140" BorderThickness="0" Margin="0,0,0,12"/>
+                    <Button Content="Refresh Detection" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Click="RefreshBrowsersBtn_Click"/>
                   </StackPanel>
-                  <TextBlock Text="Assign Account" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AssignEmuAccountCombo"/>
-                </StackPanel>
-              </Border>
-              <WrapPanel Margin="0,0,0,12"><Button Content="Open Selected Instances" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="LaunchEmuBtn_Click"/><Button Content="Tile Emulator Windows" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TileEmuBtn_Click"/><Button Content="Stop Selected Instances" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="StopEmuBtn_Click"/><Button Content="Stop All Instances" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="StopAllEmuBtn_Click"/></WrapPanel>
-              <TextBlock x:Name="EmuStatusText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-            </StackPanel>
-          </Grid>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Defaults" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Default Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                    <TextBlock Text="Default Browser Mode" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultModeCombo"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}">
+                  <StackPanel>
+                    <TextBlock Text="Auto-fill" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Auto-fill works in the Built-in browser only — the app fills the login / signup fields for you there. Edge, Chrome and Firefox open the page in their own profile and you type the details yourself, because an app cannot type into another browser's pages. CAPTCHA, phone and OTP are always completed by you." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="Each account opens in its own profile folder, so sessions never leak between accounts." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+              </StackPanel>
+            </Grid>
 
-          <!-- EXPORT -->
-          <Grid x:Name="PageExport" Visibility="Collapsed">
-            <StackPanel MaxWidth="560" HorizontalAlignment="Left">
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- EMULATOR MANAGER — Coming Soon -->
+            <Grid x:Name="PageEmulatorManager" Visibility="Collapsed">
+              <StackPanel MaxWidth="640" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
+                  <TextBlock Text="Emulator Manager" Style="{StaticResource PageTitle}"/>
+                  <TextBlock Text="Android emulator support, in the same place you already know." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
+                </StackPanel>
+                <Border Style="{StaticResource CardBorderStyle}">
+                  <StackPanel HorizontalAlignment="Center" Margin="0,24,0,24">
+                    <Border Width="64" Height="64" CornerRadius="16" Background="{StaticResource TintBlueBrush}" HorizontalAlignment="Center">
+                      <TextBlock Text="▣" FontFamily="Segoe UI Symbol" FontSize="30" Foreground="{StaticResource BlueBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="Emulator Support — Coming Soon" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,8"/>
+                    <TextBlock Text="Android emulator support (LDPlayer / MEmu) is coming soon. Accounts, browsers and exports already work — emulators will join them in a future update." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420"/>
+                    <Border CornerRadius="10" Padding="10,4" Background="{StaticResource TintOrangeBrush}" HorizontalAlignment="Center" Margin="0,16,0,0">
+                      <TextBlock Text="Coming Soon" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/>
+                    </Border>
+                  </StackPanel>
+                </Border>
+                <!-- Functional emulator UI is hidden until the feature ships.
+                     Controls stay in the tree (collapsed) so existing code-behind
+                     references keep working; the service code is untouched. -->
+                <Grid Visibility="Collapsed">
+                  <StackPanel>
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                      <StackPanel>
+                        <TextBlock Text="Detected emulators" Style="{StaticResource CardTitle}"/>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                        <ListBox x:Name="EmulatorList" Height="100" BorderThickness="0"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                      <StackPanel>
+                        <TextBlock Text="Instances" Style="{StaticResource CardTitle}"/>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                        <ListBox x:Name="InstanceList" Height="120" BorderThickness="0"/>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                      <StackPanel>
+                        <TextBlock Text="Configuration" Style="{StaticResource CardTitle}"/>
+                        <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                        <TextBlock Text="Emulator Instance Count" Style="{StaticResource FieldLabel}"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                          <ComboBox x:Name="EmuCountCombo" Width="140" SelectionChanged="EmuCountCombo_Changed"><ComboBoxItem Content="1" IsSelected="True"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="Custom"/></ComboBox>
+                          <TextBox x:Name="CustomEmuCount" Width="90" Margin="8,0,0,0" IsEnabled="False" Text="4"/>
+                        </StackPanel>
+                        <TextBlock Text="Assign Account" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AssignEmuAccountCombo"/>
+                      </StackPanel>
+                    </Border>
+                    <WrapPanel Margin="0,0,0,12"><Button Content="Open Selected Instances" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="LaunchEmuBtn_Click"/><Button Content="Tile Emulator Windows" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TileEmuBtn_Click"/><Button Content="Stop Selected Instances" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="StopEmuBtn_Click"/><Button Content="Stop All Instances" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="StopAllEmuBtn_Click"/></WrapPanel>
+                    <TextBlock x:Name="EmuStatusText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
+            </Grid>
+
+            <!-- EXPORT -->
+            <Grid x:Name="PageExport" Visibility="Collapsed">
+              <StackPanel MaxWidth="560" HorizontalAlignment="Left">
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Export Accounts" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Export to your local computer. Passwords are never exported in plain text." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Format &amp; scope" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Export Format" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExportFormatCombo" Margin="0,0,0,12"><ComboBoxItem Content="Excel (.xlsx)" IsSelected="True"/><ComboBoxItem Content="Text (.txt)"/></ComboBox>
-                  <TextBlock Text="Export Scope" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExportScopeCombo"><ComboBoxItem Content="All Accounts" IsSelected="True"/><ComboBoxItem Content="Selected Accounts"/></ComboBox>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel>
-                  <TextBlock Text="Destination" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <TextBlock Text="Save Location" Style="{StaticResource FieldLabel}"/>
-                  <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBox x:Name="ExportFolderBox" Width="360"/><Button Content="Browse..." Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BrowseExportBtn_Click"/></StackPanel>
-                  <TextBlock Text="File Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExportFileName" Text="Outlook Accounts"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
-                <StackPanel>
-                  <TextBlock Text="Security" Style="{StaticResource CardTitle}"/>
-                  <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
-                  <CheckBox x:Name="ExportEncryptedCheck" Content="Also export an encrypted credential file (DPAPI, this Windows user only) — explicit confirmation required" Foreground="{StaticResource TextBrush}"/>
-                </StackPanel>
-              </Border>
-              <Button Content="Export Now" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="DoExportBtn_Click"/>
-              <TextBlock x:Name="ExportStatusText" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-            </StackPanel>
-          </Grid>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Format &amp; scope" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Export Format" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExportFormatCombo" Margin="0,0,0,12"><ComboBoxItem Content="Excel (.xlsx)" IsSelected="True"/><ComboBoxItem Content="Text (.txt)"/></ComboBox>
+                    <TextBlock Text="Export Scope" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExportScopeCombo"><ComboBoxItem Content="All Accounts" IsSelected="True"/><ComboBoxItem Content="Selected Accounts"/></ComboBox>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel>
+                    <TextBlock Text="Destination" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <TextBlock Text="Save Location" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBox x:Name="ExportFolderBox" Width="360"/><Button Content="Browse..." Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BrowseExportBtn_Click"/></StackPanel>
+                    <TextBlock Text="File Name" Style="{StaticResource FieldLabel}"/><TextBox x:Name="ExportFileName" Text="Outlook Accounts"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Security" Style="{StaticResource CardTitle}"/>
+                    <Border Height="1" Background="{StaticResource BorderBrush}" Margin="0,10,0,14"/>
+                    <CheckBox x:Name="ExportEncryptedCheck" Content="Also export an encrypted credential file (DPAPI, this Windows user only) — explicit confirmation required" Foreground="{StaticResource TextBrush}"/>
+                  </StackPanel>
+                </Border>
+                <Button Content="Export Now" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="DoExportBtn_Click"/>
+                <TextBlock x:Name="ExportStatusText" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Grid>
 
-          <!-- LOGS -->
-          <Grid x:Name="PageLogs" Visibility="Collapsed">
-            <StackPanel>
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- LOGS -->
+            <Grid x:Name="PageLogs" Visibility="Collapsed">
+              <StackPanel>
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Automation Logs" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Every action is recorded. Passwords, OTPs and tokens are never logged." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <StackPanel Orientation="Horizontal">
-                  <ComboBox x:Name="LogFilterCombo" Width="180" SelectionChanged="LogFilterCombo_Changed"><ComboBoxItem Content="All events" IsSelected="True"/><ComboBoxItem Content="Login"/><ComboBoxItem Content="Browser"/><ComboBoxItem Content="Emulator"/><ComboBoxItem Content="Export"/><ComboBoxItem Content="Error"/></ComboBox>
-                  <Button Content="Clear Old Logs" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ClearLogsBtn_Click"/>
-                  <Button Content="Export Logs (.txt)" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ExportLogsBtn_Click"/>
-                </StackPanel>
-              </Border>
-              <Border Style="{StaticResource CardBorderStyle}">
-                <ListBox x:Name="LogsList" Height="480" BorderThickness="0"/>
-              </Border>
-            </StackPanel>
-          </Grid>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <StackPanel Orientation="Horizontal">
+                    <ComboBox x:Name="LogFilterCombo" Width="180" SelectionChanged="LogFilterCombo_Changed"><ComboBoxItem Content="All events" IsSelected="True"/><ComboBoxItem Content="Login"/><ComboBoxItem Content="Browser"/><ComboBoxItem Content="Emulator"/><ComboBoxItem Content="Export"/><ComboBoxItem Content="Error"/></ComboBox>
+                    <Button Content="Clear Old Logs" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ClearLogsBtn_Click"/>
+                    <Button Content="Export Logs (.txt)" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ExportLogsBtn_Click"/>
+                  </StackPanel>
+                </Border>
+                <Border Style="{StaticResource CardBorderStyle}">
+                  <ListBox x:Name="LogsList" Height="480" BorderThickness="0"/>
+                </Border>
+              </StackPanel>
+            </Grid>
 
-          <!-- SETTINGS -->
-          <Grid x:Name="PageSettings" Visibility="Collapsed">
-            <StackPanel>
-              <Grid Margin="0,0,0,16">
-                <StackPanel>
+            <!-- SETTINGS -->
+            <Grid x:Name="PageSettings" Visibility="Collapsed">
+              <StackPanel>
+                <StackPanel Margin="0,0,0,16">
                   <TextBlock Text="Settings" Style="{StaticResource PageTitle}"/>
                   <TextBlock Text="Defaults, layout, security and updates — all in one place." Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
-              </Grid>
-              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                <TabControl x:Name="SettingsTabs">
-                  <TabItem Header="General"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock Text="Default Browser Window Count" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetWinCount" Text="2" Margin="0,0,0,12"/>
-                    <TextBlock Text="Default Emulator Count" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetEmuCount" Text="1" Margin="0,0,0,12"/>
-                    <TextBlock Text="Default Window Layout" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLayout" Margin="0,0,0,12"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
-                    <CheckBox x:Name="SetLowResource" Content="Low Resource Mode (recommended for i5 6th gen / 8 GB RAM)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Automation Timeout (seconds)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetTimeout" Text="60" Margin="0,0,0,12"/>
-                    <CheckBox x:Name="SetStartup" Content="Start with Windows" Foreground="{StaticResource TextBrush}"/>
-                  </StackPanel></TabItem>
-                  <TabItem Header="Browser"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock Text="Default Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                    <TextBlock Text="Default Browser Mode" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultMode" Margin="0,0,0,12"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
-                    <TextBlock Text="Custom Layout — Rows" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutRows" Text="2" Margin="0,0,0,12"/>
-                    <TextBlock Text="Custom Layout — Columns" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutCols" Text="2" Margin="0,0,0,12"/>
-                    <TextBlock Text="Horizontal Spacing (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetHSpace" Text="8" Margin="0,0,0,12"/>
-                    <TextBlock Text="Vertical Spacing (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetVSpace" Text="8" Margin="0,0,0,12"/>
-                    <TextBlock Text="Window Margin (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetMargin" Text="8" Margin="0,0,0,12"/>
-                    <TextBlock Text="Screen Index (0 = primary)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetScreen" Text="0"/>
-                  </StackPanel></TabItem>
-                  <TabItem Header="Emulator"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock Text="Default Emulator" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultEmulator" Margin="0,0,0,12"><ComboBoxItem Content="LDPlayer" IsSelected="True"/><ComboBoxItem Content="MEmu"/><ComboBoxItem Content="Other"/></ComboBox>
-                    <TextBlock Text="On 8 GB RAM, multiple emulators are not guaranteed to run smoothly. Start with 1 instance and add more only when free memory allows." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                  </StackPanel></TabItem>
-                  <TabItem Header="Export &amp; Security"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock Text="Default Export Folder" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetExportFolder" Margin="0,0,0,12"/>
-                    <CheckBox x:Name="SetSecureStorage" Content="Secure credential storage (Windows Credential Manager)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                    <TextBlock Text="Log Retention (days)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLogRetention" Text="30" Margin="0,0,0,12"/>
-                    <TextBlock Text="Theme" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetTheme"><ComboBoxItem Content="Command Workspace" IsSelected="True"/></ComboBox>
-                  </StackPanel></TabItem>
-                  <TabItem Header="About"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                    <TextBlock x:Name="AboutVersionText" Text="Outlook Account Manager v0.02" FontSize="16" FontWeight="SemiBold"/>
-                    <TextBlock Text="Design 4 — Command Workspace (charcoal / amber)." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
-                    <TextBlock Text="Local database: %LocalAppData%\OutlookAccountManager\accounts.db" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                    <TextBlock Text="Passwords: Windows Credential Manager only — never in the database, logs or exports." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                    <TextBlock Text="Built with C# / .NET 8 / WPF / WebView2 / SQLite." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
-                    <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,0"/>
-                    <CheckBox x:Name="SetCheckUpdates" Content="Startup par update check karo (official GitHub Releases, har 6 ghante mein ek dafa)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
-                    <TextBlock Text="Update check interval (ghante, 1-24)" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
-                    <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="Abhi Update Check Karo" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel>
-                  </StackPanel></TabItem>
-                </TabControl>
-              </Border>
-              <StackPanel Orientation="Horizontal"><Button Content="Save Settings" Style="{StaticResource PrimaryButton}" Click="SaveSettingsBtn_Click"/><Button Content="Restore Defaults" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="RestoreDefaultsBtn_Click"/></StackPanel>
-            </StackPanel>
+                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                  <TabControl x:Name="SettingsTabs">
+                    <TabItem Header="General"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
+                      <TextBlock Text="Default Browser Window Count" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetWinCount" Text="2" Margin="0,0,0,12"/>
+                      <TextBlock Text="Default Emulator Count" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetEmuCount" Text="1" Margin="0,0,0,12"/>
+                      <TextBlock Text="Default Window Layout" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLayout" Margin="0,0,0,12"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
+                      <CheckBox x:Name="SetLowResource" Content="Low Resource Mode (recommended for i5 6th gen / 8 GB RAM)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                      <TextBlock Text="Automation Timeout (seconds)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetTimeout" Text="60" Margin="0,0,0,12"/>
+                      <CheckBox x:Name="SetStartup" Content="Start with Windows" Foreground="{StaticResource TextBrush}"/>
+                    </StackPanel></TabItem>
+                    <TabItem Header="Browser"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
+                      <TextBlock Text="Default Browser" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      <TextBlock Text="Default Browser Mode" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultMode" Margin="0,0,0,12"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
+                      <TextBlock Text="Custom Layout — Rows" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutRows" Text="2" Margin="0,0,0,12"/>
+                      <TextBlock Text="Custom Layout — Columns" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutCols" Text="2" Margin="0,0,0,12"/>
+                      <TextBlock Text="Horizontal Spacing (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetHSpace" Text="8" Margin="0,0,0,12"/>
+                      <TextBlock Text="Vertical Spacing (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetVSpace" Text="8" Margin="0,0,0,12"/>
+                      <TextBlock Text="Window Margin (px)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetMargin" Text="8" Margin="0,0,0,12"/>
+                      <TextBlock Text="Screen Index (0 = primary)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetScreen" Text="0"/>
+                    </StackPanel></TabItem>
+                    <TabItem Header="Emulator"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
+                      <TextBlock Text="Default Emulator" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultEmulator" Margin="0,0,0,12"><ComboBoxItem Content="LDPlayer" IsSelected="True"/><ComboBoxItem Content="MEmu"/><ComboBoxItem Content="Other"/></ComboBox>
+                      <TextBlock Text="Emulator support is coming soon. These defaults will apply when it ships." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                    </StackPanel></TabItem>
+                    <TabItem Header="Export &amp; Security"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
+                      <TextBlock Text="Default Export Folder" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetExportFolder" Margin="0,0,0,12"/>
+                      <CheckBox x:Name="SetSecureStorage" Content="Secure credential storage (Windows Credential Manager)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                      <TextBlock Text="Log Retention (days)" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLogRetention" Text="30" Margin="0,0,0,12"/>
+                      <TextBlock Text="Theme" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetTheme"><ComboBoxItem Content="Outlook Automation (Light)" IsSelected="True"/></ComboBox>
+                    </StackPanel></TabItem>
+                    <TabItem Header="About"><StackPanel Margin="4,14,0,0" MaxWidth="520" HorizontalAlignment="Left">
+                      <TextBlock x:Name="AboutVersionText" Text="Outlook Automation Tool v0.03" FontSize="16" FontWeight="SemiBold"/>
+                      <TextBlock Text="Outlook Automation — light blue / white design (approved by Shoaib)." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
+                      <TextBlock Text="Local database: %LocalAppData%\OutlookAccountManager\accounts.db" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                      <TextBlock Text="Passwords: Windows Credential Manager only — never in the database, logs or exports." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                      <TextBlock Text="Built with C# / .NET 8 / WPF / WebView2 / SQLite." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
+                      <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,0"/>
+                      <CheckBox x:Name="SetCheckUpdates" Content="Startup par update check karo (official GitHub Releases, har 6 ghante mein ek dafa)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
+                      <TextBlock Text="Update check interval (ghante, 1-24)" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
+                      <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="Abhi Update Check Karo" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel>
+                    </StackPanel></TabItem>
+                  </TabControl>
+                </Border>
+                <StackPanel Orientation="Horizontal"><Button Content="Save Settings" Style="{StaticResource PrimaryButton}" Click="SaveSettingsBtn_Click"/><Button Content="Restore Defaults" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="RestoreDefaultsBtn_Click"/></StackPanel>
+              </StackPanel>
+            </Grid>
           </Grid>
-        </Grid>
-      </ScrollViewer>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- ============ RIGHT RAIL ============ -->
+      <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
+          <StackPanel>
+            <TextBlock Text="Launch Controls" FontSize="15" FontWeight="SemiBold"/>
+            <TextBlock Text="Browser" Margin="0,10,0,4" Foreground="{StaticResource MutedBrush}"/>
+            <ComboBox x:Name="RailBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+            <TextBlock Text="Windows" Margin="0,10,0,4" Foreground="{StaticResource MutedBrush}"/>
+            <ComboBox x:Name="RailWindowCount"><ComboBoxItem Content="1"/><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="6"/></ComboBox>
+            <Button Content="Open Selected Accounts" Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" Click="RailOpenSelectedBtn_Click"/>
+            <Button Content="Tile Windows" Margin="0,8,0,0" Click="RailTileBtn_Click"/>
+            <Button Content="Stop Selected Tasks" Margin="0,8,0,0" Click="StopSelectedBtn_Click"/>
+
+            <TextBlock Text="Verification" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
+            <Border Margin="0,10,0,0" Padding="10" CornerRadius="8" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+              <StackPanel>
+                <TextBlock x:Name="VerifyAccountText" Text="No account pending." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                <TextBlock x:Name="VerifyStatusText" Text="No verification pending." Margin="0,6,0,0" TextWrapping="Wrap"/>
+                <Button x:Name="ResumeBtn" Content="Resume" Margin="0,10,0,0" IsEnabled="False" Click="ResumeBtn_Click"/>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="Resource Monitor" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
+            <TextBlock x:Name="CpuText" Text="CPU: --%" Margin="0,10,0,4"/>
+            <ProgressBar x:Name="CpuBar" Height="8" Minimum="0" Maximum="100"/>
+            <TextBlock x:Name="RamText" Text="RAM load: --%" Margin="0,10,0,4"/>
+            <ProgressBar x:Name="RamBar" Height="8" Minimum="0" Maximum="100"/>
+            <TextBlock x:Name="AvailRamText" Text="Available RAM: --" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}"/>
+            <TextBlock x:Name="ResourceWarningText" Text="" Foreground="{StaticResource RedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+            <TextBlock Text="Recent Activity" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
+            <ListBox x:Name="RecentLogsList" Height="180" Margin="0,10,0,0" BorderThickness="1"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
     </Grid>
-
-    <!-- ============ RIGHT RAIL ============ -->
-    <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1,0,0,0">
-      <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14">
-        <StackPanel>
-          <TextBlock Text="Launch Controls" FontSize="15" FontWeight="SemiBold"/>
-          <TextBlock Text="Browser" Margin="0,10,0,4" Foreground="{StaticResource MutedBrush}"/>
-          <ComboBox x:Name="RailBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-          <TextBlock Text="Windows" Margin="0,10,0,4" Foreground="{StaticResource MutedBrush}"/>
-          <ComboBox x:Name="RailWindowCount"><ComboBoxItem Content="1"/><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="6"/></ComboBox>
-          <Button Content="Open Selected Accounts" Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" Click="RailOpenSelectedBtn_Click"/>
-          <Button Content="Tile Windows" Margin="0,8,0,0" Click="RailTileBtn_Click"/>
-          <Button Content="Stop Selected Tasks" Margin="0,8,0,0" Click="StopSelectedBtn_Click"/>
-
-          <TextBlock Text="Verification" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
-          <Border Margin="0,10,0,0" Padding="10" CornerRadius="8" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-            <StackPanel>
-              <TextBlock x:Name="VerifyAccountText" Text="No account pending." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-              <TextBlock x:Name="VerifyStatusText" Text="No verification pending." Margin="0,6,0,0" TextWrapping="Wrap"/>
-              <Button x:Name="ResumeBtn" Content="Resume" Margin="0,10,0,0" IsEnabled="False" Click="ResumeBtn_Click"/>
-            </StackPanel>
-          </Border>
-
-          <TextBlock Text="Resource Monitor" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
-          <TextBlock x:Name="CpuText" Text="CPU: --%" Margin="0,10,0,4"/>
-          <ProgressBar x:Name="CpuBar" Height="8" Minimum="0" Maximum="100" Foreground="{StaticResource AmberBrush}" Background="#2A2A33" BorderThickness="0"/>
-          <TextBlock x:Name="RamText" Text="RAM load: --%" Margin="0,10,0,4"/>
-          <ProgressBar x:Name="RamBar" Height="8" Minimum="0" Maximum="100" Foreground="{StaticResource AmberBrush}" Background="#2A2A33" BorderThickness="0"/>
-          <TextBlock x:Name="AvailRamText" Text="Available RAM: --" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}"/>
-          <TextBlock x:Name="ResourceWarningText" Text="" Foreground="{StaticResource RedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-
-          <TextBlock Text="Recent Activity" FontSize="15" FontWeight="SemiBold" Margin="0,20,0,0"/>
-          <ListBox x:Name="RecentLogsList" Height="180" Margin="0,10,0,0" Background="{StaticResource CardBrush}" Foreground="{StaticResource TextBrush}" BorderBrush="{StaticResource BorderBrush}"/>
-        </StackPanel>
-      </ScrollViewer>
-    </Border>
   </Grid>
 </Window>

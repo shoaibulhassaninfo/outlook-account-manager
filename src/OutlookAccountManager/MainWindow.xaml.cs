@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -45,8 +46,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         _logs = new LogService(_db);
         SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
-        VersionText.Text = $"{AppVersion.Display}  •  Command Workspace";
-        AboutVersionText.Text = $"Outlook Account Manager {AppVersion.Display}";
+        VersionText.Text = $"{AppVersion.Display}  •  Outlook Automation";
+        AboutVersionText.Text = $"Outlook Automation Tool {AppVersion.Display}";
         SafeStartupStep("LoadAccounts", LoadAccounts);
         SafeStartupStep("LoadSettingsIntoUi", LoadSettingsIntoUi);
         SafeStartupStep("RefreshBrowsers", RefreshBrowsers);
@@ -63,6 +64,11 @@ public partial class MainWindow : Window
             LogsList.DisplayMemberPath = "Display";
             RecentLogsList.ItemsSource = _logs.Entries;
             RecentLogsList.DisplayMemberPath = "Display";
+            DashLogsList.ItemsSource = _logs.Entries;
+            DashLogsList.DisplayMemberPath = "Display";
+            BulkQueueList.ItemsSource = _bulkQueue;
+            BulkQueueList.DisplayMemberPath = "Display";
+            DashExportFolder.Text = _settings.Current.ExportFolder;
         });
         _resourceTimer.Tick += (_, _) =>
         {
@@ -144,8 +150,8 @@ public partial class MainWindow : Window
         foreach (var kv in _pages) kv.Value.Visibility = kv.Key == name ? Visibility.Visible : Visibility.Collapsed;
         foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavEmulator, NavExport, NavLogs, NavSettings })
             b.Background = (string)b.Tag == name
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF0, 0xA8, 0x32))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x2A, 0x33));
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x25, 0x63, 0xEB))
+                : System.Windows.Media.Brushes.Transparent;
         if (name == "Logs") _logs.LoadRecent(_settings.Current.LogRetentionDays);
         if (name == "BrowserOptions") RefreshBrowsers();
         if (name == "EmulatorManager") RefreshEmulators();
@@ -166,10 +172,11 @@ public partial class MainWindow : Window
     {
         CardTotal.Text = _accounts.Count.ToString();
         CardActive.Text = _accounts.Count(a => a.Status == LoginStatus.Active).ToString();
-        CardLoginRequired.Text = _accounts.Count(a => a.Status == LoginStatus.LoginRequired).ToString();
-        CardPending.Text = _accounts.Count(a => a.Status == LoginStatus.PendingVerification).ToString();
-        CardBrowsers.Text = (_browserProcesses.Count(p => !p.HasExited) + _builtInWindows.Count(w => w.IsVisible)).ToString();
-        CardEmulators.Text = _emulatorInstances.Count(i => i.Status == "Running").ToString();
+        // "Pending Action" = login required + pending verification.
+        CardPending.Text = _accounts.Count(a => a.Status == LoginStatus.LoginRequired || a.Status == LoginStatus.PendingVerification).ToString();
+        // "Today Activity" = log entries written today.
+        var today = _logs?.Entries?.Count(e => e.Time.Date == DateTime.Today) ?? 0;
+        CardToday.Text = today.ToString();
     }
 
     // Set true only at the END of the constructor, after every XAML element
@@ -183,7 +190,7 @@ public partial class MainWindow : Window
     private void ApplyFilter()
     {
         if (!_initialized) return;
-        var q = (SearchBox?.Text ?? TopSearchBox?.Text ?? "").Trim().ToLowerInvariant();
+        var q = (SearchBox?.Text ?? DashSearchBox?.Text ?? TopSearchBox?.Text ?? "").Trim().ToLowerInvariant();
         var filter = FilterCombo?.SelectedItem is ComboBoxItem f ? f.Content?.ToString() : "All statuses";
         var sort = SortCombo?.SelectedItem is ComboBoxItem s ? s.Content?.ToString() : "Sort: Client Name";
         IEnumerable<Account> list = _accounts;
@@ -235,13 +242,15 @@ public partial class MainWindow : Window
         {
             if (_editingId.HasValue) { _db.UpdateAccount(a); _logs.Log("Account Added", $"Account updated: {a.Email}"); }
             else { a.Id = _db.AddAccount(a); _logs.Log("Account Added", $"Account added: {a.Email}"); }
-            if (!string.IsNullOrEmpty(AddPassword.Password))
+            var pwd = GetAddPassword();
+            if (!string.IsNullOrEmpty(pwd))
             {
-                CredentialService.Save(email, AddPassword.Password);
+                CredentialService.Save(email, pwd);
                 a.HasStoredPassword = true; _db.UpdateAccount(a);
             }
             _editingId = null;
-            AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; AddPassword.Password = "";
+            AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; SetAddPassword("");
+            ResetPasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
             LoadAccounts();
             System.Windows.MessageBox.Show("Account saved. Password (if entered) is stored only in Windows Credential Manager.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
             ShowPage("AccountManager");
@@ -251,7 +260,8 @@ public partial class MainWindow : Window
     private void ClearAddBtn_Click(object s, RoutedEventArgs e)
     {
         _editingId = null;
-        AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; AddPassword.Password = "";
+        AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; SetAddPassword("");
+        ResetPasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
     }
 
     private void EditBtn_Click(object s, RoutedEventArgs e)
@@ -293,7 +303,7 @@ public partial class MainWindow : Window
 
     private static string? Prompt(string title, string label, string current)
     {
-        var win = new Window { Title = title, Width = 380, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1C, 0x22)), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF2, 0xF5)) };
+        var win = new Window { Title = title, Width = 380, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xFF, 0xFF)), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x24, 0x40)) };
         var tb = new System.Windows.Controls.TextBox { Text = current, Margin = new Thickness(0, 8, 0, 12) };
         var ok = new System.Windows.Controls.Button { Content = "OK", Width = 80 };
         var cancel = new System.Windows.Controls.Button { Content = "Cancel", Width = 80, Margin = new Thickness(8, 0, 0, 0) };
@@ -312,12 +322,25 @@ public partial class MainWindow : Window
     }
 
     // ---------- One-click open / test login ----------
-    private void OpenAccount(Account a, string url)
+    private void OpenAccount(Account a, string url, BrowserFillData? fill = null)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
+        // Login auto-fill: when the caller did not supply fill data
+        // (signup does), use the stored credential so the Built-in
+        // browser can fill the login form. External browsers ignore
+        // fill data — they open the page for the user to type in.
+        if (fill == null && a.HasStoredPassword)
+        {
+            try
+            {
+                var pwd = CredentialService.Read(a.Email);
+                if (!string.IsNullOrEmpty(pwd)) fill = new BrowserFillData { Email = a.Email, Password = pwd };
+            }
+            catch { }
+        }
         if (a.Browser == "BuiltIn")
         {
-            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url);
+            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill);
             _builtInWindows.Add(w);
             w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
             w.Show();
@@ -371,10 +394,10 @@ public partial class MainWindow : Window
     private void LaunchWindowsBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows();
     private void RailOpenSelectedBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows();
 
-    private void LaunchSelectedWindows()
+    private void LaunchSelectedWindows(string? browserOverride = null)
     {
         var count = RequestedWindowCount();
-        var browser = ComboText(LaunchBrowserCombo);
+        var browser = browserOverride ?? ComboText(LaunchBrowserCombo);
         if (string.IsNullOrEmpty(browser)) browser = ComboText(RailBrowserCombo);
         var selected = SelectedAccounts();
         var targets = selected.Count > 0 ? selected : _accounts.ToList();
@@ -395,7 +418,7 @@ public partial class MainWindow : Window
                 System.Windows.MessageBox.Show($"Opened {opened} window(s). The rest are queued because Maximum Concurrent Sessions is {max}.", "Queue", MessageBoxButton.OK, MessageBoxImage.Information);
                 break;
             }
-            var copy = new Account { Id = a.Id, ClientName = a.ClientName, AccountName = a.AccountName, Email = a.Email, BrowserProfile = a.BrowserProfile, Browser = browser, Notes = a.Notes, Status = a.Status };
+            var copy = new Account { Id = a.Id, ClientName = a.ClientName, AccountName = a.AccountName, Email = a.Email, BrowserProfile = a.BrowserProfile, Browser = browser, Notes = a.Notes, Status = a.Status, HasStoredPassword = a.HasStoredPassword };
             OpenAccount(copy, BrowserService.OutlookLoginUrl);
             opened++;
         }
@@ -544,29 +567,155 @@ public partial class MainWindow : Window
         LoadAccounts();
     }
 
+    // ---------- Password show / hide (PasswordBox + overlay TextBox swap) ----------
+    private string GetAddPassword() => AddPasswordVisible.Visibility == Visibility.Visible ? AddPasswordVisible.Text : AddPassword.Password;
+    private void SetAddPassword(string p) { AddPassword.Password = p; AddPasswordVisible.Text = p; }
+    private string GetCrPassword() => CrPasswordVisible.Visibility == Visibility.Visible ? CrPasswordVisible.Text : CrPassword.Password;
+    private void SetCrPassword(string p) { CrPassword.Password = p; CrPasswordVisible.Text = p; }
+    private string GetDashCrPassword() => DashCrPasswordVisible.Visibility == Visibility.Visible ? DashCrPasswordVisible.Text : DashCrPassword.Password;
+    private void SetDashCrPassword(string p) { DashCrPassword.Password = p; DashCrPasswordVisible.Text = p; }
+    private void ResetPasswordVisibility(PasswordBox pb, TextBox tb, Button eye)
+    {
+        tb.Visibility = Visibility.Collapsed; pb.Visibility = Visibility.Visible; eye.Content = "Show";
+    }
+    private void TogglePasswordVisibility(PasswordBox pb, TextBox tb, Button eye)
+    {
+        if (tb.Visibility == Visibility.Visible)
+        {
+            pb.Password = tb.Text;
+            tb.Visibility = Visibility.Collapsed; pb.Visibility = Visibility.Visible;
+            eye.Content = "Show"; pb.Focus();
+        }
+        else
+        {
+            tb.Text = pb.Password;
+            pb.Visibility = Visibility.Collapsed; tb.Visibility = Visibility.Visible;
+            eye.Content = "Hide"; tb.Focus();
+        }
+    }
+    private void AddEyeBtn_Click(object s, RoutedEventArgs e) => TogglePasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
+    private void CrEyeBtn_Click(object s, RoutedEventArgs e) => TogglePasswordVisibility(CrPassword, CrPasswordVisible, CrEyeBtn);
+    private void DashCrEyeBtn_Click(object s, RoutedEventArgs e) => TogglePasswordVisibility(DashCrPassword, DashCrPasswordVisible, DashCrEyeBtn);
+
     // ---------- Create account (assisted, official page only) ----------
+    // The username is a PLAIN name only — no country suffix, no ".usa".
+    // The country selector drives ONLY the first/last name suggestions.
+    // Full email is always username + "@outlook.com".
+    private static readonly Dictionary<string, (string[] First, string[] Last)> CountryNames = new()
+    {
+        ["USA"] = (new[] { "James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica" },
+                   new[] { "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas" }),
+        ["UK"] = (new[] { "Oliver", "Amelia", "George", "Isla", "Harry", "Ava", "Jack", "Grace", "Charlie", "Freya", "Thomas", "Ivy", "William", "Ella", "James", "Mia" },
+                  new[] { "Smith", "Jones", "Taylor", "Brown", "Williams", "Wilson", "Johnson", "Davies", "Robinson", "Wright", "Thompson", "White", "Walker", "Harris", "Martin", "Clarke" }),
+        ["Canada"] = (new[] { "Liam", "Emma", "Noah", "Olivia", "Lucas", "Ava", "Ethan", "Sophia", "Mason", "Isabella", "Logan", "Mia", "James", "Charlotte", "Benjamin", "Amelia" },
+                    new[] { "Smith", "Brown", "Tremblay", "Martin", "Roy", "Wilson", "MacDonald", "Gagnon", "Taylor", "Johnson", "White", "Anderson", "Thompson", "Clark", "Harris", "Lewis" }),
+        ["Australia"] = (new[] { "Oliver", "Charlotte", "Jack", "Amelia", "William", "Olivia", "James", "Isla", "Henry", "Mia", "Thomas", "Grace", "Leo", "Ruby", "George", "Evie" },
+                       new[] { "Smith", "Jones", "Williams", "Brown", "Wilson", "Taylor", "Johnson", "White", "Martin", "Anderson", "Thomas", "Walker", "Harris", "Lee", "Clark", "Hall" }),
+        ["Ireland"] = (new[] { "Jack", "Emily", "James", "Sophie", "Daniel", "Grace", "Conor", "Aoife", "Sean", "Ella", "Liam", "Chloe", "Ryan", "Lucy", "Adam", "Katie" },
+                     new[] { "Murphy", "Kelly", "Byrne", "Ryan", "O'Brien", "Walsh", "O'Connor", "Doyle", "McCarthy", "O'Sullivan", "Kennedy", "Lynch", "Murray", "Quinn", "Moore", "Fitzgerald" }),
+        ["New Zealand"] = (new[] { "Oliver", "Charlotte", "James", "Olivia", "William", "Amelia", "George", "Isla", "Henry", "Ava", "Leo", "Mia", "Jack", "Sophia", "Thomas", "Grace" },
+                          new[] { "Smith", "Jones", "Williams", "Brown", "Taylor", "Wilson", "Johnson", "White", "Martin", "Anderson", "Thompson", "Nguyen", "Clark", "Harris", "Walker", "Lee" }),
+    };
+
+    private static bool IsValidUsername(string u)
+    {
+        if (u.Length < 1 || u.Length > 64) return false;
+        if (u.StartsWith(".") || u.EndsWith(".") || u.Contains("..")) return false;
+        return u.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-');
+    }
+
+    private void UpdateCrEmailPreview()
+    {
+        if (CrUsername == null || CrEmailPreview == null) return;
+        var u = CrUsername.Text.Trim();
+        if (string.IsNullOrEmpty(u))
+        {
+            CrEmailPreview.Text = "Your new email will be: username@outlook.com";
+            CrEmailPreview.Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush");
+            return;
+        }
+        if (!IsValidUsername(u))
+        {
+            CrEmailPreview.Text = "Username mein sirf letters, digits, . _ - allowed hain (dot se start/end nahi).";
+            CrEmailPreview.Foreground = (System.Windows.Media.Brush)FindResource("RedBrush");
+            return;
+        }
+        CrEmailPreview.Text = "Your new email: " + u + "@outlook.com";
+        CrEmailPreview.Foreground = (System.Windows.Media.Brush)FindResource("GreenBrush");
+    }
+
+    private void CrUsername_TextChanged(object s, TextChangedEventArgs e) => UpdateCrEmailPreview();
+
+    private void CrCountryCombo_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (!_initialized) return;
+        SuggestNames(force: false);
+    }
+
+    private void CrSuggestNamesBtn_Click(object s, RoutedEventArgs e) => SuggestNames(force: true);
+
+    private void SuggestNames(bool force)
+    {
+        var country = ComboText(CrCountryCombo);
+        if (string.IsNullOrEmpty(country)) country = "USA";
+        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
+        var rnd = Random.Shared;
+        if (force || string.IsNullOrWhiteSpace(CrFirstName.Text)) CrFirstName.Text = names.First[rnd.Next(names.First.Length)];
+        if (force || string.IsNullOrWhiteSpace(CrLastName.Text)) CrLastName.Text = names.Last[rnd.Next(names.Last.Length)];
+        if (force || string.IsNullOrWhiteSpace(CrUsername.Text))
+        {
+            var baseName = (CrFirstName.Text.Trim() + "." + CrLastName.Text.Trim()).ToLowerInvariant();
+            CrUsername.Text = new string(baseName.Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray());
+        }
+        UpdateCrEmailPreview();
+    }
+
     private void CrGenerateBtn_Click(object s, RoutedEventArgs e)
     {
         var pwd = BrowserService.GenerateSecurePassword();
-        CrPassword.Password = pwd;
-        System.Windows.MessageBox.Show("A secure password was generated into the password field. Save it in your password manager before continuing.", "Password generated", MessageBoxButton.OK, MessageBoxImage.Information);
+        SetCrPassword(pwd);
+        System.Windows.MessageBox.Show("A secure password was generated into the password field. Press Show to see it, and save it in your password manager before continuing.", "Password generated", MessageBoxButton.OK, MessageBoxImage.Information);
     }
+
+    // Opens the official signup page for one account (single or bulk).
+    // In the Built-in browser the fields are auto-filled; in an external
+    // browser the page just opens and the user types.
+    private void StartSignup(BrowserFillData fill, string displayName, string browser)
+    {
+        var email = (fill.Username ?? "").Trim() + "@outlook.com";
+        fill.Email = email;
+        var temp = new Account { Email = email, BrowserProfile = "Signup", Browser = browser, AccountName = displayName };
+        OpenAccount(temp, BrowserService.MicrosoftSignupUrl, fill);
+        _verification.Require(VerificationState.WaitingCaptcha, email);
+        UpdateVerificationUi();
+        CreateStatusText.Text = "The official Microsoft signup page is open for " + email
+            + (browser == "BuiltIn" ? " — the fields are filled for you automatically." : " — type the details yourself (auto-fill works in the Built-in browser only).")
+            + " Complete CAPTCHA / phone / OTP yourself in the browser, then press Resume. This tool never bypasses Microsoft security checks.";
+        _logs.Log("Account Creation Started", "Account creation started on the official Microsoft signup page for " + email + ".");
+    }
+
     private void OpenSignupBtn_Click(object s, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(CrEmail.Text) && !BrowserService.IsValidEmail(CrEmail.Text))
-        { System.Windows.MessageBox.Show("Enter a valid email address first.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        var browser = ComboText(CrBrowserCombo);
-        var temp = new Account { Email = string.IsNullOrWhiteSpace(CrEmail.Text) ? "new-account@outlook.com" : CrEmail.Text.Trim(), BrowserProfile = "Signup", Browser = browser, AccountName = CrDisplayName.Text };
-        OpenAccount(temp, BrowserService.MicrosoftSignupUrl);
-        _verification.Require(VerificationState.WaitingCaptcha, temp.Email);
-        UpdateVerificationUi();
-        CreateStatusText.Text = "The official Microsoft signup page is open. Review the information, complete CAPTCHA / phone / OTP yourself in the browser, then press Resume. This tool never bypasses Microsoft security checks.";
-        _logs.Log("Account Creation Started", "Account creation started on the official Microsoft signup page.");
+        var username = CrUsername.Text.Trim();
+        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show("Enter a valid username first (letters, digits, . _ - only). @outlook.com is added automatically.", "Invalid username", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { System.Windows.MessageBox.Show("Enter the first and last name.", "Missing name", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var fill = new BrowserFillData
+        {
+            Username = username,
+            FirstName = CrFirstName.Text.Trim(),
+            LastName = CrLastName.Text.Trim(),
+            Dob = CrDob.SelectedDate,
+            RecoveryEmail = CrRecovery.Text.Trim(),
+            Password = GetCrPassword()
+        };
+        StartSignup(fill, string.IsNullOrWhiteSpace(CrDisplayName.Text) ? username : CrDisplayName.Text.Trim(), ComboText(CrBrowserCombo));
     }
+
     private void SaveCreatedBtn_Click(object s, RoutedEventArgs e)
     {
-        var email = CrEmail.Text.Trim();
-        if (!BrowserService.IsValidEmail(email)) { System.Windows.MessageBox.Show("Enter the email address of the account you just created.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var username = CrUsername.Text.Trim();
+        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show("Enter the username of the account you just created. @outlook.com is added automatically.", "Invalid username", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var email = username + "@outlook.com";
         var a = new Account
         {
             ClientName = CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(),
@@ -577,12 +726,143 @@ public partial class MainWindow : Window
         try
         {
             a.Id = _db.AddAccount(a);
-            if (!string.IsNullOrEmpty(CrPassword.Password)) { CredentialService.Save(email, CrPassword.Password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
+            var pwd = GetCrPassword();
+            if (!string.IsNullOrEmpty(pwd)) { CredentialService.Save(email, pwd); a.HasStoredPassword = true; _db.UpdateAccount(a); }
             _logs.Log("Account Creation Completed", $"Account creation completed for {email}");
             LoadAccounts();
             System.Windows.MessageBox.Show("Account saved. Mark it Active after you confirm the mailbox opens.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { System.Windows.MessageBox.Show("Could not save the account: " + ex.Message, "Database error", MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    // ---------- Bulk creation (up to 5 accounts, one by one) ----------
+    private sealed class BulkEntry : INotifyPropertyChanged
+    {
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+        public string Country { get; set; } = "USA";
+        public string Username { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public DateTime? Dob { get; set; }
+        public string RecoveryEmail { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string Email => Username.Trim() + "@outlook.com";
+        private string _status = "Pending";
+        public string Status
+        {
+            get => _status;
+            set
+            {
+                if (_status == value) return;
+                _status = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Display)));
+            }
+        }
+        public string Display => $"{Email} — {FirstName} {LastName} ({Country}) — {Status}";
+    }
+    private readonly ObservableCollection<BulkEntry> _bulkQueue = new();
+    private int _bulkIndex = -1;
+    private bool _bulkRunning;
+
+    private void BulkAddBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (_bulkQueue.Count >= 5) { System.Windows.MessageBox.Show("Queue full — maximum 5 accounts at a time. Finish or clear the queue first.", "Queue full", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var username = CrUsername.Text.Trim();
+        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show("Enter a valid username first (letters, digits, . _ - only).", "Invalid username", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (_bulkQueue.Any(b => b.Username.Equals(username, StringComparison.OrdinalIgnoreCase))) { System.Windows.MessageBox.Show("This username is already in the queue.", "Duplicate username", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { System.Windows.MessageBox.Show("Enter the first and last name.", "Missing name", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        _bulkQueue.Add(new BulkEntry
+        {
+            FirstName = CrFirstName.Text.Trim(), LastName = CrLastName.Text.Trim(),
+            Country = string.IsNullOrEmpty(ComboText(CrCountryCombo)) ? "USA" : ComboText(CrCountryCombo),
+            Username = username,
+            DisplayName = string.IsNullOrWhiteSpace(CrDisplayName.Text) ? username : CrDisplayName.Text.Trim(),
+            Dob = CrDob.SelectedDate, RecoveryEmail = CrRecovery.Text.Trim(), Password = GetCrPassword()
+        });
+        BulkStatusText.Text = $"Added {username}@outlook.com to the queue ({_bulkQueue.Count}/5).";
+        _logs.Log("Account Creation Started", $"Bulk queue: added {username}@outlook.com ({_bulkQueue.Count}/5).");
+    }
+
+    private void BulkStartBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (_bulkRunning) return;
+        if (_bulkQueue.Count == 0) { System.Windows.MessageBox.Show("Queue is empty — add at least one account first.", "Empty queue", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        _bulkRunning = true; _bulkIndex = 0;
+        BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
+        StartBulkEntry(_bulkIndex);
+    }
+
+    private void StartBulkEntry(int index)
+    {
+        var entry = _bulkQueue[index];
+        entry.Status = "Creating";
+        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
+        StartSignup(fill, entry.DisplayName, ComboText(CrBrowserCombo));
+        entry.Status = "Waiting verification";
+        BulkStatusText.Text = $"Bulk {index + 1} of {_bulkQueue.Count}: {entry.Email} — browser mein CAPTCHA / phone / OTP complete karo, phir “Done — Next Account” dabao.";
+    }
+
+    private void BulkNextBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (!_bulkRunning || _bulkIndex < 0 || _bulkIndex >= _bulkQueue.Count) return;
+        var entry = _bulkQueue[_bulkIndex];
+        try { SaveBulkEntry(entry); entry.Status = "Done"; }
+        catch (Exception ex)
+        {
+            entry.Status = "Failed";
+            _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
+            System.Windows.MessageBox.Show("Could not save " + entry.Email + ": " + ex.Message, "Save failed", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        AdvanceBulk();
+    }
+
+    private void BulkSkipBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (!_bulkRunning || _bulkIndex < 0 || _bulkIndex >= _bulkQueue.Count) return;
+        _bulkQueue[_bulkIndex].Status = "Failed";
+        _logs.Log("Account Creation Started", "Bulk queue: skipped " + _bulkQueue[_bulkIndex].Email + ".");
+        AdvanceBulk();
+    }
+
+    private void AdvanceBulk()
+    {
+        _bulkIndex++;
+        if (_bulkIndex < _bulkQueue.Count) { StartBulkEntry(_bulkIndex); return; }
+        FinishBulk();
+    }
+
+    private void FinishBulk()
+    {
+        var done = _bulkQueue.Count(b => b.Status == "Done");
+        _bulkRunning = false; _bulkIndex = -1;
+        BulkStartBtn.IsEnabled = true; BulkNextBtn.IsEnabled = false; BulkSkipBtn.IsEnabled = false; BulkClearBtn.IsEnabled = true;
+        BulkStatusText.Text = $"Bulk creation complete: {done} of {_bulkQueue.Count} account(s) saved.";
+        _verification.Resume(); UpdateVerificationUi();
+        LoadAccounts();
+        System.Windows.MessageBox.Show($"Bulk creation complete: {done} of {_bulkQueue.Count} account(s) saved.", "Bulk creation", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void BulkClearBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (_bulkRunning) { System.Windows.MessageBox.Show("Bulk creation is running — finish it first.", "Bulk running", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        _bulkQueue.Clear();
+        BulkStatusText.Text = "Queue cleared.";
+    }
+
+    private void SaveBulkEntry(BulkEntry entry)
+    {
+        var a = new Account
+        {
+            ClientName = entry.FirstName + " " + entry.LastName,
+            AccountName = string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.Email : entry.DisplayName,
+            Email = entry.Email, RecoveryEmail = entry.RecoveryEmail, BrowserProfile = "Default",
+            Browser = ComboText(CrBrowserCombo), Status = LoginStatus.PendingVerification, CreatedAt = DateTime.Now
+        };
+        a.Id = _db.AddAccount(a);
+        if (!string.IsNullOrEmpty(entry.Password)) { CredentialService.Save(entry.Email, entry.Password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
+        _logs.Log("Account Creation Completed", $"Bulk account saved: {entry.Email}");
     }
 
     // ---------- Verification ----------
@@ -620,16 +900,17 @@ public partial class MainWindow : Window
         if (accounts.Count == 0) { System.Windows.MessageBox.Show("There are no accounts to export.", "Nothing to export", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(accounts);
     }
-    private void DoExport(List<Account> accounts)
+    private void DoExport(List<Account> accounts) => DoExport(accounts, ComboText(ExportFormatCombo).Contains("Text"), ExportFolderBox.Text.Trim());
+    private void DoExport(List<Account> accounts, bool exportText, string folderOverride)
     {
-        var folder = string.IsNullOrWhiteSpace(ExportFolderBox.Text) ? ExportService.DefaultFolder : ExportFolderBox.Text.Trim();
+        var folder = string.IsNullOrWhiteSpace(folderOverride) ? ExportService.DefaultFolder : folderOverride;
         var free = ResourceMonitorService.FreeDiskMb(folder);
         if (free >= 0 && free < 50)
         { System.Windows.MessageBox.Show("Very little disk space is free. Free some space before exporting.", "Insufficient disk space", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var name = string.IsNullOrWhiteSpace(ExportFileName.Text) ? "Outlook Accounts" : ExportFileName.Text.Trim();
         try
         {
-            string path = ComboText(ExportFormatCombo).Contains("Text")
+            string path = exportText
                 ? ExportService.ExportTxt(accounts, folder, name)
                 : ExportService.ExportXlsx(accounts, folder, name);
             var extra = "";
@@ -737,6 +1018,9 @@ public partial class MainWindow : Window
         foreach (ComboBoxItem i in SetDefaultMode.Items) if ((string)i.Content == s.DefaultBrowserMode) SetDefaultMode.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultEmulator.Items) if ((string)i.Content == s.DefaultEmulator) SetDefaultEmulator.SelectedItem = i;
         foreach (ComboBoxItem i in SetTheme.Items) if ((string)i.Content == s.Theme) SetTheme.SelectedItem = i;
+        // Old installs saved "Command Workspace"; the only theme now is
+        // the light one, so fall back to it instead of leaving nothing selected.
+        if (SetTheme.SelectedItem == null && SetTheme.Items.Count > 0) SetTheme.SelectedIndex = 0;
     }
 
     private void SaveSettingsBtn_Click(object s, RoutedEventArgs e)
@@ -783,6 +1067,83 @@ public partial class MainWindow : Window
         ExportFolderBox.Text = _settings.Current.ExportFolder;
         LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
         System.Windows.MessageBox.Show("Settings restored to defaults.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // The window must open fully on screen. A fixed 1440x900 window
+    // centered by the OS on a shorter screen (e.g. 1366x768) starts
+    // with a negative Top, so the title bar sits above the visible
+    // area and the user has to drag it down. Fit to the work area.
+    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        var wa = SystemParameters.WorkArea;
+        var w = Math.Min(1440, wa.Width * 0.95);
+        var h = Math.Min(900, wa.Height * 0.95);
+        Width = Math.Min(Math.Max(MinWidth, w), wa.Width);
+        Height = Math.Min(Math.Max(MinHeight, h), wa.Height);
+        Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
+        Top = wa.Top + Math.Max(0, (wa.Height - Height) / 2);
+    }
+
+    // ---------- Dashboard quick actions ----------
+    private void HeaderSettingsBtn_Click(object s, RoutedEventArgs e) => ShowPage("Settings");
+    private void HeaderAboutBtn_Click(object s, RoutedEventArgs e) { ShowPage("Settings"); SettingsTabs.SelectedIndex = 4; }
+    private void DashSearchBox_TextChanged(object s, TextChangedEventArgs e)
+    {
+        if (!_initialized) return;
+        if (SearchBox != null && SearchBox.Text != DashSearchBox.Text) SearchBox.Text = DashSearchBox.Text;
+        ApplyFilter();
+    }
+    private void DashRowOpenBtn_Click(object s, RoutedEventArgs e) { if ((s as Button)?.DataContext is Account a) OpenAccount(a, BrowserService.OutlookLoginUrl); }
+    private void DashOpenSelectedBtn_Click(object s, RoutedEventArgs e) => OpenBtn_Click(s, e);
+    private void DashAddBtn_Click(object s, RoutedEventArgs e) => ShowPage("AddAccount");
+    private void DashCreateBtn_Click(object s, RoutedEventArgs e) => ShowPage("CreateAccount");
+    private void TileInstalledBtn_Click(object s, RoutedEventArgs e)
+    {
+        var installed = _browsers.DetectInstalled().FirstOrDefault();
+        if (installed == null) { System.Windows.MessageBox.Show("No installed browser detected (Edge / Chrome / Firefox). Use the built-in browser.", "No installed browser", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        LaunchSelectedWindows(installed.Kind);
+    }
+    private void TileBuiltInBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows("BuiltIn");
+    private void TileEmulatorBtn_Click(object s, RoutedEventArgs e) => ShowPage("EmulatorManager");
+    private void TileBackgroundBtn_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void DashCrUsername_TextChanged(object s, TextChangedEventArgs e)
+    {
+        if (DashCrEmailPreview == null) return;
+        var u = DashCrUsername.Text.Trim();
+        if (string.IsNullOrEmpty(u)) { DashCrEmailPreview.Text = ""; return; }
+        DashCrEmailPreview.Text = IsValidUsername(u) ? "Your new email: " + u + "@outlook.com" : "Username mein sirf letters, digits, . _ - allowed hain.";
+        DashCrEmailPreview.Foreground = IsValidUsername(u)
+            ? (System.Windows.Media.Brush)FindResource("GreenBrush")
+            : (System.Windows.Media.Brush)FindResource("RedBrush");
+    }
+    private void DashCrGenerateBtn_Click(object s, RoutedEventArgs e) => SetDashCrPassword(BrowserService.GenerateSecurePassword());
+    private void DashCrStartBtn_Click(object s, RoutedEventArgs e)
+    {
+        var username = DashCrUsername.Text.Trim();
+        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show("Enter a valid username first (letters, digits, . _ - only). @outlook.com is added automatically.", "Invalid username", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var display = DashCrDisplayName.Text.Trim();
+        if (string.IsNullOrWhiteSpace(display)) { System.Windows.MessageBox.Show("Enter an account name (first name) first.", "Missing name", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        var parts = display.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var fill = new BrowserFillData
+        {
+            Username = username,
+            FirstName = parts.Length > 0 ? parts[0] : "",
+            LastName = parts.Length > 1 ? string.Join(" ", parts.Skip(1)) : "",
+            Dob = DashCrDob.SelectedDate,
+            RecoveryEmail = DashCrRecovery.Text.Trim(),
+            Password = GetDashCrPassword()
+        };
+        StartSignup(fill, display, _settings.Current.DefaultBrowser);
+    }
+    private void DashBrowseBtn_Click(object s, RoutedEventArgs e)
+    {
+        var dlg = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = DashExportFolder.Text };
+        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) DashExportFolder.Text = dlg.SelectedPath;
+    }
+    private void DashExportBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (_accounts.Count == 0) { System.Windows.MessageBox.Show("There are no accounts to export.", "Nothing to export", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        DoExport(_accounts.ToList(), DashExportText.IsChecked == true, DashExportFolder.Text.Trim());
     }
 
     // ---------- Auto-update ----------
