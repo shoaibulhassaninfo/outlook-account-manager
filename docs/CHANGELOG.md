@@ -32,6 +32,8 @@
 - Installed v1.1.0 is still numerically newer than 0.02, so the
   auto-updater will NOT offer 0.02 — install 0.02 manually once;
   0.02 → 0.03 then auto-updates.
+- **CI green:** build + installer + smoke test all pass on the v0.02
+  commit (run 46023594634, 14/14 steps). Release triggered by this commit.
 
 ## v0.01 — 2026-11-27 (released — tag 0.01)
 - **CI run #15 green (14/14 steps):** the run #14 window-open failure was
