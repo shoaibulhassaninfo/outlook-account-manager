@@ -6,8 +6,8 @@
 $ErrorActionPreference = 'Stop'
 param(
   [string]$BuiltExe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe',
-  [string]$Installer = 'out\OutlookAccountManager-Setup-1.0.0.exe',
-  [string]$ExpectedVersion = '1.0.0'
+  [string]$Installer = 'out\OutlookAccountManager-Setup-1.1.0.exe',
+  [string]$ExpectedVersion = '1.1.0'
 )
 
 function Test-AppStart([string]$ExePath, [string]$Label) {

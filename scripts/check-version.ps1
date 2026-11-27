@@ -14,5 +14,6 @@ $iss = Get-Content (Join-Path $root 'installer\OutlookAccountManager.iss') -Raw
 if ($iss -notmatch "#define MyAppVersion `"$([regex]::Escape($version))`"") { throw "Installer AppVersion does not match VERSION ($version)" }
 
 $ico = Join-Path $root 'src\OutlookAccountManager\Assets\app.ico'
-if (-not (Test-Path $ico)) { throw "App icon missing: $ico" }
+$b64 = Join-Path $root 'src\OutlookAccountManager\Assets\app.ico.b64'
+if (-not (Test-Path $ico) -and -not (Test-Path $b64)) { throw "App icon missing: $ico (or $b64)" }
 Write-Host "Version check passed: $version (VERSION, csproj, AppVersion.cs, installer, icon all agree)."

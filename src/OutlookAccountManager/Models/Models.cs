@@ -77,4 +77,8 @@ public sealed class AppSettings
     public int VerticalSpacing { get; set; } = 8;
     public int WindowMargin { get; set; } = 8;
     public int ScreenIndex { get; set; } = 0;
+    public bool CheckForUpdatesOnStartup { get; set; } = true;
+    public int UpdateCheckIntervalHours { get; set; } = 6;
+    public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
+    public DateTime LastUpdateReminderUtc { get; set; } = DateTime.MinValue;
 }

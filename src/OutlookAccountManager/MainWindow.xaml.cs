@@ -24,6 +24,9 @@ public partial class MainWindow : Window
     private readonly EmulatorService _emulators = new();
     private readonly ResourceMonitorService _resources = new();
     private readonly VerificationService _verification = new();
+    private readonly UpdateService _updates = new();
+    private readonly DispatcherTimer _updateTimer = new();
+    private bool _updateCheckRunning;
     private readonly ObservableCollection<Account> _accounts = new();
     private readonly List<Process> _browserProcesses = new();
     private readonly List<BrowserWindow> _builtInWindows = new();
@@ -56,6 +59,11 @@ public partial class MainWindow : Window
         _logs.Log("Application Started", "Outlook Account Manager started.");
         _db.PruneLogs(_settings.Current.LogRetentionDays);
         ShowPage("Dashboard");
+        // Auto-update: polite check on startup + every configured interval (default 6 hours).
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
+        ApplyUpdateTimerInterval();
+        _updateTimer.Start();
+        if (_settings.Current.CheckForUpdatesOnStartup) _ = CheckForUpdatesAsync(false);
     }
 
     private static string ComboText(ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
@@ -647,6 +655,8 @@ public partial class MainWindow : Window
         SetVSpace.Text = s.VerticalSpacing.ToString();
         SetMargin.Text = s.WindowMargin.ToString();
         SetScreen.Text = s.ScreenIndex.ToString();
+        SetCheckUpdates.IsChecked = s.CheckForUpdatesOnStartup;
+        SetUpdateInterval.Text = s.UpdateCheckIntervalHours.ToString();
         foreach (ComboBoxItem i in SetLayout.Items) if ((string)i.Content == s.DefaultLayout) SetLayout.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultBrowser.Items) if ((string)i.Content == s.DefaultBrowser) SetDefaultBrowser.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultMode.Items) if ((string)i.Content == s.DefaultBrowserMode) SetDefaultMode.SelectedItem = i;
@@ -676,11 +686,14 @@ public partial class MainWindow : Window
         st.LowResourceMode = SetLowResource.IsChecked == true;
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
+        st.CheckForUpdatesOnStartup = SetCheckUpdates.IsChecked == true;
+        if (int.TryParse(SetUpdateInterval.Text, out var ui)) st.UpdateCheckIntervalHours = Math.Clamp(ui, 1, 24);
         try
         {
             _settings.Save();
             ExportFolderBox.Text = st.ExportFolder;
             LowResourceToggle.IsChecked = st.LowResourceMode;
+            ApplyUpdateTimerInterval();
             MessageBox.Show("Settings saved.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
             _logs.Log("Application Started", "Settings saved.");
         }
@@ -695,5 +708,60 @@ public partial class MainWindow : Window
         ExportFolderBox.Text = _settings.Current.ExportFolder;
         LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
         MessageBox.Show("Settings restored to defaults.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // ---------- Auto-update ----------
+    private void ApplyUpdateTimerInterval()
+    {
+        _updateTimer.Interval = TimeSpan.FromHours(Math.Clamp(_settings.Current.UpdateCheckIntervalHours, 1, 24));
+    }
+
+    private async void CheckUpdatesBtn_Click(object s, RoutedEventArgs e)
+    {
+        UpdateStatusText.Text = "Check ho raha hai...";
+        await CheckForUpdatesAsync(true);
+        UpdateStatusText.Text = "Check complete.";
+    }
+
+    private async Task CheckForUpdatesAsync(bool force)
+    {
+        if (_updateCheckRunning) return;
+        var s = _settings.Current;
+        var interval = TimeSpan.FromHours(Math.Clamp(s.UpdateCheckIntervalHours, 1, 24));
+        if (!force)
+        {
+            // Polite: never check more often than the interval, and never
+            // re-prompt within the interval after the user said "Baad Mein".
+            if (s.LastUpdateCheckUtc != default && DateTime.UtcNow - s.LastUpdateCheckUtc < interval) return;
+            if (s.LastUpdateReminderUtc != default && DateTime.UtcNow - s.LastUpdateReminderUtc < interval) return;
+        }
+        _updateCheckRunning = true;
+        try
+        {
+            var info = await _updates.CheckForUpdateAsync();
+            s.LastUpdateCheckUtc = DateTime.UtcNow;
+            try { _settings.Save(); } catch { }
+            _logs.Log("Application Started", info.Available ? "Update available: v" + info.LatestVersion + "." : "Update check: no new version.");
+            if (info.Available)
+            {
+                var win = new UpdateWindow(info, _updates, () =>
+                {
+                    _settings.Current.LastUpdateReminderUtc = DateTime.UtcNow;
+                    try { _settings.Save(); } catch { }
+                });
+                win.Owner = this;
+                win.ShowDialog();
+            }
+            else if (force)
+            {
+                MessageBox.Show("Aap latest version par hain (" + AppVersion.Display + ").", "Update Check", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "Update check failed: " + ex.Message);
+            if (force) MessageBox.Show("Update check nahi ho saka: " + ex.Message, "Update Check", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { _updateCheckRunning = false; }
     }
 }

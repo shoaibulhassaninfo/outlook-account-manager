@@ -23,7 +23,7 @@
           </StackPanel>
           <Border Margin="0,12,0,0" Padding="8,4" CornerRadius="12" HorizontalAlignment="Left"
                   Background="#2A2A33" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-            <TextBlock x:Name="VersionText" Text="v1.0.0  •  Command Workspace" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+            <TextBlock x:Name="VersionText" Text="v1.1.0  •  Command Workspace" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
           </Border>
         </StackPanel>
         <StackPanel Grid.Row="2" Margin="0,18,0,0">
@@ -280,11 +280,15 @@
                   <TextBlock Text="Theme" Margin="0,0,0,4"/><ComboBox x:Name="SetTheme" Margin="0,0,0,10"><ComboBoxItem Content="Command Workspace" IsSelected="True"/></ComboBox>
                 </StackPanel></TabItem>
                 <TabItem Header="About"><StackPanel Margin="4,12,0,0" MaxWidth="520" HorizontalAlignment="Left">
-                  <TextBlock x:Name="AboutVersionText" Text="Outlook Account Manager v1.0.0" FontSize="16" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="AboutVersionText" Text="Outlook Account Manager v1.1.0" FontSize="16" FontWeight="SemiBold"/>
                   <TextBlock Text="Design 4 - Command Workspace (charcoal / amber)." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
                   <TextBlock Text="Local database: %LocalAppData%\OutlookAccountManager\accounts.db" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                   <TextBlock Text="Passwords: Windows Credential Manager only - never in the database, logs or exports." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                   <TextBlock Text="Built with C# / .NET 8 / WPF / WebView2 / SQLite." Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
+                  <TextBlock Text="Updates" FontSize="15" FontWeight="SemiBold" Margin="0,16,0,0"/>
+                  <CheckBox x:Name="SetCheckUpdates" Content="Startup par update check karo (official GitHub Releases, har 6 ghante mein ek dafa)" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
+                  <TextBlock Text="Update check interval (ghante, 1-24)" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,10"/>
+                  <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="Abhi Update Check Karo" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel>
                 </StackPanel></TabItem>
               </TabControl>
               <StackPanel Orientation="Horizontal" Margin="0,14,0,0"><Button Content="Save Settings" Style="{StaticResource PrimaryButton}" Click="SaveSettingsBtn_Click"/><Button Content="Restore Defaults" Margin="8,0,0,0" Click="RestoreDefaultsBtn_Click"/></StackPanel>

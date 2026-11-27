@@ -1,8 +1,8 @@
 ; Outlook Account Manager - Inno Setup installer
-; Version source of truth: VERSION file at repo root (1.0.0).
+; Version source of truth: VERSION file at repo root (1.1.0).
 ; scripts/check-version.ps1 fails the build if this AppVersion disagrees.
 #define MyAppName "Outlook Account Manager"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Shoaib Azeez"
 #define MyAppExeName "OutlookAccountManager.exe"
 

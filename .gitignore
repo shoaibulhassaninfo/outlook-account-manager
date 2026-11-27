@@ -1,9 +1,5 @@
 bin/
 obj/
-*.user
-*.suo
-.vs/
-packages/
-*.log
 out/
-publish/
+.vs/
+*.user
