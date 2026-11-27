@@ -28,6 +28,14 @@
   are appended to `%LocalAppData%\OutlookAccountManager\crash.log`
   (scrubbed — never passwords/OTPs/tokens), so a hidden crash can be
   diagnosed even when the SQLite log database is the thing that failed.
+- **Smoke-test diagnostics (run #14: window did not open in 15s, no crash):**
+  the app was alive with no crash.log, so the cause was slow start vs stuck
+  — indistinguishable with a single 15s wait. The smoke test now polls the
+  main-window title for up to 60s (every 5s) and, on failure, prints process
+  diagnostics (start time, CPU time, window handle) plus `startup.log`.
+  Every `SafeStartupStep` is timed (Stopwatch); steps slower than 2s are
+  written to `%LocalAppData%\\OutlookAccountManager\\startup.log`, so the
+  next run shows exactly which step is slow.
   After the dialog the process exits non-zero — a crash no longer hides
   behind an open dialog while the process stays alive.
 - **Smoke test was blind — fixed:** the old test only checked "process is

@@ -94,12 +94,23 @@ public partial class MainWindow : Window
 
     private void SafeStartupStep(string name, Action step)
     {
+        // Time every step: on a cold machine a step can take far longer than
+        // expected (first-run JIT, PerformanceCounter init, emulator scans).
+        // Steps slower than 2s go to startup.log, so a slow start can be
+        // told apart from a stuck app without guessing.
+        var sw = Stopwatch.StartNew();
         try { step(); }
         catch (Exception ex)
         {
             _startupProblems.Add(name + ": " + InnermostMessage(ex));
             CrashLog.Write("Startup step failed: " + name, ex);
             try { _logs.Log("Error Occurred", "Startup step failed (" + name + "): " + ex.Message); } catch { }
+        }
+        finally
+        {
+            sw.Stop();
+            if (sw.Elapsed.TotalSeconds > 2)
+                StartupLog.Write(name, sw.Elapsed);
         }
     }
 

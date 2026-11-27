@@ -23,22 +23,44 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
   if ($actual.Major -ne $expected.Major -or $actual.Minor -ne $expected.Minor -or ($expected.Build -ge 0 -and $actual.Build -ne $expected.Build)) { throw "Smoke test ($Label): version $ver does not match expected $ExpectedVersion" }
   # Fresh-crash detection: the app writes %LocalAppData%\OutlookAccountManager\
   # crash.log on any unhandled exception. Remove any stale one first, so a
-  # crash in THIS run is unmistakable.
+  # crash in THIS run is unmistakable. Same for startup.log (slow-step
+  # timings) — a stale one would blame the wrong run.
   $crashLog = Join-Path $env:LOCALAPPDATA 'OutlookAccountManager\crash.log'
   if (Test-Path $crashLog) { Remove-Item $crashLog -Force }
+  $startupLog = Join-Path $env:LOCALAPPDATA 'OutlookAccountManager\startup.log'
+  if (Test-Path $startupLog) { Remove-Item $startupLog -Force }
+  # Slow start is real on a cold runner (first-run JIT, PerformanceCounter
+  # init, browser/emulator scans): one 15s wait cannot tell a slow start
+  # from a stuck app. Poll the main-window title for up to 60s, every 5s;
+  # the moment the title appears, the window is open. Retry once only if
+  # the process EXITED during startup (as before).
   $proc = $null
+  $openedSeconds = $null
   $tries = 0
   while ($tries -lt 2) {
     $tries++
     $proc = Start-Process -FilePath $ExePath -PassThru
-    Start-Sleep -Seconds 15
-    $proc.Refresh()
-    if (-not $proc.HasExited) { break }
-    if ($tries -lt 2) { Start-Sleep -Seconds 10 }
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalSeconds -lt 60) {
+      Start-Sleep -Seconds 5
+      $proc.Refresh()
+      if ($proc.HasExited) { break }
+      if (-not [string]::IsNullOrWhiteSpace($proc.MainWindowTitle)) { $openedSeconds = [math]::Round($sw.Elapsed.TotalSeconds, 1); break }
+    }
+    $sw.Stop()
+    if ($proc.HasExited) {
+      if ($tries -lt 2) { Start-Sleep -Seconds 10; continue }
+      break
+    }
+    if ($openedSeconds -ne $null) { break }
+    # Running after 60s but no window: do not retry blindly — fail with
+    # diagnostics (a retry would only repeat the same 60s wait).
+    break
   }
   if ($proc.HasExited) {
     $detail = "Smoke test ($Label): app exited during startup (ExitCode $($proc.ExitCode))"
     if (Test-Path $crashLog) { $detail += "`n--- crash.log ---`n" + (Get-Content $crashLog -Raw) }
+    if (Test-Path $startupLog) { $detail += "`n--- startup.log ---`n" + (Get-Content $startupLog -Raw) }
     throw $detail
   }
   # HasExited alone is BLIND: a crash dialog keeps the process alive, so a
@@ -47,8 +69,13 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
   # (2) no crash.log may have appeared during startup.
   $proc.Refresh()
   if ([string]::IsNullOrWhiteSpace($proc.MainWindowTitle)) {
-    $detail = "Smoke test ($Label): process is running but the main window did not open (MainWindowTitle is empty) - the app likely crashed behind a dialog."
+    $detail = "Smoke test ($Label): process is running but the main window did not open after 60s (MainWindowTitle is empty) - the app is stuck in startup or crashed behind a dialog."
+    try {
+      $pinfo = Get-Process -Id $proc.Id -ErrorAction Stop
+      $detail += "`nDiagnostics: start time $($pinfo.StartTime), CPU time $($pinfo.TotalProcessorTime), MainWindowHandle $($proc.MainWindowHandle)"
+    } catch { }
     if (Test-Path $crashLog) { $detail += "`n--- crash.log ---`n" + (Get-Content $crashLog -Raw) }
+    if (Test-Path $startupLog) { $detail += "`n--- startup.log ---`n" + (Get-Content $startupLog -Raw) }
     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
     throw $detail
   }
@@ -57,7 +84,7 @@ function Test-AppStart([string]$ExePath, [string]$Label) {
     Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
     throw $detail
   }
-  Write-Host "Smoke test ($Label): running, version $ver, PID $($proc.Id), window: '$($proc.MainWindowTitle)'"
+  Write-Host "Smoke test ($Label): running, version $ver, PID $($proc.Id), window: '$($proc.MainWindowTitle)', opened after ${openedSeconds}s"
   Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 3
 }
