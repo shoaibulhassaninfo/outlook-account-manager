@@ -1,6 +1,6 @@
-# Outlook Automation Tool (Outlook Account Manager) — v0.03
+# Outlook Automation Tool (Outlook Account Manager) — v0.04
 
-**Outlook Automation — light blue / white design** (approved by Shoaib, v0.03):
+**Outlook Automation — light blue / white design** (approved by Shoaib, v0.04):
 blue gradient header, navy sidebar, light background, white cards, blue primary
 buttons, green / purple action buttons, status pills. 3-panel workspace —
 sidebar | main content | launch-controls rail. Rounded corners, aligned cards,
@@ -67,7 +67,7 @@ Every button is wired. No mandatory cloud server.
 - **Settings** — tabbed (General / Browser / Emulator / Export & Security / About),
   defaults, restore defaults. Version shown on the main screen.
 
-## Auto-update (v0.03)
+## Auto-update (v0.04)
 
 The app checks its **official GitHub Releases only**
 (`github.com/shoaibulhassaninfo/outlook-account-manager/releases/latest`) —
@@ -76,14 +76,29 @@ version is published, a Roman Urdu pop-up asks:
 
 > "Update aa gayi hai — update kar lein?" — [Abhi Update Karo] / [Baad Mein]
 
-- **Abhi Update Karo** — downloads the Setup exe from the release, checks
-  its size and SHA256 (from the release's `SHA256SUMS.txt`), then shows a
-  10-second countdown with [Abhi Install Karo] / [Baad Mein]. Installing
-  closes the app first and upgrades in place — no manual uninstall.
+- **Abhi Update Karo** — downloads the Setup exe from the release (fast
+  streaming download with a big progress bar, MB downloaded / total,
+  speed in MB/s, ETA and a Cancel button — all inside the same window, no
+  plain popup), checks its size and SHA256 (from the release's
+  `SHA256SUMS.txt`), then shows a 10-second countdown with
+  [Abhi Install Karo] / [Baad Mein]. Installing closes the app first and
+  upgrades in place — no manual uninstall.
 - **Baad Mein** — never forced. The app reminds again after 6 hours or on
   the next startup.
 - Settings (About tab): "Startup par update check karo" on/off, check
   interval in hours (1–24), and an "Abhi Update Check Karo" button.
+
+## Browser extension (Edge / Chrome, v0.04)
+
+A Manifest V3 extension (`extension/`) auto-fills the same Outlook
+login/signup pages in Edge and Chrome, with the same step-aware flow as
+the built-in browser (fill → auto-Next → next step, pause at CAPTCHA /
+phone / OTP, username taken-retry up to 5 variants). It talks to the app
+through a Native Messaging host (`src/NativeHost/`), registered by the
+installer (Chrome + Edge registry keys) or from Browser Options →
+**Register Extension Host**. Install: `chrome://extensions` (or
+`edge://extensions`) → Developer mode → Load unpacked → select the
+`extension/` folder. Firefox is not covered in 0.04.
 
 ## Build on Windows (your laptop)
 
@@ -95,7 +110,7 @@ version is published, a Roman Urdu pop-up asks:
    https://developer.microsoft.com/microsoft-edge/webview2/).
 2. Extract this source zip, double-click `scripts\Build-Windows.bat`.
    It builds the app; if **Inno Setup 6** is installed it also builds
-   `out\OutlookAccountManager-Setup-0.03.exe`.
+   `out\OutlookAccountManager-Setup-0.04.exe`.
 3. Run the installer (it closes any running copy first, upgrades in place —
    no manual uninstall), then launch from the Start menu.
 
@@ -105,17 +120,17 @@ version is published, a Roman Urdu pop-up asks:
    (e.g. `github.com/shoaibulhassaninfo/outlook-account-manager`).
 2. Push this source to `main`. The workflow `.github/workflows/build.yml`
    runs the version check, builds, builds the installer, and runs the
-   smoke test (built exe starts + reports v0.03, silent install, installed
-   exe starts + reports v0.03). The release is gated on a green smoke run.
-3. Download `OutlookAccountManager-Setup-0.03.exe` from the
-   [v0.03 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/0.03)
+   smoke test (built exe starts + reports v0.04, silent install, installed
+   exe starts + reports v0.04). The release is gated on a green smoke run.
+3. Download `OutlookAccountManager-Setup-0.04.exe` from the
+   [v0.04 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/0.04)
    (or from the run's artifacts). Verify its SHA256 against `SHA256SUMS.txt`.
 
 Exact commands (after GitHub is connected):
 ```
 git init
 git add .
-git commit -m "Outlook Automation Tool v0.03 - light design + bulk create + auto-fill [release]"
+git commit -m "Outlook Automation Tool v0.04 - same-to-same design + full auto-fill + extension + languages + batch bulk + IP modes [release]"
 git branch -M main
 git remote add origin https://github.com/shoaibulhassaninfo/outlook-account-manager.git
 git push -u origin main
@@ -130,5 +145,5 @@ git push -u origin main
 
 ## Version
 
-Single source of truth: `VERSION` file (`0.03`). `scripts/check-version.ps1`
+Single source of truth: `VERSION` file (`0.04`). `scripts/check-version.ps1`
 fails the build if the .csproj, `AppVersion.cs` or installer disagree with it.

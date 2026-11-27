@@ -11,6 +11,21 @@ if ([string]::IsNullOrEmpty($info.FileVersion)) { throw "Build failed: exe has n
 Write-Host "Build OK: $exe ($($info.FileVersion))"
 Get-FileHash $exe -Algorithm SHA256 | Format-List
 
+# Native messaging host (Edge/Chrome extension bridge) — plain .NET 8
+# console app, framework-dependent (the .NET 8 desktop runtime is already
+# bundled above), published for win-x64 so the installer can ship it.
+dotnet publish src\NativeHost\OutlookAccountManager.NativeHost\OutlookAccountManager.NativeHost.csproj -c Release -r win-x64 --self-contained false -o src\NativeHost\OutlookAccountManager.NativeHost\bin\Release\net8.0\publish
+$hostExe = 'src\NativeHost\OutlookAccountManager.NativeHost\bin\Release\net8.0\publish\OutlookAccountManager.NativeHost.exe'
+if (-not (Test-Path $hostExe)) { throw "Native host build failed: exe not found at $hostExe" }
+Write-Host "Native host OK: $hostExe"
+
+# Browser extension (Edge/Chrome, MV3) — shipped by the installer as-is
+# next to the exe ({app}\extension). The .iss reads it straight from the
+# repo-root extension\ folder; fail here if it is missing or incomplete.
+$extManifest = Join-Path $root 'extension\manifest.json'
+if (-not (Test-Path $extManifest)) { throw "Extension missing: $extManifest not found" }
+Write-Host "Extension OK: $extManifest"
+
 # .NET 8.0 Desktop Runtime (x64) — bundled INSIDE the installer so the user
 # never has to download it separately. Downloaded at build time from the
 # official Microsoft builds host (never committed to the repo — 58 MB).

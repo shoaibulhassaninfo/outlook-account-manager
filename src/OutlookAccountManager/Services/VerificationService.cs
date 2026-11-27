@@ -15,15 +15,15 @@ public sealed class VerificationService
 
     public string StatusText => State switch
     {
-        VerificationState.None => "No verification pending.",
-        VerificationState.WaitingCaptcha => "Waiting for CAPTCHA - complete it in the browser window, then press Resume.",
-        VerificationState.WaitingPhone => "Waiting for phone verification - complete it in the browser window, then press Resume.",
-        VerificationState.WaitingOtp => "Waiting for OTP - enter the code in the browser window, then press Resume.",
-        VerificationState.WaitingRecoveryEmail => "Waiting for recovery email verification - complete it, then press Resume.",
-        VerificationState.WaitingSecurityConfirmation => "Waiting for security confirmation - complete it, then press Resume.",
-        VerificationState.Completed => "Verification completed.",
-        VerificationState.LoginSuccessful => "Login successful.",
-        VerificationState.LoginFailed => "Login failed - check the message and retry.",
+        VerificationState.None => L.T("Verify_None"),
+        VerificationState.WaitingCaptcha => L.T("Verify_Captcha"),
+        VerificationState.WaitingPhone => L.T("Verify_Phone"),
+        VerificationState.WaitingOtp => L.T("Verify_Otp"),
+        VerificationState.WaitingRecoveryEmail => L.T("Verify_Recovery"),
+        VerificationState.WaitingSecurityConfirmation => L.T("Verify_Security"),
+        VerificationState.Completed => L.T("Verify_Completed"),
+        VerificationState.LoginSuccessful => L.T("Verify_LoginOk"),
+        VerificationState.LoginFailed => L.T("Verify_LoginFail"),
         _ => State.ToString()
     };
 

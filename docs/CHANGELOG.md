@@ -1,5 +1,85 @@
 # Changelog
 
+## v0.04 — 2026-11-27 (same-to-same design + full auto-fill + Edge/Chrome extension + 4 languages + batch bulk + IP modes + fast update download)
+- **Design 100% same-to-same, tab by tab (the 0.03 verdict, fixed):** all 10
+  center pages were REBUILT from the approved light-blue HTML design —
+  layout, cards, sections, order, buttons, table columns, stat cards —
+  not recolored. Dashboard (4 stat cards + banner + accounts table +
+  Quick Access tiles + Create/Export/Log cards), Account Manager (toolbar
+  with search/filter/sort/browser + checkbox column + status pills),
+  Add Account, Create Account (bulk queue card + eye toggles), Multi-Window,
+  Browser Options (detected browsers + defaults + IP Mode + Extension card),
+  Emulator (Coming Soon placeholder), Export (settings + preview + recent),
+  Logs (filter/date/search + level pills), Settings (5 pill sub-tabs).
+  Old layouts removed entirely. Sidebar + right rail unchanged.
+- **Auto-fill full flow (built-in browser):** the 0.03 engine only filled
+  on NavigationCompleted, so it stopped after the email step (Microsoft's
+  signup is a SPA — steps change by DOM swap, not navigation). 0.04 runs a
+  2-second poll with a step-aware script: email → auto-Next → password →
+  auto-Next → first/last name → auto-Next → date of birth → done. Every
+  value is verified by read-back before Next is clicked; resilient fallback
+  selectors per field; everything in try/catch. STOPS only at CAPTCHA /
+  phone / OTP (amber banner "CAPTCHA complete karo, phir Resume dabao" +
+  Resume continues from the same step). Built-in browser improved: tab
+  strip (close + new tab), toolbar (back/forward/refresh/home), address
+  bar, loading bar, status line ("Step 2/4: Password bhar raha hoon..."),
+  "Auto-fill: ON" pill + Pause/Resume, light theme.
+- **False "email failed" fixed:** the old Test Login dialog asked "did the
+  mailbox open?" IMMEDIATELY after opening the login page — answering No
+  marked the account Failed and logged "Login failed". Now the question is
+  asked only when the browser window closes (built-in) or on Resume
+  (external). A step advancing is never a failure; page errors are shown
+  as text only.
+- **Username "already taken" auto-retry:** after Next, the flow watches
+  for a taken/not-available error (~1.5–2s); on a hit it tries a free
+  variant (base + random digits / "." + digits / "_" + digits / year,
+  inside Outlook rules), max 5 attempts. The accepted variant becomes the
+  final username and the account record / queue entry / form is updated
+  from it. After 5 attempts the flow pauses and asks for a manual
+  username. Works in the built-in browser, the extension, and the bulk
+  queue.
+- **Extension (Edge + Chrome, Manifest V3):** `extension/` (manifest 0.4.0,
+  content.js, background.js, icons) with the same step-aware fill logic,
+  CAPTCHA/phone/OTP pause with banner + Resume, and the same taken-retry.
+  Native Messaging host (`src/NativeHost/OutlookAccountManager.NativeHost`)
+  hands the pending fill to the extension; the installer registers the
+  host manifests for Chrome + Edge, and Browser Options has a "Register
+  Extension Host" button + status + install guide. Auto-attach: once
+  loaded, it is active on every matching Microsoft page. Firefox is NOT
+  in 0.04.
+- **Languages (4):** English (default), Roman Urdu (Latin script — never
+  Urdu script), Bengali, Spanish. Full UI translated via
+  Strings.{en,ur,bn,es}.xaml + LanguageService; Settings → General →
+  Language dropdown; applies live on save (no restart needed).
+- **Bulk parallel — BATCH model:** "Ek saath kitne accounts" selector
+  (2/3/4/5, default 2). Start opens the selected N windows/tabs ALL AT
+  ONCE and they all create in parallel. When one finishes, NO next one
+  starts — remaining entries stay Pending for the next Start press.
+  Multiple Creating rows + progress; CAPTCHA pauses per window, others
+  keep going. Low Resource Mode caps concurrency at 2. External-browser
+  entries in one batch are staggered by 4s (one shared pending-fill file).
+- **IP / Proxy selection:** Browser Options → "IP Mode": System IP
+  (default), Apni Proxy (host/port/user/pass — password in Windows
+  Credential Manager), Free IP (public free proxy lists, random country
+  USA/UK/Bangladesh/India, Pakistan excluded; fetch + filter + test, the
+  working one is used; active IP + country shown; fallback to System IP
+  with a clear message). Applies to the built-in browser (WebView2
+  per-profile) and external browsers (--proxy-server). Per-account
+  override on the Create form and every bulk queue entry. Honest limit:
+  free proxies are often slow/dead and Microsoft may flag signups from
+  them — no guarantee; System IP or your own proxy is the reliable route.
+- **Update download — fast + beautiful (item 11):** the old downloader
+  shared the API client's 30-second timeout, which cancels a ~71 MB
+  download at 1–2 MB/s mid-way, and reported progress to the UI thread on
+  every 80 KB chunk. 0.04 uses a dedicated download client (15-minute
+  timeout, no system proxy unless the user configured one), a 128 KB
+  buffer, async streaming and throttled progress (~5/sec). The download
+  now runs inside the same Update window with a big progress bar, %,
+  MB downloaded / total, speed (MB/s), ETA and a Cancel button — no plain
+  popup. SHA256 check unchanged.
+- **Version 0.04** everywhere (VERSION, csproj 0.04/0.4.0.0, AppVersion,
+  installer, smoke test, Build-Windows.bat, README).
+
 ## v0.03 — 2026-11-27 (Outlook Automation light design + bulk create + auto-fill)
 - **Full light theme (approved design, 100%):** the app is now the light
   blue / white "Outlook Automation" design Shoaib approved — blue gradient

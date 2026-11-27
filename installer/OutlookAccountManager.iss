@@ -1,11 +1,11 @@
 ; Outlook Account Manager - Inno Setup installer
-; Version source of truth: VERSION file at repo root (0.03).
+; Version source of truth: VERSION file at repo root (0.04).
 ; scripts/check-version.ps1 fails the build if this AppVersion disagrees.
 ; Version scheme: 0.01, 0.02, 0.03... (+0.01 per update/feature) — the
-; 0.03 bump: Outlook Automation light design + bulk create + auto-fill (see CHANGELOG).
+; 0.04 bump: same-to-same light design + full auto-fill + Edge/Chrome extension + 4 languages + batch bulk + IP modes + fast update download (see CHANGELOG).
 #define MyAppName "Outlook Automation Tool"
 #define MyAppShortName "Outlook AM"
-#define MyAppVersion "0.03"
+#define MyAppVersion "0.04"
 #define MyAppPublisher "Shoaib Azeez"
 #define MyAppExeName "OutlookAccountManager.exe"
 ; .NET 8.0 Desktop Runtime (x64), bundled INSIDE this installer so the user
@@ -46,6 +46,21 @@ Source: "..\src\OutlookAccountManager\bin\Release\net8.0-windows\publish\*"; Des
 ; by PrepareToInstall (below) and deleted after the install finishes.
 ; It is NOT copied into the app folder.
 Source: "{#DotNetRuntimeExe}"; DestDir: "{tmp}"; Flags: deleteafterinstall
+; Native messaging host (Edge/Chrome extension bridge) — whole publish
+; output (exe + dll + runtimeconfig), next to the main exe.
+Source: "..\src\NativeHost\OutlookAccountManager.NativeHost\bin\Release\net8.0\publish\*"; DestDir: "{app}\NativeHost"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Host manifest template — installed then rewritten by [Code] below with
+; the real installed exe path (allowed_origins stays empty until the
+; extension ID is known; see RegisterHost in the app).
+Source: "com.outlookaccountmanager.host.json"; DestDir: "{app}\NativeHost"; Flags: ignoreversion
+; Browser extension (Edge/Chrome, MV3) — loaded unpacked from here.
+Source: "..\extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Registry]
+; Native messaging host registration (Chrome + Edge). The manifest itself
+; is rewritten with the real exe path by [Code] at the end of the install.
+Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.outlookaccountmanager.host"; ValueType: string; ValueName: ""; ValueData: "{app}\NativeHost\com.outlookaccountmanager.host.json"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.outlookaccountmanager.host"; ValueType: string; ValueName: ""; ValueData: "{app}\NativeHost\com.outlookaccountmanager.host.json"; Flags: uninsdeletekey
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
@@ -53,6 +68,10 @@ Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Icon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; Native host --register as a fallback after install (best effort — the
+; [Registry] entries above already register it; a failure here must not
+; fail the install, so it runs hidden and its exit code is ignored).
+Filename: "{app}\NativeHost\OutlookAccountManager.NativeHost.exe"; Parameters: "--register"; Flags: runhidden
 
 [Code]
 function InitializeSetup(): Boolean;
@@ -133,6 +152,41 @@ begin
     Result := True;
     Exit;
   end;
+end;
+
+// Writes the native-messaging host manifest with the REAL installed exe
+// path (the template file installed by [Files] only has a placeholder).
+// allowed_origins stays empty here — the extension ID is unknown until
+// the extension is loaded unpacked; the app's Register button (or the
+// host exe --register --extension-id <id>) fills it in afterwards.
+// Best effort: a failure is logged, never aborts the install.
+procedure WriteNativeHostManifest();
+var
+  ManifestPath: String;
+  ExePath: String;
+  Json: String;
+begin
+  ManifestPath := ExpandConstant('{app}\NativeHost\com.outlookaccountmanager.host.json');
+  ExePath := ExpandConstant('{app}\NativeHost\OutlookAccountManager.NativeHost.exe');
+  // JSON needs backslashes escaped.
+  ExePath := StringChange(ExePath, '\', '\\');
+  Json := '{' + #13#10 +
+    '  "name": "com.outlookaccountmanager.host",' + #13#10 +
+    '  "description": "Outlook Account Manager native messaging host",' + #13#10 +
+    '  "path": "' + ExePath + '",' + #13#10 +
+    '  "type": "stdio",' + #13#10 +
+    '  "allowed_origins": []' + #13#10 +
+    '}';
+  if SaveStringToFile(ManifestPath, Json, False) then
+    Log('Native host manifest written: ' + ManifestPath)
+  else
+    Log('WARNING: could not write native host manifest: ' + ManifestPath);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    WriteNativeHostManifest();
 end;
 
 // Runs before any app file is installed. If the .NET 8.0 Desktop Runtime

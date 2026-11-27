@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace OutlookAccountManager.Services;
@@ -24,6 +25,18 @@ public sealed class UpdateInfo
 /// (shoaibulhassaninfo/outlook-account-manager) — no other source, ever.
 /// Polite by design: at most once per configured interval, never hammering.
 /// </summary>
+/// <summary>Rich download progress: bytes, percent, smoothed speed and ETA.</summary>
+public sealed class DownloadProgress
+{
+    public long BytesRead { get; set; }
+    public long? TotalBytes { get; set; }
+    public int Percent { get; set; }
+    /// <summary>Smoothed download speed, bytes per second (0 while unknown).</summary>
+    public double SpeedBytesPerSec { get; set; }
+    /// <summary>Estimated time left; null while the speed or total is unknown.</summary>
+    public TimeSpan? Eta { get; set; }
+}
+
 public sealed class UpdateService
 {
     public const string Owner = "shoaibulhassaninfo";
@@ -34,6 +47,38 @@ public sealed class UpdateService
     {
         Timeout = TimeSpan.FromSeconds(30)
     };
+
+    // Download client: a 71 MB installer at 1-2 MB/s needs 35-70 s, so the
+    // 30 s timeout of the API client would cancel it mid-download. The
+    // download gets its own client with a generous 15-minute timeout and
+    // NO system proxy — a proxy is used only when the user configured one
+    // in the app (passed in as proxyArg). Redirects are followed by default.
+    private static readonly HttpClient DownloadHttp = CreateDownloadClient(null);
+
+    private static HttpClient CreateDownloadClient(string? proxyArg)
+    {
+        HttpClient client;
+        if (string.IsNullOrWhiteSpace(proxyArg))
+        {
+            client = new HttpClient(new HttpClientHandler { UseProxy = false })
+            {
+                Timeout = TimeSpan.FromMinutes(15)
+            };
+        }
+        else
+        {
+            client = new HttpClient(new HttpClientHandler
+            {
+                UseProxy = true,
+                Proxy = new System.Net.WebProxy(proxyArg)
+            })
+            {
+                Timeout = TimeSpan.FromMinutes(15)
+            };
+        }
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OutlookAccountManager", AppVersion.Current));
+        return client;
+    }
 
     static UpdateService()
     {
@@ -90,38 +135,99 @@ public sealed class UpdateService
         return info;
     }
 
-    public async Task<string> DownloadUpdateAsync(UpdateInfo info, IProgress<int>? progress = null)
+    /// <summary>
+    /// Downloads the installer with async streaming. Fixes the old slow
+    /// download: the old code shared the API client's 30-second timeout
+    /// (which cancels a ~71 MB download at 1-2 MB/s mid-way), and reported
+    /// progress to the UI thread on EVERY 80 KB chunk. This version uses a
+    /// dedicated client with a 15-minute timeout, a 128 KB buffer, and
+    /// throttled progress (max ~5 reports/sec, or every 512 KB) with a
+    /// smoothed speed + ETA. SHA256 is still verified afterwards.
+    /// proxyArg: the app's configured proxy ("host:port" or with
+    /// credentials) — null means direct, no proxy. Never throws for a
+    /// cancelled download: OperationCanceledException propagates.
+    /// </summary>
+    public async Task<string> DownloadUpdateAsync(UpdateInfo info,
+        IProgress<DownloadProgress>? progress = null,
+        string? proxyArg = null,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(info.DownloadUrl) || string.IsNullOrEmpty(info.FileName))
             throw new InvalidOperationException("No installer download link in the latest release.");
         var dest = Path.Combine(Path.GetTempPath(), info.FileName);
-        using var response = await Http.GetAsync(info.DownloadUrl, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-        var total = response.Content.Headers.ContentLength;
-        await using var stream = await response.Content.ReadAsStreamAsync();
-        await using var file = File.Create(dest);
-        var buffer = new byte[81920];
-        long read = 0; int n;
-        while ((n = await stream.ReadAsync(buffer)) > 0)
+        HttpClient client = DownloadHttp;
+        bool ownClient = false;
+        if (!string.IsNullOrWhiteSpace(proxyArg))
         {
-            await file.WriteAsync(buffer.AsMemory(0, n));
-            read += n;
-            if (total.HasValue && total.Value > 0) progress?.Report((int)(read * 100 / total.Value));
+            client = CreateDownloadClient(proxyArg);
+            ownClient = true;
         }
-        if (total.HasValue && new FileInfo(dest).Length != total.Value)
-            throw new InvalidOperationException("Download incomplete — file size does not match the release.");
-        if (!string.IsNullOrEmpty(info.Sha256))
+        try
         {
-            using var sha = SHA256.Create();
-            await using var f = File.OpenRead(dest);
-            var hash = Convert.ToHexString(await sha.ComputeHashAsync(f)).ToLowerInvariant();
-            if (hash != info.Sha256)
+            using var response = await client.GetAsync(info.DownloadUrl,
+                HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var total = response.Content.Headers.ContentLength;
+            await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            await using var file = File.Create(dest);
+            var buffer = new byte[128 * 1024];
+            long read = 0; int n;
+            var started = DateTime.UtcNow;
+            var lastReport = started;
+            long lastReportedBytes = 0;
+            double speedEma = 0;
+            void Report(bool force)
             {
-                try { File.Delete(dest); } catch { }
-                throw new InvalidOperationException("Download failed the hash check — file deleted, update cancelled.");
+                if (progress == null) return;
+                var now = DateTime.UtcNow;
+                var elapsed = (now - lastReport).TotalSeconds;
+                // Throttle: ~5/sec max, or every 512 KB, or forced (done).
+                if (!force && elapsed < 0.2 && read - lastReportedBytes < 512 * 1024) return;
+                if (elapsed > 0)
+                {
+                    double instant = (read - lastReportedBytes) / elapsed;
+                    speedEma = speedEma <= 0 ? instant : speedEma * 0.7 + instant * 0.3;
+                }
+                lastReport = now;
+                lastReportedBytes = read;
+                TimeSpan? eta = null;
+                if (total.HasValue && total.Value > 0 && speedEma > 0)
+                    eta = TimeSpan.FromSeconds((total.Value - read) / speedEma);
+                progress.Report(new DownloadProgress
+                {
+                    BytesRead = read,
+                    TotalBytes = total,
+                    Percent = total.HasValue && total.Value > 0 ? (int)(read * 100 / total.Value) : 0,
+                    SpeedBytesPerSec = speedEma,
+                    Eta = eta
+                });
             }
+            while ((n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+            {
+                await file.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                read += n;
+                Report(force: false);
+            }
+            Report(force: true);
+            if (total.HasValue && new FileInfo(dest).Length != total.Value)
+                throw new InvalidOperationException("Download incomplete — file size does not match the release.");
+            if (!string.IsNullOrEmpty(info.Sha256))
+            {
+                using var sha = SHA256.Create();
+                await using var f = File.OpenRead(dest);
+                var hash = Convert.ToHexString(await sha.ComputeHashAsync(f, ct).ConfigureAwait(false)).ToLowerInvariant();
+                if (hash != info.Sha256)
+                {
+                    try { File.Delete(dest); } catch { }
+                    throw new InvalidOperationException("Download failed the hash check — file deleted, update cancelled.");
+                }
+            }
+            return dest;
         }
-        return dest;
+        finally
+        {
+            if (ownClient) client.Dispose();
+        }
     }
 
     /// <summary>Starts the installer and closes this app so the in-place upgrade can replace files.</summary>

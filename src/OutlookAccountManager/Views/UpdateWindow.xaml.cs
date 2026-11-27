@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -9,24 +11,28 @@ namespace OutlookAccountManager.Views;
 /// <summary>
 /// Roman Urdu update prompt. "Baad Mein" never forces anything — the app
 /// reminds again after the configured interval or on next startup.
+/// Download progress lives inside this same window (big bar, %, MB down /
+/// total, speed + ETA, Cancel) — no separate plain popup.
 /// </summary>
 public partial class UpdateWindow : Window
 {
     private readonly UpdateInfo _info;
     private readonly UpdateService _updates;
     private readonly Action _onLater;
+    private readonly string? _proxyArg;
     private string? _downloadedPath;
     private DispatcherTimer? _countdown;
     private int _secondsLeft;
+    private CancellationTokenSource? _downloadCts;
 
-    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater)
+    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater, string? proxyArg = null)
     {
         _info = info;
         _updates = updates;
         _onLater = onLater;
+        _proxyArg = proxyArg;
         InitializeComponent();
-        BodyText.Text = "Outlook Account Manager ka naya version v" + info.LatestVersion +
-            " aa gaya hai (aap ke paas v" + AppVersion.Current + " hai). Update kar lein?";
+        BodyText.Text = L.T("Upd_BodyFmt", info.LatestVersion, AppVersion.Current);
         NotesText.Text = string.IsNullOrWhiteSpace(info.Notes) ? "" : info.Notes;
     }
 
@@ -34,27 +40,51 @@ public partial class UpdateWindow : Window
     {
         if (_downloadedPath == null)
         {
-            // Stage 1: download the installer.
+            // Stage 1: download the installer (in this same window).
             PrimaryBtn.IsEnabled = false;
             LaterBtn.IsEnabled = false;
-            DownloadBar.Visibility = Visibility.Visible;
-            StatusText.Text = "Download ho raha hai...";
+            CancelBtn.Visibility = Visibility.Visible;
+            DownloadPanel.Visibility = Visibility.Visible;
+            DownloadBar.Value = 0;
+            PercentText.Text = "0%";
+            SizeText.Text = L.T("Upd_DownloadedFmt", FormatSize(0), "?");
+            SpeedText.Text = "";
+            StatusText.Text = L.T("Upd_Downloading");
+            _downloadCts = new CancellationTokenSource();
             try
             {
-                var progress = new Progress<int>(p => DownloadBar.Value = p);
-                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress);
+                var progress = new Progress<DownloadProgress>(p =>
+                {
+                    DownloadBar.Value = p.Percent;
+                    PercentText.Text = p.Percent + "%";
+                    SizeText.Text = L.T("Upd_DownloadedFmt", FormatSize(p.BytesRead),
+                        p.TotalBytes.HasValue ? FormatSize(p.TotalBytes.Value) : "?");
+                    SpeedText.Text = p.SpeedBytesPerSec > 0
+                        ? (p.Eta.HasValue
+                            ? L.T("Upd_SpeedEtaFmt", FormatSpeed(p.SpeedBytesPerSec), FormatEta(p.Eta.Value))
+                            : FormatSpeed(p.SpeedBytesPerSec))
+                        : "";
+                });
+                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress, _proxyArg, _downloadCts.Token);
                 DownloadBar.Value = 100;
-                StatusText.Text = "Download ho gaya. Install karne ke liye app band hogi aur installer khul jayega.";
-                PrimaryBtn.Content = "Abhi Install Karo";
+                PercentText.Text = "100%";
+                CancelBtn.Visibility = Visibility.Collapsed;
+                DownloadPanel.Visibility = Visibility.Collapsed;
+                StatusText.Text = L.T("Upd_Downloaded");
+                PrimaryBtn.Content = L.T("Upd_InstallNow");
                 PrimaryBtn.IsEnabled = true;
                 LaterBtn.IsEnabled = true;
                 StartCountdown();
             }
+            catch (OperationCanceledException)
+            {
+                ResetDownloadUi();
+                StatusText.Text = L.T("Upd_Cancelled");
+            }
             catch (Exception ex)
             {
-                StatusText.Text = "Update nahi ho saka: " + ex.Message;
-                PrimaryBtn.IsEnabled = true;
-                LaterBtn.IsEnabled = true;
+                ResetDownloadUi();
+                StatusText.Text = L.T("Upd_FailedFmt", ex.Message);
             }
             return;
         }
@@ -64,10 +94,50 @@ public partial class UpdateWindow : Window
         UpdateService.LaunchInstallerAndExit(_downloadedPath);
     }
 
+    private void ResetDownloadUi()
+    {
+        _downloadCts?.Dispose();
+        _downloadCts = null;
+        CancelBtn.Visibility = Visibility.Collapsed;
+        DownloadPanel.Visibility = Visibility.Collapsed;
+        PrimaryBtn.IsEnabled = true;
+        LaterBtn.IsEnabled = true;
+    }
+
+    private void CancelBtn_Click(object s, RoutedEventArgs e)
+    {
+        try { _downloadCts?.Cancel(); } catch { }
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        if (bytes >= 1024 * 1024)
+            return (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+        if (bytes >= 1024)
+            return (bytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB";
+        return bytes + " B";
+    }
+
+    private static string FormatSpeed(double bytesPerSec)
+    {
+        if (bytesPerSec >= 1024 * 1024)
+            return (bytesPerSec / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
+        if (bytesPerSec >= 1024)
+            return (bytesPerSec / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB/s";
+        return ((long)bytesPerSec) + " B/s";
+    }
+
+    private static string FormatEta(TimeSpan eta)
+    {
+        if (eta.TotalHours >= 1)
+            return ((int)eta.TotalHours) + ":" + eta.Minutes.ToString("00", CultureInfo.InvariantCulture);
+        return eta.Minutes.ToString("00", CultureInfo.InvariantCulture) + ":" + eta.Seconds.ToString("00", CultureInfo.InvariantCulture);
+    }
+
     private void StartCountdown()
     {
         _secondsLeft = 10;
-        CountdownText.Text = "Installer 10 second mein khud khul jayega. Rokna ho to 'Baad Mein' dabayen.";
+        CountdownText.Text = L.T("Upd_CountdownFmt", 10);
         _countdown = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _countdown.Tick += (_, _) =>
         {
@@ -77,7 +147,7 @@ public partial class UpdateWindow : Window
                 StopCountdown();
                 if (_downloadedPath != null) UpdateService.LaunchInstallerAndExit(_downloadedPath);
             }
-            else CountdownText.Text = "Installer " + _secondsLeft + " second mein khud khul jayega. Rokna ho to 'Baad Mein' dabayen.";
+            else CountdownText.Text = L.T("Upd_CountdownFmt", _secondsLeft);
         };
         _countdown.Start();
     }
@@ -92,6 +162,7 @@ public partial class UpdateWindow : Window
     private void LaterBtn_Click(object s, RoutedEventArgs e)
     {
         StopCountdown();
+        try { _downloadCts?.Cancel(); } catch { }
         _onLater();
         Close();
     }

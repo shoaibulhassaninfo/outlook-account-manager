@@ -83,6 +83,16 @@ public sealed class DatabaseService
                 InstanceId TEXT PRIMARY KEY, AccountEmail TEXT NOT NULL);
             """;
         cmd.ExecuteNonQuery();
+        // v0.04 migration: per-account IP mode override. Defensive — on a
+        // database that already has the column this throws "duplicate column
+        // name", which is the success case, so it is swallowed.
+        try
+        {
+            using var mig = c.CreateCommand();
+            mig.CommandText = "ALTER TABLE Accounts ADD COLUMN IpMode TEXT NOT NULL DEFAULT '';";
+            mig.ExecuteNonQuery();
+        }
+        catch { }
     }
 
     public List<Account> GetAccounts()
@@ -90,7 +100,7 @@ public sealed class DatabaseService
         var list = new List<Account>();
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword FROM Accounts ORDER BY ClientName, AccountName";
+        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword,IpMode FROM Accounts ORDER BY ClientName, AccountName";
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
@@ -103,7 +113,8 @@ public sealed class DatabaseService
                 LastAccessed = r.IsDBNull(9) ? null : DateTime.Parse(r.GetString(9)),
                 Status = (LoginStatus)r.GetInt32(10),
                 AssignedEmulator = r.IsDBNull(11) ? null : r.GetString(11),
-                HasStoredPassword = r.GetInt32(12) == 1
+                HasStoredPassword = r.GetInt32(12) == 1,
+                IpMode = r.IsDBNull(13) ? "" : r.GetString(13)
             });
         }
         return list;
@@ -113,12 +124,13 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp); SELECT last_insert_rowid();";
+        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword,IpMode) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp,$ip); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
         cmd.Parameters.AddWithValue("$re", a.RecoveryEmail); cmd.Parameters.AddWithValue("$ca", a.CreatedAt.ToString("o"));
         cmd.Parameters.AddWithValue("$st", (int)a.Status); cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
+        cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
@@ -126,7 +138,7 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp WHERE Id=$id";
+        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp,IpMode=$ip WHERE Id=$id";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
@@ -135,6 +147,7 @@ public sealed class DatabaseService
         cmd.Parameters.AddWithValue("$st", (int)a.Status);
         cmd.Parameters.AddWithValue("$ae", (object?)a.AssignedEmulator ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
+        cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
         cmd.Parameters.AddWithValue("$id", a.Id);
         cmd.ExecuteNonQuery();
     }

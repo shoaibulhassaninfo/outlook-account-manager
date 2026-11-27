@@ -1,0 +1,1 @@
+{"allowed_origins":[],"description":"Outlook Account Manager native messaging host","name":"com.outlookaccountmanager.host","path":"REPLACE_WITH_INSTALLED_PATH","type":"stdio"}

@@ -1,20 +1,57 @@
 <Window x:Class="OutlookAccountManager.Views.UpdateWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Update" Width="460" Height="360" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Title="{DynamicResource Upd_Title}" Width="480" Height="470" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
-  <StackPanel Margin="20">
-    <TextBlock x:Name="TitleText" Text="Update aa gayi hai" FontSize="20" FontWeight="SemiBold"/>
-    <TextBlock x:Name="BodyText" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{StaticResource MutedBrush}"/>
-    <ScrollViewer MaxHeight="90" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
-      <TextBlock x:Name="NotesText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="64"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+    <!-- Blue gradient header, like the app header -->
+    <Border Background="{StaticResource HeaderGradient}">
+      <Grid Margin="20,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Width="40" Height="40" CornerRadius="20" Background="#33FFFFFF" BorderBrush="#40FFFFFF" BorderThickness="1" VerticalAlignment="Center">
+          <TextBlock Text="⟳" FontSize="20" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="{DynamicResource Upd_TitleText}" FontSize="17" FontWeight="SemiBold" Foreground="White"/>
+          <TextBlock Text="Outlook Account Manager" FontSize="12" Foreground="#CCFFFFFF"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="20,16,20,16">
+        <TextBlock x:Name="BodyText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"/>
+        <ScrollViewer MaxHeight="80" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto">
+          <TextBlock x:Name="NotesText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+        </ScrollViewer>
+        <!-- Download progress panel: big bar, %, MB down/total, speed + ETA -->
+        <Border x:Name="DownloadPanel" Style="{StaticResource CardBorderStyle}" Margin="0,14,0,0" Visibility="Collapsed">
+          <StackPanel>
+            <Grid>
+              <TextBlock Text="{DynamicResource Upd_Downloading}" FontSize="14" FontWeight="SemiBold"/>
+              <TextBlock x:Name="PercentText" Text="0%" FontSize="16" FontWeight="Bold" Foreground="#0F6CBD" HorizontalAlignment="Right"/>
+            </Grid>
+            <ProgressBar x:Name="DownloadBar" Height="16" Minimum="0" Maximum="100" Margin="0,10,0,0"/>
+            <Grid Margin="0,8,0,0">
+              <TextBlock x:Name="SizeText" Text="0 MB / ?" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+              <TextBlock x:Name="SpeedText" Text="" FontSize="12" FontWeight="SemiBold" Foreground="#0F6CBD" HorizontalAlignment="Right"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{StaticResource AmberBrush}"/>
+        <TextBlock x:Name="CountdownText" Text="" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}"/>
+        <StackPanel Orientation="Horizontal" Margin="0,18,0,0" HorizontalAlignment="Right">
+          <Button x:Name="CancelBtn" Content="{DynamicResource Upd_Cancel}" Width="110" Height="36" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="CancelBtn_Click" Visibility="Collapsed"/>
+          <Button x:Name="LaterBtn" Content="{DynamicResource Upd_Later}" Width="120" Height="36" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="LaterBtn_Click"/>
+          <Button x:Name="PrimaryBtn" Content="{DynamicResource Upd_Now}" Width="150" Height="36" Style="{StaticResource PrimaryButton}" Click="PrimaryBtn_Click"/>
+        </StackPanel>
+      </StackPanel>
     </ScrollViewer>
-    <ProgressBar x:Name="DownloadBar" Height="8" Minimum="0" Maximum="100" Margin="0,14,0,0" Visibility="Collapsed"/>
-    <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{StaticResource AmberBrush}"/>
-    <TextBlock x:Name="CountdownText" Text="" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource MutedBrush}"/>
-    <StackPanel Orientation="Horizontal" Margin="0,18,0,0" HorizontalAlignment="Right">
-      <Button x:Name="LaterBtn" Content="Baad Mein" Width="120" Height="36" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="LaterBtn_Click"/>
-      <Button x:Name="PrimaryBtn" Content="Abhi Update Karo" Width="150" Height="36" Style="{StaticResource PrimaryButton}" Click="PrimaryBtn_Click"/>
-    </StackPanel>
-  </StackPanel>
+  </Grid>
 </Window>

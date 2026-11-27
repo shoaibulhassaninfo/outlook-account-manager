@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OutlookAccountManager", "src\OutlookAccountManager\OutlookAccountManager.csproj", "{A1B2C3D4-1111-4222-8333-444455556666}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OutlookAccountManager.NativeHost", "src\NativeHost\OutlookAccountManager.NativeHost\OutlookAccountManager.NativeHost.csproj", "{5B40B153-FA88-4DED-9134-05A76CE94683}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -14,5 +16,9 @@ Global
 		{A1B2C3D4-1111-4222-8333-444455556666}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-1111-4222-8333-444455556666}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B2C3D4-1111-4222-8333-444455556666}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5B40B153-FA88-4DED-9134-05A76CE94683}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B40B153-FA88-4DED-9134-05A76CE94683}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B40B153-FA88-4DED-9134-05A76CE94683}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B40B153-FA88-4DED-9134-05A76CE94683}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

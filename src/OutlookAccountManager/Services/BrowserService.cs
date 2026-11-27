@@ -51,7 +51,11 @@ public sealed class BrowserService
 
     // Opens one account in its own profile. Returns the started process
     // (null for the built-in browser, which is an in-app WebView2 window).
-    public Process? OpenAccount(Account a, string url, List<BrowserWindowInfo> running)
+    // proxyArg is "--proxy-server" value ("host:port" or
+    // "http://user:pass@host:port"); Chromium browsers (Edge/Chrome) take it
+    // as a launch arg. Firefox has no --proxy-server CLI flag, so a proxy
+    // cannot be applied to Firefox from here — it opens without one.
+    public Process? OpenAccount(Account a, string url, List<BrowserWindowInfo> running, string? proxyArg = null)
     {
         if (a.Browser == "BuiltIn") return null; // handled by BrowserWindow (WebView2)
         var installed = DetectInstalled();
@@ -60,10 +64,13 @@ public sealed class BrowserService
         if (browser == null)
             throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
         var profile = ProfileDirFor(a);
+        var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
+            ? $" --proxy-server=\"{proxyArg}\""
+            : "";
         var args = browser.Kind switch
         {
             "Firefox" => $"-profile \"{profile}\" -new-window \"{url}\"",
-            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\""
+            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\"{proxy}"
         };
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
         Process proc;

@@ -16,6 +16,14 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
+        // Language (v0.04): apply the saved language before the main window
+        // shows. Falls back to English if the setting or dictionary is missing.
+        try
+        {
+            var settings = new SettingsService();
+            LanguageService.Apply(LanguageService.CodeForDisplay(settings.Current.Language));
+        }
+        catch { LanguageService.Apply("en"); }
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex)
@@ -41,12 +49,10 @@ public partial class App : System.Windows.Application
         CrashLog.Write(context, ex);
         var details = CrashLog.FormatChain(ex);
         if (details.Length > 2000)
-            details = details.Substring(0, 2000) + "\n... (poori detail crash.log me hai)";
+            details = details.Substring(0, 2000) + "\n" + L.T("Crash_Truncated");
         System.Windows.MessageBox.Show(
-            "App me ek ghalti aa gayi hai:\n\n" + details +
-            "\n\nPoori detail is file me likh di gayi hai:\n" + CrashLog.LogPath +
-            "\nAgar ye dobara ho to ye file bhej dein, is se asal wajah pata chalegi.",
-            "Outlook Account Manager — Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            L.T("Crash_BodyFmt", details, CrashLog.LogPath),
+            L.T("Crash_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
         // The process must NOT stay alive behind the dialog: on CI the
         // dialog is never dismissed, so a crashed app looked like a healthy
         // running one and the smoke test passed it. A crash is a crash —

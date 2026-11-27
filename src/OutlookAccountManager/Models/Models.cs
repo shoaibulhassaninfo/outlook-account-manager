@@ -25,6 +25,37 @@ public sealed class Account
     public LoginStatus Status { get; set; } = LoginStatus.LoginRequired;
     public string? AssignedEmulator { get; set; }
     public bool HasStoredPassword { get; set; }
+    // Per-account IP mode override (0.04): "" = use the global IP Mode setting;
+    // "System" / "Custom" / "Free" override it for this account's browser opens.
+    public string IpMode { get; set; } = "";
+    // UI-only selection (Account Manager checkbox column). NOT stored in
+    // the database — DatabaseService reads/writes explicit columns only.
+    public bool IsSelected { get; set; }
+    // UI display strings for the Account Manager table (approved HTML design).
+    public string BrowserDisplay => (Browser switch
+    {
+        "BuiltIn" => "Built-in", "Edge" => "Edge", "Chrome" => "Chrome", "Firefox" => "Firefox", _ => Browser
+    }) + " • " + BrowserProfile;
+    public string EmulatorDisplay => string.IsNullOrEmpty(AssignedEmulator) ? "—" : AssignedEmulator;
+}
+
+// One row of the Export page "Recent Exports" list.
+public sealed class RecentExportRow
+{
+    public string Icon { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Hint { get; set; } = "";
+    public string FullPath { get; set; } = "";
+}
+
+// One row of the Browser Options "Detected Browsers" list.
+public sealed class BrowserRow
+{
+    public string Icon { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    public string Status { get; set; } = "Installed";
+    public bool AlwaysReady { get; set; }
 }
 
 public sealed class LogEntry
@@ -34,6 +65,16 @@ public sealed class LogEntry
     public string Category { get; set; } = "";
     public string Message { get; set; } = "";
     public string Display => $"{Time:yyyy-MM-dd HH:mm:ss} [{Category}] {Message}";
+    // UI-only level/icon for the Logs page rows (approved HTML design).
+    // Derived from the category — never stored, never a failure verdict.
+    public string Level => Category.Contains("Error", StringComparison.OrdinalIgnoreCase)
+        ? "Error"
+        : Category.Contains("Verification", StringComparison.OrdinalIgnoreCase)
+            || Category.Contains("Warning", StringComparison.OrdinalIgnoreCase) ? "Warning"
+        : Category.Contains("Login Successful", StringComparison.OrdinalIgnoreCase)
+            || Category.Contains("Completed", StringComparison.OrdinalIgnoreCase)
+            || Category.Contains("Started", StringComparison.OrdinalIgnoreCase) ? "Success" : "Info";
+    public string Icon => Level switch { "Success" => "✅", "Warning" => "⚠️", "Error" => "❌", _ => "ℹ️" };
 }
 
 public sealed class BrowserWindowInfo
@@ -96,4 +137,34 @@ public sealed class AppSettings
     public int UpdateCheckIntervalHours { get; set; } = 6;
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
     public DateTime LastUpdateReminderUtc { get; set; } = DateTime.MinValue;
+    // Settings-page fields from the approved HTML design (0.04).
+    public string Language { get; set; } = "English";
+    public string StartupBehaviour { get; set; } = "Dashboard se khule";
+    public bool MinimizeToTray { get; set; } = true;
+    public int MaxConcurrentSessions { get; set; } = 4;
+    public string DefaultExportFormat { get; set; } = "Excel (.xlsx)";
+    public bool AutoExportAfterCreation { get; set; } = true;
+    // Browser Options page fields (0.04).
+    public bool BrowserSeparateProfile { get; set; } = true;
+    public bool BrowserAutoFill { get; set; } = true;
+    public bool BrowserClearCookiesOnClose { get; set; } = false;
+    // IP Mode (0.04): "System" (default, no proxy), "Custom" (own proxy),
+    // "Free" (public free proxy list, tested before use). The custom proxy
+    // PASSWORD is never stored here — it lives in Windows Credential Manager.
+    public string IpMode { get; set; } = "System";
+    public string ProxyHost { get; set; } = "";
+    public int ProxyPort { get; set; } = 0;
+    public string ProxyCountry { get; set; } = "Random";
+    public string ProxyUsername { get; set; } = "";
+    // Last working free proxy found via the Free IP panel ("host:port").
+    public string LastFreeProxy { get; set; } = "";
+    public string LastFreeProxyCountry { get; set; } = "";
+    // Settings > Emulator tab fields (0.04).
+    public bool EmulatorAutoTile { get; set; } = true;
+    public bool EmulatorCloseWithTool { get; set; } = false;
+    // Settings > Export & Security: always write the encrypted (.enc)
+    // credentials file alongside an export (default off).
+    public bool AlwaysEncryptedExport { get; set; } = false;
+    // StartupBehaviour "Last open tab se khule" support (0.04).
+    public string LastOpenTab { get; set; } = "Dashboard";
 }

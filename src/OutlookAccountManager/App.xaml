@@ -4,6 +4,9 @@
              StartupUri="MainWindow.xaml">
   <Application.Resources>
     <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Strings/Strings.en.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
       <!-- ============ Outlook Automation — light blue / white palette (approved by Shoaib, v0.03) ============ -->
       <!-- NOTE: brush key names are kept from the old dark theme so existing
            references keep working; only their VALUES changed to light. -->
@@ -64,9 +67,20 @@
       <SolidColorBrush x:Key="TintOrangeBrush" Color="{StaticResource OrangeTint}"/>
       <SolidColorBrush x:Key="TintPurpleBrush" Color="{StaticResource PurpleTint}"/>
       <LinearGradientBrush x:Key="HeaderGradient" StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#1E5AA8" Offset="0"/>
-        <GradientStop Color="#2E86DE" Offset="1"/>
+        <GradientStop Color="#083B8A" Offset="0"/>
+        <GradientStop Color="#0F6CBD" Offset="0.55"/>
+        <GradientStop Color="#2B8FE8" Offset="1"/>
       </LinearGradientBrush>
+      <!-- Banner gradient (Dashboard "Work Smarter, Not Harder!"): navy -> blue -->
+      <LinearGradientBrush x:Key="BannerGradient" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#0B2A5B" Offset="0"/>
+        <GradientStop Color="#0F6CBD" Offset="1"/>
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="YellowBrush" Color="#FFC83D"/>
+      <SolidColorBrush x:Key="NoteAmberBgBrush" Color="#FFF7E6"/>
+      <SolidColorBrush x:Key="NoteAmberBorderBrush" Color="#F5D48B"/>
+      <SolidColorBrush x:Key="NoteBlueBgBrush" Color="#EAF3FF"/>
+      <SolidColorBrush x:Key="NoteBlueBorderBrush" Color="#B9D6F5"/>
 
       <!-- ============ Text styles ============ -->
       <Style x:Key="PageTitle" TargetType="TextBlock">
@@ -578,26 +592,34 @@
         </Setter>
       </Style>
 
-      <!-- ============ Tabs ============ -->
+      <!-- ============ Tabs (pill sub-tabs, like the approved HTML design) ============ -->
       <Style TargetType="TabControl">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="0"/>
       </Style>
       <Style TargetType="TabItem">
-        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="Padding" Value="14,9"/>
-        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Margin" Value="0,0,6,0"/>
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="TabItem">
-              <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
+              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="1" CornerRadius="19" Padding="{TemplateBinding Padding}">
                 <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}"/></Trigger>
-                <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AmberBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter TargetName="Bd" Property="Background" Value="{StaticResource AmberBrush}"/>
+                  <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AmberBrush}"/>
+                  <Setter Property="Foreground" Value="#FFFFFF"/>
+                </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </Setter.Value>
