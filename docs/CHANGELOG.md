@@ -79,6 +79,9 @@
   popup. SHA256 check unchanged.
 - **Version 0.04** everywhere (VERSION, csproj 0.04/0.4.0.0, AppVersion,
   installer, smoke test, Build-Windows.bat, README).
+- **Installer fix:** `StringChange` returns Integer, so assigning its
+  result to a String failed the ISCC build ("Type mismatch", .iss line
+  172). It is now called as a statement — it edits the path in place.
 
 ## v0.03 — 2026-11-27 (Outlook Automation light design + bulk create + auto-fill)
 - **Full light theme (approved design, 100%):** the app is now the light
