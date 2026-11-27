@@ -73,11 +73,11 @@ var
   FindRec: TFindRec;
 begin
   Result := False;
-  if FindFirst(BasePath + '\8.*', faDirectory, FindRec) then
+  if FindFirst(BasePath + '\8.*', FindRec) then
   begin
     try
       repeat
-        if (FindRec.Name <> '.') and (FindRec.Name <> '..') and ((FindRec.Attributes and faDirectory) <> 0) then
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') and ((FindRec.Attributes and 16) <> 0) then
         begin
           Log('Desktop runtime found on disk: ' + BasePath + '\' + FindRec.Name);
           Result := True;
