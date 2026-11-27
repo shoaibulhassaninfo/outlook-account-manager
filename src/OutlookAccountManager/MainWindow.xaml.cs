@@ -66,8 +66,8 @@ public partial class MainWindow : Window
         if (_settings.Current.CheckForUpdatesOnStartup) _ = CheckForUpdatesAsync(false);
     }
 
-    private static string ComboText(ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
-    private static string ComboTextOr(string? fallback, ComboBox cb) => string.IsNullOrEmpty(ComboText(cb)) ? (fallback ?? "") : ComboText(cb);
+    private static string ComboText(System.Windows.Controls.ComboBox cb) => (cb.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "";
+    private static string ComboTextOr(string? fallback, System.Windows.Controls.ComboBox cb) => string.IsNullOrEmpty(ComboText(cb)) ? (fallback ?? "") : ComboText(cb);
 
     // ---------- Navigation (pages built once, shown/hidden) ----------
     private readonly Dictionary<string, Grid> _pages = new();
@@ -90,7 +90,7 @@ public partial class MainWindow : Window
         if (name == "BrowserOptions") RefreshBrowsers();
         if (name == "EmulatorManager") RefreshEmulators();
     }
-    private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((Button)s).Tag);
+    private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((System.Windows.Controls.Button)s).Tag);
     private void AddAccountTopButton_Click(object s, RoutedEventArgs e) => ShowPage("AddAccount");
 
     // ---------- Accounts ----------
@@ -151,8 +151,8 @@ public partial class MainWindow : Window
     private void SaveAccountBtn_Click(object s, RoutedEventArgs e)
     {
         var email = AddEmail.Text.Trim();
-        if (!BrowserService.IsValidEmail(email)) { MessageBox.Show("Enter a valid email address.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        if (string.IsNullOrWhiteSpace(AddAccountName.Text)) { MessageBox.Show("Enter an account name.", "Missing account name", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!BrowserService.IsValidEmail(email)) { System.Windows.MessageBox.Show("Enter a valid email address.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (string.IsNullOrWhiteSpace(AddAccountName.Text)) { System.Windows.MessageBox.Show("Enter an account name.", "Missing account name", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var a = new Account
         {
             Id = _editingId ?? 0,
@@ -173,10 +173,10 @@ public partial class MainWindow : Window
             _editingId = null;
             AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; AddPassword.Password = "";
             LoadAccounts();
-            MessageBox.Show("Account saved. Password (if entered) is stored only in Windows Credential Manager.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Account saved. Password (if entered) is stored only in Windows Credential Manager.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
             ShowPage("AccountManager");
         }
-        catch (Exception ex) { MessageBox.Show("Could not save the account: " + ex.Message, "Database error", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Save account failed: " + ex.Message); }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Could not save the account: " + ex.Message, "Database error", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Save account failed: " + ex.Message); }
     }
     private void ClearAddBtn_Click(object s, RoutedEventArgs e)
     {
@@ -187,7 +187,7 @@ public partial class MainWindow : Window
     private void EditBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         _editingId = a.Id;
         AddClientName.Text = a.ClientName; AddAccountName.Text = a.AccountName; AddEmail.Text = a.Email;
         AddProfile.Text = a.BrowserProfile; AddNotes.Text = a.Notes;
@@ -198,9 +198,9 @@ public partial class MainWindow : Window
     private void RemoveBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var names = string.Join(", ", sel.Select(a => a.Email));
-        if (MessageBox.Show($"Remove {sel.Count} account(s) from this app?\n{names}\n\nThis does NOT delete the real Microsoft account.", "Remove Account", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (System.Windows.MessageBox.Show($"Remove {sel.Count} account(s) from this app?\n{names}\n\nThis does NOT delete the real Microsoft account.", "Remove Account", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         foreach (var a in sel)
         {
             _db.DeleteAccount(a.Id);
@@ -213,7 +213,7 @@ public partial class MainWindow : Window
     private void ChangeProfileBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var next = Prompt("Change Browser Profile", "New browser profile name:", a.BrowserProfile);
         if (next == null) return;
         a.BrowserProfile = string.IsNullOrWhiteSpace(next) ? "Default" : next.Trim();
@@ -224,9 +224,9 @@ public partial class MainWindow : Window
     private static string? Prompt(string title, string label, string current)
     {
         var win = new Window { Title = title, Width = 380, Height = 180, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1C, 0x22)), Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF2, 0xF2, 0xF5)) };
-        var tb = new TextBox { Text = current, Margin = new Thickness(0, 8, 0, 12) };
-        var ok = new Button { Content = "OK", Width = 80 };
-        var cancel = new Button { Content = "Cancel", Width = 80, Margin = new Thickness(8, 0, 0, 0) };
+        var tb = new System.Windows.Controls.TextBox { Text = current, Margin = new Thickness(0, 8, 0, 12) };
+        var ok = new System.Windows.Controls.Button { Content = "OK", Width = 80 };
+        var cancel = new System.Windows.Controls.Button { Content = "Cancel", Width = 80, Margin = new Thickness(8, 0, 0, 0) };
         string? result = null;
         ok.Click += (_, _) => { result = tb.Text; win.Close(); };
         cancel.Click += (_, _) => win.Close();
@@ -263,14 +263,14 @@ public partial class MainWindow : Window
             a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
             _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile");
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Browser launch failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
+        catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, "Browser launch failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
         RefreshDashboard();
     }
 
     private void OpenBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         foreach (var a in sel) OpenAccount(a, BrowserService.OutlookLoginUrl);
         LoadAccounts();
     }
@@ -278,12 +278,12 @@ public partial class MainWindow : Window
     private void TestLoginBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         OpenAccount(a, BrowserService.OutlookLoginUrl);
         _verification.Require(VerificationState.WaitingSecurityConfirmation, a.Email);
         UpdateVerificationUi();
         _logs.Log("Verification Required", $"Waiting for security confirmation for {a.Email}");
-        var result = MessageBox.Show("The Outlook login page is open. After you sign in, did the mailbox open successfully?\n\nYes = mark Login Successful\nNo = mark Login Failed", "Test Login - confirm result", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var result = System.Windows.MessageBox.Show("The Outlook login page is open. After you sign in, did the mailbox open successfully?\n\nYes = mark Login Successful\nNo = mark Login Failed", "Test Login - confirm result", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (result == MessageBoxResult.Yes) { a.Status = LoginStatus.Active; _verification.MarkLogin(true, a.Email); _logs.Log("Login Successful", $"Login successful for {a.Email}"); }
         else if (result == MessageBoxResult.No) { a.Status = LoginStatus.Failed; _verification.MarkLogin(false, a.Email); _logs.Log("Login Failed", $"Login failed for {a.Email}"); }
         _db.UpdateAccount(a); LoadAccounts(); UpdateVerificationUi();
@@ -308,9 +308,9 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(browser)) browser = ComboText(RailBrowserCombo);
         var selected = SelectedAccounts();
         var targets = selected.Count > 0 ? selected : _accounts.ToList();
-        if (targets.Count == 0) { MessageBox.Show("Add an account first - there is nothing to open.", "No accounts", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (targets.Count == 0) { System.Windows.MessageBox.Show("Add an account first - there is nothing to open.", "No accounts", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var warning = _resources.CheckLaunch(count, 0, _settings.Current.LowResourceMode);
-        if (warning != null && MessageBox.Show(warning + "\n\nContinue anyway?", "Resource warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (warning != null && System.Windows.MessageBox.Show(warning + "\n\nContinue anyway?", "Resource warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         if (!int.TryParse(MaxConcurrent.Text, out var max)) max = 4;
         max = Math.Clamp(max, 1, 12);
         var toOpen = targets.Take(count).ToList();
@@ -322,7 +322,7 @@ public partial class MainWindow : Window
             if (opened >= max)
             {
                 QueueList.ItemsSource = toOpen.Skip(opened).Concat(queued).Select(x => x.Email + " - queued (max concurrent sessions reached)").ToList();
-                MessageBox.Show($"Opened {opened} window(s). The rest are queued because Maximum Concurrent Sessions is {max}.", "Queue", MessageBoxButton.OK, MessageBoxImage.Information);
+                System.Windows.MessageBox.Show($"Opened {opened} window(s). The rest are queued because Maximum Concurrent Sessions is {max}.", "Queue", MessageBoxButton.OK, MessageBoxImage.Information);
                 break;
             }
             var copy = new Account { Id = a.Id, ClientName = a.ClientName, AccountName = a.AccountName, Email = a.Email, BrowserProfile = a.BrowserProfile, Browser = browser, Notes = a.Notes, Status = a.Status };
@@ -361,7 +361,7 @@ public partial class MainWindow : Window
         };
     }
 
-    private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); MessageBox.Show("Windows tiled to the current layout.", "Layout applied", MessageBoxButton.OK, MessageBoxImage.Information); }
+    private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); System.Windows.MessageBox.Show("Windows tiled to the current layout.", "Layout applied", MessageBoxButton.OK, MessageBoxImage.Information); }
     private void RailTileBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); }
     private void StopAllBrowsersBtn_Click(object s, RoutedEventArgs e) => StopSelectedTasks();
     private void StopSelectedBtn_Click(object s, RoutedEventArgs e) => StopSelectedTasks();
@@ -416,10 +416,10 @@ public partial class MainWindow : Window
 
     private void LaunchEmuBtn_Click(object s, RoutedEventArgs e)
     {
-        if (_selectedEmulator == null) { MessageBox.Show("No emulator detected. Install LDPlayer or MEmu first.", "Emulator unavailable", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (_selectedEmulator == null) { System.Windows.MessageBox.Show("No emulator detected. Install LDPlayer or MEmu first.", "Emulator unavailable", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var count = RequestedEmuCount();
         var warning = _resources.CheckLaunch(0, count, _settings.Current.LowResourceMode);
-        if (warning != null && MessageBox.Show(warning + "\n\nContinue anyway?", "Resource warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (warning != null && System.Windows.MessageBox.Show(warning + "\n\nContinue anyway?", "Resource warning", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         var assign = AssignEmuAccountCombo.SelectedItem as string;
         int started = 0;
         foreach (var inst in _selectedEmulator.Instances.Take(count))
@@ -431,7 +431,7 @@ public partial class MainWindow : Window
                 _logs.Log("Emulator Started", $"Emulator started: {_selectedEmulator.Name} {inst}" + (assign != null ? $" for {assign}" : ""));
                 started++;
             }
-            catch (Exception ex) { MessageBox.Show(ex.Message, "Emulator launch failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Emulator launch failed: " + ex.Message); }
+            catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, "Emulator launch failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Emulator launch failed: " + ex.Message); }
         }
         InstanceList.ItemsSource = _emulatorInstances.Select(i => $"{i.Id} - {i.Status}" + (i.AssignedAccountEmail != null ? $" - {i.AssignedAccountEmail}" : "")).ToList();
         EmuStatusText.Text = $"Started {started} instance(s).";
@@ -460,14 +460,14 @@ public partial class MainWindow : Window
         var s2 = _settings.Current;
         var rects = _tiling.ComputeRects(Math.Max(1, _emulatorInstances.Count), 2, 2, s2.HorizontalSpacing, s2.VerticalSpacing, s2.WindowMargin, s2.ScreenIndex);
         _logs.Log("Window Layout Applied", $"Emulator layout computed for {_emulatorInstances.Count} instance(s) ({rects.Count} rect(s)). Move emulator windows with the emulator's own window controls if they do not move automatically.");
-        MessageBox.Show("Emulator layout applied where the emulator exposes its window. If an emulator window did not move, drag it manually - some emulators do not allow external window moves.", "Layout applied", MessageBoxButton.OK, MessageBoxImage.Information);
+        System.Windows.MessageBox.Show("Emulator layout applied where the emulator exposes its window. If an emulator window did not move, drag it manually - some emulators do not allow external window moves.", "Layout applied", MessageBoxButton.OK, MessageBoxImage.Information);
     }
     private void AssignEmulatorBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { System.Windows.MessageBox.Show("Select an account first.", "No account selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var inst = _emulatorInstances.FirstOrDefault();
-        if (inst == null) { MessageBox.Show("Start an emulator instance first.", "No running instance", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (inst == null) { System.Windows.MessageBox.Show("Start an emulator instance first.", "No running instance", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         a.AssignedEmulator = inst.Id; _db.UpdateAccount(a);
         inst.AssignedAccountEmail = a.Email;
         _logs.Log("Emulator Started", $"Assigned {a.Email} to emulator instance {inst.Id}");
@@ -479,12 +479,12 @@ public partial class MainWindow : Window
     {
         var pwd = BrowserService.GenerateSecurePassword();
         CrPassword.Password = pwd;
-        MessageBox.Show("A secure password was generated into the password field. Save it in your password manager before continuing.", "Password generated", MessageBoxButton.OK, MessageBoxImage.Information);
+        System.Windows.MessageBox.Show("A secure password was generated into the password field. Save it in your password manager before continuing.", "Password generated", MessageBoxButton.OK, MessageBoxImage.Information);
     }
     private void OpenSignupBtn_Click(object s, RoutedEventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(CrEmail.Text) && !BrowserService.IsValidEmail(CrEmail.Text))
-        { MessageBox.Show("Enter a valid email address first.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        { System.Windows.MessageBox.Show("Enter a valid email address first.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var browser = ComboText(CrBrowserCombo);
         var temp = new Account { Email = string.IsNullOrWhiteSpace(CrEmail.Text) ? "new-account@outlook.com" : CrEmail.Text.Trim(), BrowserProfile = "Signup", Browser = browser, AccountName = CrDisplayName.Text };
         OpenAccount(temp, BrowserService.MicrosoftSignupUrl);
@@ -496,7 +496,7 @@ public partial class MainWindow : Window
     private void SaveCreatedBtn_Click(object s, RoutedEventArgs e)
     {
         var email = CrEmail.Text.Trim();
-        if (!BrowserService.IsValidEmail(email)) { MessageBox.Show("Enter the email address of the account you just created.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!BrowserService.IsValidEmail(email)) { System.Windows.MessageBox.Show("Enter the email address of the account you just created.", "Invalid email", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var a = new Account
         {
             ClientName = CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(),
@@ -510,9 +510,9 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(CrPassword.Password)) { CredentialService.Save(email, CrPassword.Password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
             _logs.Log("Account Creation Completed", $"Account creation completed for {email}");
             LoadAccounts();
-            MessageBox.Show("Account saved. Mark it Active after you confirm the mailbox opens.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Account saved. Mark it Active after you confirm the mailbox opens.", "Saved", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { MessageBox.Show("Could not save the account: " + ex.Message, "Database error", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Could not save the account: " + ex.Message, "Database error", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     // ---------- Verification ----------
@@ -528,7 +528,7 @@ public partial class MainWindow : Window
         _verification.Resume();
         UpdateVerificationUi();
         _logs.Log("Verification Required", "Verification resumed by user: " + _verification.StatusText);
-        MessageBox.Show("Resumed. Continue the signup / login steps in the browser window.", "Resumed", MessageBoxButton.OK, MessageBoxImage.Information);
+        System.Windows.MessageBox.Show("Resumed. Continue the signup / login steps in the browser window.", "Resumed", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ---------- Export ----------
@@ -540,14 +540,14 @@ public partial class MainWindow : Window
     private void ExportSelectedBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { MessageBox.Show("Select one or more accounts first.", "Nothing selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { System.Windows.MessageBox.Show("Select one or more accounts first.", "Nothing selected", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(sel);
     }
     private void DoExportBtn_Click(object s, RoutedEventArgs e)
     {
         var scope = ComboText(ExportScopeCombo);
         var accounts = scope == "Selected Accounts" ? SelectedAccounts() : _accounts.ToList();
-        if (accounts.Count == 0) { MessageBox.Show("There are no accounts to export.", "Nothing to export", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (accounts.Count == 0) { System.Windows.MessageBox.Show("There are no accounts to export.", "Nothing to export", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(accounts);
     }
     private void DoExport(List<Account> accounts)
@@ -555,7 +555,7 @@ public partial class MainWindow : Window
         var folder = string.IsNullOrWhiteSpace(ExportFolderBox.Text) ? ExportService.DefaultFolder : ExportFolderBox.Text.Trim();
         var free = ResourceMonitorService.FreeDiskMb(folder);
         if (free >= 0 && free < 50)
-        { MessageBox.Show("Very little disk space is free. Free some space before exporting.", "Insufficient disk space", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        { System.Windows.MessageBox.Show("Very little disk space is free. Free some space before exporting.", "Insufficient disk space", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var name = string.IsNullOrWhiteSpace(ExportFileName.Text) ? "Outlook Accounts" : ExportFileName.Text.Trim();
         try
         {
@@ -565,7 +565,7 @@ public partial class MainWindow : Window
             var extra = "";
             if (ExportEncryptedCheck.IsChecked == true)
             {
-                if (MessageBox.Show("Export an encrypted credential file too? It is protected with Windows DPAPI for this Windows user only. Confirm you understand this file still contains credentials (encrypted).", "Encrypted credential export", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (System.Windows.MessageBox.Show("Export an encrypted credential file too? It is protected with Windows DPAPI for this Windows user only. Confirm you understand this file still contains credentials (encrypted).", "Encrypted credential export", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
                     var creds = accounts.Select(a => (a.Email, CredentialService.Read(a.Email) ?? "")).Where(c => !string.IsNullOrEmpty(c.Item2)).ToList();
                     extra = "\nEncrypted credentials: " + ExportService.ExportEncryptedCredentials(creds, folder, name + " - Credentials");
@@ -573,11 +573,11 @@ public partial class MainWindow : Window
             }
             ExportStatusText.Text = $"Exported {accounts.Count} account(s) to {path}{extra}";
             _logs.Log("Export Completed", $"Exported {accounts.Count} account(s) to {path}");
-            MessageBox.Show($"Export completed.\n{path}{extra}\n\nPasswords were not exported in plain text.", "Export completed", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show($"Export completed.\n{path}{extra}\n\nPasswords were not exported in plain text.", "Export completed", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (UnauthorizedAccessException)
-        { MessageBox.Show("Export permission denied for that folder. Choose another folder and try again.", "Export permission denied", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export permission denied."); }
-        catch (Exception ex) { MessageBox.Show("Export failed: " + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export failed: " + ex.Message); }
+        { System.Windows.MessageBox.Show("Export permission denied for that folder. Choose another folder and try again.", "Export permission denied", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export permission denied."); }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Export failed: " + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export failed: " + ex.Message); }
     }
 
     // ---------- Logs ----------
@@ -601,9 +601,9 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, "Automation Logs.txt");
             File.WriteAllLines(path, _logs.Entries.Select(x => $"{x.Time:yyyy-MM-dd HH:mm:ss} [{x.Category}] {x.Message}"));
-            MessageBox.Show("Logs exported to " + path, "Logs exported", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Logs exported to " + path, "Logs exported", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception ex) { MessageBox.Show("Could not export logs: " + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Could not export logs: " + ex.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     // ---------- Resources ----------
@@ -695,20 +695,20 @@ public partial class MainWindow : Window
             ExportFolderBox.Text = st.ExportFolder;
             LowResourceToggle.IsChecked = st.LowResourceMode;
             ApplyUpdateTimerInterval();
-            MessageBox.Show("Settings saved.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+            System.Windows.MessageBox.Show("Settings saved.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
             _logs.Log("Application Started", "Settings saved.");
         }
-        catch (Exception ex) { MessageBox.Show("Could not save settings: " + ex.Message, "Settings error", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Could not save settings: " + ex.Message, "Settings error", MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private void RestoreDefaultsBtn_Click(object s, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Restore all settings to defaults?", "Restore Defaults", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (System.Windows.MessageBox.Show("Restore all settings to defaults?", "Restore Defaults", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _settings.RestoreDefaults();
         LoadSettingsIntoUi();
         ExportFolderBox.Text = _settings.Current.ExportFolder;
         LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
-        MessageBox.Show("Settings restored to defaults.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
+        System.Windows.MessageBox.Show("Settings restored to defaults.", "Settings", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ---------- Auto-update ----------
@@ -755,13 +755,13 @@ public partial class MainWindow : Window
             }
             else if (force)
             {
-                MessageBox.Show("Aap latest version par hain (" + AppVersion.Display + ").", "Update Check", MessageBoxButton.OK, MessageBoxImage.Information);
+                System.Windows.MessageBox.Show("Aap latest version par hain (" + AppVersion.Display + ").", "Update Check", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex)
         {
             _logs.Log("Error Occurred", "Update check failed: " + ex.Message);
-            if (force) MessageBox.Show("Update check nahi ho saka: " + ex.Message, "Update Check", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (force) System.Windows.MessageBox.Show("Update check nahi ho saka: " + ex.Message, "Update Check", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _updateCheckRunning = false; }
     }

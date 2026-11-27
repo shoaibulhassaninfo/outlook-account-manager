@@ -3,12 +3,12 @@ using System.Windows;
 
 namespace OutlookAccountManager;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            MessageBox.Show("An unexpected error occurred: " + ((Exception)args.ExceptionObject).Message,
+            System.Windows.MessageBox.Show("An unexpected error occurred: " + ((Exception)args.ExceptionObject).Message,
                 "Outlook Account Manager", MessageBoxButton.OK, MessageBoxImage.Error);
         base.OnStartup(e);
     }

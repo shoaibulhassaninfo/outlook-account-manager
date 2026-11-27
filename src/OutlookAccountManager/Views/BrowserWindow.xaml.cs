@@ -47,7 +47,7 @@ public partial class BrowserWindow : Window
         if (CurrentWebView == null) return;
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
         try { CurrentWebView.Source = new Uri(url); }
-        catch { MessageBox.Show("That address could not be opened. Check the address and try again.", "Browser", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch { System.Windows.MessageBox.Show("That address could not be opened. Check the address and try again.", "Browser", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void BackButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoBack();
@@ -56,5 +56,5 @@ public partial class BrowserWindow : Window
     private void HomeButton_Click(object s, RoutedEventArgs e) => Navigate("https://outlook.live.com/mail/0/inbox");
     private void GoButton_Click(object s, RoutedEventArgs e) => Navigate(AddressBox.Text);
     private void NewTabButton_Click(object s, RoutedEventArgs e) => AddTab("https://outlook.live.com/mail/0/inbox");
-    private void AddressBox_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Navigate(AddressBox.Text); }
+    private void AddressBox_KeyDown(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) Navigate(AddressBox.Text); }
 }

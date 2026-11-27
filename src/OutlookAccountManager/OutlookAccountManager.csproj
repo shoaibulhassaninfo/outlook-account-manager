@@ -16,6 +16,16 @@
     <Copyright>Copyright (c) 2026 Shoaib Azeez</Copyright>
     <Description>Manage authorised Outlook accounts, open them in isolated browser profiles, tile windows, and manage lightweight Android emulators.</Description>
   </PropertyGroup>
+  <!-- Remove the WinForms implicit global usings: with UseWPF + UseWindowsForms
+       the SDK imports both System.Windows and System.Windows.Forms globally,
+       making Application / ComboBox / Button / TextBox / MessageBox /
+       KeyEventArgs ambiguous (CS0104). WPF types are used unqualified in code;
+       WinForms is used only via fully-qualified names (FolderBrowserDialog)
+       plus WindowTilingService's explicit file-scoped using. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2739.15" />
