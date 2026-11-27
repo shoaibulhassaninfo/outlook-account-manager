@@ -42,24 +42,28 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
+          $v = (Get-Content VERSION -Raw).Trim()
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\OutlookAccountManager.iss
-          if (-not (Test-Path 'out\OutlookAccountManager-Setup-1.1.0.exe')) { throw 'Installer was not produced' }
+          if (-not (Test-Path "out\OutlookAccountManager-Setup-$v.exe")) { throw 'Installer was not produced' }
       - name: Smoke test (built exe + silent install + installed exe)
         shell: pwsh
-        run: .\scripts\smoke-test.ps1
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          .\scripts\smoke-test.ps1 -Installer "out\OutlookAccountManager-Setup-$v.exe" -ExpectedVersion $v
       - name: Hash installer
         shell: pwsh
         run: |
-          Get-FileHash out\OutlookAccountManager-Setup-1.1.0.exe -Algorithm SHA256 | Format-List
+          $v = (Get-Content VERSION -Raw).Trim()
+          Get-FileHash "out\OutlookAccountManager-Setup-$v.exe" -Algorithm SHA256 | Format-List
           Get-FileHash src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe -Algorithm SHA256 | Format-List
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OutlookAccountManager-Setup-1.1.0
-          path: out\OutlookAccountManager-Setup-1.1.0.exe
+          name: OutlookAccountManager-Setup
+          path: out\OutlookAccountManager-Setup-*.exe
           if-no-files-found: error
 
-  # Creates the public GitHub Release (tag v1.1.0) with the installer + hash.
+  # Creates the public GitHub Release (tag v<VERSION>) with the installer + hash.
   # Runs only when the push message contains [release] — one deliberate
   # release commit per version, never on every push.
   release:
@@ -73,13 +77,15 @@ jobs:
       - name: Download installer artifact
         uses: actions/download-artifact@v4
         with:
-          name: OutlookAccountManager-Setup-1.1.0
+          name: OutlookAccountManager-Setup
           path: out
-      - name: Create GitHub Release v1.1.0
+      - name: Create GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          Get-FileHash out\OutlookAccountManager-Setup-1.1.0.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  OutlookAccountManager-Setup-1.1.0.exe" } | Out-File -Encoding ascii SHA256SUMS.txt
+          $v = (Get-Content VERSION -Raw).Trim()
+          $exe = "out\OutlookAccountManager-Setup-$v.exe"
+          Get-FileHash $exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  OutlookAccountManager-Setup-$v.exe" } | Out-File -Encoding ascii SHA256SUMS.txt
           Copy-Item SHA256SUMS.txt out\SHA256SUMS.txt
-          gh release create v1.1.0 --title "Outlook Account Manager v1.1.0" --notes "Design 4 Command Workspace + in-app auto-update (Roman Urdu prompt, hash-verified download, in-place upgrade). Personal freelance productivity tool for your own authorised Outlook accounts; manual verification only, no bypass." out\OutlookAccountManager-Setup-1.1.0.exe out\SHA256SUMS.txt
+          gh release create $v --title "Outlook Account Manager v$v" --notes "Design 4 Command Workspace + in-app auto-update (Roman Urdu prompt, hash-verified download, in-place upgrade). Personal freelance productivity tool for your own authorised Outlook accounts; manual verification only, no bypass." $exe out\SHA256SUMS.txt
