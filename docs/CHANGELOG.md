@@ -1,5 +1,8 @@
 # Changelog
 
+## Build history
+- 2026-11-27 — First Actions run (#1, head `b3ce7c54`, "Create build.yml") failed after ~40 s before producing an installer. The failing step could not be read from the logs available to the agent, so this commit re-triggers the build to check whether it was transient. No release was created from run #1.
+
 ## v1.1.0 — 2026-11-27 (auto-update release)
 - **In-app auto-update:** checks official GitHub Releases on startup + every
   6 hours (never more often); Roman Urdu pop-up "Update aa gayi hai — update
