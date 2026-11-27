@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.1.0 — 2026-11-27 (auto-update release)
+- **In-app auto-update:** checks official GitHub Releases on startup + every
+  6 hours (never more often); Roman Urdu pop-up "Update aa gayi hai — update
+  kar lein?" with [Abhi Update Karo] / [Baad Mein]; hash-verified download,
+  10-second install countdown, app closes itself, in-place upgrade, relaunch.
+  "Baad Mein" never forces — reminds after 6 hours / next startup.
+- Settings (About tab): update check on/off, interval (1–24 h), manual check button.
+- GitHub Actions now creates the public Release (tag v1.1.0) with the Setup
+  exe + SHA256SUMS.txt, gated on the green smoke test. Repo owner is
+  `shoaibulhassaninfo` (verified connected account).
+- Icon stored as text (`app.ico.b64`) in the repo; CI restores `app.ico` before the build.
+
 ## v1.0.0 — 2026-11-27 (first release)
 - Design 4 — Command Workspace: charcoal / amber, 3-panel layout, rounded corners, aligned cards, tabbed settings.
 - Dashboard with 6 stat cards + account table (search / filter / sort / multi-select).
