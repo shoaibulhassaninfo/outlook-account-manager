@@ -1,4 +1,4 @@
-# Outlook Account Manager & Multi-Window Automation Tool — v1.1.0
+# Outlook Account Manager & Multi-Window Automation Tool — v0.01
 
 **Design 4 — Command Workspace** (selected by Shoaib): charcoal background, amber accent,
 3-panel professional workspace — sidebar | main content | launch-controls rail. Rounded
@@ -41,7 +41,7 @@ Every button is wired. No mandatory cloud server.
 - **Settings** — tabbed (General / Browser / Emulator / Export & Security / About),
   defaults, restore defaults. Version shown on the main screen.
 
-## Auto-update (v1.1.0)
+## Auto-update (v0.01)
 
 The app checks its **official GitHub Releases only**
 (`github.com/shoaibulhassaninfo/outlook-account-manager/releases/latest`) —
@@ -69,7 +69,7 @@ version is published, a Roman Urdu pop-up asks:
    https://developer.microsoft.com/microsoft-edge/webview2/).
 2. Extract this source zip, double-click `scripts\Build-Windows.bat`.
    It builds the app; if **Inno Setup 6** is installed it also builds
-   `out\OutlookAccountManager-Setup-1.1.0.exe`.
+   `out\OutlookAccountManager-Setup-0.01.exe`.
 3. Run the installer (it closes any running copy first, upgrades in place —
    no manual uninstall), then launch from the Start menu.
 
@@ -79,17 +79,17 @@ version is published, a Roman Urdu pop-up asks:
    (e.g. `github.com/shoaibulhassaninfo/outlook-account-manager`).
 2. Push this source to `main`. The workflow `.github/workflows/build.yml`
    runs the version check, builds, builds the installer, and runs the
-   smoke test (built exe starts + reports v1.1.0, silent install, installed
-   exe starts + reports v1.1.0). The release is gated on a green smoke run.
-3. Download `OutlookAccountManager-Setup-1.1.0.exe` from the
-   [v1.1.0 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/v1.1.0)
+   smoke test (built exe starts + reports v0.01, silent install, installed
+   exe starts + reports v0.01). The release is gated on a green smoke run.
+3. Download `OutlookAccountManager-Setup-0.01.exe` from the
+   [v0.01 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/0.01)
    (or from the run's artifacts). Verify its SHA256 against `SHA256SUMS.txt`.
 
 Exact commands (after GitHub is connected):
 ```
 git init
 git add .
-git commit -m "Outlook Account Manager v1.1.0 - Design 4 Command Workspace + auto-update [release v1.1.0]"
+git commit -m "Outlook Account Manager v0.01 - Design 4 Command Workspace + auto-update [release]"
 git branch -M main
 git remote add origin https://github.com/shoaibulhassaninfo/outlook-account-manager.git
 git push -u origin main
@@ -104,5 +104,5 @@ git push -u origin main
 
 ## Version
 
-Single source of truth: `VERSION` file (`1.1.0`). `scripts/check-version.ps1`
+Single source of truth: `VERSION` file (`0.01`). `scripts/check-version.ps1`
 fails the build if the .csproj, `AppVersion.cs` or installer disagree with it.

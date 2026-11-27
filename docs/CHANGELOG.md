@@ -1,6 +1,10 @@
 # Changelog
 
-## v0.01 (unreleased — code ready, release after the workflow version update)
+## v0.01 — 2026-11-27
+- **CI run #15 green (14/14 steps):** the run #14 window-open failure was
+  slow start, not a crash — the window opened within the 60s poll, and the
+  silent install + installed exe passed too. Build + installer + smoke test
+  all green on head `0aa49407`.
 - **Version scheme changed:** 0.01, 0.02, 0.03... (+0.01 per update/feature).
   Standing rule: every update/feature bumps the version. Installed v1.1.0
   is numerically newer than 0.01, so the auto-updater will NOT offer 0.01 —
