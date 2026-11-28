@@ -177,7 +177,7 @@ begin
   if RegGetValueNames(HKCU, Key, Names) then
   begin
     if GetArrayLength(Names) = 0 then
-      RegDeleteKey(HKCU, Key);
+      RegDeleteKeyIncludingSubkeys(HKCU, Key);
   end;
 end;
 

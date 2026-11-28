@@ -28,6 +28,13 @@
 #     runtime-written ExtensionInstallForcelist values — only OUR entry
 #     (value "1" starting with our extension ID), never another
 #     extension's entry; the key is deleted only when empty.
+#  7. Pascal Script registry identifiers must exist in Inno Setup.
+#     CI 2026-11-28 (run 46132900593, "Build installer"): ISCC aborted
+#     with "Unknown identifier 'RegDeleteKey'" — Inno Setup Pascal
+#     Script has NO RegDeleteKey at all; a key is deleted with
+#     RegDeleteKeyIncludingSubkeys. Every Reg* call in the .iss is
+#     checked against the documented Inno Setup function list, so a
+#     typo'd or invented identifier fails the gate instead of CI.
 # NOTE: ISCC itself cannot run on this Linux machine — the CI build is
 # the real proof that the .iss compiles. This script is the structural
 # audit that runs in the local-first gate.
@@ -48,6 +55,10 @@ if ($Negative) {
   # Simulate the v0.09 .iss: no AppMutex, no InitializeUninstall.
   $iss = $iss -replace 'AppMutex=Local\\OutlookAccountManager-SingleInstance-v1', ''
   $iss = $iss -replace 'function InitializeUninstall\(\): Boolean;', 'function InitializeUninstall_REMOVED(): Boolean;'
+  # Simulate the CI failure of 2026-11-28 (run 46132900593): the
+  # invented identifier RegDeleteKey in place of the real
+  # RegDeleteKeyIncludingSubkeys — rule 7 must catch it.
+  $iss = $iss -replace 'RegDeleteKeyIncludingSubkeys', 'RegDeleteKey'
 }
 
 # 1. AppMutex matches the app's single-instance Mutex name exactly.
@@ -83,9 +94,17 @@ if ($iss -notmatch 'RemoveForcelistValue\(') { $errors += ".iss: RemoveForcelist
 if ($iss -notmatch "Pos\('\{#MyExtensionId\};', Value\) = 1") { $errors += ".iss: forcelist cleanup does not check the value starts with our extension ID (could delete another extension's entry)" }
 if ($iss -notmatch 'Software\\Policies\\Google\\Chrome\\ExtensionInstallForcelist') { $errors += ".iss: Chrome forcelist key not cleaned on uninstall" }
 if ($iss -notmatch 'Software\\Policies\\Microsoft\\Edge\\ExtensionInstallForcelist') { $errors += ".iss: Edge forcelist key not cleaned on uninstall" }
+# 7. Every Reg* call must be a real Inno Setup Pascal Script function.
+#    Comments are stripped first so prose never trips the check.
+$regAllow = @('RegDeleteKeyIncludingSubkeys','RegDeleteValue','RegGetSubkeyNames','RegGetValueNames','RegKeyExists','RegQueryBinaryValue','RegQueryDWordValue','RegQueryMultiStringValue','RegQueryStringValue','RegValueExists','RegWriteBinaryValue','RegWriteDWordValue','RegWriteExpandStringValue','RegWriteMultiStringValue','RegWriteStringValue')
+$codeOnly = ($iss -split "`n" | ForEach-Object { $_ -replace '//.*$', '' }) -join "`n"
+$usedReg = [regex]::Matches($codeOnly, '\b(Reg[A-Za-z0-9_]+)\s*\(') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+foreach ($fn in $usedReg) {
+  if ($regAllow -notcontains $fn) { $errors += ".iss: unknown Pascal Script registry identifier '$fn' (ISCC aborts on unknown identifiers — e.g. RegDeleteKey does not exist; use RegDeleteKeyIncludingSubkeys to delete a key)" }
+}
 
 if ($errors.Count -gt 0) {
   Write-Host "check-installer FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-installer OK (AppMutex matches single-instance Mutex, uninstall closes the app, full cleanup incl. LocalAppData + Temp, exports kept, forcelist values removed only when ours)."
+Write-Host "check-installer OK (AppMutex matches single-instance Mutex, uninstall closes the app, full cleanup incl. LocalAppData + Temp, exports kept, forcelist values removed only when ours, all Reg* identifiers are real Inno Setup functions)."
