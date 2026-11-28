@@ -152,6 +152,7 @@
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <Ellipse Width="9" Height="9" Fill="#16A34A" VerticalAlignment="Center" Margin="14,0,0,0">
         <Ellipse.Effect>
@@ -159,7 +160,9 @@
         </Ellipse.Effect>
       </Ellipse>
       <TextBlock x:Name="StatusLabel" Grid.Column="1" Text="{DynamicResource Bw_StepWaiting}" FontSize="13.5" Foreground="White" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
-      <TextBlock x:Name="AccountLabel" Grid.Column="2" FontSize="13.5" Foreground="#C7D8F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <!-- Active proxy (v0.09 Task 7d): exactly what the browser is using -->
+      <TextBlock x:Name="ProxyLabel" Grid.Column="2" FontSize="12.5" Foreground="#93C5FD" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="AccountLabel" Grid.Column="3" FontSize="13.5" Foreground="#C7D8F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
     </Grid>
 
     <!-- Note strip -->

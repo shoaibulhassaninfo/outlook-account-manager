@@ -113,6 +113,8 @@
   <system:String x:Key="Bw_BadAddress">Ye address khul nahi saka. Address check karke dobara try karein.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft ne account creation rok diya: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA complete karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
+  <system:String x:Key="Bw_PressHoldBanner">Human check ruka hai: page par button ko press karke hold karein — khatam hote hi auto-fill khud aage chalega.</system:String>
+  <system:String x:Key="Bw_RecoveryEmailBanner">Recovery email chahiye: page par apni recovery email type karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: band</system:String>
   <system:String x:Key="Bw_FillOn">Auto-fill: ON</system:String>
@@ -135,6 +137,12 @@
   <system:String x:Key="Bw_Resumed">Auto-fill dobara shuru</system:String>
   <system:String x:Key="Bw_StepCountry">Country / region bhar rahe hain...</system:String>
   <system:String x:Key="Bw_StepDob">Date of birth bhar rahe hain...</system:String>
+  <system:String x:Key="Bw_StepRecovery">Recovery email bhar rahe hain...</system:String>
+  <system:String x:Key="Bw_ProxySystem">Proxy: System IP</system:String>
+  <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedFmt">Browser tayyar nahi ho saka — wajah: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedUnknown">wajah pata nahi</system:String>
+  <system:String x:Key="Bw_ProxyFallbackMsg">Proxy fail ho gayi — System IP par wapas ja kar dobara khol raha hoon...</system:String>
   <system:String x:Key="Bw_StepDone">Ho gaya — mailbox khul gaya</system:String>
   <system:String x:Key="Bw_StepEmail">Email bhar rahe hain...</system:String>
   <system:String x:Key="Bw_StepName">Naam bhar rahe hain...</system:String>
@@ -317,6 +325,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_FindFree">Working Proxy dhoondein</system:String>
   <system:String x:Key="Ip_Free">Free IP</system:String>
   <system:String x:Key="Ip_FreeFailedOpen">Koi working free proxy nahi mili — System IP se khul raha hai.</system:String>
+  <system:String x:Key="Ip_CustomFailedOpen">Apni proxy kaam nahi kar rahi (connection test fail) — System IP se khul raha hai.</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list fetch ho rahi hai...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies mile — test ho rahe hain...</system:String>
   <system:String x:Key="Ip_FreeNone">Koi working free proxy nahi mila — System IP use ho rahi hai.</system:String>

@@ -44,6 +44,15 @@ public static class ProxyModes
 
 public sealed record ProxyEndpoint(string Host, int Port, string Country);
 
+// One resolved proxy for a single browser open: the --proxy-server value
+// (already normalized, never carrying credentials), the login for the
+// browser's proxy-auth prompt (answered via BasicAuthenticationRequested,
+// never embedded in the flag), the country for display, and FailedMode
+// ("Free"/"Custom") when the mode wanted a proxy but none worked — the
+// caller then opens on System IP with ONE warning. Arg == null means
+// System IP (no proxy at all).
+public sealed record ResolvedProxy(string? Arg, string? User, string? Pass, string? Country, string? FailedMode);
+
 public static class ProxyService
 {
     // Countries the user allows for free proxies. Pakistan is NOT in this list.
@@ -58,14 +67,94 @@ public static class ProxyService
         _ => "Random",
     };
 
-    // "host:port" for --proxy-server, or "http://user:pass@host:port" when the
-    // proxy needs credentials (credentials are URL-encoded). Chromium-based
-    // browsers (Edge/Chrome/WebView2) accept credentials in the proxy URL;
-    // some builds still show a proxy-auth prompt once per session instead.
-    public static string BuildProxyArg(string host, int port, string? user = null, string? password = null)
+    // Normalize a --proxy-server value for Chromium (WebView2/Edge/Chrome),
+    // or null when the value must NEVER be used. Chromium only accepts
+    // scheme://host:port with http/https/socks4/socks5, or bare host:port
+    // (HTTP). Everything else is dropped by Chromium and the page fails
+    // with ERR_NO_SUPPORTED_PROXIES ("no entry in its proxy setting was
+    // in a form it can use") — the error is about the FORMAT, not about
+    // the proxy being dead (a dead proxy gives ERR_PROXY_CONNECTION_FAILED
+    // instead). Rules:
+    //   - null/empty/whitespace -> null (no proxy)
+    //   - bare "host:port" -> "http://host:port"
+    //   - "http://", "https://", "socks4://", "socks5://" + host:port -> kept
+    //   - ANY user:pass@ in the value -> REJECTED (Chrome 156+ fails EVERY
+    //     page with ERR_NO_SUPPORTED_PROXIES when credentials are embedded
+    //     in --proxy-server; the login is answered through the browser's
+    //     proxy-auth prompt instead — BrowserWindow.BasicAuthenticationRequested)
+    //   - socks5h://, socks4a://, quic://, any other scheme -> rejected
+    //   - a trailing slash is stripped; any other path, quotes, spaces,
+    //     a second colon, an empty host or a bad port -> rejected
+    //   - IPv6 without brackets -> rejected
+    // Pure function (no I/O) — covered by the proxy gate test.
+    public static string? NormalizeProxyArg(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var v = value.Trim();
+        if (v.Contains('@') || v.Contains('"') || v.Contains('\'') || v.Contains(' ') || v.Contains('\t')) return null;
+        while (v.EndsWith("/", StringComparison.Ordinal)) v = v[..^1];
+        string scheme;
+        string rest;
+        var schemeEnd = v.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd >= 0)
+        {
+            scheme = v[..schemeEnd].ToLowerInvariant();
+            if (scheme is not ("http" or "https" or "socks4" or "socks5")) return null;
+            rest = v[(schemeEnd + 3)..];
+            if (rest.Contains('/')) return null;
+        }
+        else
+        {
+            if (v.Contains('/')) return null;
+            scheme = "http";
+            rest = v;
+        }
+        // rest must be host:port (IPv6 in brackets) with an explicit port.
+        string host;
+        int port;
+        if (rest.StartsWith("[", StringComparison.Ordinal))
+        {
+            var close = rest.IndexOf(']');
+            if (close <= 1) return null;
+            host = rest[..(close + 1)];
+            if (close + 1 >= rest.Length || rest[close + 1] != ':') return null;
+            if (!int.TryParse(rest[(close + 2)..], out port)) return null;
+            if (!IPAddress.TryParse(host.Trim('[', ']'), out _)) return null;
+        }
+        else
+        {
+            var colon = rest.LastIndexOf(':');
+            if (colon <= 0 || rest.IndexOf(':') != colon) return null; // no colon, or more than one (bare IPv6)
+            host = rest[..colon];
+            if (!int.TryParse(rest[(colon + 1)..], out port)) return null;
+            if (string.IsNullOrWhiteSpace(host) || host.Any(c => !(char.IsLetterOrDigit(c) || c == '.' || c == '-'))) return null;
+        }
+        if (port < 1 || port > 65535) return null;
+        return scheme + "://" + host + ":" + port;
+    }
+
+    // "host:port" for --proxy-server. Credentials are NEVER embedded here:
+    // Chrome 156+ fails EVERY page with ERR_NO_SUPPORTED_PROXIES when the
+    // flag carries user:pass@ (the old comment claiming Chromium accepts
+    // credentials in the proxy URL was wrong for current Chrome/WebView2).
+    // An authenticated proxy's login is answered through the browser's
+    // proxy-auth prompt (BrowserWindow handles BasicAuthenticationRequested
+    // with the stored credentials) — the flag itself carries host and port
+    // only. (HttpClient-based code — updater downloads, IP checks — takes
+    // credentials separately and is unaffected.)
+    public static string BuildProxyArg(string host, int port)
     {
         host = (host ?? "").Trim();
-        if (string.IsNullOrEmpty(user)) return host + ":" + port;
+        return host + ":" + port;
+    }
+
+    // Credentialed proxy URI for HttpClient/WebProxy ONLY (updater
+    // downloads, IP checks) — never for a browser flag. HttpClient
+    // accepts user:pass@ in the URI; Chromium does not.
+    public static string BuildHttpClientProxyArg(string host, int port, string? user = null, string? password = null)
+    {
+        host = (host ?? "").Trim();
+        if (string.IsNullOrEmpty(user)) return "http://" + host + ":" + port;
         return "http://" + Uri.EscapeDataString(user) + ":" + Uri.EscapeDataString(password ?? "") + "@" + host + ":" + port;
     }
 

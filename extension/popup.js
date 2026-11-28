@@ -5,11 +5,12 @@
   'use strict';
 
   var STEP_NAMES = {
-    email: 'Step 1/5 — Email / username',
-    password: 'Step 2/5 — Password',
-    name: 'Step 3/5 — First / last name',
-    country: 'Step 4/5 — Country / region',
-    dob: 'Step 5/5 — Date of birth',
+    email: 'Step 1/6 — Email / username',
+    password: 'Step 2/6 — Password',
+    name: 'Step 3/6 — First / last name',
+    country: 'Step 4/6 — Country / region',
+    dob: 'Step 5/6 — Date of birth',
+    recovery: 'Step 6/6 — Recovery email',
     done: 'Done — mailbox reached',
     blocked: 'Blocked — Microsoft refused this signup',
     paused: 'Paused',

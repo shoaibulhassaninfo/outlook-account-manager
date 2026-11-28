@@ -1,21 +1,30 @@
-// Outlook Account Manager — SHARED auto-fill engine (v0.08).
+// Outlook Account Manager — SHARED auto-fill engine (v0.09).
 // ONE canonical implementation of Microsoft's signup/login steps, used by
 // BOTH hosts: the extension content script (content.js) AND the built-in
 // browser (WebView2 injects this file and calls the same functions).
 // Any future host (e.g. the emulator, when the user says "live karo")
 // injects this same file — there is never a third copy of the logic.
 //
-// v0.08: human-like pacing — every real field write starts a short random
-// pause (0.9–2.5 s) before Next may be clicked (noteWrite/paceReady), so
-// filling never looks instant/bot-like. And findBlockError() REPORTS a
-// Microsoft creation block ("can't create your account", "try again
-// later") instead of looping forever — it never bypasses anything.
+// v0.09: press-and-hold human check is DETECTED (never automated —
+// the user does the hold) so drivers pause with the right guidance;
+// the "Help protect your account" recovery-email step is a full step
+// (Add email -> fill stored recovery email -> Next -> OTP pause);
+// username suffixes are ALWAYS 2-4 digits (strip trailing digits
+// from the base first — "jenniferjohnson87"+"532" was 5 digits).
+// Drivers keep WATCHING while paused (see content.js / BrowserWindow):
+// when the challenge disappears, filling resumes by itself — Resume
+// is only a manual fallback, never required.
 //
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
 //   email/username -> Next -> password -> Next -> first+last name -> Next
-//   -> country/region -> DOB -> Next -> (phone / CAPTCHA: PAUSE, the user
-//   does it, Resume continues from the same step).
+//   -> country/region -> DOB -> Next -> (CAPTCHA / press-and-hold:
+//   PAUSE, the user does it, auto-resume) -> (verification code:
+//   PAUSE, the user does it, auto-resume) -> recovery email:
+//   Add email -> fill -> Next -> (OTP to that address: PAUSE, the user
+//   does it, auto-resume) -> inbox = done. The order varies by
+//   country/device/risk, so every step is detected from the PAGE, never
+//   assumed from a fixed order.
 //
 // Why the flow used to stop at DOB / name (v0.06 bug): Microsoft's DOB
 // fields are often CUSTOM dropdowns (div/button + listbox), not native
@@ -65,8 +74,13 @@
 
   function makeVariant(base, attempt) {
     // attempt is 1-based (1..5). Digits-only suffixes — no dot/underscore.
+    // v0.09 (Task 6): the suffix is ALWAYS 2-4 digits, NEVER 5+.
+    // The base may already end in digits (a previous variant, e.g.
+    // "jenniferjohnson87") — strip them first, or "87" + "532"
+    // becomes 5 trailing digits (the jenniferjohnson87532 bug).
     try {
-      base = sanitizeUsername(base);
+      base = sanitizeUsername(base).replace(/\d+$/, '');
+      if (!base) base = 'user';
       var year = String(new Date().getFullYear());
       var suffix = '';
       if (attempt === 1) suffix = randDigits(2);
@@ -413,6 +427,49 @@
     } catch (e) { return false; }
   }
 
+  // ---------- recovery-email step ("Help protect your account", v0.09) ----------
+
+  // The page asks for an alternate email so the account can be
+  // recovered if locked out. Flow: click "Add email" -> an email field
+  // appears -> fill the STORED recovery email -> Next -> the code sent
+  // to that address is entered by the USER (OTP pause, never automated).
+  // The address is NEVER invented: when the account has no stored
+  // recovery email, fillStep reports needRecoveryEmail and the driver
+  // pauses so the user can type it on the page.
+  function findAddEmailButton() {
+    try {
+      var btns = document.querySelectorAll('button, [role="button"], a');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!isVisible(b)) continue;
+        try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e) {}
+        var t = (b.textContent || '').trim();
+        if (/^add email$/i.test(t)) return b;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function findRecoveryEmailField() {
+    try {
+      var els = allVisible(['input[name*="recover" i]', 'input[id*="recover" i]', 'input[type="email"]',
+        'input[autocomplete="email"]', 'input[placeholder*="email" i]']);
+      if (els.length) return els[0];
+    } catch (e) {}
+    return null;
+  }
+
+  function isRecoveryPage() {
+    try {
+      var h = pageHeading();
+      if (/help protect your account|let.?s protect your account/i.test(h)) return true;
+      var bodyText = '';
+      try { bodyText = (document.body && (document.body.innerText || document.body.textContent)) || ''; } catch (e) {}
+      if (/add an email so you can safely sign in/i.test(bodyText)) return true;
+    } catch (e) {}
+    return false;
+  }
+
   // ---------- step detection ----------
 
   function pageHeading() {
@@ -436,6 +493,10 @@
       if (findCountry() || findCustomControl('country')) return 'country';
       if (findMonth() || findDay() || findYear() || findDateInput()
         || findCustomControl('month') || findCustomControl('day') || findCustomControl('year')) return 'dob';
+      // Recovery-email page (v0.09): checked BEFORE 'email' — the page
+      // has an email input after "Add email", and the generic email step
+      // would fill it with the USERNAME (wrong field, wrong value).
+      if (isRecoveryPage()) return 'recovery';
       if (findEmail()) return 'email';
       // Heading fallback: fields renamed, but the page title still says
       // which step this is. Never leave the flow stuck on "unknown"
@@ -445,6 +506,7 @@
       if (/your name|what.?s your name/i.test(h)) return 'name';
       if (/country|region|where are you from/i.test(h)) return 'country';
       if (/date of birth|birthday|when were you born/i.test(h)) return 'dob';
+      if (/help protect your account|let.?s protect your account/i.test(h)) return 'recovery';
       if (/email|sign.?in|create your/i.test(h)) return 'email';
       if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
       if (host === 'outlook.live.com') return 'done';
@@ -454,8 +516,33 @@
 
   // ---------- challenge detection ----------
 
+  // Microsoft "Let's prove you're human" — press-and-hold button.
+  // DETECTION ONLY: the hold itself is NEVER automated (the user does
+  // it — automating a human check would bypass Microsoft's security).
+  // This exists so the drivers can pause with the RIGHT guidance and
+  // auto-resume once the user finishes. Returns true when the page is
+  // the press-and-hold challenge.
+  function findPressHold() {
+    try {
+      var h = pageHeading();
+      if (/let.?s prove you.?re human/i.test(h)) return true;
+      var btns = document.querySelectorAll('button, [role="button"]');
+      for (var i = 0; i < btns.length; i++) {
+        var b = btns[i];
+        if (!isVisible(b)) continue;
+        // Never match our own banner's Resume button (it says "Resume").
+        try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e) {}
+        var t = ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim();
+        if (/press and hold/i.test(t)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   function challengePresent() {
     try {
+      // Press-and-hold human check (v0.09) — most specific first.
+      if (findPressHold()) return 'presshold';
       if (document.querySelector('iframe[src*="captcha" i], .g-recaptcha, [id*="captcha" i], [data-testid*="captcha" i], [class*="hcaptcha" i], [id*="hcaptcha" i]')) return 'captcha';
       var tel = firstVisible(['input[type="tel"]']);
       if (tel) return 'phone';
@@ -696,6 +783,30 @@
         res.fields = ['date of birth'];
         return res;
       }
+      if (step === 'recovery') {
+        // The email field only appears after "Add email" is clicked.
+        var addBtn = findAddEmailButton();
+        var recEl = findRecoveryEmailField();
+        if (!recEl && addBtn) {
+          addBtn.click();
+          res.recoveryClicked = true;
+          res.waiting = true; // wait a tick for the field to appear
+          return res;
+        }
+        if (!recEl) return res; // nothing to fill yet — wait
+        var rec = (data.recoveryEmail || '').trim();
+        if (!rec) {
+          // NEVER invent an address: pause so the user types it on the
+          // page (Resume continues once the field holds a value).
+          res.needRecoveryEmail = true;
+          return res;
+        }
+        if (!recEl.value) fillField(recEl, rec);
+        if (!recEl.value) return res;
+        res.filled = true;
+        res.fields = ['recovery email'];
+        return res;
+      }
     } catch (e) {}
     return res;
   }
@@ -725,6 +836,10 @@
         if (y && !y.value) return false;
         return !!(m || d || y);
       }
+      if (step === 'recovery') {
+        var r = findRecoveryEmailField();
+        return r && !!r.value;
+      }
     } catch (e) {}
     return false;
   }
@@ -749,6 +864,10 @@
     clickNewEmailLink: clickNewEmailLink,
     detectStep: detectStep,
     challengePresent: challengePresent,
+    findPressHold: findPressHold,
+    findRecoveryEmailField: findRecoveryEmailField,
+    findAddEmailButton: findAddEmailButton,
+    isRecoveryPage: isRecoveryPage,
     findTakenError: findTakenError,
     findBlockError: findBlockError,
     noteWrite: noteWrite,

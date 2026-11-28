@@ -70,7 +70,26 @@ public partial class BrowserWindow : Window
     private readonly Account _account;
     private readonly string _profileDir;
     private readonly BrowserFillData? _fill;
-    private readonly string? _proxyArg;
+    // Proxy for this window (NOT readonly: the v0.09 auto-fallback clears
+    // them when the proxy fails and the environment is recreated clean).
+    private string? _proxyArg;
+    // Proxy login for the browser's proxy-auth prompt (v0.09): credentials
+    // are NEVER embedded in the --proxy-server flag (Chrome rejects the
+    // whole proxy with ERR_NO_SUPPORTED_PROXIES); they are answered here
+    // via BasicAuthenticationRequested, scoped to the proxy host only.
+    private string? _proxyUser;
+    private string? _proxyPass;
+    private string? _proxyCountry;
+    // Proxy auto-fallback (v0.09): once per window, and only before any
+    // navigation has succeeded — if the window opened WITH a proxy and
+    // the first page fails outright, the environment is recreated WITHOUT
+    // the proxy and the page reloads, so the browser is never left broken.
+    private bool _proxyFallbackDone;
+    private bool _anyNavSucceeded;
+    // WebView2 env creation (Task 8): the last init failure reason, shown
+    // instead of a crash when a WebView2 call finds nothing initialized.
+    private string? _envError;
+    private Task<bool>? _envCreateTask;
 
     private DispatcherTimer? _fillTimer;
     private bool _filling;
@@ -79,6 +98,15 @@ public partial class BrowserWindow : Window
     private bool _challengePaused;
     private bool _manualTakenPause;
     private bool _adoptManualUsername;
+    // Watch mode (v0.09): _challengePaused no longer stops the timer.
+    // The timer keeps ticking and RunFillTickAsync watches for the
+    // challenge to disappear, then resumes by itself. _pausedKind is
+    // the CURRENT pause kind (the banner always shows what is
+    // happening NOW, never a stale CAPTCHA message); _waitingRecoveryEmail
+    // means the pause is waiting for the user to type the recovery
+    // email on the page.
+    private string _pausedKind = "";
+    private bool _waitingRecoveryEmail;
 
     // Username taken-retry state (checklist item 4).
     private string _baseUsername;
@@ -111,10 +139,11 @@ public partial class BrowserWindow : Window
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     public string AccountEmail => _account.Email;
 
-    public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, string? proxyArg = null)
+    public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, ResolvedProxy? proxy = null)
     {
         InitializeComponent();
-        _account = account; _profileDir = profileDir; _fill = fill; _proxyArg = proxyArg;
+        _account = account; _profileDir = profileDir; _fill = fill;
+        _proxyArg = proxy?.Arg; _proxyUser = proxy?.User; _proxyPass = proxy?.Pass; _proxyCountry = proxy?.Country;
         _currentUsername = fill?.Username ?? "";
         if (string.IsNullOrEmpty(_currentUsername) && !string.IsNullOrEmpty(fill?.Email))
             _currentUsername = fill.Email.Split('@')[0];
@@ -123,6 +152,7 @@ public partial class BrowserWindow : Window
         AccountLabel.Text = string.IsNullOrEmpty(_account.Email) ? L.T("Bw_Title") : _account.Email;
         Title = string.IsNullOrEmpty(_account.Email) ? L.T("Bw_Title") : "Outlook - " + _account.Email;
         SetFillState();
+        UpdateProxyLabel();
         AddTab(startUrl);
         if (_fill != null)
         {
@@ -226,30 +256,84 @@ public partial class BrowserWindow : Window
         TabStrip.Children.Insert(Math.Max(0, TabStrip.Children.Count - 1), chip);
         WebViewHost.Children.Add(wv);
         SelectTab(tab);
-        // Shared environment (v0.05): created once per window, so the
-        // --proxy-server option is honoured for every tab, not just the
-        // first. Each window still has its own profile folder.
-        if (_sharedEnv == null)
-        {
-            var options = string.IsNullOrEmpty(_proxyArg)
-                ? null
-                : new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions("--proxy-server=" + _proxyArg);
-            try { _sharedEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, _profileDir, options); }
-            catch { /* WebView2 missing on this PC: the tab stays empty. */ }
-        }
+        // Shared environment (v0.05, hardened v0.09): created once per
+        // window, so the proxy option is honoured for every tab, not just
+        // the first. Each window still has its own profile folder. Init
+        // failures are recorded in _envError (Task 8) instead of being
+        // swallowed silently.
+        await CreateSharedEnvAsync();
         if (_sharedEnv != null)
         {
             try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
-            catch { /* WebView2 missing on this PC: the tab stays empty. */ }
+            catch (Exception ex) { _envError = ex.Message; }
         }
-        if (wv.CoreWebView2 == null) return;
+        if (wv.CoreWebView2 == null)
+        {
+            if (!string.IsNullOrEmpty(_envError)) SetStatus(L.T("Bw_EnvFailedFmt", _envError));
+            return;
+        }
+        AttachWebViewHandlers(tab, wv);
+        try { wv.Source = new Uri(url); } catch { }
+    }
+
+    // WebView2 environment, created ONCE per window: the proxy is fixed
+    // when the environment is created. The Task is shared so two
+    // concurrent callers (a tab opening + a Refresh during init) never run
+    // CreateAsync twice for the same folder — WebView2 rejects a second
+    // creation while the folder is already initializing.
+    private Task<bool> CreateSharedEnvAsync()
+    {
+        if (_sharedEnv != null) return Task.FromResult(true);
+        _envCreateTask ??= CreateSharedEnvCoreAsync();
+        return _envCreateTask;
+    }
+
+    private async Task<bool> CreateSharedEnvCoreAsync()
+    {
+        try
+        {
+            // System IP = EXPLICITLY no proxy. Passing null options (the
+            // old code) does NOT mean "no proxy" — WebView2 then inherits
+            // the PC's Windows proxy settings, and a stale/broken system
+            // proxy fails every page with ERR_NO_SUPPORTED_PROXIES even
+            // though the app itself configured no proxy at all (this is
+            // what happened on Shoaib's PC: no proxy in the app, System
+            // IP mode, error anyway). --no-proxy-server is not a proxy
+            // setting; it is the explicit "no proxy" instruction.
+            // A proxy value is already validated + normalized by the
+            // resolver (never empty, never carrying credentials, only
+            // http/https/socks4/socks5) — but a whitespace-only value is
+            // still treated as no proxy here (defense in depth:
+            // "--proxy-server= " with an empty value is itself an
+            // ERR_NO_SUPPORTED_PROXIES cause).
+            var args = string.IsNullOrWhiteSpace(_proxyArg)
+                ? "--no-proxy-server"
+                : "--proxy-server=" + _proxyArg;
+            _sharedEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, _profileDir,
+                new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions(args));
+            _envError = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Init failure is recorded, never swallowed: the Task 8 guard
+            // shows this reason instead of crashing.
+            _envError = ex.Message;
+            _sharedEnv = null;
+            _envCreateTask = null; // a later retry may run again
+            return false;
+        }
+    }
+
+    private void AttachWebViewHandlers(TabView tab, WebView2 wv)
+    {
         wv.CoreWebView2.NavigationStarting += (_, _) =>
         {
             if (_selectedTab != tab) return;
             LoadingBar.Visibility = Visibility.Visible;
             StatusLabel.Text = L.T("Bw_StepWaiting");
         };
-        wv.CoreWebView2.NavigationCompleted += async (_, _) =>
+        wv.CoreWebView2.NavigationCompleted += async (_, e) =>
         {
             if (_selectedTab == tab)
             {
@@ -257,13 +341,102 @@ public partial class BrowserWindow : Window
                 AddressBox.Text = wv.Source.ToString();
                 tab.TitleText.Text = string.IsNullOrWhiteSpace(wv.CoreWebView2.DocumentTitle) ? "Outlook" : wv.CoreWebView2.DocumentTitle;
             }
+            if (e.IsSuccess) { _anyNavSucceeded = true; }
+            else if (!_anyNavSucceeded && !_proxyFallbackDone && !string.IsNullOrEmpty(_proxyArg)
+                && e.WebErrorStatus != Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.OperationCanceled
+                && !IsCertificateError(e.WebErrorStatus))
+            {
+                // Proxy auto-fallback (v0.09, Task 7c): the window opened
+                // WITH a proxy and the FIRST navigation failed outright —
+                // the proxy is the prime suspect (incl. the
+                // ERR_NO_SUPPORTED_PROXIES case). Recreate the environment
+                // WITHOUT the proxy and reload once, so the browser is
+                // never left broken. Certificate errors and user cancels
+                // are NOT proxy evidence, so they never trigger this.
+                _proxyFallbackDone = true;
+                var failedUrl = wv.Source.ToString();
+                SetStatus(L.T("Bw_ProxyFallbackMsg"));
+                await RecreateTabWithoutProxyAsync(tab, failedUrl);
+                return;
+            }
             await RunFillTickAsync();
         };
         wv.CoreWebView2.SourceChanged += (_, _) =>
         {
             if (_selectedTab == tab) AddressBox.Text = wv.Source.ToString();
         };
-        wv.Source = new Uri(url);
+        // Proxy auth (v0.09): the login is answered here, scoped to the
+        // proxy host only — never sent to a website's login prompt, and
+        // never embedded in the --proxy-server flag (Chrome rejects that
+        // with ERR_NO_SUPPORTED_PROXIES). Without stored credentials
+        // WebView2 shows its default prompt.
+        wv.CoreWebView2.BasicAuthenticationRequested += (_, e) =>
+        {
+            try
+            {
+                // NOTE: e.Uri is a string in this WebView2 SDK version
+                // (1.0.2739.15), not a System.Uri — parse it for the host.
+                if (string.IsNullOrEmpty(_proxyUser) || string.IsNullOrEmpty(e.Uri) || string.IsNullOrEmpty(_proxyArg)) return;
+                var uriHost = new Uri(e.Uri).Host;
+                if (!string.Equals(uriHost, ProxyHostOf(_proxyArg), StringComparison.OrdinalIgnoreCase)) return;
+                e.Response.UserName = _proxyUser;
+                e.Response.Password = _proxyPass ?? "";
+            }
+            catch { }
+        };
+    }
+
+    private static bool IsCertificateError(Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus status) => status is
+        Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.CertificateCommonNameIsIncorrect
+        or Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.CertificateExpired
+        or Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.ClientCertificateContainsErrors
+        or Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.CertificateRevoked
+        or Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.CertificateIsInvalid;
+
+    // Host part of a normalized "scheme://host:port" proxy arg, brackets
+    // stripped (Uri.Host never carries them) — for the auth-host match.
+    private static string ProxyHostOf(string proxyArg)
+    {
+        var rest = proxyArg;
+        var schemeEnd = rest.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd >= 0) rest = rest[(schemeEnd + 3)..];
+        if (rest.StartsWith("[", StringComparison.Ordinal))
+        {
+            var close = rest.IndexOf(']');
+            return close > 0 ? rest[1..close] : rest.Trim('[', ']');
+        }
+        var colon = rest.IndexOf(':');
+        return colon >= 0 ? rest[..colon] : rest;
+    }
+
+    // Proxy auto-fallback: drop the proxied environment, recreate it clean
+    // (System IP, --no-proxy-server), re-attach the handlers and reload
+    // the failed URL once.
+    private async Task RecreateTabWithoutProxyAsync(TabView tab, string url)
+    {
+        _proxyArg = null; _proxyUser = null; _proxyPass = null; _proxyCountry = null;
+        UpdateProxyLabel();
+        try { tab.View.Dispose(); } catch { }
+        WebViewHost.Children.Remove(tab.View);
+        _sharedEnv = null;
+        _envCreateTask = null;
+        var wv = new WebView2();
+        tab.View = wv;
+        WebViewHost.Children.Add(wv);
+        SelectTab(tab);
+        await CreateSharedEnvAsync();
+        if (_sharedEnv != null)
+        {
+            try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
+            catch (Exception ex) { _envError = ex.Message; }
+        }
+        if (wv.CoreWebView2 == null)
+        {
+            if (!string.IsNullOrEmpty(_envError)) SetStatus(L.T("Bw_EnvFailedFmt", _envError));
+            return;
+        }
+        AttachWebViewHandlers(tab, wv);
+        try { wv.Source = new Uri(url); } catch { }
     }
 
     private void SelectTab(TabView tab)
@@ -293,11 +466,37 @@ public partial class BrowserWindow : Window
         if (_selectedTab == tab) SelectTab(_tabs[^1]);
     }
 
-    private void Navigate(string url)
+    // Task 8 guard: NO WebView2 call runs before CoreWebView2 exists.
+    // Returns true when this tab's WebView2 is initialized (or was
+    // initialized by this call). On failure shows the REAL reason instead
+    // of crashing ("browser tayyar nahi ho saka — wajah: ..."). The
+    // WebView2 is captured by the caller BEFORE the await, so a tab switch
+    // mid-init cannot send a call to a different, uninitialized tab.
+    private async Task<bool> EnsureBrowserReadyAsync(WebView2 wv)
     {
-        if (CurrentWebView == null) return;
+        if (wv.CoreWebView2 != null) return true;
+        if (!await CreateSharedEnvAsync()) { ShowInitFailed(); return false; }
+        if (_sharedEnv == null) { ShowInitFailed(); return false; }
+        try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
+        catch (Exception ex) { _envError = ex.Message; ShowInitFailed(); return false; }
+        if (wv.CoreWebView2 == null) { ShowInitFailed(); return false; }
+        return true;
+    }
+
+    private void ShowInitFailed()
+    {
+        var reason = string.IsNullOrEmpty(_envError) ? L.T("Bw_EnvFailedUnknown") : _envError;
+        SetStatus(L.T("Bw_EnvFailedFmt", reason));
+        System.Windows.MessageBox.Show(L.T("Bw_EnvFailedFmt", reason), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    private async void Navigate(string url)
+    {
+        var wv = CurrentWebView;
+        if (wv == null) return;
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
-        try { CurrentWebView.Source = new Uri(url); }
+        if (!await EnsureBrowserReadyAsync(wv)) return;
+        try { wv.Source = new Uri(url); }
         catch { System.Windows.MessageBox.Show(L.T("Bw_BadAddress"), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
@@ -347,6 +546,18 @@ public partial class BrowserWindow : Window
         FillPauseBtn.Content = paused ? L.T("Bw_Resume") : L.T("Bw_Pause");
     }
 
+    // The ACTIVE proxy, exactly as passed to the browser: scheme +
+    // host:port (+ country when known), or "System IP" when no proxy
+    // applies — so the user can always see what is actually in effect
+    // (Task 7d). Updated after the auto-fallback clears the proxy too.
+    private void UpdateProxyLabel()
+    {
+        if (ProxyLabel == null) return;
+        ProxyLabel.Text = string.IsNullOrEmpty(_proxyArg)
+            ? L.T("Bw_ProxySystem")
+            : L.T("Bw_ProxyActiveFmt", _proxyArg) + (string.IsNullOrEmpty(_proxyCountry) ? "" : " (" + _proxyCountry + ")");
+    }
+
     private void SetStatus(string text)
     {
         try { StatusLabel.Text = text; } catch { }
@@ -366,6 +577,8 @@ public partial class BrowserWindow : Window
         _manualTakenPause = false;
         _fillPaused = false;
         _challengePaused = false;
+        _pausedKind = "";
+        _waitingRecoveryEmail = false;
         CaptchaBanner.Visibility = Visibility.Collapsed;
         SetFillState();
         SetStatus(L.T("Bw_Resumed"));
@@ -376,20 +589,47 @@ public partial class BrowserWindow : Window
         }
     }
 
-    private void PauseForChallenge(string kind)
+    private void UpdateChallengeBanner(string kind)
     {
-        _challengePaused = true;
-        _fillTimer?.Stop();
+        // The banner always shows the CURRENT pause kind — a press-and-
+        // hold challenge gets its own guidance, never a stale CAPTCHA
+        // message (v0.09). Only called while paused.
         CaptchaBannerText.Text = kind switch
         {
             "phone" => L.T("Bw_PhoneBanner"),
             "otp" => L.T("Bw_OtpBanner"),
+            "presshold" => L.T("Bw_PressHoldBanner"),
             _ => L.T("Bw_CaptchaBanner")
         };
         CaptchaBanner.Visibility = Visibility.Visible;
-        SetFillState();
         SetStatus(CaptchaBannerText.Text);
+    }
+
+    private void PauseForChallenge(string kind)
+    {
+        // v0.09 WATCH MODE: the timer KEEPS RUNNING while paused — the
+        // tick watches for the challenge to disappear and resumes by
+        // itself. Resume is only a manual fallback. (The old code stopped
+        // the timer here, so nothing ever resumed and the banner stayed
+        // "CAPTCHA" on later pages like the DOB page.)
+        _challengePaused = true;
+        _pausedKind = kind;
+        UpdateChallengeBanner(kind);
+        SetFillState();
         try { FillChallenge?.Invoke(this, new FillChallengeEventArgs(kind, _originalEmail)); } catch { }
+    }
+
+    // No stored recovery email: pause so the user types it on the page
+    // (the address is NEVER invented). Watch mode resumes by itself
+    // once the field holds a value.
+    private void PauseForManualRecovery()
+    {
+        _challengePaused = true;
+        _waitingRecoveryEmail = true;
+        CaptchaBannerText.Text = L.T("Bw_RecoveryEmailBanner");
+        CaptchaBanner.Visibility = Visibility.Visible;
+        SetFillState();
+        SetStatus(L.T("Bw_RecoveryEmailBanner"));
     }
 
     private void PauseForManualUsername()
@@ -414,7 +654,10 @@ public partial class BrowserWindow : Window
 
     private async Task RunFillTickAsync()
     {
-        if (_fill == null || _fillDone || _fillPaused || _challengePaused || _filling) return;
+        // v0.09: _challengePaused no longer blocks the tick — the timer
+        // keeps running in watch mode and the branch below resumes by
+        // itself when the challenge disappears.
+        if (_fill == null || _fillDone || _fillPaused || _filling) return;
         _filling = true;
         try
         {
@@ -437,7 +680,9 @@ public partial class BrowserWindow : Window
                 last = _fill.LastName ?? "",
                 dob = _fill.Dob?.ToString("yyyy-MM-dd") ?? "",
                 country = _fill.Country ?? "",
-                forceEmail = _forceEmail ?? ""
+                recoveryEmail = _fill.RecoveryEmail ?? "",
+                forceEmail = _forceEmail ?? "",
+                watch = _challengePaused
             };
             var script = FillDriverScript.Replace("__FILL_JSON__", JsonSerializer.Serialize(data));
             string raw = await wv.CoreWebView2.ExecuteScriptAsync(script);
@@ -459,7 +704,32 @@ public partial class BrowserWindow : Window
             var currentEmail = Text("currentEmailValue");
 
             if (done) { FinishFill(); return; }
+            // Watch mode (v0.09): paused, but the timer kept running and
+            // the driver reported only the challenge/step (no filling).
+            // Resume by itself when the user finishes — Resume is only a
+            // manual fallback, never required.
+            if (_challengePaused)
+            {
+                if (!string.IsNullOrEmpty(challenge))
+                {
+                    if (challenge != _pausedKind) { _pausedKind = challenge; UpdateChallengeBanner(challenge); }
+                    return;
+                }
+                if (_waitingRecoveryEmail)
+                {
+                    if (Flag("needRecoveryEmail")) return; // user has not typed it yet
+                    _waitingRecoveryEmail = false;
+                    ResumeAutoFill();
+                    return;
+                }
+                if (_manualTakenPause) return; // wait for the user's Resume click
+                ResumeAutoFill(); // challenge gone — resume by itself
+                return;
+            }
             if (!string.IsNullOrEmpty(challenge)) { PauseForChallenge(challenge); return; }
+            // No stored recovery email — pause so the user types it on
+            // the page (never invented); watch mode resumes by itself.
+            if (Flag("needRecoveryEmail")) { PauseForManualRecovery(); return; }
             // v0.08: Microsoft refused this signup — stop, record the
             // outcome (created / blocked + page error) and tell the user.
             // Never a bypass; the user may retry later or in another
@@ -532,11 +802,11 @@ public partial class BrowserWindow : Window
         finally { _filling = false; }
     }
 
-    private int TotalSteps() => !string.IsNullOrEmpty(_fill?.FirstName) || !string.IsNullOrEmpty(_fill?.LastName) ? 5 : 2;
+    private int TotalSteps() => !string.IsNullOrEmpty(_fill?.FirstName) || !string.IsNullOrEmpty(_fill?.LastName) ? 6 : 2;
 
     private static int StepNumber(string step) => step switch
     {
-        "email" => 1, "password" => 2, "name" => 3, "country" => 4, "dob" => 5, _ => 1
+        "email" => 1, "password" => 2, "name" => 3, "country" => 4, "dob" => 5, "recovery" => 6, _ => 1
     };
 
     private static string StepText(string step) => step switch
@@ -546,6 +816,7 @@ public partial class BrowserWindow : Window
         "name" => L.T("Bw_StepName"),
         "country" => L.T("Bw_StepCountry"),
         "dob" => L.T("Bw_StepDob"),
+        "recovery" => L.T("Bw_StepRecovery"),
         _ => L.T("Bw_StepWaiting")
     };
 
@@ -566,6 +837,12 @@ public partial class BrowserWindow : Window
         };
         var clean = new string((baseName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
         if (string.IsNullOrEmpty(clean) || !char.IsLetter(clean[0])) clean = "user" + clean;
+        // v0.09 (Task 6): the suffix is 2-4 digits, NEVER 5+. The base
+        // may already end in digits (a previous variant, e.g.
+        // "jenniferjohnson87") — strip them first, or "87" + "532"
+        // becomes 5 trailing digits (the jenniferjohnson87532 bug).
+        clean = clean.TrimEnd("0123456789".ToCharArray());
+        if (string.IsNullOrEmpty(clean)) clean = "user";
         int maxBase = Math.Max(1, 64 - suffix.Length);
         var b = clean.Length > maxBase ? clean.Substring(0, maxBase) : clean;
         if (string.IsNullOrEmpty(b)) b = "user";
@@ -632,7 +909,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -644,22 +921,51 @@ var step=E.detectStep();R.step=step;
 if(step==='done'){R.done=true;return JSON.stringify(R);}
 if(step==='unknown')return JSON.stringify(R);
 var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
+// v0.09 WATCH MODE: paused for a challenge / missing recovery email —
+// report only, never fill. C# resumes by itself when the challenge
+// disappears or the user types the recovery email on the page.
+if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;}return JSON.stringify(R);}
 // Taken-retry variant: C# sets d.forceEmail — clear the old username
 // first (the engine never clobbers a filled field on its own), then
 // the engine fills the variant.
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.filled=res.fields||[];
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.filled=res.fields||[];
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
+if(res.needRecoveryEmail)return JSON.stringify(R);
 if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
 return JSON.stringify(R);
 }catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
 
-    private void BackButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoBack();
-    private void ForwardButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoForward();
-    private void RefreshButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.Reload();
+    private async void BackButton_Click(object s, RoutedEventArgs e)
+    {
+        var wv = CurrentWebView;
+        if (wv == null) return;
+        if (!await EnsureBrowserReadyAsync(wv)) return;
+        wv.GoBack();
+    }
+    private async void ForwardButton_Click(object s, RoutedEventArgs e)
+    {
+        var wv = CurrentWebView;
+        if (wv == null) return;
+        if (!await EnsureBrowserReadyAsync(wv)) return;
+        wv.GoForward();
+    }
+    private async void RefreshButton_Click(object s, RoutedEventArgs e)
+    {
+        // Task 8 (was line 662): Refresh crashed with
+        // InvalidOperationException when CoreWebView2 was not initialized
+        // yet — the window had just opened and init was still async, or
+        // init had failed (Task 7's proxy config could cause that). Now it
+        // initializes first, and shows the real reason instead of crashing
+        // when init fails.
+        var wv = CurrentWebView;
+        if (wv == null) return;
+        if (!await EnsureBrowserReadyAsync(wv)) return;
+        wv.Reload();
+    }
     private void HomeButton_Click(object s, RoutedEventArgs e) => Navigate("https://outlook.live.com/mail/0/inbox");
     private void NewTabButton_Click(object s, RoutedEventArgs e) => AddTab("https://outlook.live.com/mail/0/inbox");
     private void AddressBox_KeyDown(object s, KeyEventArgs e) { if (e.Key == Key.Enter) Navigate(AddressBox.Text); }

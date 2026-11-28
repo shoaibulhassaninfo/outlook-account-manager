@@ -533,7 +533,7 @@ public partial class MainWindow : Window
     // Returns the built-in BrowserWindow when one was opened, null for external
     // browsers (they run as separate processes the app cannot track).
     // ipModeOverride: per-account IP mode ("Global"/null = global setting).
-    private async Task<BrowserWindow?> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, string? resolvedProxyArg = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
+    private async Task<BrowserWindow?> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
         // Login auto-fill: when the caller did not supply fill data
@@ -550,24 +550,26 @@ public partial class MainWindow : Window
             }
             catch { }
         }
-        // Proxy (v0.05): resolved BEFORE the window is created — WebView2
-        // takes the proxy when its environment is created, so resolving
-        // here is the only way the proxy can apply. Free mode tests the
-        // cached proxy first, then fetches a fresh working one; if none
-        // works, the window opens on System IP with ONE warning (never a
-        // silent fallback, never a dead proxy).
-        string? proxyArg;
-        if (proxyResolved) proxyArg = resolvedProxyArg;
+        // Proxy (v0.05, hardened v0.09): resolved BEFORE the window is
+        // created — WebView2 takes the proxy when its environment is
+        // created, so resolving here is the only way the proxy can apply.
+        // Free mode tests the cached proxy first, then fetches a fresh
+        // working one; Custom mode is connectivity-tested too (v0.09).
+        // If none works, the window opens on System IP with ONE warning
+        // (never a silent fallback, never a dead proxy). The value is
+        // already normalized (never carries credentials — those go to the
+        // browser's proxy-auth prompt instead).
+        ResolvedProxy proxy;
+        if (proxyResolved) proxy = resolvedProxy ?? new ResolvedProxy(null, null, null, null, null);
         else
         {
-            var (arg, freeFailed) = await ResolveProxyArgAsync(ipModeOverride ?? a.IpMode);
-            proxyArg = arg;
-            if (freeFailed && warnOnFreeFailure)
-                System.Windows.MessageBox.Show(L.T("Ip_FreeFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            proxy = await ResolveProxyArgAsync(ipModeOverride ?? a.IpMode);
+            if (proxy.FailedMode != null && warnOnFreeFailure)
+                System.Windows.MessageBox.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         if (a.Browser == "BuiltIn")
         {
-            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill, proxyArg);
+            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill, proxy);
             _builtInWindows.Add(w);
             w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
             w.Show();
@@ -590,7 +592,7 @@ public partial class MainWindow : Window
                 try { NativeHostBridge.WritePendingFill(fill, a.Email, LanguageService.CurrentCode); }
                 catch (Exception ex) { _logs.Log("Error Occurred", "Could not write pending fill for the extension: " + ex.Message); }
             }
-            var proc = _browsers.OpenAccount(a, url, new List<BrowserWindowInfo>(), proxyArg);
+            var proc = _browsers.OpenAccount(a, url, new List<BrowserWindowInfo>(), proxy.Arg);
             if (proc != null) _browserProcesses.Add(proc);
             a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
             _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile");
@@ -1012,9 +1014,9 @@ public partial class MainWindow : Window
         var a = SelectedAccounts().FirstOrDefault();
         if (a != null) { await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); return; }
         var blank = new Account { Email = "", Browser = "BuiltIn", BrowserProfile = "Default", Status = LoginStatus.LoginRequired };
-        var (arg, failed) = await ResolveProxyArgAsync(null);
-        if (failed) System.Windows.MessageBox.Show(L.T("Ip_FreeFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        var w = new BrowserWindow(blank, _browsers.ProfileDirFor(blank), BrowserService.OutlookLoginUrl, null, arg);
+        var proxy = await ResolveProxyArgAsync(null);
+        if (proxy.FailedMode != null) System.Windows.MessageBox.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        var w = new BrowserWindow(blank, _browsers.ProfileDirFor(blank), BrowserService.OutlookLoginUrl, null, proxy);
         _builtInWindows.Add(w);
         w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
         w.Show();
@@ -1106,7 +1108,7 @@ public partial class MainWindow : Window
             {
                 try { proxyPass = CredentialService.Read("Proxy:" + s.ProxyHost + ":" + proxyUser); } catch { }
             }
-            proxyArg = ProxyService.BuildProxyArg(s.ProxyHost, s.ProxyPort, proxyUser, proxyPass);
+            proxyArg = ProxyService.BuildProxyArg(s.ProxyHost, s.ProxyPort);
             modeName = L.T("Ip_Custom");
         }
         else if (s.IpMode == ProxyModes.Free)
@@ -1352,6 +1354,7 @@ public partial class MainWindow : Window
     private void BulkUsername_TextChanged(object s, TextChangedEventArgs e)
     {
         if (BulkEmailPreview == null) return;
+        NormalizeUsernameBox(BulkUsername);
         var u = UsernameFromFullEmail(BulkUsername.Text);
         if (string.IsNullOrEmpty(u)) { BulkEmailPreview.Text = L.T("Prev_Empty"); BulkEmailPreview.Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"); return; }
         BulkEmailPreview.Text = IsValidUsername(u) ? L.T("Prev_EmailFmt", u) : L.T("Prev_Invalid");
@@ -1400,7 +1403,14 @@ public partial class MainWindow : Window
         var baseName = SanitizeNamePart(first) + SanitizeNamePart(last);
         if (string.IsNullOrEmpty(baseName) || !char.IsLetter(baseName[0])) baseName = "user" + baseName;
         if (baseName.Length > 62) baseName = baseName[..62];
-        return baseName + Random.Shared.Next(0, 100).ToString("D2");
+        // v0.09 (Task 6): the number suffix is 2-4 digits, NEVER 5+
+        // (random length each time — e.g. 05, 454, 264).
+        return baseName + Random.Shared.Next(0, 3) switch
+        {
+            0 => Random.Shared.Next(0, 100).ToString("D2"),
+            1 => Random.Shared.Next(100, 1000).ToString(),
+            _ => Random.Shared.Next(1000, 10000).ToString()
+        };
     }
 
     // Queue uniqueness (v0.07, Task 6): a username that is already queued
@@ -1420,7 +1430,13 @@ public partial class MainWindow : Window
             if (stem.Length > 62) stem = stem[..62];
             candidate = stem + Random.Shared.Next(0, 100).ToString("D2");
         }
-        return candidate + Random.Shared.Next(100, 1000).ToString();
+        // v0.09 (Task 6): the fallback used to APPEND 3 digits to a
+        // candidate that already ended in 2 digits — 5 trailing digits
+        // (the jenniferjohnson87532 bug). Strip first, then append.
+        var fallbackStem = candidate.TrimEnd("0123456789".ToCharArray());
+        if (string.IsNullOrEmpty(fallbackStem) || !char.IsLetter(fallbackStem[0])) fallbackStem = "user";
+        if (fallbackStem.Length > 61) fallbackStem = fallbackStem[..61];
+        return fallbackStem + Random.Shared.Next(100, 1000).ToString();
     }
 
     // Full-email fields (v0.05): the Create / Bulk / Dashboard forms hold
@@ -1428,6 +1444,26 @@ public partial class MainWindow : Window
     // stripped only where the signup page / record needs it.
     private static string UsernameFromFullEmail(string? v) => (v ?? "").Trim().Split('@')[0].Trim();
     private static string FullEmailFromUsername(string u) => u.Trim() + "@outlook.com";
+
+    // Live full-email normalization (v0.09, Task 3): as soon as the
+    // username part is valid, the box shows the FULL address
+    // (username@outlook.com) with the caret kept at the end of the
+    // username part, so typing continues before "@outlook.com".
+    // Empty/invalid text is left alone; the guard stops the TextChanged
+    // loop when Text is set here. LostFocus normalization still runs
+    // as a backstop.
+    private bool _usernameNormalizing;
+    private void NormalizeUsernameBox(TextBox box)
+    {
+        if (box == null || _usernameNormalizing) return;
+        var u = UsernameFromFullEmail(box.Text);
+        if (string.IsNullOrEmpty(u) || !IsValidUsername(u)) return;
+        var full = FullEmailFromUsername(u);
+        if (box.Text == full) return;
+        _usernameNormalizing = true;
+        try { box.Text = full; box.CaretIndex = Math.Min(u.Length, box.Text.Length); }
+        finally { _usernameNormalizing = false; }
+    }
 
     // LostFocus: a bare username gets "@outlook.com" appended, so the field
     // always holds the full address (v0.05).
@@ -1480,7 +1516,11 @@ public partial class MainWindow : Window
         CrEmailPreview.Foreground = (System.Windows.Media.Brush)FindResource("GreenBrush");
     }
 
-    private void CrUsername_TextChanged(object s, TextChangedEventArgs e) => UpdateCrEmailPreview();
+    private void CrUsername_TextChanged(object s, TextChangedEventArgs e)
+    {
+        NormalizeUsernameBox(CrUsername);
+        UpdateCrEmailPreview();
+    }
 
     private void CrCountryCombo_Changed(object s, SelectionChangedEventArgs e)
     {
@@ -1540,12 +1580,12 @@ public partial class MainWindow : Window
     // set WaitingCaptcha — the fill engine raises FillChallenge only when
     // it REALLY sees a challenge (the old code set it immediately, which
     // was wrong). FillFinished / FillUsernameAccepted are hooked below.
-    private async Task<BrowserWindow?> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, string? resolvedProxyArg = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
+    private async Task<BrowserWindow?> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
     {
         var email = UsernameFromFullEmail(fill.Username) + "@outlook.com";
         fill.Email = email;
         var temp = new Account { Email = email, BrowserProfile = "Signup", Browser = browser, AccountName = displayName };
-        var window = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxyArg, proxyResolved, warnOnFreeFailure);
+        var window = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure);
         if (window != null)
         {
             // The fill engine reports a REAL challenge only (never set
@@ -1583,6 +1623,9 @@ public partial class MainWindow : Window
     // Returns the --proxy-server value, or null for System IP (no proxy).
     // Free mode without a fetched working proxy falls back to System IP
     // (the Free panel tells the user to find one first).
+    // SYNC version — used ONLY by the updater download (HttpClient, which
+    // accepts credentials in the URI). Browser opens use the async version
+    // below, which tests the proxy first and never embeds credentials.
     private string? ResolveProxyArg(string? overrideMode)
     {
         var mode = string.IsNullOrEmpty(overrideMode) || overrideMode == ProxyModes.Global
@@ -1592,27 +1635,50 @@ public partial class MainWindow : Window
             var host = _settings.Current.ProxyHost.Trim();
             var port = _settings.Current.ProxyPort;
             if (string.IsNullOrEmpty(host) || port <= 0) return null;
+            if (ProxyService.NormalizeProxyArg(host + ":" + port) == null) return null;
             var user = _settings.Current.ProxyUsername.Trim();
-            if (string.IsNullOrEmpty(user)) return ProxyService.BuildProxyArg(host, port);
             string? pass = null;
-            try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
-            return ProxyService.BuildProxyArg(host, port, user, pass);
+            if (!string.IsNullOrEmpty(user))
+            {
+                try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
+            }
+            return ProxyService.BuildHttpClientProxyArg(host, port, user, pass);
         }
         if (mode == ProxyModes.Free)
         {
             var last = _settings.Current.LastFreeProxy.Trim();
-            return string.IsNullOrEmpty(last) ? null : last;
+            if (string.IsNullOrEmpty(last)) return null;
+            // A poisoned cache (bad format from an old version) is cleared
+            // instead of being passed on. The normalized "http://host:port"
+            // is a valid WebProxy URI as-is (Free proxies have no login).
+            var normalized = ProxyService.NormalizeProxyArg(last);
+            if (normalized == null)
+            {
+                _settings.Current.LastFreeProxy = "";
+                try { _settings.Save(); } catch { }
+                return null;
+            }
+            return normalized;
         }
         return null;
     }
 
-    // Async proxy resolution (v0.05): Free mode TESTS the cached proxy
-    // first (free proxies die within hours — a stale cache was the real
-    // "proxy not working" bug), then fetches a fresh working one. Returns
-    // (proxyArg, freeFailed): freeFailed is true only when Free mode found
-    // no working proxy at all — the caller then opens on System IP with
-    // ONE warning, never silently. Never throws.
-    private async Task<(string? ProxyArg, bool FreeFailed)> ResolveProxyArgAsync(string? overrideMode)
+    // Async proxy resolution (v0.05, hardened v0.09): Free mode TESTS the
+    // cached proxy first (free proxies die within hours — a stale cache was
+    // the real "proxy not working" bug), then fetches a fresh working one.
+    // v0.09: (a) EVERY value is validated + normalized before use
+    // (NormalizeProxyArg — a bad format can never reach the browser, so
+    // ERR_NO_SUPPORTED_PROXIES from a malformed --proxy-server cannot
+    // happen again); (b) Custom proxies are CONNECTIVITY-TESTED too
+    // (before v0.09 only Free was tested — a dead/wrong Custom proxy went
+    // straight to the browser); (c) credentials are NEVER embedded in the
+    // flag (Chrome 156+ fails every page with ERR_NO_SUPPORTED_PROXIES) —
+    // they travel separately for the browser's proxy-auth prompt;
+    // (d) a poisoned cached value is cleared, never retried.
+    // Returns a ResolvedProxy: FailedMode is "Free"/"Custom" only when the
+    // mode wanted a proxy but none worked — the caller then opens on
+    // System IP with ONE warning, never silently. Never throws.
+    private async Task<ResolvedProxy> ResolveProxyArgAsync(string? overrideMode)
     {
         try
         {
@@ -1622,36 +1688,57 @@ public partial class MainWindow : Window
             {
                 var host = _settings.Current.ProxyHost.Trim();
                 var port = _settings.Current.ProxyPort;
-                if (string.IsNullOrEmpty(host) || port <= 0) return (null, false);
+                if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, null);
+                var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port));
+                if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
                 var user = _settings.Current.ProxyUsername.Trim();
-                if (string.IsNullOrEmpty(user)) return (ProxyService.BuildProxyArg(host, port), false);
                 string? pass = null;
-                try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
-                return (ProxyService.BuildProxyArg(host, port, user, pass), false);
+                if (!string.IsNullOrEmpty(user))
+                {
+                    try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
+                }
+                // Connectivity test BEFORE the browser env is created —
+                // a dead proxy is never applied (same rule as Free mode).
+                var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(host, port, ""), user, pass);
+                if (!alive) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
+                return new ResolvedProxy(arg, string.IsNullOrEmpty(user) ? null : user, pass, null, null);
             }
             if (mode == ProxyModes.Free)
             {
                 var last = _settings.Current.LastFreeProxy.Trim();
                 if (!string.IsNullOrEmpty(last))
                 {
-                    var parts = last.Split(':');
-                    if (parts.Length == 2 && int.TryParse(parts[1], out var p))
+                    var cached = ProxyService.NormalizeProxyArg(last);
+                    if (cached == null)
                     {
-                        var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(parts[0], p, ""), null, null);
-                        if (alive) return (last, false);
+                        // Poisoned cache: clear it, then fetch fresh below.
+                        _settings.Current.LastFreeProxy = "";
+                        try { _settings.Save(); } catch { }
+                    }
+                    else
+                    {
+                        var hostPort = cached[(cached.IndexOf("://", StringComparison.Ordinal) + 3)..];
+                        var colon = hostPort.LastIndexOf(':');
+                        if (colon > 0 && int.TryParse(hostPort[(colon + 1)..], out var p))
+                        {
+                            var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(hostPort[..colon].Trim('[', ']'), p, ""), null, null);
+                            if (alive) return new ResolvedProxy(cached, null, null, _settings.Current.LastFreeProxyCountry, null);
+                        }
                     }
                 }
                 var country = string.IsNullOrEmpty(_settings.Current.ProxyCountry) ? "Random" : _settings.Current.ProxyCountry;
                 var found = await ProxyService.GetWorkingFreeProxyAsync(country);
-                if (found == null) return (null, true);
+                if (found == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Free);
                 _settings.Current.LastFreeProxy = found.Host + ":" + found.Port;
                 _settings.Current.LastFreeProxyCountry = found.Country;
                 try { _settings.Save(); } catch { }
-                return (_settings.Current.LastFreeProxy, false);
+                var fresh = ProxyService.NormalizeProxyArg(_settings.Current.LastFreeProxy);
+                if (fresh == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Free);
+                return new ResolvedProxy(fresh, null, null, found.Country, null);
             }
-            return (null, false);
+            return new ResolvedProxy(null, null, null, null, null);
         }
-        catch { return (null, false); }
+        catch { return new ResolvedProxy(null, null, null, null, null); }
     }
 
     // Effective IP mode for one bulk entry ("Global" = the global setting).
@@ -2075,17 +2162,31 @@ public partial class MainWindow : Window
         var batch = pending.Take(batchSize).ToList();
         // Pre-resolve proxies before opening anything: Free mode needs a
         // live test/fetch (slow), and each Free entry gets its OWN distinct
-        // working proxy. One warning at most if some Free entry got none.
-        var proxies = new Dictionary<BulkEntry, string?>();
-        var anyFreeFailed = false;
+        // working proxy. One warning at most if some entry got none.
+        var proxies = new Dictionary<BulkEntry, ResolvedProxy>();
+        var failedModes = new HashSet<string>();
         var freeEntries = batch.Where(e => EffectiveIpMode(e) == ProxyModes.Free).ToList();
         if (freeEntries.Count > 0)
         {
             var country = string.IsNullOrEmpty(_settings.Current.ProxyCountry) ? "Random" : _settings.Current.ProxyCountry;
             var found = await ProxyService.GetWorkingFreeProxiesAsync(country, freeEntries.Count);
             for (var i = 0; i < freeEntries.Count; i++)
-                proxies[freeEntries[i]] = i < found.Count ? found[i].Host + ":" + found[i].Port : null;
-            if (found.Count < freeEntries.Count) anyFreeFailed = true;
+            {
+                if (i < found.Count)
+                {
+                    // Already connectivity-tested by the fetch; normalize
+                    // the bare "host:port" to the browser form.
+                    var normalized = ProxyService.NormalizeProxyArg(found[i].Host + ":" + found[i].Port);
+                    proxies[freeEntries[i]] = normalized == null
+                        ? new ResolvedProxy(null, null, null, null, ProxyModes.Free)
+                        : new ResolvedProxy(normalized, null, null, found[i].Country, null);
+                }
+                else
+                {
+                    proxies[freeEntries[i]] = new ResolvedProxy(null, null, null, null, ProxyModes.Free);
+                }
+            }
+            if (found.Count < freeEntries.Count) failedModes.Add(ProxyModes.Free);
             if (found.Count > 0)
             {
                 _settings.Current.LastFreeProxy = found[0].Host + ":" + found[0].Port;
@@ -2102,9 +2203,9 @@ public partial class MainWindow : Window
         {
             if (!proxies.ContainsKey(entry))
             {
-                var (arg, failed) = await ResolveProxyArgAsync(entry.IpMode);
-                proxies[entry] = arg;
-                if (failed) anyFreeFailed = true;
+                var resolved = await ResolveProxyArgAsync(entry.IpMode);
+                proxies[entry] = resolved;
+                if (resolved.FailedMode != null) failedModes.Add(resolved.FailedMode);
             }
             await StartBulkEntry(entry, proxies[entry], true);
             if (entry.Browser is "Edge" or "Chrome" or "Firefox")
@@ -2117,16 +2218,16 @@ public partial class MainWindow : Window
         var batchProcs = _browserProcesses.Where(p => !p.HasExited && !beforeProcs.Contains(p)).ToList();
         var batchWins = _builtInWindows.Except(beforeWins).ToList();
         TileCreationBatch(batchProcs, batchWins);
-        if (anyFreeFailed)
-            System.Windows.MessageBox.Show(L.T("Ip_FreeFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (failedModes.Count > 0)
+            System.Windows.MessageBox.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         UpdateBulkProgress();
     }
 
-    private async Task StartBulkEntry(BulkEntry entry, string? resolvedProxyArg = null, bool proxyResolved = false)
+    private async Task StartBulkEntry(BulkEntry entry, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false)
     {
         entry.Status = "Creating";
         var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
-        var window = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxyArg, proxyResolved, false);
+        var window = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxy, proxyResolved, false);
         if (window != null)
         {
             window.Closed += (_, _) => OnBulkWindowClosed(entry);
@@ -2730,6 +2831,7 @@ public partial class MainWindow : Window
     private void DashCrUsername_TextChanged(object s, TextChangedEventArgs e)
     {
         if (DashCrEmailPreview == null) return;
+        NormalizeUsernameBox(DashCrUsername);
         var u = UsernameFromFullEmail(DashCrUsername.Text);
         if (string.IsNullOrEmpty(u)) { DashCrEmailPreview.Text = ""; return; }
         DashCrEmailPreview.Text = IsValidUsername(u) ? L.T("Prev_EmailFmt", u) : L.T("Prev_Invalid");

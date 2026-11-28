@@ -113,6 +113,8 @@
   <system:String x:Key="Bw_BadAddress">এই ঠিকানাটি খোলা যায়নি। ঠিকানাটি পরীক্ষা করে আবার চেষ্টা করুন।</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA সম্পূর্ণ করুন, তারপর Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
+  <system:String x:Key="Bw_PressHoldBanner">মানব যাচাই থেমে আছে: পাতায় বোতাম টিপে ধরে রাখুন — শেষ হলে অটো-ফিল নিজে এগিয়ে যাবে।</system:String>
+  <system:String x:Key="Bw_RecoveryEmailBanner">পুনরুদ্ধারের ইমেল দরকার: পাতায় আপনার পুনরুদ্ধারের ইমেল লিখুন, তারপর Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: বন্ধ</system:String>
   <system:String x:Key="Bw_FillOn">Auto-fill: ON</system:String>
@@ -135,6 +137,12 @@
   <system:String x:Key="Bw_Resumed">Auto-fill আবার শুরু হয়েছে</system:String>
   <system:String x:Key="Bw_StepCountry">দেশ / অঞ্চল পূরণ করা হচ্ছে...</system:String>
   <system:String x:Key="Bw_StepDob">জন্ম তারিখ পূরণ করা হচ্ছে...</system:String>
+  <system:String x:Key="Bw_StepRecovery">পুনরুদ্ধারের ইমেল লেখা হচ্ছে...</system:String>
+  <system:String x:Key="Bw_ProxySystem">প্রক্সি: সিস্টেম IP</system:String>
+  <system:String x:Key="Bw_ProxyActiveFmt">প্রক্সি: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedFmt">ব্রাউজার শুরু করা যায়নি — কারণ: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedUnknown">অজানা ত্রুটি</system:String>
+  <system:String x:Key="Bw_ProxyFallbackMsg">প্রক্সি ব্যর্থ হয়েছে — সিস্টেম IP-তে ফিরে যাচ্ছি এবং আবার খুলছি...</system:String>
   <system:String x:Key="Bw_StepDone">সম্পন্ন — মেইলবক্স খোলা হয়েছে</system:String>
   <system:String x:Key="Bw_StepEmail">ইমেইল পূরণ করা হচ্ছে...</system:String>
   <system:String x:Key="Bw_StepName">নাম পূরণ করা হচ্ছে...</system:String>
@@ -317,6 +325,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_FindFree">কার্যকর Proxy খুঁজুন</system:String>
   <system:String x:Key="Ip_Free">ফ্রি IP</system:String>
   <system:String x:Key="Ip_FreeFailedOpen">কাজ করা ফ্রি প্রক্সি পাওয়া যায়নি — সিস্টেম IP দিয়ে খুলছে।</system:String>
+  <system:String x:Key="Ip_CustomFailedOpen">আপনার প্রক্সি কাজ করছে না (সংযোগ পরীক্ষা ব্যর্থ) — সিস্টেম IP দিয়ে খুলছে।</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list আনা হচ্ছে...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies পাওয়া গেছে — পরীক্ষা করা হচ্ছে...</system:String>
   <system:String x:Key="Ip_FreeNone">কোনো কার্যকর free proxy পাওয়া যায়নি — System IP ব্যবহার করা হচ্ছে।</system:String>

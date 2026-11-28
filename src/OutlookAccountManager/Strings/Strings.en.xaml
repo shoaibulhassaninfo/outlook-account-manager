@@ -113,6 +113,8 @@
   <system:String x:Key="Bw_BadAddress">That address could not be opened. Check the address and try again.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft blocked this account creation: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete the CAPTCHA, then press Resume — auto-fill will continue from there.</system:String>
+  <system:String x:Key="Bw_PressHoldBanner">Human check paused: press and hold the button on the page — auto-fill will continue by itself once you finish.</system:String>
+  <system:String x:Key="Bw_RecoveryEmailBanner">Recovery email needed: type your recovery email in the page, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: off</system:String>
   <system:String x:Key="Bw_FillOn">Auto-fill: ON</system:String>
@@ -135,6 +137,12 @@
   <system:String x:Key="Bw_Resumed">Auto-fill resumed</system:String>
   <system:String x:Key="Bw_StepCountry">Filling country / region...</system:String>
   <system:String x:Key="Bw_StepDob">Filling date of birth...</system:String>
+  <system:String x:Key="Bw_StepRecovery">Filling recovery email...</system:String>
+  <system:String x:Key="Bw_ProxySystem">Proxy: System IP</system:String>
+  <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedFmt">Browser could not start — reason: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedUnknown">unknown error</system:String>
+  <system:String x:Key="Bw_ProxyFallbackMsg">Proxy failed — falling back to System IP and reloading...</system:String>
   <system:String x:Key="Bw_StepDone">Done — mailbox open</system:String>
   <system:String x:Key="Bw_StepEmail">Filling email...</system:String>
   <system:String x:Key="Bw_StepName">Filling name...</system:String>
@@ -317,6 +325,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_FindFree">Find Working Proxy</system:String>
   <system:String x:Key="Ip_Free">Free IP</system:String>
   <system:String x:Key="Ip_FreeFailedOpen">No working free proxy found — opening with System IP.</system:String>
+  <system:String x:Key="Ip_CustomFailedOpen">Your proxy is not working (connection test failed) — opening with System IP.</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list fetch ho rahi hai...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies mile — test ho rahe hain...</system:String>
   <system:String x:Key="Ip_FreeNone">Koi working free proxy nahi mila — System IP use ho rahi hai.</system:String>

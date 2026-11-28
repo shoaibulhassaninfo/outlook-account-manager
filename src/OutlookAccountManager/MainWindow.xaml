@@ -39,90 +39,99 @@
                stays pinned in the bottom row and never covers a tab. -->
           <ScrollViewer x:Name="NavScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="NavScrollViewer_PreviewMouseWheel">
             <StackPanel>
-            <!-- Nav buttons — ONE template for all 11 (v0.08): every button
-                 is the same Grid (28px icon column + 11px gap + text) and
-                 every glyph sits in an identical fixed 28x28 box
-                 (FontSize 18), so icon + text start at exactly the same
-                 x in every row. What was wrong before: the icon column was
-                 24px with a FontSize-20 glyph and no fixed box — MDL2
-                 glyphs have different advance widths, so the ink of each
-                 icon landed at a slightly different x and the rows looked
-                 "aage-peeche". Never give one nav button its own margins,
-                 column widths or font sizes — change this template. -->
+            <!-- Nav buttons — ONE template for all 11 (v0.09): every button
+                 is the same Grid (20px icon column + 11px gap + text) and
+                 every icon is the EXACT SVG path from the approved HTML
+                 design (Viewbox 20x20 over a 24x24 Canvas — the same
+                 viewBox the HTML uses), so icon + text start at exactly
+                 the same x in every row AND the text starts at 53px from
+                 the sidebar edge, exactly like the HTML (10 margin + 12
+                 padding + 20 icon + 11 gap).
+                 ROOT CAUSE (measured on Shoaib's 0.08 screenshots, v0.09):
+                 the v0.08 "identical 28x28 box" fixed the BOXES, not the
+                 INK. Text x_min was identical (37/1000) on all 11 rows —
+                 the text was never the problem. But the MDL2 glyphs' ink
+                 was not centred in their advance width: ink x_min varied
+                 15-21 and ink width 8-15 across rows (Create Account worst,
+                 + and the + glyph visibly smaller). TextAlignment="Center"
+                 centres the advance box, never the ink — so the rows still
+                 looked "aage-peeche". Vector paths have deterministic ink
+                 bounds, so this cannot drift again. NEVER use an MDL2
+                 glyph for a nav icon — change the SVG path data here. -->
             <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M4 4h16v3H4zm0 6h16v3H4zm0 6h10v3H4z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 5v14M5 12h14" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="2.4"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm5 9v-1a5 5 0 0 0-5-5h-1a7 7 0 0 1-2-1.2V15a3 3 0 0 1 3 3h5z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 4h8v7H3zm10 0h8v7h-8zM3 13h8v7H3zm10 0h8v7h-8z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7 6H13a15 15 0 0 0-1.3-3.3A8 8 0 0 1 19 8zM11 4.7A15 15 0 0 0 9.7 8H4a8 8 0 0 1 7-3.3zM4 10h5.5c-.1 1.3-.1 2.7 0 4H4a8 8 0 0 1 0-4zm1 6h5.3A15 15 0 0 0 12 19.3 8 8 0 0 1 5 16zm9.5 0H20a8 8 0 0 1-7 3.3c.8-1 1.3-2.1 1.5-3.3zm.2-2c.1-1.3.1-2.7 0-4H20a8 8 0 0 1 0 4h-5.3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm2 2v12h14V7zm2.5 1.5h6v2h-6zm0 3.5h9v2h-9z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm6 17a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 3v10m0 0l-4-4m4 4l4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h9l5 5v15H6zM9 8h6M9 12h7M9 16h7" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.6"/></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.Data><PathGeometry Figures="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4a9 9 0 0 1-.1 1.5l2 1.6-2 3.4-2.4-1a9 9 0 0 1-2.6 1.5L15.5 22h-4l-.4-3a9 9 0 0 1-2.6-1.5l-2.4 1-2-3.4 2-1.6A9 9 0 0 1 6 12c0-.5 0-1 .1-1.5l-2-1.6 2-3.4 2.4 1a9 9 0 0 1 2.6-1.5L11.5 2h4l.4 3a9 9 0 0 1 2.6 1.5l2.4-1 2 3.4-2 1.6c.1.5.1 1 .1 1.5z"><PathGeometry.Transform><TransformGroup><TranslateTransform X="1" Y="1"/><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></TransformGroup></PathGeometry.Transform></PathGeometry></Path.Data></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>

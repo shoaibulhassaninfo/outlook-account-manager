@@ -7,8 +7,8 @@
 # rule) — do not put assignments above it, or the parser rejects the block.
 param(
   [string]$BuiltExe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe',
-  [string]$Installer = 'out\OutlookAccountManager-Setup-0.08.exe',
-  [string]$ExpectedVersion = '0.08'
+  [string]$Installer = 'out\OutlookAccountManager-Setup-0.09.exe',
+  [string]$ExpectedVersion = '0.09'
 )
 $ErrorActionPreference = 'Stop'
 

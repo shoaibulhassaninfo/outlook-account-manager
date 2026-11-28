@@ -6,8 +6,16 @@
 // CAPTCHA / phone / OTP are ALWAYS done by the user — the script pauses
 // and shows a banner with a Resume button.
 //
-// v0.07: all step logic lives in the SHARED engine (fill-engine.js,
-// loaded before this file by the manifest) — step detection, selectors,
+// v0.09: WATCH MODE — a challenge pause no longer stops polling.
+// The poll keeps running while paused; when the user finishes the
+// challenge (or types the missing recovery email), filling resumes by
+// itself. Resume is only a manual fallback. The banner always shows
+// the CURRENT pause kind (press-and-hold gets its own guidance);
+// the old stale-banner bug (CAPTCHA message stuck on the DOB page)
+// cannot happen again.
+//
+// All step logic lives in the SHARED engine (fill-engine.js, loaded
+// before this file by the manifest) — step detection, selectors,
 // custom-dropdown DOB/country handling, the "Get a new email address"
 // signup variant, and the taken-username retry. This file only owns the
 // session (poll loop, banner, status reporting, taken-retry state).
@@ -27,6 +35,8 @@
   var STRINGS = {
     en: {
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
+      pressHoldTitle: 'Human check aaya hai — button ko press karke hold karo, phir tool khud aage chalega',
+      recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
@@ -34,6 +44,8 @@
     },
     ur: {
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
+      pressHoldTitle: 'Human check aaya hai — button ko press karke hold karo, phir tool khud aage chalega',
+      recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
@@ -41,6 +53,8 @@
     },
     bn: {
       bannerTitle: 'CAPTCHA / যাচাইকরণ সম্পূর্ণ করুন, তারপর Resume চাপুন',
+      pressHoldTitle: 'মানব যাচাই এসেছে — বোতাম টিপে ধরে রাখুন, তারপর টুল নিজে এগিয়ে যাবে',
+      recoveryEmailTitle: 'পুনরুদ্ধারের ইমেল দরকার — পাতায় আপনার পুনরুদ্ধারের ইমেল লিখুন, তারপর Resume চাপুন।',
       resumeBtn: 'Resume',
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — নিজে নতুন নাম লিখে Resume চাপুন।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
@@ -48,6 +62,8 @@
     },
     es: {
       bannerTitle: 'Completa el CAPTCHA / verificación y pulsa Reanudar',
+      pressHoldTitle: 'Verificación humana — mantén pulsado el botón y la herramienta seguirá sola',
+      recoveryEmailTitle: 'Falta el correo de recuperación — escríbelo en la página y pulsa Reanudar.',
       resumeBtn: 'Reanudar',
       takenTitle: 'Ese nombre de usuario ya está en uso; escribe uno nuevo y pulsa Reanudar.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
@@ -67,6 +83,27 @@
   var usernameAttempts = 0;
   var usernameBase = '';
   var waitingForTakenCheck = false; // just clicked Next on the email step; next poll checks for "taken"
+  // Watch mode (v0.09): when a challenge / missing recovery email pauses
+  // filling, polling KEEPS RUNNING. Each tick checks whether the user
+  // has finished (challenge gone / recovery email typed) and resumes by
+  // itself — Resume is only a manual fallback, never required.
+  var pausedForChallenge = false;
+  var pausedKind = '';
+  var pausedForRecovery = false;
+
+  function t(key) {
+    try {
+      var pack = STRINGS[lang] || STRINGS.en;
+      return pack[key] || STRINGS.en[key] || key;
+    } catch (e) { return key; }
+  }
+
+  // Banner title for the CURRENT pause kind — the banner always shows
+  // what is happening NOW, never a stale CAPTCHA message (v0.09).
+  function titleForKind(kind) {
+    if (kind === 'presshold') return t('pressHoldTitle');
+    return t('bannerTitle');
+  }
   var bannerEl = null;
 
   function engine() {
@@ -93,7 +130,13 @@
         btn.textContent = t('resumeBtn');
         btn.style.cssText = 'margin-left:16px;background:#1f2937;color:#fff;border:0;border-radius:6px;padding:6px 16px;font:600 14px system-ui,sans-serif;cursor:pointer;';
         btn.addEventListener('click', function () {
+          // Resume is a manual fallback: clear every pause flag and
+          // restart. With watch mode (v0.09) this is rarely needed —
+          // the engine resumes by itself once the user finishes.
           hideBanner();
+          pausedForChallenge = false;
+          pausedKind = '';
+          pausedForRecovery = false;
           usernameAttempts = 0; // Resume adopts whatever is in the field now.
           waitingForTakenCheck = false;
           startPolling();
@@ -210,13 +253,49 @@
         }
       }
 
-      // CAPTCHA / phone / OTP: pause, never auto-advance.
+      // Watch mode (v0.09): paused for a challenge / missing recovery
+      // email, but still polling. When the user finishes, resume by
+      // itself — Resume is only a manual fallback, never required.
+      // (This is the fix for the stale-banner bug: the old code called
+      // stopPolling() on a challenge, so nothing ever resumed and the
+      // banner kept saying "CAPTCHA" on later pages like the DOB page.)
+      if (pausedForChallenge || pausedForRecovery) {
+        var chNow = E.challengePresent();
+        if (pausedForChallenge) {
+          if (chNow) {
+            if (chNow !== pausedKind) {
+              pausedKind = chNow;
+              setStatus(t('pausedStatus'));
+              reportStatus('paused', chNow);
+              showBanner(titleForKind(chNow), true);
+            }
+            return; // still waiting for the user
+          }
+          // Challenge gone — resume filling by itself.
+          pausedForChallenge = false;
+          pausedKind = '';
+          hideBanner();
+          log('challenge gone — auto-resume');
+        } else {
+          var recEl = E.findRecoveryEmailField();
+          if (!recEl || !recEl.value) return; // user has not typed it yet
+          pausedForRecovery = false;
+          hideBanner();
+          log('recovery email typed — auto-resume');
+        }
+        // Fall through and fill the (possibly new) step below.
+      }
+
+      // CAPTCHA / phone / OTP / press-and-hold: pause, never auto-advance
+      // the human check itself. Polling KEEPS RUNNING in watch mode (above)
+      // so the fill resumes by itself once the user finishes.
       var challengeKind = E.challengePresent();
       if (challengeKind) {
-        stopPolling();
+        pausedForChallenge = true;
+        pausedKind = challengeKind;
         setStatus(t('pausedStatus'));
         reportStatus('paused', challengeKind);
-        showBanner(t('bannerTitle'), true);
+        showBanner(titleForKind(challengeKind), true);
         return;
       }
 
@@ -241,6 +320,16 @@
       var res = E.fillStep(step, fillData);
       if (res.newEmailClicked) return;
       if (res.waiting) return; // custom dropdown opening — next poll picks the option
+      if (res.needRecoveryEmail) {
+        // No stored recovery email — NEVER invent one. Pause with a clear
+        // message; the user types it on the page and the watch mode above
+        // resumes by itself (Resume is only a fallback).
+        pausedForRecovery = true;
+        setStatus(t('pausedStatus'));
+        reportStatus('paused', 'recovery-email');
+        showBanner(t('recoveryEmailTitle'), true);
+        return;
+      }
       if (res.filled && E.allStepFieldsFilled(step, fillData)) {
         if (step === 'email') waitingForTakenCheck = true;
         E.clickNext();

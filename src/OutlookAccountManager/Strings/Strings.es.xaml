@@ -113,6 +113,8 @@
   <system:String x:Key="Bw_BadAddress">No se pudo abrir esa dirección. Compruebe la dirección e inténtelo de nuevo.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft bloqueó la creación de esta cuenta: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete el CAPTCHA y pulse Resume; el autocompletado continuará desde ahí.</system:String>
+  <system:String x:Key="Bw_PressHoldBanner">Verificación humana en pausa: mantenga pulsado el botón de la página; al terminar, el autocompletado seguirá solo.</system:String>
+  <system:String x:Key="Bw_RecoveryEmailBanner">Falta el correo de recuperación: escríbalo en la página y pulse Reanudar; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_FillOff">Autocompletado: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Autocompletado: desactivado</system:String>
   <system:String x:Key="Bw_FillOn">Autocompletado: ON</system:String>
@@ -135,6 +137,12 @@
   <system:String x:Key="Bw_Resumed">Autocompletado reanudado</system:String>
   <system:String x:Key="Bw_StepCountry">Completando país / región...</system:String>
   <system:String x:Key="Bw_StepDob">Rellenando la fecha de nacimiento...</system:String>
+  <system:String x:Key="Bw_StepRecovery">Escribiendo el correo de recuperación...</system:String>
+  <system:String x:Key="Bw_ProxySystem">Proxy: IP del sistema</system:String>
+  <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedFmt">El navegador no pudo iniciar — motivo: {0}</system:String>
+  <system:String x:Key="Bw_EnvFailedUnknown">error desconocido</system:String>
+  <system:String x:Key="Bw_ProxyFallbackMsg">El proxy falló — volviendo a la IP del sistema y recargando...</system:String>
   <system:String x:Key="Bw_StepDone">Hecho: buzón abierto</system:String>
   <system:String x:Key="Bw_StepEmail">Rellenando el correo...</system:String>
   <system:String x:Key="Bw_StepName">Rellenando el nombre...</system:String>
@@ -317,6 +325,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_FindFree">Buscar proxy en funcionamiento</system:String>
   <system:String x:Key="Ip_Free">IP gratuita</system:String>
   <system:String x:Key="Ip_FreeFailedOpen">No se encontró un proxy gratuito que funcione — abriendo con la IP del sistema.</system:String>
+  <system:String x:Key="Ip_CustomFailedOpen">Tu proxy no funciona (la prueba de conexión falló) — abriendo con la IP del sistema.</system:String>
   <system:String x:Key="Ip_FreeFetching">Obteniendo la lista de proxies gratuitos...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">Se encontraron {0} proxies; probándolos...</system:String>
   <system:String x:Key="Ip_FreeNone">No se encontró ningún proxy gratuito que funcione; se está usando la System IP.</system:String>
