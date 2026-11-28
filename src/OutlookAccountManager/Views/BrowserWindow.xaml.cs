@@ -126,6 +126,12 @@ public partial class BrowserWindow : Window
     // email on the page.
     private string _pausedKind = "";
     private bool _waitingRecoveryEmail;
+    // v0.14 (Task 4): paused because skip is ON but the page offers no
+    // skip control (watch mode resumes when the step is left or the
+    // field holds a value); _recoverySkippedReported fires the
+    // FillRecoverySkipped event once per window.
+    private bool _waitingRecoverySkip;
+    private bool _recoverySkippedReported;
 
     // Username taken-retry state (checklist item 4).
     private string _baseUsername;
@@ -155,6 +161,10 @@ public partial class BrowserWindow : Window
     public event EventHandler<FillChallengeEventArgs>? FillChallenge;
     public event EventHandler? FillFinished;
     public event EventHandler<FillBlockedEventArgs>? FillBlocked;
+    /// <summary>v0.14 (Task 4): the recovery-email step was skipped via
+    /// the page's own Skip control. The flow keeps going; FillFinished /
+    /// auto-save still follow. Fired once per window.</summary>
+    public event EventHandler? FillRecoverySkipped;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     public string AccountEmail => _account.Email;
 
@@ -702,6 +712,7 @@ public partial class BrowserWindow : Window
         _challengePaused = false;
         _pausedKind = "";
         _waitingRecoveryEmail = false;
+        _waitingRecoverySkip = false;
         CaptchaBanner.Visibility = Visibility.Collapsed;
         SetFillState();
         SetStatus(L.T("Bw_Resumed"));
@@ -755,6 +766,20 @@ public partial class BrowserWindow : Window
         SetStatus(L.T("Bw_RecoveryEmailBanner"));
     }
 
+    // v0.14 (Task 4): skip is ON but Microsoft offers no skip control
+    // on this page — pause so the user types the recovery email or
+    // clicks the page's own skip link. Watch mode resumes by itself
+    // once the step is left or the field holds a value.
+    private void PauseForManualRecoverySkip()
+    {
+        _challengePaused = true;
+        _waitingRecoverySkip = true;
+        CaptchaBannerText.Text = L.T("Bw_RecoverySkipManualBanner");
+        CaptchaBanner.Visibility = Visibility.Visible;
+        SetFillState();
+        SetStatus(L.T("Bw_RecoverySkipManualBanner"));
+    }
+
     private void PauseForManualUsername()
     {
         _challengePaused = true;
@@ -804,6 +829,7 @@ public partial class BrowserWindow : Window
                 dob = _fill.Dob?.ToString("yyyy-MM-dd") ?? "",
                 country = _fill.Country ?? "",
                 recoveryEmail = _fill.RecoveryEmail ?? "",
+                skipRecovery = _fill.SkipRecoveryEmail,
                 forceEmail = _forceEmail ?? "",
                 retryFill = _takenAttempts > 0,
                 watch = _challengePaused
@@ -824,6 +850,7 @@ public partial class BrowserWindow : Window
             var done = Flag("done");
             var takenError = Flag("takenError");
             var clickedNext = Flag("clickedNext");
+            var recoverySkipped = Flag("recoverySkipped");
             var pageError = Text("pageError");
             var currentEmail = Text("currentEmailValue");
 
@@ -837,6 +864,17 @@ public partial class BrowserWindow : Window
                 if (!string.IsNullOrEmpty(challenge))
                 {
                     if (challenge != _pausedKind) { _pausedKind = challenge; UpdateChallengeBanner(challenge); }
+                    return;
+                }
+                if (_waitingRecoverySkip)
+                {
+                    // v0.14 (Task 4): user typed the address instead of
+                    // skipping — resume; the engine respects the typed
+                    // value and clicks Next from there.
+                    if (Flag("recoveryTyped")) { _waitingRecoverySkip = false; ResumeAutoFill(); return; }
+                    if (Flag("waitingRecoverySkip")) return; // still on the recovery page
+                    _waitingRecoverySkip = false;
+                    ResumeAutoFill();
                     return;
                 }
                 if (_waitingRecoveryEmail)
@@ -854,6 +892,18 @@ public partial class BrowserWindow : Window
             // No stored recovery email — pause so the user types it on
             // the page (never invented); watch mode resumes by itself.
             if (Flag("needRecoveryEmail")) { PauseForManualRecovery(); return; }
+            // v0.14 (Task 4): skip is ON but the page offers no skip
+            // control — pause with guidance instead of filling anything.
+            if (Flag("needRecoverySkipManual")) { PauseForManualRecoverySkip(); return; }
+            // v0.14 (Task 4): the page's own skip control was clicked.
+            // Report once per window (status + Create page via event);
+            // the flow keeps going and FillFinished / auto-save follow.
+            if (recoverySkipped && !_recoverySkippedReported)
+            {
+                _recoverySkippedReported = true;
+                SetStatus(L.T("Bw_RecoverySkipped"));
+                try { FillRecoverySkipped?.Invoke(this, EventArgs.Empty); } catch { }
+            }
             // v0.08: Microsoft refused this signup — stop, record the
             // outcome (created / blocked + page error) and tell the user.
             // Never a bypass; the user may retry later or in another
@@ -916,7 +966,7 @@ public partial class BrowserWindow : Window
 
             if (!string.IsNullOrEmpty(pageError) && !takenError)
                 SetStatus(L.T("Bw_PageErrorFmt", pageError));
-            else if (step != "unknown")
+            else if (step != "unknown" && !recoverySkipped)
                 SetStatus(L.T("Bw_FillStepFmt", StepNumber(step), TotalSteps(), StepText(step)));
         }
         catch
@@ -1052,7 +1102,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1067,16 +1117,17 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 // v0.09 WATCH MODE: paused for a challenge / missing recovery email —
 // report only, never fill. C# resumes by itself when the challenge
 // disappears or the user types the recovery email on the page.
-if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;}return JSON.stringify(R);}
+if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 // Taken-retry variant: C# sets d.forceEmail (bare username on retry,
 // v0.12 — NO @outlook.com) — clear the old username first (the engine
 // never clobbers a filled field on its own), then the engine fills the
 // variant (d.retryFill picks the bare value + leaves the domain alone).
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.filled=res.fields||[];
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
+if(res.needRecoverySkipManual)return JSON.stringify(R);
 if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}

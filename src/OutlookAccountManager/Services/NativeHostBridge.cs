@@ -56,6 +56,13 @@ public static class NativeHostBridge
     // real creation rate. Reporting only, never a bypass.
     public static string BlockedPath => Path.Combine(PendingDir, "blocked-creation.json");
 
+    // v0.14: the extension reports a COMPLETED fill here (same pattern as
+    // blocked-creation). The native host writes it on "fillDone" (external
+    // browsers have no BrowserWindow, so there is no FillFinished event
+    // to hook); the app polls it on the 2-second resource timer and
+    // auto-saves the matching single / bulk account into the Manager.
+    public static string CompletedPath => Path.Combine(PendingDir, "completed-creation.json");
+
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
         Path.Combine(AppContext.BaseDirectory, "extension");
@@ -94,6 +101,9 @@ public static class NativeHostBridge
                 ["dob"] = fill.Dob.HasValue ? fill.Dob.Value.ToString("yyyy-MM-dd") : "",
                 ["country"] = fill.Country ?? "",
                 ["recoveryEmail"] = fill.RecoveryEmail ?? "",
+                // v0.14 (Task 4): string dict, so the bool travels as
+                // "true"/"false" — content.js normalizes both forms.
+                ["skipRecovery"] = fill.SkipRecoveryEmail ? "true" : "false",
                 ["originalEmail"] = originalEmail ?? "",
                 ["lang"] = string.IsNullOrEmpty(lang) ? "en" : lang
             };
@@ -120,6 +130,26 @@ public static class NativeHostBridge
             string username = GetString(doc.RootElement, "username");
             if (string.IsNullOrWhiteSpace(username)) return null;
             return (originalEmail, username);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // If the extension reported a completed fill, returns it (and
+    // deletes the file so it is only consumed once). Else null.
+    public static string? TryTakeCompletedCreation()
+    {
+        try
+        {
+            if (!File.Exists(CompletedPath)) return null;
+            string json = File.ReadAllText(CompletedPath);
+            try { File.Delete(CompletedPath); } catch { /* best effort */ }
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            if (string.IsNullOrWhiteSpace(originalEmail)) return null;
+            return originalEmail;
         }
         catch
         {

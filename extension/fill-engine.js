@@ -24,6 +24,13 @@
 // After filling, the domain selector (when one is visible) is confirmed
 // at @outlook.com — set it when it is not (ensureDomainOutlook).
 //
+// v0.14 (Task 4): the recovery step can be SKIPPED (setting default
+// ON): the engine clicks the page's "Skip for now" / "I'll do this
+// later" control when one exists and reports recoverySkipped; when
+// Microsoft offers no skip control it pauses with guidance
+// (needRecoverySkipManual) instead of clicking "Add email" or filling
+// anything. Skip OFF keeps the exact v0.09 behaviour.
+//
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
 //   email/username -> Next -> password -> Next -> first+last name -> Next
@@ -536,6 +543,34 @@
     return null;
   }
 
+  // v0.14 (Task 4): the recovery step's SKIP control. Microsoft
+  // sometimes offers "Skip for now" / "I'll do this later" / "Not now"
+  // / "Maybe later" on the "Help protect your account" page — the text
+  // varies, so match the label OR aria-label against one pattern.
+  // Our own banner's Resume button is excluded (it says "Resume",
+  // which does not match — but the closest() guard stays, belt and
+  // braces, in case Microsoft ever labels its skip "Resume").
+  var SKIP_RECOVERY_RE = /skip|not now|i'?ll do this later|do this later|maybe later/i;
+  // Clicks on the skip control on THIS recovery page (max 2 — if the
+  // page is still on the recovery step after two clicks, the control
+  // did not advance anything and the driver must pause for the user).
+  // Reset whenever fillStep runs on any other step.
+  var recoverySkipClicks = 0;
+
+  function findSkipRecoveryControl() {
+    try {
+      var els = document.querySelectorAll('button, [role="button"], a, [role="link"]');
+      for (var i = 0; i < els.length; i++) {
+        var b = els[i];
+        if (!isVisible(b)) continue;
+        try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e) {}
+        var t = ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim();
+        if (t && SKIP_RECOVERY_RE.test(t)) return b;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function findRecoveryEmailField() {
     try {
       var els = allVisible(['input[name*="recover" i]', 'input[id*="recover" i]', 'input[type="email"]',
@@ -820,6 +855,10 @@
     // {filled, newEmailClicked, waiting, fields[]}
     // filled=false means "not ready yet — poll again, do NOT click Next".
     var res = { filled: false, newEmailClicked: false, waiting: false, fields: [] };
+    // v0.14 (Task 4): leaving the recovery step forgets its skip-click
+    // count, so a later recovery page (or a fresh signup) gets a full
+    // two clicks again.
+    if (step !== 'recovery') recoverySkipClicks = 0;
     try {
       if (step === 'email') {
         // Signup variant: the first screen wants a FULL email and shows
@@ -900,7 +939,43 @@
         return res;
       }
       if (step === 'recovery') {
-        // The email field only appears after "Add email" is clicked.
+        // v0.14 (Task 4): SKIP FIRST — before "Add email" is ever
+        // touched. With skip ON the engine must NEVER click "Add email"
+        // and NEVER fill a recovery address: it either clicks the
+        // page's own skip control, or pauses for the user.
+        if (data.skipRecovery) {
+          // The user already typed an address on the page (e.g. while
+          // paused for a missing skip control): respect it and move on
+          // instead of skipping past their input.
+          var typedEl = findRecoveryEmailField();
+          if (typedEl && typedEl.value) {
+            res.filled = true;
+            res.fields = ['recovery email'];
+            return res;
+          }
+          var skipCtl = findSkipRecoveryControl();
+          if (skipCtl) {
+            if (recoverySkipClicks >= 2) {
+              // Clicked twice, still on this step: the control did not
+              // advance the page — pause, do not click forever.
+              res.needRecoverySkipManual = true;
+              return res;
+            }
+            skipCtl.click();
+            recoverySkipClicks++;
+            res.recoverySkipped = true;
+            res.waiting = true; // page advances itself; next tick sees the new step
+            return res;
+          }
+          // No skip control on this page — Microsoft sometimes does not
+          // offer one. Do NOT click "Add email", do NOT fill anything:
+          // pause with guidance so the user types the address or finds
+          // the page's own skip link themselves.
+          res.needRecoverySkipManual = true;
+          return res;
+        }
+        // Skip OFF: the v0.09 behaviour, unchanged — click "Add email",
+        // fill the STORED recovery email, Next; empty means pause.
         var addBtn = findAddEmailButton();
         var recEl = findRecoveryEmailField();
         if (!recEl && addBtn) {
@@ -986,6 +1061,7 @@
     findPressHold: findPressHold,
     findRecoveryEmailField: findRecoveryEmailField,
     findAddEmailButton: findAddEmailButton,
+    findSkipRecoveryControl: findSkipRecoveryControl,
     isRecoveryPage: isRecoveryPage,
     findTakenError: findTakenError,
     findBlockError: findBlockError,

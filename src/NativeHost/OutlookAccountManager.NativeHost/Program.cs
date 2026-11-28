@@ -9,13 +9,16 @@
 // Protocol (from the extension's background service worker):
 //   {"type":"getFill"}                                   -> {"type":"fill","data":<pending fill JSON or null>}
 //   {"type":"usernameAccepted","originalEmail":..,"username":..} -> writes accepted-username.json, {"type":"ok"}
-//   {"type":"fillDone","originalEmail":..}               -> deletes pending-fill.json if it matches, {"type":"ok"}
+//   {"type":"fillDone","originalEmail":..}               -> writes completed-creation.json, then deletes
+//                                                           pending-fill.json if it matches, {"type":"ok"}
 //   anything else                                        -> {"type":"error","message":"unknown type"}
 //
 // Files live under %LocalAppData%\OutlookAccountManager\:
 //   NativeHost\com.outlookaccountmanager.host.json   host manifest (Chrome/Edge read it via the registry)
 //   native-host\pending-fill.json                    written by the main app (WritePendingFill)
 //   native-host\accepted-username.json               written here when the extension reports an accepted variant
+//   native-host\completed-creation.json              written here on "fillDone" (v0.14) — the app polls it
+//                                                    and auto-saves the completed account into the Manager
 //
 // The extension ID is STABLE (v0.05): manifest.json carries a "key"
 // (RSA public key); Chrome derives the ID from it, so the ID is known
@@ -67,6 +70,14 @@ internal static class Program
     // real creation rate. Reporting only, never a bypass.
     private static string BlockedPath =>
         Path.Combine(PendingDir, "blocked-creation.json");
+
+    // v0.14: the extension reports a COMPLETED fill here (same pattern as
+    // blocked-creation). External browsers have no BrowserWindow, so the
+    // app has no FillFinished event to hook — this marker file is the
+    // completion signal instead; the app polls it and auto-saves the
+    // matching account into the Manager.
+    private static string CompletedPath =>
+        Path.Combine(PendingDir, "completed-creation.json");
 
     private static int Main(string[] args)
     {
@@ -332,18 +343,43 @@ internal static class Program
                     string originalEmail = GetString(root, "originalEmail");
                     try
                     {
+                        // The pending fill may hold the real original email
+                        // when the message carries none (or a stale one):
+                        // read it BEFORE deleting, so the completion marker
+                        // is keyed on the fill the extension actually ran.
+                        string pendingEmail = "";
                         if (File.Exists(PendingFillPath))
                         {
-                            string existing = File.ReadAllText(PendingFillPath);
-                            using var existingDoc = JsonDocument.Parse(existing);
-                            string existingEmail = GetString(existingDoc.RootElement, "originalEmail");
-                            if (string.IsNullOrEmpty(originalEmail) || existingEmail == originalEmail)
-                                File.Delete(PendingFillPath);
+                            try
+                            {
+                                string existing = File.ReadAllText(PendingFillPath);
+                                using var existingDoc = JsonDocument.Parse(existing);
+                                pendingEmail = GetString(existingDoc.RootElement, "originalEmail");
+                            }
+                            catch { /* malformed pending fill: ignore */ }
                         }
+                        if (string.IsNullOrEmpty(originalEmail)) originalEmail = pendingEmail;
+                        if (!string.IsNullOrEmpty(originalEmail))
+                        {
+                            // v0.14: completion marker (same pattern as
+                            // accepted-username / blocked-creation). The
+                            // app polls it and auto-saves the account —
+                            // external browsers have no FillFinished event.
+                            Directory.CreateDirectory(PendingDir);
+                            var record = new Dictionary<string, string>
+                            {
+                                ["originalEmail"] = originalEmail,
+                                ["at"] = DateTime.UtcNow.ToString("o")
+                            };
+                            File.WriteAllText(CompletedPath, JsonSerializer.Serialize(record));
+                        }
+                        if (File.Exists(PendingFillPath)
+                            && (string.IsNullOrEmpty(originalEmail) || string.IsNullOrEmpty(pendingEmail) || pendingEmail == originalEmail))
+                            File.Delete(PendingFillPath);
                     }
                     catch (Exception ex)
                     {
-                        Console.Error.WriteLine("[NativeHost] fillDone cleanup failed: " + ex.Message);
+                        Console.Error.WriteLine("[NativeHost] fillDone handling failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
                 }

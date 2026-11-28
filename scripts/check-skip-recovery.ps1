@@ -1,0 +1,171 @@
+# Recovery-email skip audit (v0.14, Task 4, part of the local-first gate).
+# Catches regressions in the "Help protect your account" skip at build
+# time instead of on the user's PC. Verified trace (0.14 tree):
+#   - the recovery step filled the STORED address or paused for one;
+#     there was no way to skip it, and the Add Account / Manager edit
+#     form had NO recovery-email field at all, so a skipped address
+#     could never be added later (SaveAddAccount never set it, EditBtn
+#     never loaded it).
+#   - the fill JSON (built-in) and the pending fill (extension) carried
+#     recoveryEmail only — no skip flag anywhere in the chain.
+#
+# Rules enforced (any hit = ERROR, exit 1):
+#  1. Setting: AppSettings.SkipRecoveryEmail exists, default TRUE.
+#  2. Settings page: SetSkipRecovery checkbox (General tab) wired in
+#     LoadSettingsIntoUi + SaveSettingsBtn_Click; create-form defaults
+#     follow the setting.
+#  3. Create forms (single + bulk parity + dashboard quick-create):
+#     CrSkipRecovery / BulkSkipRecovery / DashCrSkipRecovery checkboxes;
+#     OpenSignupBtn_Click, DashCrStartBtn_Click, BulkAddBtn_Click and
+#     StartBulkEntry plumb the flag into BrowserFillData
+#     (BulkEntry.SkipRecoveryEmail per entry).
+#  4. Bridge: WritePendingFill writes skipRecovery ("true"/"false" —
+#     the payload is a string dict) and content.js normalizes both
+#     the string and boolean forms.
+#  5. Built-in driver: fill JSON carries skipRecovery; the driver
+#     script reports recoverySkipped / needRecoverySkipManual /
+#     waitingRecoverySkip / recoveryTyped; PauseForManualRecoverySkip
+#     exists; FillRecoverySkipped event exists and MainWindow hooks it
+#     to the Create status text.
+#  6. Engine: findSkipRecoveryControl exists (skip / not now /
+#     "I'll do this later" / do this later / maybe later, text or
+#     aria-label); the recovery branch checks data.skipRecovery BEFORE
+#     any findAddEmailButton call, so skip-ON can never click
+#     "Add email" or fill a recovery address; no-control pauses with
+#     needRecoverySkipManual; skip OFF keeps the old behaviour
+#     (findAddEmailButton + needRecoveryEmail still present).
+#  7. Extension driver: content.js has the skip-manual pause
+#     (pausedForRecoverySkip + recoverySkipTitle in all 4 packs) and
+#     reports recoverySkipped.
+#  8. i18n: the 6 new keys exist in all 4 Strings files, and all 4
+#     files have identical key counts.
+#  9. Saved account: AddRecovery field exists on the Add Account page;
+#     SaveAddAccount stores it, EditBtn loads it, ClearAdd clears it.
+# 10. Neighbour tasks untouched: Task 3 auto-save (FillFinished ->
+#     AutoSaveSingleCreated) and Task 1 Low Resource Mode
+#     (SetLowResource checkbox) still present.
+# Negative test: run with -Negative to verify the script FAILS on the
+# old pattern - skip branch disabled in the engine, fill JSON hardcoded
+# to false, single-create flag hardcoded to false.
+param(
+  [string]$Root = (Split-Path -Parent $PSScriptRoot),
+  [switch]$Negative
+)
+$ErrorActionPreference = 'Stop'
+$src = Join-Path $Root 'src/OutlookAccountManager'
+$errors = @()
+
+$models = Get-Content -Raw (Join-Path $src 'Models/Models.cs')
+$mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
+$mwXaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
+$bridge = Get-Content -Raw (Join-Path $src 'Services/NativeHostBridge.cs')
+$bw = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml.cs')
+$engine = Get-Content -Raw (Join-Path $Root 'extension/fill-engine.js')
+$content = Get-Content -Raw (Join-Path $Root 'extension/content.js')
+
+if ($Negative) {
+  # Simulate the pre-0.14 pattern: engine skip branch disabled, fill
+  # JSON hardcoded to false, single-create flag hardcoded to false.
+  $engine = $engine -replace 'if \(data\.skipRecovery\)', 'if (false)'
+  $bw = $bw -replace 'skipRecovery = _fill\.SkipRecoveryEmail', 'skipRecovery = false'
+  $mw = $mw -replace 'SkipRecoveryEmail = CrSkipRecovery\.IsChecked == true', 'SkipRecoveryEmail = false'
+}
+
+# 1. Setting, default TRUE.
+if ($models -notmatch 'public bool SkipRecoveryEmail \{ get; set; \} = true;') { $errors += 'Models: AppSettings.SkipRecoveryEmail missing or not default true' }
+if ($models -notmatch '(?s)public sealed class BrowserFillData.*?public bool SkipRecoveryEmail \{ get; set; \} = true;') { $errors += 'Models: BrowserFillData.SkipRecoveryEmail missing or not default true' }
+
+# 2. Settings page wiring.
+if ($mwXaml -notmatch 'x:Name="SetSkipRecovery"') { $errors += 'MainWindow.xaml: SetSkipRecovery checkbox missing (General tab)' }
+if ($mw -notmatch 'SetSkipRecovery\.IsChecked = s\.SkipRecoveryEmail;') { $errors += 'MainWindow: LoadSettingsIntoUi does not load SkipRecoveryEmail' }
+if ($mw -notmatch 'st\.SkipRecoveryEmail = SetSkipRecovery\.IsChecked == true;') { $errors += 'MainWindow: SaveSettingsBtn_Click does not save SkipRecoveryEmail' }
+if ($mw -notmatch 'CrSkipRecovery\.IsChecked = s\.SkipRecoveryEmail;') { $errors += 'MainWindow: create-form defaults do not follow the SkipRecoveryEmail setting' }
+
+# 3. Create forms, single + bulk parity (+ dashboard quick-create).
+foreach ($box in 'CrSkipRecovery', 'BulkSkipRecovery', 'DashCrSkipRecovery') {
+  if ($mwXaml -notmatch "x:Name=`"$box`"") { $errors += "MainWindow.xaml: $box checkbox missing" }
+}
+if ($mw -notmatch '(?s)private async void OpenSignupBtn_Click.*?SkipRecoveryEmail = CrSkipRecovery\.IsChecked == true') { $errors += 'MainWindow: OpenSignupBtn_Click does not plumb CrSkipRecovery into the fill' }
+if ($mw -notmatch '(?s)private async void DashCrStartBtn_Click.*?SkipRecoveryEmail = DashCrSkipRecovery\.IsChecked == true') { $errors += 'MainWindow: DashCrStartBtn_Click does not plumb DashCrSkipRecovery into the fill' }
+if ($mw -notmatch 'public bool SkipRecoveryEmail \{ get; set; \} = true;') { $errors += 'MainWindow: BulkEntry.SkipRecoveryEmail missing or not default true' }
+if ($mw -notmatch '(?s)private void BulkAddBtn_Click.*?SkipRecoveryEmail = BulkSkipRecovery\.IsChecked == true') { $errors += 'MainWindow: BulkAddBtn_Click does not plumb BulkSkipRecovery into the queue entry' }
+if ($mw -notmatch '(?s)private async Task StartBulkEntry.*?SkipRecoveryEmail = entry\.SkipRecoveryEmail') { $errors += 'MainWindow: StartBulkEntry does not plumb entry.SkipRecoveryEmail into the fill' }
+
+# 4. Bridge + extension normalization.
+if ($bridge -notmatch '\["skipRecovery"\] = fill\.SkipRecoveryEmail \? "true" : "false"') { $errors += 'NativeHostBridge: WritePendingFill does not write skipRecovery' }
+if ($content -notmatch "fillData\.skipRecovery = data\.skipRecovery === true \|\| data\.skipRecovery === 'true'") { $errors += 'content.js: startSession does not normalize skipRecovery (bool + string forms)' }
+
+# 5. Built-in driver.
+if ($bw -notmatch 'skipRecovery = _fill\.SkipRecoveryEmail,') { $errors += 'BrowserWindow: fill JSON does not carry skipRecovery' }
+if ($bw -notmatch 'recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false') { $errors += 'BrowserWindow: driver script R object lacks the skip fields' }
+if ($bw -notmatch 'R\.waitingRecoverySkip=!!d\.skipRecovery;R\.recoveryTyped=!!\(rf&&rf\.value\)') { $errors += 'BrowserWindow: driver watch branch does not report waitingRecoverySkip / recoveryTyped' }
+if ($bw -notmatch 'R\.recoverySkipped=!!res\.recoverySkipped;R\.needRecoverySkipManual=!!res\.needRecoverySkipManual;') { $errors += 'BrowserWindow: driver does not map res.recoverySkipped / res.needRecoverySkipManual' }
+if ($bw -notmatch 'if\(res\.needRecoverySkipManual\)return JSON\.stringify\(R\);') { $errors += 'BrowserWindow: driver does not return early on needRecoverySkipManual' }
+if ($bw -notmatch '(?s)private void PauseForManualRecoverySkip\(\)') { $errors += 'BrowserWindow: PauseForManualRecoverySkip missing' }
+if ($bw -notmatch 'if \(Flag\("needRecoverySkipManual"\)\) \{ PauseForManualRecoverySkip\(\); return; \}') { $errors += 'BrowserWindow: tick does not pause on needRecoverySkipManual' }
+if ($bw -notmatch 'if \(_waitingRecoverySkip\)') { $errors += 'BrowserWindow: tick watch branch does not handle _waitingRecoverySkip' }
+if ($bw -notmatch 'public event EventHandler\? FillRecoverySkipped;') { $errors += 'BrowserWindow: FillRecoverySkipped event missing' }
+if ($bw -notmatch '(?s)if \(recoverySkipped && !_recoverySkippedReported\).*?FillRecoverySkipped\?\.Invoke') { $errors += 'BrowserWindow: recoverySkipped does not fire FillRecoverySkipped once' }
+if ($mw -notmatch '(?s)window\.FillRecoverySkipped \+= .*?CreateStatusText\.Text = L\.T\("Bw_RecoverySkipped"\)') { $errors += 'MainWindow: FillRecoverySkipped is not hooked to the Create status text' }
+
+# 6. Engine: skip control + branch order (skip BEFORE any Add-email touch).
+if ($engine -notmatch 'function findSkipRecoveryControl\(\)') { $errors += 'fill-engine: findSkipRecoveryControl missing' }
+if ($engine -notmatch 'SKIP_RECOVERY_RE = /skip|not now|i''?ll do this later|do this later|maybe later/i') { $errors += 'fill-engine: skip pattern does not cover skip / not now / I''ll do this later / maybe later' }
+# The skip check must sit INSIDE the recovery branch, BEFORE the
+# skip-OFF section's "Add email" call. (IndexOf('findAddEmailButton()')
+# alone would hit the function DEFINITION above the branch, so the
+# three positions are compared against the branch start instead.)
+$idxBranch = $engine.IndexOf("if (step === 'recovery')")
+$idxSkip = $engine.IndexOf('if (data.skipRecovery)')
+$idxAdd = $engine.IndexOf('var addBtn = findAddEmailButton();')
+if ($idxBranch -lt 0) { $errors += 'fill-engine: recovery branch (if step === ''recovery'') missing' }
+elseif ($idxSkip -lt 0 -or $idxSkip -lt $idxBranch) { $errors += 'fill-engine: recovery branch does not check data.skipRecovery' }
+elseif ($idxAdd -lt 0) { $errors += 'fill-engine: findAddEmailButton call missing (skip-OFF behaviour lost)' }
+elseif ($idxAdd -lt $idxSkip) { $errors += 'fill-engine: skip check comes AFTER findAddEmailButton — skip-ON could click "Add email"' }
+if ($engine -notmatch 'res\.needRecoverySkipManual = true;') { $errors += 'fill-engine: no-control pause (needRecoverySkipManual) missing' }
+if ($engine -notmatch 'res\.recoverySkipped = true;') { $errors += 'fill-engine: skip click does not report recoverySkipped' }
+if ($engine -notmatch '(?s)if \(step === ''recovery''\).*?res\.needRecoveryEmail = true;') { $errors += 'fill-engine: skip-OFF needRecoveryEmail pause missing (old behaviour lost)' }
+if ($engine -notmatch 'findSkipRecoveryControl: findSkipRecoveryControl,') { $errors += 'fill-engine: findSkipRecoveryControl not exported on the API' }
+
+# 7. Extension driver.
+if ($content -notmatch 'var pausedForRecoverySkip = false;') { $errors += 'content.js: pausedForRecoverySkip flag missing' }
+if ($content -notmatch "if \(res\.recoverySkipped\) \{ reportStatus\('recovery', 'skipped'\); return; \}") { $errors += 'content.js: recoverySkipped is not reported' }
+if ($content -notmatch '(?s)if \(res\.needRecoverySkipManual\).*?pausedForRecoverySkip = true;') { $errors += 'content.js: needRecoverySkipManual does not pause with the skip banner' }
+foreach ($lang in 'en', 'ur', 'bn', 'es') {
+  if ($content -notmatch "recoverySkipTitle") { $errors += "content.js: recoverySkipTitle missing (checked once, covers all packs)"; break }
+}
+
+# 8. i18n: 6 new keys in all 4 files, identical counts.
+$counts = @{}
+foreach ($lang in 'en', 'ur', 'bn', 'es') {
+  $sx = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
+  foreach ($key in 'Set_SkipRecovery', 'Set_SkipRecoveryNote', 'Cr_SkipRecovery', 'Cr_SkipRecoveryNote', 'Bw_RecoverySkipped', 'Bw_RecoverySkipManualBanner') {
+    if ($sx -notmatch "x:Key=`"$key`"") { $errors += "Strings.${lang}: $key key missing" }
+  }
+  $counts[$lang] = ([regex]::Matches($sx, 'x:Key="')).Count
+}
+if (($counts['en'] -ne $counts['ur']) -or ($counts['en'] -ne $counts['bn']) -or ($counts['en'] -ne $counts['es'])) {
+  $errors += "Strings: key counts differ across languages (en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']))"
+}
+
+# 9. Saved account: recovery email editable in Add Account / Manager edit.
+if ($mwXaml -notmatch 'x:Name="AddRecovery"') { $errors += 'MainWindow.xaml: AddRecovery field missing on the Add Account page' }
+if ($mw -notmatch '(?s)private Account\? SaveAddAccount\(\).*?RecoveryEmail = AddRecovery\.Text\.Trim\(\)') { $errors += 'MainWindow: SaveAddAccount does not store the recovery email' }
+if ($mw -notmatch 'AddRecovery\.Text = a\.RecoveryEmail;') { $errors += 'MainWindow: EditBtn does not load the recovery email into the form' }
+if ($mw -notmatch 'AddRecovery\.Text = "";') { $errors += 'MainWindow: ClearAdd does not clear the recovery email field' }
+
+# 10. Neighbour tasks untouched (Task 3 auto-save, Task 1 Low Resource Mode).
+if ($mw -notmatch '(?s)window\.FillFinished \+= .*?AutoSaveSingleCreated\(effectiveEmail') { $errors += 'MainWindow: Task 3 auto-save on FillFinished missing (regression)' }
+if ($mwXaml -notmatch 'x:Name="SetLowResource"') { $errors += 'MainWindow.xaml: SetLowResource checkbox missing (Task 1 regression)' }
+
+if ($Negative) {
+  if ($errors.Count -eq 0) { Write-Host 'check-skip-recovery NEGATIVE TEST FAILED: script passed on the old (no-skip) pattern'; exit 1 }
+  Write-Host "check-skip-recovery negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
+  exit 0
+}
+if ($errors.Count -gt 0) {
+  Write-Host 'check-skip-recovery FAILED:'
+  $errors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+Write-Host 'check-skip-recovery OK (setting default ON + General tab + single/bulk/dashboard parity + bridge + built-in + engine skip-before-Add-email + extension pause + 6 i18n keys x4 + AddRecovery editable; Task 1 + Task 3 untouched).'

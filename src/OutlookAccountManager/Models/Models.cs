@@ -104,6 +104,13 @@ public sealed class BrowserFillData
     // Empty => the engine defaults to "United States".
     public string? Country { get; set; }
     public string? RecoveryEmail { get; set; }
+    // Recovery-email step skip (0.14, Task 4): true = on the Microsoft
+    // "Help protect your account" step, try the page's Skip / "I'll do
+    // this later" control instead of filling a recovery address. When
+    // Microsoft offers no skip control the flow pauses for the user.
+    // Default true (same as AppSettings.SkipRecoveryEmail); every signup
+    // call site sets this explicitly from its form checkbox.
+    public bool SkipRecoveryEmail { get; set; } = true;
 }
 
 public sealed class EmulatorInstance
@@ -153,10 +160,23 @@ public sealed class AppSettings
     public int MaxConcurrentSessions { get; set; } = 4;
     public string DefaultExportFormat { get; set; } = "Excel (.xlsx)";
     public bool AutoExportAfterCreation { get; set; } = true;
+    // Recovery-email step skip (0.14, Task 4): default ON. Signup tries
+    // Microsoft's Skip / "I'll do this later" control on the recovery
+    // step instead of filling an address; the user adds the recovery
+    // email later in Account Manager. Old settings.json files without
+    // this key deserialize to the property-initializer default (true) —
+    // SettingsService uses the parameterless constructor, so the
+    // default survives an upgrade.
+    public bool SkipRecoveryEmail { get; set; } = true;
     // Browser Options page fields (0.04).
     public bool BrowserSeparateProfile { get; set; } = true;
     public bool BrowserAutoFill { get; set; } = true;
     public bool BrowserClearCookiesOnClose { get; set; } = false;
+    // External browser fill method (v0.14, Task 2): "Extension"
+    // (default — the installed extension fills the page) or "CDP"
+    // (the app drives the browser directly over its debugging port,
+    // no extension needed). The built-in browser ignores this setting.
+    public string ExternalFillMethod { get; set; } = "Extension";
     // IP Mode (0.04): "System" (default, no proxy), "Custom" (own proxy),
     // "Free" (public free proxy list, tested before use). The custom proxy
     // PASSWORD is never stored here — it lives in Windows Credential Manager.

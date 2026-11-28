@@ -120,6 +120,21 @@ public sealed class DatabaseService
         return list;
     }
 
+    // v0.14: duplicate guard for auto-save (single FillFinished +
+    // external completed-creation poll). The Email column is UNIQUE, so
+    // an unchecked insert would throw; callers check first so a second
+    // save of the same completed signup (e.g. user pressed "Save Created"
+    // after auto-save already ran) is a silent no-op, not an error.
+    public bool EmailExists(string email)
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM Accounts WHERE Email=$em COLLATE NOCASE LIMIT 1";
+        cmd.Parameters.AddWithValue("$em", email);
+        using var r = cmd.ExecuteReader();
+        return r.Read();
+    }
+
     public int AddAccount(Account a)
     {
         using var c = Connect();

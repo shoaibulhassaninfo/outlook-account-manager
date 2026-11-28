@@ -32,7 +32,7 @@
   var POLL_MIN_MS = 1700;
   var POLL_JITTER_MS = 900;
 
-  var fillData = null;      // {email, username, password, firstName, lastName, dob, country, recoveryEmail, originalEmail, lang?}
+  var fillData = null;      // {email, username, password, firstName, lastName, dob, country, recoveryEmail, skipRecovery, originalEmail, lang?}
   var lang = 'en';
 
   // User-visible strings only. The app passes lang ("en"/"ur"/"bn"/"es")
@@ -43,6 +43,7 @@
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
       pressHoldTitle: 'Human check aaya hai — button ko press karke hold karo, phir tool khud aage chalega',
       recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
+      recoverySkipTitle: "Microsoft ne is page par skip ka option nahi diya — recovery email type karo ya page par 'Skip' / 'I'll do this later' dhoondh kar click karo, phir Resume dabao.",
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
@@ -52,6 +53,7 @@
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
       pressHoldTitle: 'Human check aaya hai — button ko press karke hold karo, phir tool khud aage chalega',
       recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
+      recoverySkipTitle: "Microsoft ne is page par skip ka option nahi diya — recovery email type karo ya page par 'Skip' / 'I'll do this later' dhoondh kar click karo, phir Resume dabao.",
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
@@ -61,6 +63,7 @@
       bannerTitle: 'CAPTCHA / যাচাইকরণ সম্পূর্ণ করুন, তারপর Resume চাপুন',
       pressHoldTitle: 'মানব যাচাই এসেছে — বোতাম টিপে ধরে রাখুন, তারপর টুল নিজে এগিয়ে যাবে',
       recoveryEmailTitle: 'পুনরুদ্ধারের ইমেল দরকার — পাতায় আপনার পুনরুদ্ধারের ইমেল লিখুন, তারপর Resume চাপুন।',
+      recoverySkipTitle: "Microsoft এই পাতায় স্কিপের সুযোগ দেয়নি — পুনরুদ্ধারের ইমেল লিখুন বা পাতায় 'Skip' / 'I'll do this later' খুঁজে ক্লিক করুন, তারপর Resume চাপুন।",
       resumeBtn: 'Resume',
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — নিজে নতুন নাম লিখে Resume চাপুন।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
@@ -70,6 +73,7 @@
       bannerTitle: 'Completa el CAPTCHA / verificación y pulsa Reanudar',
       pressHoldTitle: 'Verificación humana — mantén pulsado el botón y la herramienta seguirá sola',
       recoveryEmailTitle: 'Falta el correo de recuperación — escríbelo en la página y pulsa Reanudar.',
+      recoverySkipTitle: "Microsoft no ofrece omitir este paso en esta página: escribe el correo de recuperación o busca 'Skip' / 'I'll do this later' en la página y pulsa Reanudar.",
       resumeBtn: 'Reanudar',
       takenTitle: 'Ese nombre de usuario ya está en uso; escribe uno nuevo y pulsa Reanudar.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
@@ -96,6 +100,10 @@
   var pausedForChallenge = false;
   var pausedKind = '';
   var pausedForRecovery = false;
+  // v0.14 (Task 4): paused because skip is ON but the page offers no
+  // skip control — the user types the recovery email or clicks the
+  // page's own skip link; watch mode resumes by itself either way.
+  var pausedForRecoverySkip = false;
 
   function t(key) {
     try {
@@ -143,6 +151,7 @@
           pausedForChallenge = false;
           pausedKind = '';
           pausedForRecovery = false;
+          pausedForRecoverySkip = false;
           usernameAttempts = 0; // Resume adopts whatever is in the field now.
           if (fillData) fillData.retryFill = false;
           waitingForTakenCheck = false;
@@ -272,7 +281,7 @@
       // (This is the fix for the stale-banner bug: the old code called
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
-      if (pausedForChallenge || pausedForRecovery) {
+      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip) {
         var chNow = E.challengePresent();
         if (pausedForChallenge) {
           if (chNow) {
@@ -289,6 +298,22 @@
           pausedKind = '';
           hideBanner();
           log('challenge gone — auto-resume');
+        } else if (pausedForRecoverySkip) {
+          // v0.14 (Task 4): resume by itself once the recovery step is
+          // gone (user clicked the page's own skip) or the recovery
+          // field holds a value (user typed the address instead).
+          if (step !== 'recovery') {
+            pausedForRecoverySkip = false;
+            hideBanner();
+            log('recovery step left — auto-resume');
+          } else {
+            var recElSkip = E.findRecoveryEmailField();
+            if (recElSkip && recElSkip.value) {
+              pausedForRecoverySkip = false;
+              hideBanner();
+              log('recovery email typed — auto-resume');
+            } else return; // still on the recovery page, nothing typed yet
+          }
         } else {
           var recEl = E.findRecoveryEmailField();
           if (!recEl || !recEl.value) return; // user has not typed it yet
@@ -332,7 +357,22 @@
       if (step !== lastStep) { lastStep = step; reportStatus(step, ''); }
       var res = E.fillStep(step, fillData);
       if (res.newEmailClicked) return;
+      // v0.14 (Task 4): the page's own skip control was clicked — the
+      // flow advances itself. Report it before the waiting return
+      // below (recoverySkipped always comes with waiting=true).
+      if (res.recoverySkipped) { reportStatus('recovery', 'skipped'); return; }
       if (res.waiting) return; // custom dropdown opening — next poll picks the option
+      if (res.needRecoverySkipManual) {
+        // Skip is ON but the page offers no skip control — NEVER invent
+        // an address or click "Add email". Pause with guidance; the
+        // user types the address or clicks the page's own skip link,
+        // and the watch mode above resumes by itself.
+        pausedForRecoverySkip = true;
+        setStatus(t('pausedStatus'));
+        reportStatus('paused', 'recovery-skip');
+        showBanner(t('recoverySkipTitle'), true);
+        return;
+      }
       if (res.needRecoveryEmail) {
         // No stored recovery email — NEVER invent one. Pause with a clear
         // message; the user types it on the page and the watch mode above
@@ -390,6 +430,10 @@
       if (E.HOSTS.indexOf(window.location.hostname) === -1) return;
       fillData = data;
       fillData.retryFill = false; // fresh session — first fill is FULL
+      // v0.14 (Task 4): the native host writes the pending fill as a
+      // string dict, so skipRecovery arrives as "true"/"false" — the
+      // built-in driver passes a real boolean. Accept both.
+      fillData.skipRecovery = data.skipRecovery === true || data.skipRecovery === 'true';
       lang = (data.lang && STRINGS[data.lang]) ? data.lang : 'en';
       usernameAttempts = 0;
       usernameBase = E.sanitizeUsername(data.username || data.email || '');

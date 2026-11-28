@@ -199,7 +199,6 @@
             <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
               <StackPanel>
                 <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80"/>
-                <CheckBox x:Name="LowResourceToggle" Content="{DynamicResource Side_LowResource}" Margin="0,8,0,0" Foreground="#FFFFFF" Checked="LowResourceToggle_Changed" Unchecked="LowResourceToggle_Changed"/>
               </StackPanel>
             </Border>
             </StackPanel>
@@ -411,7 +410,10 @@
                       <DatePicker x:Name="DashCrDob"/>
                       <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="DashCrDobRegenBtn_Click"/>
                     </Grid>
-                    <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,10"/>
+                    <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,4"/>
+                    <!-- v0.14 (Task 4): skip the recovery-email step (default = Settings). -->
+                    <CheckBox x:Name="DashCrSkipRecovery" Content="{DynamicResource Cr_SkipRecovery}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,6,0,4"/>
+                    <TextBlock Text="{DynamicResource Cr_SkipRecoveryNote}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
                     <TextBlock Text="{DynamicResource Dash_CreatePass}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,14">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -567,6 +569,10 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock Text="{DynamicResource Add_Email}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddEmail" Margin="0,0,0,12"/>
+                    <!-- v0.14 (Task 4): recovery email was missing here — the
+                         Manager edit form could never set it, so a skipped
+                         recovery email could not be added later. -->
+                    <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="AddRecovery" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource F_Password}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -646,6 +652,9 @@
                     <TextBlock Text="{DynamicResource Cr_DobHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrRecovery" Margin="0,0,0,4"/>
                     <TextBlock Text="{DynamicResource Cr_RecoveryHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5"/>
+                    <!-- v0.14 (Task 4): skip the recovery-email step (default = Settings). -->
+                    <CheckBox x:Name="CrSkipRecovery" Content="{DynamicResource Cr_SkipRecovery}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,10,0,4"/>
+                    <TextBlock Text="{DynamicResource Cr_SkipRecoveryNote}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="7,0,0,0">
@@ -743,6 +752,9 @@
                       <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
                     </StackPanel>
                   </Grid>
+                  <!-- v0.14 (Task 4): per-entry skip flag — set from this box when the entry is added. -->
+                  <CheckBox x:Name="BulkSkipRecovery" Content="{DynamicResource Cr_SkipRecovery}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,4"/>
+                  <TextBlock Text="{DynamicResource Cr_SkipRecoveryNote}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
                   <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkIpModeCombo" Margin="0,0,0,12" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
                   <TextBlock x:Name="BulkFreeIpWarn" Text="{DynamicResource Cr_FreeIpWarn}" FontSize="12.5" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                   <TextBlock Text="{DynamicResource F_Password}" Style="{StaticResource FieldLabel}"/>
@@ -978,6 +990,8 @@
                     <CheckBox x:Name="BrowserSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="BrowserAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="BrowserClearCookiesCheck" Content="{DynamicResource Br_ClearCookies}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <TextBlock Text="{DynamicResource Br_ExternalFillMethod}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExternalFillMethodCombo" Margin="0,0,0,4"><ComboBoxItem Content="Extension" IsSelected="True"/><ComboBoxItem Content="CDP"/></ComboBox>
+                    <TextBlock Text="{DynamicResource Br_ExternalFillMethodNote}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,14"/>
                     <Button x:Name="BrowserSaveBtn" Content="{DynamicResource Br_Save}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" Click="BrowserSaveBtn_Click"/>
                   </StackPanel>
                 </Border>
@@ -1448,7 +1462,9 @@
                     </Grid>
                     <CheckBox x:Name="SetStartup" Content="{DynamicResource Set_AutoStart}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="SetMinimizeToTray" Content="{DynamicResource Set_MinimizeToTray}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                    <CheckBox x:Name="SetLowResource" Content="{DynamicResource Set_LowResource}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                    <!-- v0.14 (Task 4): skip the signup recovery-email step (default ON). -->
+                    <CheckBox x:Name="SetSkipRecovery" Content="{DynamicResource Set_SkipRecovery}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{DynamicResource Set_SkipRecoveryNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Margin="0,0,6,0">
@@ -1487,6 +1503,10 @@
                     <CheckBox x:Name="SetSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="SetAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="SetClearSessionCheck" Content="{DynamicResource Br_ClearCookies}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <!-- v0.14 (Task 1): Low Resource Mode moved here from the
+                         sidebar (it looked odd under the "Ready" pill). Same
+                         checkbox, same setting — only the place changed. -->
+                    <CheckBox x:Name="SetLowResource" Content="{DynamicResource Set_LowResource}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <TextBlock Text="{DynamicResource Set_CustomLayout}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>

@@ -37,6 +37,9 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Account> _accounts = new();
     private readonly List<Process> _browserProcesses = new();
     private readonly List<BrowserWindow> _builtInWindows = new();
+    // v0.14 (Task 2): live CDP sessions (external browsers driven
+    // directly over their debugging port). Stopped on app close.
+    private readonly List<CdpBrowserService> _cdpSessions = new();
     private readonly DispatcherTimer _resourceTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private int? _editingId;
     private double _lastCpuShown = -1, _lastRamShown = -1;
@@ -63,7 +66,6 @@ public partial class MainWindow : Window
             ExportFolderBox.Text = _settings.Current.ExportFolder;
             SetExportFolder.Text = _settings.Current.ExportFolder;
         });
-        SafeStartupStep("LowResourceToggle", () => LowResourceToggle.IsChecked = _settings.Current.LowResourceMode);
         SafeStartupStep("BindLogLists", () =>
         {
             LogsList.ItemsSource = _logs.Entries;
@@ -90,8 +92,22 @@ public partial class MainWindow : Window
             // signup in an installed browser — record the outcome.
             try { PollBlockedCreation(); }
             catch (Exception ex) { CrashLog.Write("Blocked-creation poll", ex); }
+            // Extension completed-creation (v0.14): the fill finished in
+            // an installed browser — auto-save the account into the
+            // Manager (external browsers have no FillFinished event).
+            try { PollCompletedCreation(); }
+            catch (Exception ex) { CrashLog.Write("Completed-creation poll", ex); }
         };
         _resourceTimer.Start();
+        // v0.14 (Task 2): stop any live CDP sessions when the app
+        // closes, so no debugging-port browser is left running behind.
+        Closed += async (_, _) =>
+        {
+            foreach (var s in _cdpSessions.ToList())
+            {
+                try { await s.StopAsync(); } catch { }
+            }
+        };
         SafeStartupStep("RefreshResources", RefreshResources);
         SafeStartupStep("StartupLog", () => _logs.Log("Application Started", "Outlook Account Manager started."));
         SafeStartupStep("PruneLogs", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
@@ -464,6 +480,7 @@ public partial class MainWindow : Window
             ClientName = AddClientName.Text.Trim(), AccountName = AddAccountName.Text.Trim(), Email = email,
             BrowserProfile = string.IsNullOrWhiteSpace(AddProfile.Text) ? "Default" : AddProfile.Text.Trim(),
             Browser = ComboText(AddBrowserCombo), Notes = AddNotes.Text.Trim(),
+            RecoveryEmail = AddRecovery.Text.Trim(),
             Status = LoginStatus.LoginRequired, CreatedAt = DateTime.Now
         };
         try
@@ -477,7 +494,7 @@ public partial class MainWindow : Window
                 a.HasStoredPassword = true; _db.UpdateAccount(a);
             }
             _editingId = null;
-            AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; SetAddPassword("");
+            AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = AddRecovery.Text = ""; SetAddPassword("");
             ResetPasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
             LoadAccounts();
             return a;
@@ -498,7 +515,7 @@ public partial class MainWindow : Window
         if (saved == null) return;
         // Open the login page; suppress the stored-password auto-fill when
         // the user unchecked "Auto-fill" on the Add form.
-        var win = await OpenAccountAsync(saved, BrowserService.OutlookLoginUrl, null,
+        var (win, _) = await OpenAccountAsync(saved, BrowserService.OutlookLoginUrl, null,
             suppressAutoFill: AddAutoFillCheck.IsChecked != true);
         if (win != null && AddBackgroundCheck.IsChecked == true)
             win.WindowState = WindowState.Minimized;
@@ -507,7 +524,7 @@ public partial class MainWindow : Window
     private void ClearAddBtn_Click(object s, RoutedEventArgs e)
     {
         _editingId = null;
-        AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = ""; SetAddPassword("");
+        AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = AddRecovery.Text = ""; SetAddPassword("");
         ResetPasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
     }
 
@@ -517,7 +534,7 @@ public partial class MainWindow : Window
         if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         _editingId = a.Id;
         AddClientName.Text = a.ClientName; AddAccountName.Text = a.AccountName; AddEmail.Text = a.Email;
-        AddProfile.Text = a.BrowserProfile; AddNotes.Text = a.Notes;
+        AddProfile.Text = a.BrowserProfile; AddNotes.Text = a.Notes; AddRecovery.Text = a.RecoveryEmail;
         foreach (ComboBoxItem i in AddBrowserCombo.Items) if ((string)i.Content == a.Browser) AddBrowserCombo.SelectedItem = i;
         ShowPage("AddAccount");
     }
@@ -569,10 +586,13 @@ public partial class MainWindow : Window
     }
 
     // ---------- One-click open / test login ----------
-    // Returns the built-in BrowserWindow when one was opened, null for external
-    // browsers (they run as separate processes the app cannot track).
+    // Returns the built-in window (BuiltIn) or the CDP session (external
+    // browser on the CDP fill method) — at most one is non-null. The
+    // Extension path returns (null, null): there is no in-process handle
+    // to hook, so StartSignupAsync registers a pending-external record
+    // for the completed-creation marker poll instead.
     // ipModeOverride: per-account IP mode ("Global"/null = global setting).
-    private async Task<BrowserWindow?> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
+    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
         // Login auto-fill: when the caller did not supply fill data
@@ -615,10 +635,29 @@ public partial class MainWindow : Window
             a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
             _logs.Log("Browser Opened", $"Built-in browser opened for {a.Email}");
             RefreshDashboard();
-            return w;
+            return (w, null);
         }
         try
         {
+            // v0.14 (Task 2): CDP fill method — drive the external
+            // browser directly over its debugging port (no extension,
+            // no pending fill). Fill runs in-process via the session's
+            // events, exactly like a built-in window. Built-in is
+            // unaffected (handled above); the Extension path below is
+            // untouched.
+            if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox")
+                && string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase))
+            {
+                var session = new CdpBrowserService();
+                await session.LaunchAsync(a.Browser, _browsers.ProfileDirFor(a), url, fill, a.Email, proxy.Arg);
+                _cdpSessions.Add(session);
+                session.Exited += (_, _) => _cdpSessions.Remove(session);
+                if (session.Process != null) _browserProcesses.Add(session.Process);
+                a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
+                _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile (CDP fill method)");
+                RefreshDashboard();
+                return (null, session);
+            }
             // Extension (Edge / Chrome / Firefox): hand the fill data to
             // the native host so the content script auto-fills the page
             // when it loads (auto-attach). The extension reads the
@@ -638,7 +677,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { DialogService.Show(ex.Message, L.T("Title_BrowserLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
         RefreshDashboard();
-        return null;
+        return (null, null);
     }
 
     private void OpenBtn_Click(object s, RoutedEventArgs e)
@@ -660,7 +699,7 @@ public partial class MainWindow : Window
         // Resume (external browsers) — never automatically.
         var a = SelectedAccounts().FirstOrDefault();
         if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var win = await OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
+        var (win, _) = await OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
         _verification.Require(VerificationState.WaitingSecurityConfirmation, a.Email);
         UpdateVerificationUi();
         _logs.Log("Verification Required", $"Waiting for security confirmation for {a.Email}");
@@ -887,6 +926,7 @@ public partial class MainWindow : Window
         st.BrowserSeparateProfile = BrowserSeparateProfileCheck.IsChecked == true;
         st.BrowserAutoFill = BrowserAutoFillCheck.IsChecked == true;
         st.BrowserClearCookiesOnClose = BrowserClearCookiesCheck.IsChecked == true;
+        st.ExternalFillMethod = ComboText(ExternalFillMethodCombo);
         try { _settings.Save(); } catch { }
         LoadSettingsIntoUi();
         _logs.Log("Application Started", "Browser options saved.");
@@ -1091,6 +1131,7 @@ public partial class MainWindow : Window
         BrowserSeparateProfileCheck.IsChecked = s.BrowserSeparateProfile;
         BrowserAutoFillCheck.IsChecked = s.BrowserAutoFill;
         BrowserClearCookiesCheck.IsChecked = s.BrowserClearCookiesOnClose;
+        SetComboByContent(ExternalFillMethodCombo, s.ExternalFillMethod);
         IpModeSystem.IsChecked = s.IpMode == ProxyModes.System;
         IpModeCustom.IsChecked = s.IpMode == ProxyModes.Custom;
         IpModeFree.IsChecked = s.IpMode == ProxyModes.Free;
@@ -1614,12 +1655,20 @@ public partial class MainWindow : Window
     // set WaitingCaptcha — the fill engine raises FillChallenge only when
     // it REALLY sees a challenge (the old code set it immediately, which
     // was wrong). FillFinished / FillUsernameAccepted are hooked below.
-    private async Task<BrowserWindow?> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
+    // isBulk (v0.14): bulk rows save themselves via StartBulkEntry's own
+    // FillFinished handler (SaveBulkEntry) - the shared handler here must
+    // NOT also auto-save, or the account would be inserted twice (the
+    // duplicate guard would swallow the second insert, but the status
+    // text / toast would still be wrong). Single creates auto-save here.
+    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool isBulk = false, BulkEntry? bulkEntry = null)
     {
         var email = UsernameFromFullEmail(fill.Username) + "@outlook.com";
         fill.Email = email;
+        // Effective email for the auto-save: a taken username retried with
+        // a free variant (FillUsernameAccepted) changes the real account.
+        var effectiveEmail = email;
         var temp = new Account { Email = email, BrowserProfile = "Signup", Browser = browser, AccountName = displayName };
-        var window = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure);
+        var (window, cdp) = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure);
         if (window != null)
         {
             // The fill engine reports a REAL challenge only (never set
@@ -1637,7 +1686,11 @@ public partial class MainWindow : Window
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
-            window.FillUsernameAccepted += (_, ev) => ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+            window.FillUsernameAccepted += (_, ev) =>
+            {
+                effectiveEmail = ev.Username + "@outlook.com";
+                ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+            };
             // Microsoft refused this signup (v0.08): record the outcome
             // (created / blocked + page error) — never a bypass.
             window.FillBlocked += (_, ev) =>
@@ -1645,11 +1698,123 @@ public partial class MainWindow : Window
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
                 _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text);
             };
-            window.FillFinished += (_, _) => { CreateStatusText.Text = L.T("Bw_StepDone"); };
+            // v0.14 (Task 4): the recovery step was skipped — show it on
+            // the Create page status text (the BrowserWindow status shows
+            // it too). FillFinished / auto-save still follow normally.
+            window.FillRecoverySkipped += (_, _) =>
+            {
+                CreateStatusText.Text = L.T("Bw_RecoverySkipped");
+            };
+            // v0.14: single built-in auto-save. Before this the handler
+            // only set the status text - a completed signup was NEVER
+            // saved unless the user pressed "Save Created" by hand (the
+            // reported bug). Bulk is excluded: StartBulkEntry's own
+            // FillFinished handler saves that row (SaveBulkEntry).
+            window.FillFinished += (_, _) =>
+            {
+                CreateStatusText.Text = L.T("Bw_StepDone");
+                if (isBulk) return;
+                AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
+                    fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
+            };
         }
-        CreateStatusText.Text = L.T("Cr_StatusFmt", email, browser == "BuiltIn" ? L.T("Cr_OpenedAuto") : L.T("Cr_OpenedManual"));
+        else if (cdp != null)
+        {
+            // v0.14 (Task 2): CDP session — same events as a built-in
+            // window, so the same auto-save path runs (FillFinished ->
+            // AutoSaveSingleCreated for a single create; bulk rows are
+            // saved by StartBulkEntry's own handler). No pending-
+            // external record: the session reports completion itself.
+            cdp.FillChallenge += (_, ev) =>
+            {
+                var state = ev.Kind switch
+                {
+                    "phone" => VerificationState.WaitingPhone,
+                    "otp" => VerificationState.WaitingOtp,
+                    _ => VerificationState.WaitingCaptcha
+                };
+                _verification.Require(state, ev.Email);
+                UpdateVerificationUi();
+            };
+            cdp.FillUsernameAccepted += (_, ev) =>
+            {
+                effectiveEmail = ev.Username + "@outlook.com";
+                ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+            };
+            cdp.FillBlocked += (_, ev) =>
+            {
+                CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text);
+            };
+            cdp.FillRecoverySkipped += (_, _) =>
+            {
+                CreateStatusText.Text = L.T("Bw_RecoverySkipped");
+            };
+            cdp.FillFinished += (_, _) =>
+            {
+                CreateStatusText.Text = L.T("Bw_StepDone");
+                if (isBulk) return;
+                AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
+                    fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
+            };
+        }
+        else
+        {
+            // v0.14: external browser - no BrowserWindow, so no
+            // FillFinished event exists at all. Remember what was started
+            // so the completed-creation marker poll can auto-save it.
+            _pendingExternalCreations[email] = new PendingExternalCreation
+            {
+                Entry = bulkEntry, Email = email, DisplayName = displayName,
+                Browser = browser, IpMode = ipModeOverride ?? "",
+                Password = fill.Password ?? "", RecoveryEmail = fill.RecoveryEmail ?? "",
+                FirstName = fill.FirstName ?? "", LastName = fill.LastName ?? ""
+            };
+        }
+        CreateStatusText.Text = L.T("Cr_StatusFmt", email, browser == "BuiltIn" ? L.T("Cr_OpenedAuto") : cdp != null ? L.T("Cr_OpenedCdp") : L.T("Cr_OpenedManual"));
         _logs.Log("Account Creation Started", "Account creation started on the official Microsoft signup page for " + email + ".");
-        return window;
+        return (window, cdp);
+    }
+
+    // v0.14: auto-save for a completed SINGLE signup (built-in
+    // FillFinished, or the external completed-creation marker poll).
+    // Same Account shape as SaveCreatedBtn_Click / SaveBulkEntry:
+    // PendingVerification + password in Credential Manager only.
+    // Duplicate guard: if the email is already in the Manager (e.g. the
+    // user pressed "Save Created" before the fill finished), the insert
+    // is skipped - never a UNIQUE-constraint error dialog.
+    private void AutoSaveSingleCreated(string email, string displayName, string browser, string? ipMode,
+        string firstName, string lastName, string recoveryEmail, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        try
+        {
+            if (_db.EmailExists(email))
+            {
+                _logs.Log("Account Creation Completed", "Account " + email + " is already in Account Manager - auto-save skipped (duplicate).");
+                CreateStatusText.Text = L.T("Cr_AutoSavedFmt", email);
+                return;
+            }
+            var a = new Account
+            {
+                ClientName = string.IsNullOrWhiteSpace(displayName) ? firstName + " " + lastName : displayName,
+                AccountName = string.IsNullOrWhiteSpace(displayName) ? firstName + " " + lastName : displayName,
+                Email = email, RecoveryEmail = recoveryEmail, BrowserProfile = "Default",
+                Browser = browser, IpMode = IpModeForSave(ipMode),
+                Status = LoginStatus.PendingVerification, CreatedAt = DateTime.Now
+            };
+            a.Id = _db.AddAccount(a);
+            if (!string.IsNullOrEmpty(password)) { CredentialService.Save(email, password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
+            _logs.Log("Account Creation Completed", "Account creation completed for " + email + " (auto-saved to Account Manager).");
+            LoadAccounts();
+            CreateStatusText.Text = L.T("Cr_AutoSavedFmt", email);
+            DialogService.Toast(L.T("Msg_SavedCreated"));
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "Auto-save failed for " + email + ": " + ex.Message);
+            DialogService.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     // Effective proxy for the updater download. overrideMode: per-account value
@@ -1798,6 +1963,7 @@ public partial class MainWindow : Window
             Dob = CrDob.SelectedDate,
             Country = ComboText(CrCountryCombo),
             RecoveryEmail = CrRecovery.Text.Trim(),
+            SkipRecoveryEmail = CrSkipRecovery.IsChecked == true,
             Password = GetCrPassword()
         };
         await StartSignupAsync(fill, CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(), ComboText(CrBrowserCombo), ComboText(CrIpModeCombo));
@@ -1808,6 +1974,10 @@ public partial class MainWindow : Window
         var username = UsernameFromFullEmail(CrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsernameCreated"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var email = username + "@outlook.com";
+        // v0.14: auto-save may already have saved this account when the
+        // fill finished - a second insert would throw on the UNIQUE
+        // email column. Treat it as already saved, not an error.
+        if (_db.EmailExists(email)) { DialogService.Toast(L.T("Msg_SavedCreated")); return; }
         var a = new Account
         {
             ClientName = CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(),
@@ -1870,6 +2040,11 @@ public partial class MainWindow : Window
             }
         }
         public string RecoveryEmail { get; set; } = "";
+        // Per-entry recovery-step skip (0.14, Task 4): set from the bulk
+        // form's checkbox when the entry is added (single-create parity).
+        // No per-row edit UI exists for bulk entries, so the flag is
+        // fixed at add time; the form default follows Settings.
+        public bool SkipRecoveryEmail { get; set; } = true;
         public string Password { get; set; } = "";
         public string Browser { get; set; } = "BuiltIn";
         // Per-entry IP mode override (0.04): "Global" = use the global IP Mode.
@@ -1991,6 +2166,29 @@ public partial class MainWindow : Window
     }
     private readonly ObservableCollection<BulkEntry> _bulkQueue = new();
     private bool _bulkRunning;
+
+    // v0.14: external-browser creations in flight. StartSignupAsync opens
+    // an external browser with NO BrowserWindow, so there is no
+    // FillFinished event to hook — the completion marker file
+    // (completed-creation.json, polled above) is matched against this
+    // record instead. Keyed by the ORIGINAL email; ApplyAcceptedUsername
+    // re-keys it when a taken username is retried with a free variant.
+    // BulkEntry is set for bulk rows (the queue entry is authoritative
+    // there); null for a single create, where the stored form values are
+    // used. Removed on completion / block — never persisted to disk.
+    private sealed class PendingExternalCreation
+    {
+        public BulkEntry? Entry { get; set; }
+        public string Email { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Browser { get; set; } = "";
+        public string IpMode { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string RecoveryEmail { get; set; } = "";
+        public string FirstName { get; set; } = "";
+        public string LastName { get; set; } = "";
+    }
+    private readonly Dictionary<string, PendingExternalCreation> _pendingExternalCreations = new(StringComparer.OrdinalIgnoreCase);
 
     private string GetBulkPassword() => BulkPasswordVisible.Visibility == Visibility.Visible ? BulkPasswordVisible.Text : BulkPassword.Password;
 
@@ -2159,6 +2357,7 @@ public partial class MainWindow : Window
             Country = string.IsNullOrEmpty(ComboText(BulkCountryCombo)) ? "USA" : ComboText(BulkCountryCombo),
             Username = username, DisplayName = first + " " + last,
             Dob = BulkDob.SelectedDate, RecoveryEmail = BulkRecovery.Text.Trim(),
+            SkipRecoveryEmail = BulkSkipRecovery.IsChecked == true,
             Password = pwd, Browser = browser, IpMode = ipMode
         });
         UpdateBulkCount();
@@ -2262,8 +2461,8 @@ public partial class MainWindow : Window
     private async Task StartBulkEntry(BulkEntry entry, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false)
     {
         entry.Status = "Creating";
-        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
-        var window = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxy, proxyResolved, false);
+        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, Password = entry.Password };
+        var (window, cdp) = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry);
         if (window != null)
         {
             window.Closed += (_, _) => OnBulkWindowClosed(entry);
@@ -2285,6 +2484,33 @@ public partial class MainWindow : Window
             // Microsoft refused this signup (v0.08): mark Failed + record
             // the page error so the user sees the real creation rate.
             window.FillBlocked += (_, ev) =>
+            {
+                if (entry.Status == "Done") return;
+                entry.Status = "Failed";
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text);
+                UpdateBulkProgress();
+                if (ActiveBulkCount() == 0) FinishBulk();
+            };
+        }
+        else if (cdp != null)
+        {
+            cdp.Exited += (_, _) => OnBulkWindowClosed(entry);
+            // CDP session (v0.14, Task 2): same per-entry precision as
+            // the built-in window above — FillFinished saves THIS row.
+            cdp.FillFinished += (_, _) =>
+            {
+                if (entry.Status == "Done") return;
+                try { SaveBulkEntry(entry); entry.Status = "Done"; }
+                catch (Exception ex)
+                {
+                    entry.Status = "Failed";
+                    _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
+                    DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                UpdateBulkProgress();
+                if (ActiveBulkCount() == 0) FinishBulk();
+            };
+            cdp.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
                 entry.Status = "Failed";
@@ -2370,6 +2596,14 @@ public partial class MainWindow : Window
 
     private void SaveBulkEntry(BulkEntry entry)
     {
+        // v0.14 duplicate guard: a bulk row completed twice (built-in
+        // FillFinished + external completed marker for the same entry)
+        // must not throw on the UNIQUE email column.
+        if (_db.EmailExists(entry.Email))
+        {
+            _logs.Log("Account Creation Completed", "Bulk account " + entry.Email + " is already in Account Manager - save skipped (duplicate).");
+            return;
+        }
         var a = new Account
         {
             ClientName = entry.FirstName + " " + entry.LastName,
@@ -2412,10 +2646,97 @@ public partial class MainWindow : Window
             UpdateBulkProgress();
             if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
         }
+        else if (entry == null)
+        {
+            // v0.14: no bulk row - a SINGLE external create was blocked.
+            // Before this the single path showed nothing (only the
+            // built-in FillBlocked handler updated the status text).
+            CreateStatusText.Text = L.T("Bw_BlockedFmt", blocked.Value.Text);
+            _pendingExternalCreations.Remove(email);
+        }
+    }
+
+    // v0.14: the extension reports a completed fill in an external
+    // browser (completed-creation.json). The 2-second resource timer
+    // calls this; it auto-saves the matching account into the Manager
+    // (external browsers have no BrowserWindow / FillFinished event).
+    private void PollCompletedCreation()
+    {
+        var originalEmail = NativeHostBridge.TryTakeCompletedCreation();
+        if (originalEmail == null) return;
+        ApplyCompletedCreation(originalEmail);
+    }
+
+    private void ApplyCompletedCreation(string originalEmail)
+    {
+        // 1. Pending-external record (StartSignupAsync, window == null).
+        // Keyed by original email; ApplyAcceptedUsername re-keys it on a
+        // rename, so a retried username still matches.
+        if (_pendingExternalCreations.TryGetValue(originalEmail, out var pend))
+        {
+            _pendingExternalCreations.Remove(originalEmail);
+            if (pend.Entry != null) { CompleteBulkEntry(pend.Entry); return; }
+            AutoSaveSingleCreated(pend.Email, pend.DisplayName, pend.Browser, pend.IpMode,
+                pend.FirstName, pend.LastName, pend.RecoveryEmail, pend.Password);
+            return;
+        }
+        // 2. Bulk row by current email (a rename was already applied to
+        // the entry by ApplyAcceptedUsername).
+        var entry = _bulkQueue.FirstOrDefault(b => string.Equals(b.Email, originalEmail, StringComparison.OrdinalIgnoreCase));
+        if (entry != null) { CompleteBulkEntry(entry); return; }
+        // 3. Single create form, main Create Account page.
+        if (!string.IsNullOrEmpty(CrUsername.Text) &&
+            string.Equals(CrUsername.Text.Trim(), originalEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            AutoSaveSingleCreated(originalEmail, CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(),
+                ComboText(CrBrowserCombo), ComboText(CrIpModeCombo),
+                CrFirstName.Text.Trim(), CrLastName.Text.Trim(), CrRecovery.Text.Trim(), GetCrPassword());
+            return;
+        }
+        // 4. Single create form, dashboard quick-create.
+        if (!string.IsNullOrEmpty(DashCrUsername.Text) &&
+            string.Equals(DashCrUsername.Text.Trim(), originalEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            AutoSaveSingleCreated(originalEmail, DashCrDisplayName.Text.Trim(),
+                _settings.Current.DefaultBrowser, null,
+                "", "", DashCrRecovery.Text.Trim(), GetDashCrPassword());
+            return;
+        }
+        // No match (app restarted since the signup started, or the form /
+        // queue was cleared): nothing to save from. The account itself is
+        // unaffected - the user can still press "Save Created".
+        _logs.Log("Account Creation Completed", "External browser reported completion for " + originalEmail + " but no matching create form or queue entry was found - account was NOT auto-saved.");
+    }
+
+    // v0.14: shared finish for a bulk row completed via the EXTERNAL
+    // marker poll. Mirrors the built-in FillFinished handler in
+    // StartBulkEntry (left untouched) - same save, same Done/Failed
+    // outcome, same progress + FinishBulk when the batch is drained.
+    private void CompleteBulkEntry(BulkEntry entry)
+    {
+        if (entry.Status != "Creating" && entry.Status != "Waiting verification") return;
+        try { SaveBulkEntry(entry); entry.Status = "Done"; }
+        catch (Exception ex)
+        {
+            entry.Status = "Failed";
+            _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
+            DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        UpdateBulkProgress();
+        if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
     }
 
     private void ApplyAcceptedUsername(string originalEmail, string username)
     {
+        // v0.14: keep the pending-external record keyed on the real
+        // email, so the completed-creation marker still matches after
+        // a taken username was retried with a free variant.
+        if (_pendingExternalCreations.TryGetValue(originalEmail, out var pend))
+        {
+            _pendingExternalCreations.Remove(originalEmail);
+            pend.Email = username + "@outlook.com";
+            _pendingExternalCreations[pend.Email] = pend;
+        }
         var entry = _bulkQueue.FirstOrDefault(e =>
             string.Equals(e.Email, originalEmail, StringComparison.OrdinalIgnoreCase));
         if (entry != null)
@@ -2679,16 +3000,6 @@ public partial class MainWindow : Window
         RefreshDashboard();
     }
 
-    private void LowResourceToggle_Changed(object s, RoutedEventArgs e)
-    {
-        if (!_initialized) return;
-        if (_settings == null) return;
-        _settings.Current.LowResourceMode = LowResourceToggle.IsChecked == true;
-        try { _settings.Save(); } catch { }
-        UpdateBulkLowResNote();
-        _logs?.Log("Application Started", "Low Resource Mode " + (_settings.Current.LowResourceMode ? "enabled." : "disabled."));
-    }
-
     // ---------- Settings ----------
     private void LoadSettingsIntoUi()
     {
@@ -2699,6 +3010,12 @@ public partial class MainWindow : Window
         SetLogRetention.Text = s.LogRetentionDays.ToString();
         SetExportFolder.Text = s.ExportFolder;
         SetLowResource.IsChecked = s.LowResourceMode;
+        SetSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        // Create-form defaults follow the setting (0.14, Task 4) — the
+        // user can still uncheck per form / per bulk entry.
+        CrSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        BulkSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        DashCrSkipRecovery.IsChecked = s.SkipRecoveryEmail;
         SetSecureStorage.IsChecked = s.SecureCredentialStorage;
         SetStartup.IsChecked = s.StartWithWindows;
         SetLayoutRows.Text = s.LayoutRows.ToString();
@@ -2782,6 +3099,7 @@ public partial class MainWindow : Window
         st.Theme = ComboText(SetTheme);
         st.ExportFolder = SetExportFolder.Text.Trim();
         st.LowResourceMode = SetLowResource.IsChecked == true;
+        st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
         st.CheckForUpdatesOnStartup = SetCheckUpdates.IsChecked == true;
@@ -2803,7 +3121,11 @@ public partial class MainWindow : Window
         {
             _settings.Save();
             ExportFolderBox.Text = st.ExportFolder;
-            LowResourceToggle.IsChecked = st.LowResourceMode;
+            UpdateBulkLowResNote();
+            // Settings change applies to the create forms' defaults too.
+            CrSkipRecovery.IsChecked = st.SkipRecoveryEmail;
+            BulkSkipRecovery.IsChecked = st.SkipRecoveryEmail;
+            DashCrSkipRecovery.IsChecked = st.SkipRecoveryEmail;
             ApplyUpdateTimerInterval();
             // Language applies live (DynamicResource reload) — no restart
             // needed. Sync the Browser Options page too.
@@ -2821,7 +3143,7 @@ public partial class MainWindow : Window
         _settings.RestoreDefaults();
         LoadSettingsIntoUi();
         ExportFolderBox.Text = _settings.Current.ExportFolder;
-        LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
+        UpdateBulkLowResNote();
         LanguageService.Apply(_settings.Current.Language);
         LoadBrowserOptions();
         DialogService.Toast(L.T("Msg_SettingsRestored"));
@@ -2891,6 +3213,7 @@ public partial class MainWindow : Window
             Dob = DashCrDob.SelectedDate,
             Country = "USA",
             RecoveryEmail = DashCrRecovery.Text.Trim(),
+            SkipRecoveryEmail = DashCrSkipRecovery.IsChecked == true,
             Password = GetDashCrPassword()
         };
         await StartSignupAsync(fill, display, _settings.Current.DefaultBrowser);
