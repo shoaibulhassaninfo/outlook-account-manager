@@ -26,11 +26,21 @@ public static class NativeHostBridge
     // One click registers: no "copy the ID and register again" step.
     public const string ExtensionId = "olehidhfohbflniiddcfibgjmebaikpn";
 
+    // Stable Firefox extension ID (v0.06): the Firefox manifest's
+    // browser_specific_settings.gecko.id — the native host manifest for
+    // Firefox lists this ID in allowed_extensions (Firefox has no
+    // Chrome-style "key" derivation).
+    public const string FirefoxGeckoId = "outlook-am@shoaibazeez.com";
+
     public static string HostDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "NativeHost");
 
     public static string ManifestPath => Path.Combine(HostDir, HostName + ".json");
+
+    // Firefox host manifest (v0.06): same host exe, Firefox format
+    // (allowed_extensions instead of allowed_origins).
+    public static string FirefoxManifestPath => Path.Combine(HostDir, HostName + ".firefox.json");
 
     public static string PendingDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -110,19 +120,20 @@ public static class NativeHostBridge
         }
     }
 
-    // Checks whether the two HKCU native-messaging keys point at an
-    // existing manifest file. Windows only; (false, false) elsewhere.
-    public static (bool Chrome, bool Edge) HostRegistration()
+    // Checks whether the three HKCU native-messaging keys point at an
+    // existing manifest file. Windows only; (false, false, false) elsewhere.
+    public static (bool Chrome, bool Edge, bool Firefox) HostRegistration()
     {
-        bool chrome = false, edge = false;
-        if (!OperatingSystem.IsWindows()) return (false, false);
+        bool chrome = false, edge = false, firefox = false;
+        if (!OperatingSystem.IsWindows()) return (false, false, false);
         try
         {
             chrome = KeyPointsAtManifest($@"Software\Google\Chrome\NativeMessagingHosts\{HostName}");
             edge = KeyPointsAtManifest($@"Software\Microsoft\Edge\NativeMessagingHosts\{HostName}");
+            firefox = KeyPointsAtManifest($@"Software\Mozilla\NativeMessagingHosts\{HostName}");
         }
         catch { /* never throw */ }
-        return (chrome, edge);
+        return (chrome, edge, firefox);
     }
 
     public static bool IsHostRegistered()
@@ -130,8 +141,8 @@ public static class NativeHostBridge
         try
         {
             if (!File.Exists(ManifestPath)) return false;
-            var (chrome, edge) = HostRegistration();
-            return chrome || edge;
+            var (chrome, edge, firefox) = HostRegistration();
+            return chrome || edge || firefox;
         }
         catch
         {
@@ -139,11 +150,13 @@ public static class NativeHostBridge
         }
     }
 
-    // Writes the host manifest + Chrome/Edge registry keys (Windows only).
-    // The extension ID is STABLE (see ExtensionId above — derived from
-    // the manifest "key"), so one click registers: allowed_origins always
-    // lists the known ID. An explicit extensionId overrides it (used by
-    // the host exe's --extension-id flag). Never throws.
+    // Writes the host manifest + Chrome/Edge/Firefox registry keys
+    // (Windows only). The extension ID is STABLE (see ExtensionId above
+    // — derived from the manifest "key"), so one click registers:
+    // allowed_origins always lists the known ID. An explicit extensionId
+    // overrides it (used by the host exe's --extension-id flag). Never throws.
+    // Firefox (v0.06) gets its own manifest (allowed_extensions with the
+    // Gecko ID) + the Mozilla registry key in the same click.
     // Returns a short code (the UI translates it):
     // "registered" | "windows-only" | "failed: <detail>".
     public static string RegisterHost(string? extensionId = null)
@@ -174,12 +187,27 @@ public static class NativeHostBridge
                 new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(ManifestPath, json);
 
+            // Firefox host manifest (v0.06): same exe, Firefox format.
+            var firefoxManifest = new Dictionary<string, object>
+            {
+                ["name"] = HostName,
+                ["description"] = "Outlook Account Manager native messaging host",
+                ["path"] = exePath,
+                ["type"] = "stdio",
+                ["allowed_extensions"] = new List<string> { FirefoxGeckoId }
+            };
+            string ffJson = JsonSerializer.Serialize(firefoxManifest,
+                new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(FirefoxManifestPath, ffJson);
+
             foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge" })
             {
                 string keyPath = $@"Software\{browser}\NativeMessagingHosts\{HostName}";
                 using var key = Registry.CurrentUser.CreateSubKey(keyPath);
                 key?.SetValue("", ManifestPath, RegistryValueKind.String);
             }
+            using (var ffKey = Registry.CurrentUser.CreateSubKey($@"Software\Mozilla\NativeMessagingHosts\{HostName}"))
+                ffKey?.SetValue("", FirefoxManifestPath, RegistryValueKind.String);
 
             return "registered";
         }

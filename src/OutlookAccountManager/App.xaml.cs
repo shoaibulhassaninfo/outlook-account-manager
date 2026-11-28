@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using OutlookAccountManager.Services;
@@ -33,8 +34,14 @@ public partial class App : System.Windows.Application
         {
             // ReportCrash shows the dialog and then exits the process
             // (non-zero) — marking the event handled would leave a
-            // half-dead app running with no window.
-            ReportCrash("Unhandled exception (UI thread)", args.Exception);
+            // half-dead app running with no window. But when the SAME
+            // layout exception re-fires (v0.05: every measure pass threw
+            // again while the first dialog was still open), the dialog
+            // must NOT open a second time — ReportCrash returns false
+            // then, and we swallow the repeat so the first dialog's
+            // exit is the single termination path.
+            bool shown = ReportCrash("Unhandled exception (UI thread)", args.Exception);
+            if (!shown) args.Handled = true;
         };
         TaskScheduler.UnobservedTaskException += (_, args) =>
         {
@@ -44,9 +51,17 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
     }
 
-    private static void ReportCrash(string context, Exception ex)
+    // Crash dialog guard (v0.06): the dialog is shown ONCE per run.
+    // A layout exception re-fires on every measure pass while the first
+    // dialog is still open (v0.05: dozens of stacked dialogs, then the
+    // app closed). Repeats are only appended to crash.log — no second
+    // dialog. Returns true when the dialog was shown, false when the
+    // guard swallowed a repeat.
+    private static int _crashDialogShown;
+    private static bool ReportCrash(string context, Exception ex)
     {
         CrashLog.Write(context, ex);
+        if (Interlocked.Exchange(ref _crashDialogShown, 1) == 1) return false;
         var details = CrashLog.FormatChain(ex);
         if (details.Length > 2000)
             details = details.Substring(0, 2000) + "\n" + L.T("Crash_Truncated");
@@ -58,5 +73,6 @@ public partial class App : System.Windows.Application
         // running one and the smoke test passed it. A crash is a crash —
         // exit non-zero once the user has seen the dialog.
         Environment.Exit(1);
+        return true; // unreachable — Exit terminates the process
     }
 }

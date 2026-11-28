@@ -1,5 +1,5 @@
 ; Outlook Account Manager - Inno Setup installer
-; Version source of truth: VERSION file at repo root (0.05).
+; Version source of truth: VERSION file at repo root (0.06).
 ; scripts/check-version.ps1 fails the build if this AppVersion disagrees.
 ; Version scheme: 0.01, 0.02, 0.03... (+0.01 per update/feature) — the
 ; 0.05 bump: fonts/sidebar match the design + BrowserWindow rebuild + stable
@@ -7,7 +7,7 @@
 ; proxy fix with real-IP verification (see CHANGELOG).
 #define MyAppName "Outlook Automation Tool"
 #define MyAppShortName "Outlook AM"
-#define MyAppVersion "0.05"
+#define MyAppVersion "0.06"
 ; Stable extension ID (v0.05): derived from the RSA public "key" in
 ; extension/manifest.json — must match NativeHostBridge.ExtensionId and
 ; the host exe's KnownExtensionId.
@@ -59,6 +59,14 @@ Source: "..\src\NativeHost\OutlookAccountManager.NativeHost\bin\Release\net8.0\p
 ; the real installed exe path and the stable extension ID in
 ; allowed_origins (v0.05: no more empty origins / register-again step).
 Source: "com.outlookaccountmanager.host.json"; DestDir: "{app}\NativeHost"; Flags: ignoreversion
+; Firefox host manifest template (v0.06) — same host exe, Firefox format
+; (allowed_extensions with the Gecko ID). Rewritten by [Code] below.
+Source: "com.outlookaccountmanager.host.firefox.json"; DestDir: "{app}\NativeHost"; Flags: ignoreversion
+; Firefox .xpi (v0.06) — built by scripts\build.ps1 into out\. Ships
+; inside the app folder so the user can install it via about:debugging
+; (temporary) / Developer Edition / AMO-signed later. Missing file must
+; never fail the install (CI builds it, local builds may not).
+Source: "..\out\OutlookAccountManager-Firefox-{#MyAppVersion}.xpi"; DestDir: "{app}\extension"; Flags: ignoreversion skipifsourcedoesntexist
 ; Browser extension (Edge/Chrome, MV3) — loaded unpacked from here.
 Source: "..\extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -67,6 +75,8 @@ Source: "..\extension\*"; DestDir: "{app}\extension"; Flags: ignoreversion recur
 ; is rewritten with the real exe path by [Code] at the end of the install.
 Root: HKCU; Subkey: "Software\Google\Chrome\NativeMessagingHosts\com.outlookaccountmanager.host"; ValueType: string; ValueName: ""; ValueData: "{app}\NativeHost\com.outlookaccountmanager.host.json"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Edge\NativeMessagingHosts\com.outlookaccountmanager.host"; ValueType: string; ValueName: ""; ValueData: "{app}\NativeHost\com.outlookaccountmanager.host.json"; Flags: uninsdeletekey
+; Firefox (v0.06): points at the Firefox-format host manifest.
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.outlookaccountmanager.host"; ValueType: string; ValueName: ""; ValueData: "{app}\NativeHost\com.outlookaccountmanager.host.firefox.json"; Flags: uninsdeletekey
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
@@ -190,10 +200,40 @@ begin
     Log('WARNING: could not write native host manifest: ' + ManifestPath);
 end;
 
+// Firefox host manifest (v0.06): same host exe, Firefox format
+// (allowed_extensions with the Gecko ID instead of allowed_origins).
+procedure WriteFirefoxHostManifest();
+var
+  ManifestPath: String;
+  ExePath: String;
+  Json: String;
+begin
+  ManifestPath := ExpandConstant('{app}\NativeHost\com.outlookaccountmanager.host.firefox.json');
+  ExePath := ExpandConstant('{app}\NativeHost\OutlookAccountManager.NativeHost.exe');
+  // JSON needs backslashes escaped. StringChange returns Integer (the
+  // replacement count) and edits ExePath in place via its var param,
+  // so it must be called as a statement, NOT assigned to a String.
+  StringChange(ExePath, '\', '\\');
+  Json := '{' + #13#10 +
+    '  "name": "com.outlookaccountmanager.host",' + #13#10 +
+    '  "description": "Outlook Account Manager native messaging host",' + #13#10 +
+    '  "path": "' + ExePath + '",' + #13#10 +
+    '  "type": "stdio",' + #13#10 +
+    '  "allowed_extensions": ["outlook-am@shoaibazeez.com"]' + #13#10 +
+    '}';
+  if SaveStringToFile(ManifestPath, Json, False) then
+    Log('Firefox host manifest written: ' + ManifestPath)
+  else
+    Log('WARNING: could not write Firefox host manifest: ' + ManifestPath);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     WriteNativeHostManifest();
+    WriteFirefoxHostManifest();
+  end;
 end;
 
 // Runs before any app file is installed. If the .NET 8.0 Desktop Runtime

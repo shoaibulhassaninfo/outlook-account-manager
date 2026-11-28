@@ -16,7 +16,7 @@
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="40"/>
       <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontSize" Value="14"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -32,6 +32,13 @@
       </Setter>
       <Style.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1AFFFFFF"/></Trigger>
+      </Style.Triggers>
+    </Style>
+    <!-- v0.06: the close button gets the standard red hover so it is
+         unmistakable on the blue title bar. -->
+    <Style x:Key="TitleBarCloseButton" TargetType="Button" BasedOn="{StaticResource TitleBarButton}">
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#E81123"/></Trigger>
       </Style.Triggers>
     </Style>
   </Window.Resources>
@@ -66,16 +73,19 @@
       </Border>
       <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal">
-        <Button x:Name="MinButton" Content="&#xE921;" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click"/>
-        <Button x:Name="MaxButton" Content="&#xE922;" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click"/>
-        <Button x:Name="CloseButton" Content="&#xE8BB;" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click"/>
+        <!-- v0.06: glyphs are explicit TextBlocks (FontFamily set on the
+             TextBlock itself, not inherited through the Button) so they
+             can never render blank if a style is missed. -->
+        <Button x:Name="MinButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click" ToolTip="Minimize"><TextBlock Text="&#xE921;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
+        <Button x:Name="MaxButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click" ToolTip="Maximize"><TextBlock Text="&#xE922;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
+        <Button x:Name="CloseButton" Style="{StaticResource TitleBarCloseButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click" ToolTip="Close"><TextBlock Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
       </StackPanel>
     </Grid>
 
     <!-- Tab strip (HTML .btabs): chips + the + button right after the last tab -->
     <Grid Grid.Row="1" Background="#D8E7F8">
       <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
-        <Button x:Name="NewTabButton" Content="&#xE710;" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"/>
+        <Button x:Name="NewTabButton" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="17" Foreground="#0B57D0"/></Button>
       </StackPanel>
     </Grid>
 
@@ -91,10 +101,10 @@
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Button x:Name="BackButton" Content="&#xE72B;" Style="{StaticResource CircleNavButton}" Click="BackButton_Click"/>
-        <Button x:Name="ForwardButton" Content="&#xE72A;" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="ForwardButton_Click"/>
-        <Button x:Name="RefreshButton" Content="&#xE72C;" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="RefreshButton_Click"/>
-        <Button x:Name="HomeButton" Content="&#xE80F;" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="HomeButton_Click"/>
+        <Button x:Name="BackButton" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource LabelTextBrush}"/></Button>
+        <Button x:Name="ForwardButton" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource LabelTextBrush}"/></Button>
+        <Button x:Name="RefreshButton" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource LabelTextBrush}"/></Button>
+        <Button x:Name="HomeButton" Style="{StaticResource CircleNavButton}" Margin="5,0,0,0" Click="HomeButton_Click" ToolTip="Home"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="{StaticResource LabelTextBrush}"/></Button>
         <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="17" Background="#F0F5FC" BorderBrush="#D8E4F2" BorderThickness="1">
           <Grid>
             <Grid.ColumnDefinitions>

@@ -41,67 +41,67 @@
             <StackPanel>
             <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
             <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
               <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
                 <TextBlock Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
               </StackPanel>
             </Button>
@@ -113,16 +113,18 @@
             </Border>
             </StackPanel>
           </ScrollViewer>
-          <!-- Sidebar bottom card (HTML side-card) -->
-          <Border Grid.Row="1" CornerRadius="12" Background="#123A75" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="16,12">
+          <!-- Sidebar bottom card (HTML side-card) — v0.06: smaller and
+               lighter (thin, subtle): small logo + text, less padding, so
+               it never looks like a second sidebar or eats nav space. -->
+          <Border Grid.Row="1" CornerRadius="10" Background="#123A75" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,8">
             <StackPanel HorizontalAlignment="Center">
-              <Border Width="52" Height="52" CornerRadius="12" Background="{StaticResource AmberBrush}" HorizontalAlignment="Center" Margin="0,0,0,8">
-                <TextBlock Text="O" FontSize="28" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <Border Width="36" Height="36" CornerRadius="9" Background="{StaticResource AmberBrush}" HorizontalAlignment="Center" Margin="0,0,0,6">
+                <TextBlock Text="O" FontSize="20" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
-              <TextBlock FontSize="17" FontWeight="Bold" TextAlignment="Center" LineHeight="20"><Run Text="Outlook" Foreground="{StaticResource YellowBrush}"/><LineBreak/><Run Text="Automation" Foreground="#FFFFFF"/></TextBlock>
-              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="12.5" Foreground="#C7D8F2" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
-              <Border Margin="0,12,0,0" Padding="6" CornerRadius="7" Background="#38000000" HorizontalAlignment="Stretch">
-                <TextBlock x:Name="VersionText" Text="v0.05" FontSize="12.5" Foreground="#BFD4F2" TextAlignment="Center"/>
+              <TextBlock FontSize="14" FontWeight="Bold" TextAlignment="Center" LineHeight="17"><Run Text="Outlook" Foreground="{StaticResource YellowBrush}"/><LineBreak/><Run Text="Automation" Foreground="#FFFFFF"/></TextBlock>
+              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="11.5" Foreground="#C7D8F2" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              <Border Margin="0,8,0,0" Padding="4" CornerRadius="6" Background="#38000000" HorizontalAlignment="Stretch">
+                <TextBlock x:Name="VersionText" Text="v0.05" FontSize="11.5" Foreground="#BFD4F2" TextAlignment="Center"/>
               </Border>
             </StackPanel>
           </Border>
@@ -375,7 +377,7 @@
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                 <StackPanel>
                   <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" Margin="0,0,8,0">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -387,6 +389,11 @@
                     <ComboBox x:Name="SortCombo" Grid.Column="2" Width="150" Margin="0,0,8,0" SelectionChanged="SortCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_SortName}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Mgr_SortLogin}"/><ComboBoxItem Content="{DynamicResource Mgr_SortStatus}"/><ComboBoxItem Content="{DynamicResource Mgr_SortAdded}"/></ComboBox>
                     <ComboBox x:Name="ManagerBrowserCombo" Grid.Column="3" Width="140" SelectionChanged="ManagerBrowserCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_BrowserAll}" IsSelected="True"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Firefox"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserBuiltin}"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserEmu}"/></ComboBox>
                     <TextBlock x:Name="ManagerSelectedText" Grid.Column="4" Text="0 selected" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <!-- v0.06: Delete Selected right in the toolbar, next to
+                         the count — the old Remove button only lived in the
+                         Actions card below, so the feature was easy to miss.
+                         Same handler (confirmation + app-only delete). -->
+                    <Button Grid.Column="5" Content="{DynamicResource Mgr_BtnDeleteSelected}" Style="{StaticResource DangerButton}" Margin="8,0,0,0" Click="RemoveBtn_Click"/>
                   </Grid>
                   <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                     <DataGrid x:Name="AccountsGrid" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" Height="330" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
@@ -560,7 +567,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <PasswordBox x:Name="CrPassword"/>
                         <TextBox x:Name="CrPasswordVisible" Visibility="Collapsed"/>
-                        <Button x:Name="CrEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Width="40" Margin="8,0,0,0" Click="CrEyeBtn_Click"/>
+                        <Button x:Name="CrEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="CrEyeBtn_Click"/>
                         <Button Grid.Column="2" Content="{DynamicResource Cr_GenPass}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"/>
                       </Grid>
                       <TextBlock Text="{DynamicResource Cr_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
@@ -643,7 +650,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <PasswordBox x:Name="BulkPassword"/>
                     <TextBox x:Name="BulkPasswordVisible" Visibility="Collapsed"/>
-                    <Button x:Name="BulkEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Width="40" Margin="8,0,0,0" Click="BulkEyeBtn_Click"/>
+                    <Button x:Name="BulkEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="BulkEyeBtn_Click"/>
                     <Button x:Name="BulkGenPassBtn" Grid.Column="2" Content="{DynamicResource Bulk_GenPass}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BulkGenPassBtn_Click"/>
                   </Grid>
                   <TextBlock Text="{DynamicResource Bulk_Concurrency}" Style="{StaticResource FieldLabel}"/>
@@ -655,17 +662,30 @@
                     <TextBlock Text="{DynamicResource Bulk_QueueTitle}" FontWeight="SemiBold" FontSize="15"/>
                     <TextBlock x:Name="BulkCountText" Text="(0 / 5)" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                   </StackPanel>
+                  <!-- v0.06: select-to-delete for the queue — checkbox per
+                       row + Select All + Delete Selected + count. -->
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,8" VerticalAlignment="Center">
+                    <CheckBox x:Name="BulkSelectAllCheck" Content="{DynamicResource Mgr_SelectAll}" VerticalAlignment="Center" Click="BulkSelectAllCheck_Click"/>
+                    <Button Content="{DynamicResource Bulk_DeleteSelected}" Style="{StaticResource DangerButton}" Margin="12,0,0,0" Click="BulkDeleteSelectedBtn_Click"/>
+                    <TextBlock x:Name="BulkSelectedText" Text="0 selected" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                  </StackPanel>
                   <ListBox x:Name="BulkQueueList" Height="150" BorderThickness="0" Margin="0,0,0,8">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,4">
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <StackPanel>
-                            <TextBlock Text="{Binding Email}" FontWeight="SemiBold"/>
-                            <TextBlock FontSize="12.5" Foreground="{StaticResource MutedBrush}"><Run Text="{Binding FirstName}"/><Run Text=" "/><Run Text="{Binding LastName}"/><Run Text=" • "/><Run Text="{Binding Country}"/><Run Text=" • "/><Run Text="{Binding DobDisplay}"/><Run Text=" • "/><Run Text="{Binding BrowserDisplay}"/><Run Text="{Binding IpModeDisplay}"/></TextBlock>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="BulkRowCheck_Changed" Unchecked="BulkRowCheck_Changed" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                          <StackPanel Grid.Column="1">
+                            <TextBlock Text="{Binding Email, Mode=OneWay}" FontWeight="SemiBold"/>
+                            <!-- v0.06 crash fix: Run.Text binds TwoWay by
+                                 default in WPF (BindsTwoWayByDefault), so
+                                 every Run binding MUST be explicit OneWay —
+                                 a TwoWay binding on a display property
+                                 throws XamlParseException at template load. -->
+                            <TextBlock FontSize="12.5" Foreground="{StaticResource MutedBrush}"><Run Text="{Binding FirstName, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding LastName, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding Country, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding DobDisplay, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding BrowserDisplay, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding IpModeDisplay, Mode=OneWay}"/></TextBlock>
                           </StackPanel>
-                          <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="34" Height="34" Padding="0" Margin="8,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RegenRowTip}" Click="BulkRegenRowBtn_Click"/>
-                          <Border Grid.Column="2" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+                          <Button Grid.Column="2" Content="↻" Style="{StaticResource SecondaryButton}" Width="34" Height="34" Padding="0" Margin="8,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RegenRowTip}" Click="BulkRegenRowBtn_Click"/>
+                          <Border Grid.Column="3" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                             <Border.Style>
                               <Style TargetType="Border">
                                 <Setter Property="Background" Value="#F1F5F9"/>
@@ -955,6 +975,7 @@
                       <TextBlock Text="{DynamicResource Br_ExtDesc}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Microsoft Edge" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtEdgeStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Google Chrome" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtChromeStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
+                      <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Mozilla Firefox" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtFirefoxStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Br_ExtHost}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtHostStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Button x:Name="ExtRegisterBtn" Content="{DynamicResource Br_ExtRegister}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="ExtRegisterBtn_Click"/>
                     </StackPanel>
@@ -969,6 +990,12 @@
                   </Grid>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
                     <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
+                  </Border>
+                  <!-- v0.06: Firefox needs Mozilla (AMO) signing for a
+                       permanent install — say so plainly, with the test
+                       route, instead of pretending it loads like Chrome. -->
+                  <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🦊 "/><Run Text="{DynamicResource Br_FirefoxGuide}"/></TextBlock>
                   </Border>
                   <TextBlock Text="{DynamicResource Br_FlowTitle}" FontWeight="SemiBold" FontSize="13" Foreground="#0B2A5B" Margin="0,0,0,8"/>
                   <WrapPanel>
@@ -1168,14 +1195,23 @@
                     <Button Grid.Column="3" Content="{DynamicResource Log_Clear}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ClearLogsBtn_Click"/>
                     <Button Grid.Column="4" Content="{DynamicResource Log_Export}" Style="{StaticResource GreenButton}" Click="ExportLogsBtn_Click"/>
                   </Grid>
-                  <ListBox x:Name="LogsList" Height="420" BorderThickness="0" Margin="0,0,0,12">
+                  <!-- v0.06: two columns — the log list on the left, a
+                       Summary + Details panel on the right, so the page
+                       is full on both sides instead of half-empty. -->
+                  <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                  <ListBox x:Name="LogsList" Height="420" BorderThickness="0" Margin="0,0,0,12" SelectionChanged="LogsList_SelectionChanged">
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,6">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
                           <TextBlock Text="{Binding Time, StringFormat={}{0:hh:mm:ss tt}}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="{Binding Message, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                            <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"><Run Text="{Binding Category, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding Time, StringFormat={}{0:yyyy-MM-dd}, Mode=OneWay}"/></TextBlock>
+                          </StackPanel>
                           <Border CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                             <Border.Style>
                               <Style TargetType="Border">
@@ -1205,9 +1241,29 @@
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
-                  <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8">
+                  <TextBlock x:Name="LogsEmptyText" Text="{DynamicResource Log_Empty}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                  <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8" Margin="0,8,0,0">
                     <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12.5"/>
                   </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                      <Border CornerRadius="10" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" Margin="0,0,0,14">
+                        <StackPanel>
+                          <TextBlock Text="{DynamicResource Log_SummaryTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
+                          <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Log_SumToday}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="LogSumTodayText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                          <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Log_SumSuccess}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="LogSumSuccessText" Grid.Column="1" FontWeight="SemiBold" Foreground="#15803D"/></Grid>
+                          <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Log_SumWarning}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="LogSumWarningText" Grid.Column="1" FontWeight="SemiBold" Foreground="#B45309"/></Grid>
+                          <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Log_SumError}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="LogSumErrorText" Grid.Column="1" FontWeight="SemiBold" Foreground="#B91C1C"/></Grid>
+                        </StackPanel>
+                      </Border>
+                      <Border CornerRadius="10" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14">
+                        <StackPanel>
+                          <TextBlock Text="{DynamicResource Log_DetailTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
+                          <TextBlock x:Name="LogDetailText" Text="{DynamicResource Log_DetailHint}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Grid>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -1228,7 +1284,9 @@
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                 <TabControl x:Name="SettingsTabs">
                   <TabItem Header="{DynamicResource Set_TabGeneral}">
-                    <StackPanel Margin="4,14,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <Grid Margin="4,14,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,14,0">
                       <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -1252,10 +1310,22 @@
                         </StackPanel>
                       </Grid>
                       <TextBlock Text="{DynamicResource Set_Timeout}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetTimeout" Text="60"/>
-                    </StackPanel>
+                      </StackPanel>
+                      <!-- v0.06: right-side Data card — the tab used to end
+                           halfway across the page with empty space. -->
+                      <Border Grid.Column="1" CornerRadius="10" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="14,0,0,0">
+                        <StackPanel>
+                          <TextBlock Text="{DynamicResource Set_DataTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataAccounts}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataAccountsText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataLogsText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataFolder}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataFolderText" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap"/></Grid>
+                          <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataExt}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataExtText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
                   </TabItem>
                   <TabItem Header="{DynamicResource Set_TabBrowser}">
-                    <StackPanel Margin="4,14,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <StackPanel Margin="4,14,0,0">
                       <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -1289,7 +1359,7 @@
                     </StackPanel>
                   </TabItem>
                   <TabItem Header="{DynamicResource Set_TabEmulator}">
-                    <StackPanel Margin="4,14,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <StackPanel Margin="4,14,0,0">
                       <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -1305,7 +1375,7 @@
                     </StackPanel>
                   </TabItem>
                   <TabItem Header="{DynamicResource Set_TabExport}">
-                    <StackPanel Margin="4,14,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <StackPanel Margin="4,14,0,0">
                       <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -1323,7 +1393,9 @@
                     </StackPanel>
                   </TabItem>
                   <TabItem Header="{DynamicResource Set_TabAbout}">
-                    <StackPanel Margin="4,14,0,0" MaxWidth="560" HorizontalAlignment="Left">
+                    <Grid Margin="4,14,0,0">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,14,0">
                       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                         <Border Width="60" Height="60" CornerRadius="14" Background="{StaticResource BlueBrush}">
                           <TextBlock Text="O" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1341,7 +1413,19 @@
                       <CheckBox x:Name="SetCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
                       <TextBlock Text="{DynamicResource Set_UpdateInterval}" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
                       <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="{DynamicResource Set_CheckNow}" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel>
-                    </StackPanel>
+                      </StackPanel>
+                      <!-- v0.06: right-side Features card — the tab used to
+                           end halfway across the page with empty space. -->
+                      <Border Grid.Column="1" CornerRadius="10" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="14,0,0,0">
+                        <StackPanel>
+                          <TextBlock Text="{DynamicResource Set_AboutFeatures}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
+                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat1}"/></TextBlock>
+                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat2}"/></TextBlock>
+                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat3}"/></TextBlock>
+                          <TextBlock TextWrapping="Wrap"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat4}"/></TextBlock>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
                   </TabItem>
                 </TabControl>
               </Border>

@@ -36,6 +36,10 @@ internal static class Program
     // (and NativeHostBridge.ExtensionId in the main app).
     private const string KnownExtensionId = "olehidhfohbflniiddcfibgjmebaikpn";
 
+    // Must match the Gecko ID in extension/manifest.firefox.json
+    // (and NativeHostBridge.FirefoxGeckoId in the main app).
+    private const string FirefoxGeckoId = "outlook-am@shoaibazeez.com";
+
     private static string LocalAppData =>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
@@ -44,6 +48,9 @@ internal static class Program
 
     private static string ManifestPath =>
         Path.Combine(HostDir, HostName + ".json");
+
+    private static string FirefoxManifestPath =>
+        Path.Combine(HostDir, HostName + ".firefox.json");
 
     private static string PendingDir =>
         Path.Combine(LocalAppData, "OutlookAccountManager", "native-host");
@@ -116,6 +123,19 @@ internal static class Program
             File.WriteAllText(ManifestPath, json);
             Console.WriteLine("Manifest written: " + ManifestPath);
 
+            // Firefox host manifest (v0.06): same exe, Firefox format.
+            var firefoxManifest = new Dictionary<string, object>
+            {
+                ["name"] = HostName,
+                ["description"] = "Outlook Account Manager native messaging host",
+                ["path"] = exePath,
+                ["type"] = "stdio",
+                ["allowed_extensions"] = new List<string> { FirefoxGeckoId }
+            };
+            string ffJson = JsonSerializer.Serialize(firefoxManifest, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(FirefoxManifestPath, ffJson);
+            Console.WriteLine("Firefox manifest written: " + FirefoxManifestPath);
+
             foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge" })
             {
                 string keyPath = $@"Software\{browser}\NativeMessagingHosts\{HostName}";
@@ -123,8 +143,13 @@ internal static class Program
                 key?.SetValue("", ManifestPath, RegistryValueKind.String);
                 Console.WriteLine($"Registry key set: HKCU\\{keyPath}");
             }
+            using (var ffKey = Registry.CurrentUser.CreateSubKey($@"Software\Mozilla\NativeMessagingHosts\{HostName}"))
+            {
+                ffKey?.SetValue("", FirefoxManifestPath, RegistryValueKind.String);
+                Console.WriteLine(@"Registry key set: HKCU\Software\Mozilla\NativeMessagingHosts\" + HostName);
+            }
 
-            Console.WriteLine("Host registered for Chrome + Edge (extension ID " + id + ").");
+            Console.WriteLine("Host registered for Chrome + Edge + Firefox (extension ID " + id + ", Firefox ID " + FirefoxGeckoId + ").");
             return 0;
         }
         catch (Exception ex)
@@ -144,7 +169,7 @@ internal static class Program
 
         try
         {
-            foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge" })
+            foreach (string browser in new[] { "Google\\Chrome", "Microsoft\\Edge", "Mozilla" })
             {
                 string keyPath = $@"Software\{browser}\NativeMessagingHosts\{HostName}";
                 try { Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false); } catch { }
@@ -159,6 +184,11 @@ internal static class Program
             else
             {
                 Console.WriteLine("Manifest already absent: " + ManifestPath);
+            }
+            if (File.Exists(FirefoxManifestPath))
+            {
+                File.Delete(FirefoxManifestPath);
+                Console.WriteLine("Firefox manifest removed: " + FirefoxManifestPath);
             }
             return 0;
         }

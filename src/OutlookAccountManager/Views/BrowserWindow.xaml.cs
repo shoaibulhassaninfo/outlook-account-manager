@@ -33,6 +33,13 @@ public sealed class UsernameAcceptedEventArgs : EventArgs
 // Real built-in browser (WebView2). Each window gets its own user-data
 // folder per account, so sessions stay isolated per account.
 //
+// ENGINE (v0.06, verified): WebView2 IS Microsoft Edge (Chromium) —
+// the same Chromium engine Chrome uses. There is no separate "Chrome
+// engine" to embed (Google ships no embeddable WebView; CEF would be a
+// second, huge dependency for zero gain). WebView2's default
+// user-agent is already Edge-on-Windows, so Microsoft's pages treat
+// it like Edge — no user-agent override is set.
+//
 // AUTO-FILL ENGINE (v0.04): Microsoft's signup is a multi-step SPA — the
 // steps change by DOM swap, NOT navigation, so NavigationCompleted alone
 // can never fill past the first step (that is why 0.03 stopped after the
@@ -140,7 +147,21 @@ public partial class BrowserWindow : Window
 
     private void UpdateMaximizeGlyph()
     {
-        try { MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922"; } catch { }
+        // v0.06: the Max button holds an explicit TextBlock glyph (see
+        // BrowserWindow.xaml) — update ITS text, don't replace the
+        // Content with a bare string.
+        try
+        {
+            var tb = MaxButton.Content as TextBlock ?? new TextBlock
+            {
+                FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+                FontSize = 14,
+                Foreground = System.Windows.Media.Brushes.White
+            };
+            tb.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+            MaxButton.Content = tb;
+        }
+        catch { }
     }
 
     // First open must land fully on screen: on a short screen (e.g.
@@ -166,7 +187,7 @@ public partial class BrowserWindow : Window
         var tab = new TabView { View = wv, TitleText = new TextBlock { Text = "Outlook", FontSize = 13, VerticalAlignment = VerticalAlignment.Center } };
         var closeBtn = new Button
         {
-            Content = "\uE8BB", FontSize = 12, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            Content = "\uE8BB", FontSize = 13, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
             Padding = new Thickness(6, 0, 2, 0),
             Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0),
             Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),

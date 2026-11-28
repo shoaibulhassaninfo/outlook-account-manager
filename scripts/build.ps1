@@ -3,6 +3,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 .\scripts\check-version.ps1
+.\scripts\check-xaml.ps1
+.\scripts\check-bindings.ps1
+.\scripts\check-firefox.ps1
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'
 if (-not (Test-Path $exe)) { throw "Build failed: exe not found at $exe" }
@@ -25,6 +28,25 @@ Write-Host "Native host OK: $hostExe"
 $extManifest = Join-Path $root 'extension\manifest.json'
 if (-not (Test-Path $extManifest)) { throw "Extension missing: $extManifest not found" }
 Write-Host "Extension OK: $extManifest"
+
+# Firefox extension (v0.06) — .xpi from the extension folder with the
+# Firefox manifest swapped in as manifest.json. Ships inside the
+# installer ({app}\extension) for about:debugging / Developer Edition /
+# AMO signing. The manifest itself is validated by check-firefox.ps1 above.
+$ffStage = Join-Path ([System.IO.Path]::GetTempPath()) 'oam-firefox-xpi'
+if (Test-Path $ffStage) { Remove-Item -Recurse -Force $ffStage }
+New-Item -ItemType Directory -Path $ffStage | Out-Null
+Copy-Item (Join-Path $root 'extension\*') $ffStage -Recurse -Force
+Copy-Item (Join-Path $root 'extension\manifest.firefox.json') (Join-Path $ffStage 'manifest.json') -Force
+Remove-Item (Join-Path $ffStage 'manifest.firefox.json') -Force
+$ffVersion = (Get-Content (Join-Path $root 'VERSION') -Raw).Trim()
+$outDir = Join-Path $root 'out'
+New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+$xpi = Join-Path $outDir "OutlookAccountManager-Firefox-$ffVersion.xpi"
+if (Test-Path $xpi) { Remove-Item -Force $xpi }
+Compress-Archive -Path (Join-Path $ffStage '*') -DestinationPath $xpi -Force
+if (-not (Test-Path $xpi)) { throw "Firefox .xpi build failed: $xpi not produced" }
+Write-Host "Firefox .xpi OK: $xpi"
 
 # .NET 8.0 Desktop Runtime (x64) — bundled INSIDE the installer so the user
 # never has to download it separately. Downloaded at build time from the

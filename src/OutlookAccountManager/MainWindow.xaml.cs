@@ -183,6 +183,7 @@ public partial class MainWindow : Window
         _settings.Current.LastOpenTab = name;
         try { _settings.Save(); } catch { }
         if (name == "Logs") { _logs.LoadRecent(_settings.Current.LogRetentionDays); ApplyLogFilter(); }
+        if (name == "Settings") UpdateSettingsDataCard();
         if (name == "BrowserOptions") { LoadBrowserOptions(); UpdateExtensionStatus(); }
         if (name == "EmulatorManager") RefreshEmulators();
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
@@ -678,9 +679,10 @@ public partial class MainWindow : Window
     // Extension host (Native Messaging) status + in-app registration.
     private void UpdateExtensionStatus()
     {
-        var (chrome, edge) = NativeHostBridge.HostRegistration();
+        var (chrome, edge, firefox) = NativeHostBridge.HostRegistration();
         ExtChromeStatusText.Text = chrome ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtEdgeStatusText.Text = edge ? L.T("Br_Registered") : L.T("Br_NotRegistered");
+        ExtFirefoxStatusText.Text = firefox ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtHostStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtStatusPill.Background = NativeHostBridge.IsHostRegistered()
@@ -1394,29 +1396,126 @@ public partial class MainWindow : Window
             }
         }
         public string DisplayName { get; set; } = "";
-        public DateTime? Dob { get; set; }
+        // Dob is a full property (v0.06): the queue row shows DobDisplay,
+        // and changing Dob must refresh it (regen button / DobDisplay setter).
+        private DateTime? _dob;
+        public DateTime? Dob
+        {
+            get => _dob;
+            set
+            {
+                if (_dob == value) return;
+                _dob = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Dob)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DobDisplay)));
+            }
+        }
         public string RecoveryEmail { get; set; } = "";
         public string Password { get; set; } = "";
         public string Browser { get; set; } = "BuiltIn";
         // Per-entry IP mode override (0.04): "Global" = use the global IP Mode.
         public string IpMode { get; set; } = "Global";
-        public string IpModeDisplay => IpMode switch
+        public string IpModeDisplay
         {
-            "System" => " • " + L.T("Ip_System"),
-            "Custom" => " • " + L.T("Ip_Custom"),
-            "Free" => " • " + L.T("Ip_Free"),
-            _ => "",
-        };
-        public string Email => Username.Trim() + "@outlook.com";
-        public string DobDisplay => Dob.HasValue ? L.T("Bulk_DobFmt", Dob.Value.ToString("yyyy-MM-dd")) : "";
-        public string BrowserDisplay => Browser switch
+            get => IpMode switch
+            {
+                "System" => " • " + L.T("Ip_System"),
+                "Custom" => " • " + L.T("Ip_Custom"),
+                "Free" => " • " + L.T("Ip_Free"),
+                _ => "",
+            };
+            // Setter exists so a TwoWay binding can never throw on this
+            // display property (v0.06 crash fix): maps the shown text back.
+            set
+            {
+                string v = (value ?? "").Replace("•", "").Trim();
+                string next = v == L.T("Ip_System") ? "System"
+                    : v == L.T("Ip_Custom") ? "Custom"
+                    : v == L.T("Ip_Free") ? "Free" : IpMode;
+                if (next == IpMode) return;
+                IpMode = next;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IpModeDisplay)));
+            }
+        }
+        public string Email
         {
-            "BuiltIn" => "Built-in Browser",
-            "Edge" => "Edge — Extension",
-            "Chrome" => "Chrome — Extension",
-            "Firefox" => "Firefox",
-            _ => Browser,
-        };
+            get => Username.Trim() + "@outlook.com";
+            // Setter exists so a TwoWay binding can never throw on this
+            // display property (v0.06 crash fix): strips the domain back
+            // to the username the record is keyed on.
+            set
+            {
+                string v = (value ?? "").Trim();
+                if (v.EndsWith("@outlook.com", StringComparison.OrdinalIgnoreCase))
+                    v = v[..^"@outlook.com".Length];
+                Username = v.Trim();
+            }
+        }
+        public string DobDisplay
+        {
+            get => Dob.HasValue ? L.T("Bulk_DobFmt", Dob.Value.ToString("yyyy-MM-dd")) : "";
+            // Setter exists so a TwoWay binding can never throw on this
+            // display property (v0.06 crash fix — the 0.05 crash was a
+            // <Run Text="{Binding DobDisplay}"/> in the queue template:
+            // Run.Text binds TwoWay by default in WPF, and a getter-only
+            // property throws XamlParseException at template load).
+            // Parses "DOB: yyyy-MM-dd" (or any parseable date) back into Dob.
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value)) { Dob = null; return; }
+                string v = value.Trim();
+                var m = System.Text.RegularExpressions.Regex.Match(v, @"\d{4}-\d{2}-\d{2}");
+                if (m.Success && DateTime.TryParseExact(m.Value, "yyyy-MM-dd",
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var d))
+                {
+                    Dob = d;
+                    return;
+                }
+                if (DateTime.TryParse(v, out var d2)) Dob = d2;
+            }
+        }
+        public string BrowserDisplay
+        {
+            get => Browser switch
+            {
+                "BuiltIn" => "Built-in Browser",
+                "Edge" => "Edge — Extension",
+                "Chrome" => "Chrome — Extension",
+                "Firefox" => "Firefox",
+                _ => Browser,
+            };
+            // Setter exists so a TwoWay binding can never throw on this
+            // display property (v0.06 crash fix): maps the shown text back.
+            set
+            {
+                string v = (value ?? "").Trim();
+                string next = v switch
+                {
+                    "Built-in Browser" => "BuiltIn",
+                    "Edge — Extension" => "Edge",
+                    "Chrome — Extension" => "Chrome",
+                    "Firefox" => "Firefox",
+                    "BuiltIn" or "Edge" or "Chrome" => v,
+                    _ => Browser
+                };
+                if (next == Browser) return;
+                Browser = next;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BrowserDisplay)));
+            }
+        }
+        // Queue row selection (v0.06: select-to-delete in the bulk queue).
+        private bool _isSelected;
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+            }
+        }
         private string _status = "Pending";
         public string Status
         {
@@ -1439,6 +1538,55 @@ public partial class MainWindow : Window
     private void UpdateBulkCount()
     {
         if (BulkCountText != null) BulkCountText.Text = L.T("Bulk_CountFmt", _bulkQueue.Count);
+        UpdateBulkSelectedText();
+    }
+
+    // v0.06: bulk queue selection count + Select All state.
+    private void UpdateBulkSelectedText()
+    {
+        if (BulkSelectedText == null || !_initialized) return;
+        int selected = _bulkQueue.Count(e => e.IsSelected);
+        BulkSelectedText.Text = L.T("Mgr_SelectedFmt", selected);
+        if (BulkSelectAllCheck != null)
+            BulkSelectAllCheck.IsChecked = _bulkQueue.Count > 0 && selected == _bulkQueue.Count;
+    }
+
+    private void BulkRowCheck_Changed(object s, RoutedEventArgs e) => UpdateBulkSelectedText();
+
+    private void BulkSelectAllCheck_Click(object s, RoutedEventArgs e)
+    {
+        bool check = BulkSelectAllCheck.IsChecked == true;
+        foreach (var entry in _bulkQueue) entry.IsSelected = check;
+        BulkQueueList.Items.Refresh();
+        UpdateBulkSelectedText();
+    }
+
+    private void BulkDeleteSelectedBtn_Click(object s, RoutedEventArgs e)
+    {
+        var selected = _bulkQueue.Where(x => x.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            System.Windows.MessageBox.Show(L.T("Bulk_SelectFirst"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        // Only Pending / Failed rows may be deleted. A row that is
+        // Creating or Waiting verification has a live browser window —
+        // deleting it mid-flight would orphan the window, so it is kept.
+        // Done rows are kept too (the account is already saved; use Clear
+        // to empty the whole queue).
+        var deletable = selected.Where(x => x.Status is "Pending" or "Failed").ToList();
+        int skipped = selected.Count - deletable.Count;
+        if (deletable.Count == 0)
+        {
+            System.Windows.MessageBox.Show(L.T("Bulk_DeleteNone"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (System.Windows.MessageBox.Show(L.T("Bulk_DeleteConfirm", deletable.Count), L.T("Bulk_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        foreach (var entry in deletable) _bulkQueue.Remove(entry);
+        UpdateBulkCount();
+        BulkStatusText.Text = L.T("Bulk_DeletedFmt", deletable.Count)
+            + (skipped > 0 ? " " + L.T("Bulk_DeleteSkippedFmt", skipped) : "");
+        _logs.Log("Application Started", $"Removed {deletable.Count} entr(ies) from the bulk queue." + (skipped > 0 ? $" {skipped} skipped (still creating)." : ""));
     }
 
     private void UpdateBulkLowResNote()
@@ -1944,8 +2092,24 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(q))
             list = list.Where(x => x.Message.Contains(q, StringComparison.OrdinalIgnoreCase)
                 || x.Category.Contains(q, StringComparison.OrdinalIgnoreCase));
-        LogsList.ItemsSource = list.ToList();
+        var shown = list.ToList();
+        LogsList.ItemsSource = shown;
         LogBadge.Text = L.T("Log_BadgeFmt", _logs.Entries.Count(x => x.Time.Date == DateTime.Today));
+        // v0.06: right-side Summary panel counts + empty state.
+        if (LogSumTodayText != null) LogSumTodayText.Text = shown.Count(x => x.Time.Date == DateTime.Today).ToString();
+        if (LogSumSuccessText != null) LogSumSuccessText.Text = shown.Count(x => x.Level == "Success").ToString();
+        if (LogSumWarningText != null) LogSumWarningText.Text = shown.Count(x => x.Level == "Warning").ToString();
+        if (LogSumErrorText != null) LogSumErrorText.Text = shown.Count(x => x.Level == "Error").ToString();
+        if (LogsEmptyText != null) LogsEmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void LogsList_SelectionChanged(object s, SelectionChangedEventArgs e)
+    {
+        if (LogDetailText == null) return;
+        if (LogsList.SelectedItem is LogEntry entry)
+            LogDetailText.Text = entry.Display;
+        else
+            LogDetailText.Text = L.T("Log_DetailHint");
     }
 
     private void LogFilterCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyLogFilter();
@@ -2045,6 +2209,17 @@ public partial class MainWindow : Window
         SetSeparateProfileCheck.IsChecked = s.BrowserSeparateProfile;
         SetAutoFillCheck.IsChecked = s.BrowserAutoFill;
         SetClearSessionCheck.IsChecked = s.BrowserClearCookiesOnClose;
+        UpdateSettingsDataCard();
+    }
+
+    // v0.06: fills the Settings → General "Data & storage" card.
+    private void UpdateSettingsDataCard()
+    {
+        if (SetDataAccountsText == null || !_initialized) return;
+        SetDataAccountsText.Text = _accounts.Count.ToString();
+        SetDataLogsText.Text = _logs.Entries.Count(x => x.Time.Date == DateTime.Today).ToString();
+        try { SetDataFolderText.Text = System.IO.Path.GetDirectoryName(_db.DbPath) ?? ""; } catch { SetDataFolderText.Text = ""; }
+        SetDataExtText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
     }
 
     // Selects the item whose content equals value; if the saved value is
