@@ -1,6 +1,6 @@
-# Outlook Automation Tool (Outlook Account Manager) — v0.04
+# Outlook Automation Tool (Outlook Account Manager) — v0.05
 
-**Outlook Automation — light blue / white design** (approved by Shoaib, v0.04):
+**Outlook Automation — light blue / white design** (approved by Shoaib, v0.05):
 blue gradient header, navy sidebar, light background, white cards, blue primary
 buttons, green / purple action buttons, status pills. 3-panel workspace —
 sidebar | main content | launch-controls rail. Rounded corners, aligned cards,
@@ -67,7 +67,7 @@ Every button is wired. No mandatory cloud server.
 - **Settings** — tabbed (General / Browser / Emulator / Export & Security / About),
   defaults, restore defaults. Version shown on the main screen.
 
-## Auto-update (v0.04)
+## Auto-update (v0.05)
 
 The app checks its **official GitHub Releases only**
 (`github.com/shoaibulhassaninfo/outlook-account-manager/releases/latest`) —
@@ -88,7 +88,7 @@ version is published, a Roman Urdu pop-up asks:
 - Settings (About tab): "Startup par update check karo" on/off, check
   interval in hours (1–24), and an "Abhi Update Check Karo" button.
 
-## Browser extension (Edge / Chrome, v0.04)
+## Browser extension (Edge / Chrome, v0.05)
 
 A Manifest V3 extension (`extension/`) auto-fills the same Outlook
 login/signup pages in Edge and Chrome, with the same step-aware flow as
@@ -98,7 +98,7 @@ through a Native Messaging host (`src/NativeHost/`), registered by the
 installer (Chrome + Edge registry keys) or from Browser Options →
 **Register Extension Host**. Install: `chrome://extensions` (or
 `edge://extensions`) → Developer mode → Load unpacked → select the
-`extension/` folder. Firefox is not covered in 0.04.
+`extension/` folder. Firefox is not covered in 0.05.
 
 ## Build on Windows (your laptop)
 
@@ -110,7 +110,7 @@ installer (Chrome + Edge registry keys) or from Browser Options →
    https://developer.microsoft.com/microsoft-edge/webview2/).
 2. Extract this source zip, double-click `scripts\Build-Windows.bat`.
    It builds the app; if **Inno Setup 6** is installed it also builds
-   `out\OutlookAccountManager-Setup-0.04.exe`.
+   `out\OutlookAccountManager-Setup-0.05.exe`.
 3. Run the installer (it closes any running copy first, upgrades in place —
    no manual uninstall), then launch from the Start menu.
 
@@ -120,17 +120,17 @@ installer (Chrome + Edge registry keys) or from Browser Options →
    (e.g. `github.com/shoaibulhassaninfo/outlook-account-manager`).
 2. Push this source to `main`. The workflow `.github/workflows/build.yml`
    runs the version check, builds, builds the installer, and runs the
-   smoke test (built exe starts + reports v0.04, silent install, installed
-   exe starts + reports v0.04). The release is gated on a green smoke run.
-3. Download `OutlookAccountManager-Setup-0.04.exe` from the
-   [v0.04 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/0.04)
+   smoke test (built exe starts + reports v0.05, silent install, installed
+   exe starts + reports v0.05). The release is gated on a green smoke run.
+3. Download `OutlookAccountManager-Setup-0.05.exe` from the
+   [v0.05 Release](https://github.com/shoaibulhassaninfo/outlook-account-manager/releases/tag/0.05)
    (or from the run's artifacts). Verify its SHA256 against `SHA256SUMS.txt`.
 
 Exact commands (after GitHub is connected):
 ```
 git init
 git add .
-git commit -m "Outlook Automation Tool v0.04 - same-to-same design + full auto-fill + extension + languages + batch bulk + IP modes [release]"
+git commit -m "Outlook Automation Tool v0.05 - same-to-same design + full auto-fill + extension + languages + batch bulk + IP modes [release]"
 git branch -M main
 git remote add origin https://github.com/shoaibulhassaninfo/outlook-account-manager.git
 git push -u origin main
@@ -145,5 +145,5 @@ git push -u origin main
 
 ## Version
 
-Single source of truth: `VERSION` file (`0.04`). `scripts/check-version.ps1`
+Single source of truth: `VERSION` file (`0.05`). `scripts/check-version.ps1`
 fails the build if the .csproj, `AppVersion.cs` or installer disagree with it.

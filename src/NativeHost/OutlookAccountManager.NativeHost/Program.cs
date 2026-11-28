@@ -17,11 +17,11 @@
 //   native-host\pending-fill.json                    written by the main app (WritePendingFill)
 //   native-host\accepted-username.json               written here when the extension reports an accepted variant
 //
-// The extension ID is unknown until the extension is loaded unpacked
-// (Chrome generates it, stable per folder). Chrome does NOT accept
-// wildcards in allowed_origins, so: if --extension-id is given, the
-// manifest lists that one ID; if not, allowed_origins is [] and the
-// console tells the user to re-run with the ID from chrome://extensions.
+// The extension ID is STABLE (v0.05): manifest.json carries a "key"
+// (RSA public key); Chrome derives the ID from it, so the ID is known
+// before the extension is ever loaded. --register with no --extension-id
+// uses that known ID — one click, no "copy the ID and register again".
+// An explicit --extension-id overrides it.
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -31,6 +31,10 @@ namespace OutlookAccountManager.NativeHost;
 internal static class Program
 {
     private const string HostName = "com.outlookaccountmanager.host";
+
+    // Must match the ID derived from extension/manifest.json "key"
+    // (and NativeHostBridge.ExtensionId in the main app).
+    private const string KnownExtensionId = "olehidhfohbflniiddcfibgjmebaikpn";
 
     private static string LocalAppData =>
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -97,8 +101,8 @@ internal static class Program
                 ?? Path.Combine(AppContext.BaseDirectory, "OutlookAccountManager.NativeHost.exe");
 
             var allowedOrigins = new List<string>();
-            if (!string.IsNullOrWhiteSpace(extensionId))
-                allowedOrigins.Add("chrome-extension://" + extensionId.Trim() + "/");
+            var id = string.IsNullOrWhiteSpace(extensionId) ? KnownExtensionId : extensionId.Trim();
+            allowedOrigins.Add("chrome-extension://" + id + "/");
 
             var manifest = new Dictionary<string, object>
             {
@@ -120,17 +124,7 @@ internal static class Program
                 Console.WriteLine($"Registry key set: HKCU\\{keyPath}");
             }
 
-            if (allowedOrigins.Count == 0)
-            {
-                Console.WriteLine();
-                Console.WriteLine("Extension ID abhi nahi hai: allowed_origins khaali hai.");
-                Console.WriteLine("chrome://extensions (ya edge://extensions) se extension ID copy karein, phir dobara register karein:");
-                Console.WriteLine($"  OutlookAccountManager.NativeHost.exe --register --extension-id <id>");
-            }
-            else
-            {
-                Console.WriteLine("Host registered for Chrome + Edge.");
-            }
+            Console.WriteLine("Host registered for Chrome + Edge (extension ID " + id + ").");
             return 0;
         }
         catch (Exception ex)
@@ -239,6 +233,13 @@ internal static class Program
 
             switch (type)
             {
+                case "ping":
+                {
+                    // Handshake: the extension's background worker sends
+                    // this after connecting; a "pong" proves the host is
+                    // alive and the manifest/registry are correct.
+                    return "{\"type\":\"pong\"}";
+                }
                 case "getFill":
                 {
                     string? dataJson = ReadPendingFillRaw();

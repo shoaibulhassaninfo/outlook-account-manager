@@ -17,6 +17,15 @@ public static class NativeHostBridge
 {
     private const string HostName = "com.outlookaccountmanager.host";
 
+    // Stable extension ID (v0.05): the manifest.json "key" is the public
+    // half of an RSA key pair; Chrome derives the extension ID from it
+    // (first 16 bytes of SHA256 of the DER public key, a-p encoded), so
+    // the ID is the SAME for every install and is known BEFORE the
+    // extension is ever loaded. The private key is NOT in the repo —
+    // it lives only in the delivery folder (extension-private-key.pem).
+    // One click registers: no "copy the ID and register again" step.
+    public const string ExtensionId = "olehidhfohbflniiddcfibgjmebaikpn";
+
     public static string HostDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "NativeHost");
@@ -131,12 +140,13 @@ public static class NativeHostBridge
     }
 
     // Writes the host manifest + Chrome/Edge registry keys (Windows only).
-    // allowed_origins: the extension ID when known, otherwise empty —
-    // Chrome accepts no wildcards, so without an ID the user must copy it
-    // from chrome://extensions and register again. Never throws.
+    // The extension ID is STABLE (see ExtensionId above — derived from
+    // the manifest "key"), so one click registers: allowed_origins always
+    // lists the known ID. An explicit extensionId overrides it (used by
+    // the host exe's --extension-id flag). Never throws.
     // Returns a short code (the UI translates it):
-    // "registered" | "no-extension-id" | "windows-only" | "failed: <detail>".
-    public static string RegisterHost(string? extensionId)
+    // "registered" | "windows-only" | "failed: <detail>".
+    public static string RegisterHost(string? extensionId = null)
     {
         if (!OperatingSystem.IsWindows())
             return "windows-only";
@@ -149,9 +159,8 @@ public static class NativeHostBridge
                 ?? Path.Combine(AppContext.BaseDirectory, "NativeHost",
                     "OutlookAccountManager.NativeHost.exe");
 
-            var allowedOrigins = new List<string>();
-            if (!string.IsNullOrWhiteSpace(extensionId))
-                allowedOrigins.Add("chrome-extension://" + extensionId.Trim() + "/");
+            var id = string.IsNullOrWhiteSpace(extensionId) ? ExtensionId : extensionId.Trim();
+            var allowedOrigins = new List<string> { "chrome-extension://" + id + "/" };
 
             var manifest = new Dictionary<string, object>
             {
@@ -172,9 +181,7 @@ public static class NativeHostBridge
                 key?.SetValue("", ManifestPath, RegistryValueKind.String);
             }
 
-            return allowedOrigins.Count == 0
-                ? "no-extension-id"
-                : "registered";
+            return "registered";
         }
         catch (Exception ex)
         {

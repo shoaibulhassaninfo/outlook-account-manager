@@ -14,6 +14,34 @@
   var retries = 0;
   var reconnectTimer = null;
 
+  // Visible status (v0.05): the toolbar popup + badge show whether the
+  // native host is actually connected and what the last fill did — the
+  // user is never left guessing why a fill did not happen.
+  var hostConnected = false;
+  var hostError = '';
+  var lastPongAt = 0;
+  var lastFill = null; // {step, error, url, at}
+
+  function setBadge() {
+    try {
+      var ok = hostConnected;
+      chrome.action.setBadgeText({ text: ok ? '✓' : '!' });
+      chrome.action.setBadgeBackgroundColor({ color: ok ? '#16A34A' : '#D13438' });
+    } catch (e) {}
+  }
+
+  function setHostState(connected, error) {
+    hostConnected = connected;
+    hostError = error || '';
+    setBadge();
+  }
+
+  function pingHost() {
+    try {
+      if (port) port.postMessage({ type: 'ping' });
+    } catch (e) {}
+  }
+
   function log() {
     try { console.log.apply(console, ['[OAM background]'].concat(Array.prototype.slice.call(arguments))); } catch (e) {}
   }
@@ -47,6 +75,12 @@
   function onHostMessage(msg) {
     try {
       if (!msg || typeof msg !== 'object') return;
+      // Any message proves the host is alive.
+      setHostState(true, '');
+      if (msg.type === 'pong') {
+        lastPongAt = Date.now();
+        return;
+      }
       if (msg.type === 'fill' && msg.data) {
         log('fill data received from host');
         // Language follows the app: the pending-fill JSON carries lang
@@ -74,17 +108,29 @@
       port.onDisconnect.addListener(function () {
         try {
           var err = chrome.runtime.lastError;
-          if (err) log('native host disconnected:', err.message);
-          else log('native host disconnected');
-        } catch (e) {}
+          if (err) {
+            log('native host disconnected:', err.message);
+            setHostState(false, err.message);
+          } else {
+            log('native host disconnected');
+            setHostState(false, 'Host disconnected');
+          }
+        } catch (e) {
+          setHostState(false, 'Host disconnected');
+        }
         port = null;
         scheduleReconnect();
       });
+      // Handshake: the host answers {type:'pong'} — if no pong ever
+      // arrives, the popup shows "Connected, no answer" instead of a
+      // false green. The getFill below also proves the host is alive.
+      try { port.postMessage({ type: 'ping' }); } catch (e) {}
       try { port.postMessage({ type: 'getFill' }); } catch (e) {}
     } catch (e) {
       // Host not registered / native messaging unavailable — extension
       // still works (loads, content script idle). Log only.
       log('native host unavailable:', e && e.message);
+      setHostState(false, (e && e.message) || 'Host not registered');
       port = null;
       scheduleReconnect();
     }
@@ -105,11 +151,50 @@
     } catch (e) {}
   }
 
-  // Messages from the content script.
+  // Messages from the content script and the popup.
   try {
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       try {
-        if (!msg || typeof msg !== 'object') return;
+        if (!msg || typeof msg !== 'object') return false;
+        if (msg.type === 'fillStatus') {
+          // Last fill step / error for the popup (content script only
+          // sends when something changes).
+          lastFill = { step: msg.step || '', error: msg.error || '', url: msg.url || '', at: Date.now() };
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'getStatus') {
+          // Popup: host state + last fill + whether a fill session is
+          // waiting. Async (reads storage), so return true.
+          try {
+            chrome.storage.local.get('pendingFill', function (res) {
+              try {
+                var pending = res && res.pendingFill;
+                sendResponse({
+                  ok: true,
+                  hostConnected: hostConnected,
+                  hostError: hostError,
+                  lastPongAt: lastPongAt,
+                  lastFill: lastFill,
+                  hasPendingFill: !!pending,
+                  pendingEmail: pending ? (pending.originalEmail || pending.email || '') : ''
+                });
+              } catch (e) { try { sendResponse({ ok: false }); } catch (e2) {} }
+            });
+          } catch (e) { try { sendResponse({ ok: false }); } catch (e2) {} }
+          // If the host is down, try to bring it back while the popup
+          // is open — the next popup open shows the fresh state.
+          if (!port) { try { retries = 0; connectNative(); } catch (e) {} }
+          return true;
+        }
+        if (msg.type === 'reconnect') {
+          // Popup "Reconnect" button: fresh attempt, retries reset.
+          retries = 0;
+          try { if (port) { try { port.disconnect(); } catch (e) {} port = null; } } catch (e) {}
+          try { connectNative(); } catch (e) {}
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
         if (msg.type === 'usernameAccepted') {
           // Forward to the native host so the app can update the record.
           if (port) {
@@ -137,6 +222,9 @@
       return false;
     });
   } catch (e) {}
+
+  // Badge starts red ("!") until the first successful host handshake.
+  try { setBadge(); } catch (e) {}
 
   // Connect on service-worker start.
   try { connectNative(); } catch (e) {}

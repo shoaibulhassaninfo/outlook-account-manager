@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Outlook Automation Tool" Width="1440" Height="900" MinWidth="980" MinHeight="620"
         Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
-        FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen"
+        FontFamily="Segoe UI" FontSize="13.5" WindowStartupLocation="CenterScreen"
         Loaded="MainWindow_Loaded">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="68"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -35,25 +35,84 @@
       <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
         <Grid Margin="10,14,10,14">
           <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel Grid.Row="0">
-            <Button x:Name="NavDashboard" Tag="Dashboard" Content="{DynamicResource Nav_Dashboard}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavAccounts" Tag="AccountManager" Content="{DynamicResource Nav_Manager}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavAdd" Tag="AddAccount" Content="{DynamicResource Nav_Add}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavCreate" Tag="CreateAccount" Content="{DynamicResource Nav_Create}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavMulti" Tag="MultiWindow" Content="{DynamicResource Nav_Multi}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavBrowser" Tag="BrowserOptions" Content="{DynamicResource Nav_Browser}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavBuiltin" Content="{DynamicResource Nav_Builtin}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click"/>
-            <Button x:Name="NavEmulator" Tag="EmulatorManager" Content="{DynamicResource Nav_Emulator}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavExport" Tag="Export" Content="{DynamicResource Nav_Export}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavLogs" Tag="Logs" Content="{DynamicResource Nav_Logs}" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click"/>
-            <Button x:Name="NavSettings" Tag="Settings" Content="{DynamicResource Nav_Settings}" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click"/>
+          <!-- Nav scrolls on short screens (13" laptop): the branding card
+               stays pinned in the bottom row and never covers a tab. -->
+          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+            <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
+            <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" VerticalAlignment="Center" Margin="0,0,11,0"/>
+                <TextBlock Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
             <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
               <StackPanel>
-                <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12" FontWeight="SemiBold" Foreground="#4ADE80"/>
+                <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80"/>
                 <CheckBox x:Name="LowResourceToggle" Content="{DynamicResource Side_LowResource}" Margin="0,8,0,0" Foreground="#FFFFFF" Checked="LowResourceToggle_Changed" Unchecked="LowResourceToggle_Changed"/>
               </StackPanel>
             </Border>
-          </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
           <!-- Sidebar bottom card (HTML side-card) -->
           <Border Grid.Row="1" CornerRadius="12" Background="#123A75" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="16,12">
             <StackPanel HorizontalAlignment="Center">
@@ -61,9 +120,9 @@
                 <TextBlock Text="O" FontSize="28" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <TextBlock FontSize="17" FontWeight="Bold" TextAlignment="Center" LineHeight="20"><Run Text="Outlook" Foreground="{StaticResource YellowBrush}"/><LineBreak/><Run Text="Automation" Foreground="#FFFFFF"/></TextBlock>
-              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="12" Foreground="#C7D8F2" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
+              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="12.5" Foreground="#C7D8F2" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,0"/>
               <Border Margin="0,12,0,0" Padding="6" CornerRadius="7" Background="#38000000" HorizontalAlignment="Stretch">
-                <TextBlock x:Name="VersionText" Text="v0.04" FontSize="12" Foreground="#BFD4F2" TextAlignment="Center"/>
+                <TextBlock x:Name="VersionText" Text="v0.05" FontSize="12.5" Foreground="#BFD4F2" TextAlignment="Center"/>
               </Border>
             </StackPanel>
           </Border>
@@ -227,7 +286,7 @@
                       </Button>
                     </UniformGrid>
                     <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,12,0,0">
-                      <TextBlock Text="{DynamicResource Dash_Tip}" TextWrapping="Wrap" FontSize="13"/>
+                      <TextBlock Text="{DynamicResource Dash_Tip}" TextWrapping="Wrap" FontSize="13.5"/>
                     </Border>
                     <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12" Margin="0,12,0,0">
                       <StackPanel>
@@ -250,23 +309,22 @@
                   <StackPanel>
                     <TextBlock Text="{DynamicResource Dash_CreateTitle}" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Dash_CreateUser}" Style="{StaticResource FieldLabel}"/>
-                    <Grid Margin="0,0,0,4">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <TextBox x:Name="DashCrUsername" TextChanged="DashCrUsername_TextChanged"/>
-                      <Border Grid.Column="1" Background="#EEF4FC" BorderBrush="{StaticResource InputBorderBrush}" BorderThickness="1,1,1,1" CornerRadius="0,8,8,0" Padding="12,0" Margin="-1,0,0,0">
-                        <TextBlock Text="@outlook.com" Foreground="{StaticResource BlueBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                      </Border>
-                    </Grid>
-                    <TextBlock x:Name="DashCrEmailPreview" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10"/>
+                    <TextBox x:Name="DashCrUsername" Margin="0,0,0,4" TextChanged="DashCrUsername_TextChanged" LostFocus="DashCrUsername_LostFocus"/>
+                    <TextBlock x:Name="DashCrEmailPreview" Text="" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10"/>
                     <TextBlock Text="{DynamicResource Dash_CreateName}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrDisplayName" Margin="0,0,0,10"/>
-                    <TextBlock Text="{DynamicResource Dash_CreateDob}" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="DashCrDob" Margin="0,0,0,10"/>
+                    <TextBlock Text="{DynamicResource Dash_CreateDob}" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,10">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <DatePicker x:Name="DashCrDob"/>
+                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="DashCrDobRegenBtn_Click"/>
+                    </Grid>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,10"/>
                     <TextBlock Text="{DynamicResource Dash_CreatePass}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,14">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <PasswordBox x:Name="DashCrPassword"/>
                       <TextBox x:Name="DashCrPasswordVisible" Visibility="Collapsed"/>
-                      <Button x:Name="DashCrEyeBtn" Grid.Column="1" Content="{DynamicResource Eye_Show}" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="DashCrEyeBtn_Click"/>
+                      <Button x:Name="DashCrEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="DashCrEyeBtn_Click"/>
                       <Button Content="↻" Grid.Column="2" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="DashCrGenerateBtn_Click" ToolTip="{DynamicResource Dash_GenPassTip}"/>
                     </Grid>
                     <Button Content="{DynamicResource Cr_Start}" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashCrStartBtn_Click"/>
@@ -278,9 +336,9 @@
                     <TextBlock Text="{DynamicResource Dash_ExpSub}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Dash_ExpFormat}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <RadioButton x:Name="DashExportExcel" Content="{DynamicResource Dash_ExpExcel}" IsChecked="True" Margin="0,0,0,4"/>
-                    <TextBlock Text="{DynamicResource Dash_ExpExcelSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="24,0,0,8"/>
+                    <TextBlock Text="{DynamicResource Dash_ExpExcelSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="24,0,0,8"/>
                     <RadioButton x:Name="DashExportText" Content="{DynamicResource Dash_ExpText}" Margin="0,0,0,4"/>
-                    <TextBlock Text="{DynamicResource Dash_ExpTextSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="24,0,0,12"/>
+                    <TextBlock Text="{DynamicResource Dash_ExpTextSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="24,0,0,12"/>
                     <TextBlock Text="{DynamicResource Dash_ExpLoc}" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
                       <TextBox x:Name="DashExportFolder" Width="200"/>
@@ -294,7 +352,7 @@
                     <TextBlock Text="{DynamicResource Dash_LogTitle}" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
                     <ListBox x:Name="DashLogsList" Height="230" BorderThickness="0" Margin="0,0,0,12"/>
                     <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8">
-                      <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12"/>
+                      <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12.5"/>
                     </Border>
                   </StackPanel>
                 </Border>
@@ -311,7 +369,7 @@
                   <TextBlock Text="{DynamicResource Mgr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="ManagerBadge" Text="0 Accounts • 0 Active" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="ManagerBadge" Text="0 Accounts • 0 Active" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
@@ -353,7 +411,7 @@
                       </DataGrid.Columns>
                     </DataGrid>
                   </Border>
-                  <TextBlock Text="{DynamicResource Mgr_Hint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,10,0,0"/>
+                  <TextBlock Text="{DynamicResource Mgr_Hint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,10,0,0"/>
                 </StackPanel>
               </Border>
               <Border Style="{StaticResource CardBorderStyle}">
@@ -371,10 +429,10 @@
                   <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Grid.Column="0" CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,7,0">
-                      <TextBlock Text="{DynamicResource Mgr_NoteTest}" TextWrapping="Wrap" FontSize="13"/>
+                      <TextBlock Text="{DynamicResource Mgr_NoteTest}" TextWrapping="Wrap" FontSize="13.5"/>
                     </Border>
                     <Border Grid.Column="1" CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12" Margin="7,0,0,0">
-                      <TextBlock Text="{DynamicResource Mgr_NoteRemove}" TextWrapping="Wrap" FontSize="13"/>
+                      <TextBlock Text="{DynamicResource Mgr_NoteRemove}" TextWrapping="Wrap" FontSize="13.5"/>
                     </Border>
                   </Grid>
                 </StackPanel>
@@ -391,7 +449,7 @@
                   <TextBlock Text="{DynamicResource Add_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock Text="{DynamicResource Add_Badge}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock Text="{DynamicResource Add_Badge}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Grid>
@@ -414,9 +472,9 @@
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <PasswordBox x:Name="AddPassword"/>
                       <TextBox x:Name="AddPasswordVisible" Visibility="Collapsed"/>
-                      <Button x:Name="AddEyeBtn" Grid.Column="1" Content="{DynamicResource Eye_Show}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="AddEyeBtn_Click"/>
+                      <Button x:Name="AddEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="AddEyeBtn_Click"/>
                     </Grid>
-                    <TextBlock Text="{DynamicResource Add_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,12"/>
+                    <TextBlock Text="{DynamicResource Add_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Add_Notes}" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="AddNotes" Height="64" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" Padding="10,8"/>
                   </StackPanel>
@@ -428,7 +486,7 @@
                       <TextBlock Text="{DynamicResource Add_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AddBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
                       <TextBlock Text="{DynamicResource Add_Profile}" Style="{StaticResource FieldLabel}"/>
                       <ComboBox x:Name="AddProfile" IsEditable="True" Margin="0,0,0,4"><ComboBoxItem Content="Default" IsSelected="True"/><ComboBoxItem Content="Profile 1"/><ComboBoxItem Content="Profile 2"/><ComboBoxItem Content="Work"/></ComboBox>
-                      <TextBlock Text="{DynamicResource Add_ProfileHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,12"/>
+                      <TextBlock Text="{DynamicResource Add_ProfileHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                       <CheckBox x:Name="AddAutoFillCheck" Content="{DynamicResource Add_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,8"/>
                       <CheckBox x:Name="AddBackgroundCheck" Content="{DynamicResource Add_Background}" Foreground="{StaticResource TextBrush}"/>
                     </StackPanel>
@@ -457,7 +515,7 @@
                   <TextBlock Text="{DynamicResource Cr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock Text="{DynamicResource Cr_Badge}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock Text="{DynamicResource Cr_Badge}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Grid Margin="0,0,0,14">
@@ -467,7 +525,7 @@
                     <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="＋  "/><Run Text="{DynamicResource Cr_Personal}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Cr_Country}" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="CrCountryCombo" Margin="0,0,0,4" SelectionChanged="CrCountryCombo_Changed"><ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/></ComboBox>
-                    <TextBlock x:Name="CrCountryHint" Text="USA style: First — James, Michael, David • Last — Smith, Johnson, Williams" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="CrCountryHint" Text="USA style: First — James, Michael, David • Last — Smith, Johnson, Williams" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -478,10 +536,15 @@
                       </StackPanel>
                     </Grid>
                     <Button Content="{DynamicResource Cr_GenName}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,14" Click="CrSuggestNamesBtn_Click"/>
-                    <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="CrDob" Margin="0,0,0,4"/>
-                    <TextBlock Text="{DynamicResource Cr_DobHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,12"/>
+                    <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,4">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <DatePicker x:Name="CrDob"/>
+                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="CrDobRegenBtn_Click"/>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource Cr_DobHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrRecovery" Margin="0,0,0,4"/>
-                    <TextBlock Text="{DynamicResource Cr_RecoveryHint}" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                    <TextBlock Text="{DynamicResource Cr_RecoveryHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5"/>
                   </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="7,0,0,0">
@@ -489,48 +552,42 @@
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="✉  "/><Run Text="{DynamicResource Cr_UserPass}"/></TextBlock>
                       <TextBlock Text="{DynamicResource Cr_Username}" Style="{StaticResource FieldLabel}"/>
-                      <Grid Margin="0,0,0,4">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <TextBox x:Name="CrUsername" TextChanged="CrUsername_TextChanged"/>
-                        <Border Grid.Column="1" Background="#EEF4FC" BorderBrush="{StaticResource InputBorderBrush}" BorderThickness="1" CornerRadius="0,8,8,0" Padding="12,0" Margin="-1,0,0,0">
-                          <TextBlock Text="@outlook.com" Foreground="{StaticResource BlueBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        </Border>
-                      </Grid>
-                      <TextBlock x:Name="CrEmailPreview" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
+                      <TextBox x:Name="CrUsername" Margin="0,0,0,4" TextChanged="CrUsername_TextChanged" LostFocus="CrUsername_LostFocus"/>
+                      <TextBlock x:Name="CrEmailPreview" Text="" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
                       <Button x:Name="CrGenUserBtn" Content="{DynamicResource Cr_GenUser}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,14" Click="CrGenUserBtn_Click"/>
                       <TextBlock Text="{DynamicResource F_Password}" Style="{StaticResource FieldLabel}"/>
                       <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <PasswordBox x:Name="CrPassword"/>
                         <TextBox x:Name="CrPasswordVisible" Visibility="Collapsed"/>
-                        <Button x:Name="CrEyeBtn" Grid.Column="1" Content="{DynamicResource Eye_Show}" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="CrEyeBtn_Click"/>
+                        <Button x:Name="CrEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Width="40" Margin="8,0,0,0" Click="CrEyeBtn_Click"/>
                         <Button Grid.Column="2" Content="{DynamicResource Cr_GenPass}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"/>
                       </Grid>
-                      <TextBlock Text="{DynamicResource Cr_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,12"/>
+                      <TextBlock Text="{DynamicResource Cr_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                       <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
                       <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
-                      <TextBlock Text="{DynamicResource Ip_OverrideNote}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <TextBlock Text="{DynamicResource Ip_OverrideNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                   </Border>
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
-                    <TextBlock Text="{DynamicResource Cr_Note}" TextWrapping="Wrap" FontSize="13"/>
+                    <TextBlock Text="{DynamicResource Cr_Note}" TextWrapping="Wrap" FontSize="13.5"/>
                   </Border>
                   <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{DynamicResource Cr_FlowTitle}" FontWeight="SemiBold" FontSize="13" Foreground="#0B2A5B" Margin="0,0,0,6"/>
-                      <TextBlock Text="{DynamicResource Cr_FlowIntro}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                      <TextBlock Text="{DynamicResource Cr_FlowIntro}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
                       <WrapPanel>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                        <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -553,24 +610,24 @@
                       <TextBlock Text="{DynamicResource F_Last}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="BulkLastName"/>
                     </StackPanel>
                   </Grid>
+                  <Button Content="{DynamicResource Bulk_GenNames}" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,12" Click="BulkSuggestNamesBtn_Click"/>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,7,0">
                       <TextBlock Text="{DynamicResource Bulk_Country}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkCountryCombo"><ComboBoxItem Content="USA"/><ComboBoxItem Content="UK" IsSelected="True"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/></ComboBox>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="7,0,0,0">
-                      <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/><DatePicker x:Name="BulkDob"/>
+                      <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/>
+                      <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <DatePicker x:Name="BulkDob"/>
+                        <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="BulkDobRegenBtn_Click"/>
+                      </Grid>
                     </StackPanel>
                   </Grid>
                   <TextBlock Text="{DynamicResource Bulk_Username}" Style="{StaticResource FieldLabel}"/>
-                  <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <TextBox x:Name="BulkUsername" TextChanged="BulkUsername_TextChanged"/>
-                    <Border Grid.Column="1" Background="#EEF4FC" BorderBrush="{StaticResource InputBorderBrush}" BorderThickness="1" CornerRadius="0,8,8,0" Padding="12,0" Margin="-1,0,0,0">
-                      <TextBlock Text="@outlook.com" Foreground="{StaticResource BlueBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </Border>
-                  </Grid>
-                  <TextBlock x:Name="BulkEmailPreview" Text="" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
+                  <TextBox x:Name="BulkUsername" Margin="0,0,0,4" TextChanged="BulkUsername_TextChanged" LostFocus="BulkUsername_LostFocus"/>
+                  <TextBlock x:Name="BulkEmailPreview" Text="" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,7,0">
@@ -586,13 +643,13 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <PasswordBox x:Name="BulkPassword"/>
                     <TextBox x:Name="BulkPasswordVisible" Visibility="Collapsed"/>
-                    <Button x:Name="BulkEyeBtn" Grid.Column="1" Content="{DynamicResource Eye_Show}" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="BulkEyeBtn_Click"/>
+                    <Button x:Name="BulkEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Width="40" Margin="8,0,0,0" Click="BulkEyeBtn_Click"/>
                     <Button x:Name="BulkGenPassBtn" Grid.Column="2" Content="{DynamicResource Bulk_GenPass}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BulkGenPassBtn_Click"/>
                   </Grid>
                   <TextBlock Text="{DynamicResource Bulk_Concurrency}" Style="{StaticResource FieldLabel}"/>
                   <ComboBox x:Name="BulkConcurrencyCombo" Margin="0,0,0,4" SelectionChanged="BulkConcurrencyCombo_Changed"><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/><ComboBoxItem Content="4"/><ComboBoxItem Content="5"/></ComboBox>
-                  <TextBlock Text="{DynamicResource Bulk_ResourceNote}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                  <TextBlock x:Name="BulkLowResNote" Text="{DynamicResource Bulk_LowResNote}" FontSize="12" Foreground="#B45309" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
+                  <TextBlock Text="{DynamicResource Bulk_ResourceNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                  <TextBlock x:Name="BulkLowResNote" Text="{DynamicResource Bulk_LowResNote}" FontSize="12.5" Foreground="#B45309" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                   <Button Content="{DynamicResource Bulk_Add}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,16" Click="BulkAddBtn_Click"/>
                   <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBlock Text="{DynamicResource Bulk_QueueTitle}" FontWeight="SemiBold" FontSize="15"/>
@@ -602,12 +659,13 @@
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,4">
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <StackPanel>
                             <TextBlock Text="{Binding Email}" FontWeight="SemiBold"/>
-                            <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}"><Run Text="{Binding FirstName}"/><Run Text=" "/><Run Text="{Binding LastName}"/><Run Text=" • "/><Run Text="{Binding Country}"/><Run Text=" • "/><Run Text="{Binding BrowserDisplay}"/><Run Text="{Binding IpModeDisplay}"/></TextBlock>
+                            <TextBlock FontSize="12.5" Foreground="{StaticResource MutedBrush}"><Run Text="{Binding FirstName}"/><Run Text=" "/><Run Text="{Binding LastName}"/><Run Text=" • "/><Run Text="{Binding Country}"/><Run Text=" • "/><Run Text="{Binding DobDisplay}"/><Run Text=" • "/><Run Text="{Binding BrowserDisplay}"/><Run Text="{Binding IpModeDisplay}"/></TextBlock>
                           </StackPanel>
-                          <Border Grid.Column="1" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
+                          <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="34" Height="34" Padding="0" Margin="8,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RegenRowTip}" Click="BulkRegenRowBtn_Click"/>
+                          <Border Grid.Column="2" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                             <Border.Style>
                               <Style TargetType="Border">
                                 <Setter Property="Background" Value="#F1F5F9"/>
@@ -619,7 +677,7 @@
                                 </Style.Triggers>
                               </Style>
                             </Border.Style>
-                            <TextBlock FontSize="12" FontWeight="SemiBold">
+                            <TextBlock FontSize="12.5" FontWeight="SemiBold">
                               <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                   <Setter Property="Foreground" Value="#64748B"/>
@@ -638,7 +696,7 @@
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
-                  <TextBlock Text="{DynamicResource Bulk_Hint}" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                  <TextBlock Text="{DynamicResource Bulk_Hint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
                   <WrapPanel Margin="0,0,0,12">
                     <Button x:Name="BulkNextBtn" Content="{DynamicResource Bulk_Next}" Style="{StaticResource GreenButton}" Margin="0,0,8,0" IsEnabled="False" Click="BulkNextBtn_Click"/>
                     <Button x:Name="BulkSkipBtn" Content="{DynamicResource Bulk_Skip}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" IsEnabled="False" Click="BulkSkipBtn_Click"/>
@@ -660,7 +718,7 @@
                   <TextBlock Text="{DynamicResource Multi_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="MultiBadge" Text="Queue: 0 waiting" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="MultiBadge" Text="Queue: 0 waiting" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Grid>
@@ -672,7 +730,7 @@
                       <RadioButton x:Name="ModeSingle" GroupName="Mode">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Multi_ModeSingle}" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Multi_ModeSingleSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Multi_ModeSingleSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                       </RadioButton>
                     </Border>
@@ -680,7 +738,7 @@
                       <RadioButton x:Name="ModeMulti" GroupName="Mode" IsChecked="True">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Multi_ModeMulti}" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Multi_ModeMultiSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Multi_ModeMultiSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                       </RadioButton>
                     </Border>
@@ -708,7 +766,7 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="7,0,0,0">
                           <TextBlock Text="{DynamicResource Multi_MaxConc}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="MaxConcurrent" Text="4"/>
-                          <TextBlock Text="{DynamicResource Multi_MaxConcHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,4,0,0"/>
+                          <TextBlock Text="{DynamicResource Multi_MaxConcHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,4,0,0"/>
                         </StackPanel>
                       </Grid>
                       <Grid>
@@ -725,7 +783,7 @@
                     <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="☰  "/><Run Text="{DynamicResource Multi_QueueTitle}"/></TextBlock>
                     <ListBox x:Name="QueueList" Height="220" BorderThickness="0" Margin="0,0,0,12"/>
                     <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8">
-                      <TextBlock Text="{DynamicResource Multi_QueueReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                      <TextBlock Text="{DynamicResource Multi_QueueReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap"/>
                     </Border>
                   </StackPanel>
                 </Border>
@@ -742,7 +800,7 @@
                   <TextBlock Text="{DynamicResource Br_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="BrowserBadge" Text="0 Browsers Detected" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="BrowserBadge" Text="0 Browsers Detected" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Grid Margin="0,0,0,14">
@@ -762,7 +820,7 @@
                             <TextBlock Text="{Binding Icon}" FontSize="24" VerticalAlignment="Center" Margin="0,0,12,0"/>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                               <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                              <TextBlock Text="{Binding Path}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding Path}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Border Grid.Column="2" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                               <Border.Style>
@@ -773,7 +831,7 @@
                                   </Style.Triggers>
                                 </Style>
                               </Border.Style>
-                              <TextBlock Text="{Binding Status}" FontSize="12" FontWeight="SemiBold">
+                              <TextBlock Text="{Binding Status}" FontSize="12.5" FontWeight="SemiBold">
                                 <TextBlock.Style>
                                   <Style TargetType="TextBlock">
                                     <Setter Property="Foreground" Value="#15803D"/>
@@ -813,7 +871,7 @@
                       <RadioButton x:Name="IpModeSystem" GroupName="IpMode" IsChecked="True" Checked="IpMode_Checked">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_System}" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Ip_SystemSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Ip_SystemSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                       </RadioButton>
                     </Border>
@@ -821,7 +879,7 @@
                       <RadioButton x:Name="IpModeCustom" GroupName="IpMode" Checked="IpMode_Checked">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_Custom}" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Ip_CustomSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Ip_CustomSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                       </RadioButton>
                     </Border>
@@ -829,7 +887,7 @@
                       <RadioButton x:Name="IpModeFree" GroupName="IpMode" Checked="IpMode_Checked">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_Free}" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Ip_FreeSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Ip_FreeSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                         </StackPanel>
                       </RadioButton>
                     </Border>
@@ -855,7 +913,7 @@
                           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <PasswordBox x:Name="IpPassBox" Grid.Column="0"/>
                           <TextBox x:Name="IpPassVisible" Grid.Column="0" Visibility="Collapsed"/>
-                          <Button x:Name="IpEyeBtn" Grid.Column="1" Content="{DynamicResource Eye_Show}" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="IpEyeBtn_Click"/>
+                          <Button x:Name="IpEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="IpEyeBtn_Click"/>
                         </Grid>
                       </StackPanel>
                     </Grid>
@@ -874,10 +932,10 @@
                     <TextBlock x:Name="IpFreeResultText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                   </StackPanel>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
-                    <TextBlock x:Name="IpActiveText" Text="{DynamicResource Ip_ActiveSystem}" FontSize="13" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="IpActiveText" Text="{DynamicResource Ip_ActiveSystem}" FontSize="13.5" FontWeight="SemiBold"/>
                   </Border>
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12">
-                    <TextBlock TextWrapping="Wrap" FontSize="13"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_LimitNote}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_LimitNote}"/></TextBlock>
                   </Border>
                 </StackPanel>
               </Border>
@@ -888,7 +946,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource CardTitle}" VerticalAlignment="Center"><Run Text="🧩  "/><Run Text="{DynamicResource Br_ExtTitle}"/></TextBlock>
                     <Border x:Name="ExtStatusPill" Grid.Column="1" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Background="#FEF3C7">
-                      <TextBlock x:Name="ExtStatusText" Text="{DynamicResource Br_NotRegistered}" FontSize="12" FontWeight="SemiBold" Foreground="#B45309"/>
+                      <TextBlock x:Name="ExtStatusText" Text="{DynamicResource Br_NotRegistered}" FontSize="12.5" FontWeight="SemiBold" Foreground="#B45309"/>
                     </Border>
                   </Grid>
                   <Grid Margin="0,0,0,12">
@@ -910,21 +968,21 @@
                     </StackPanel>
                   </Grid>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
-                    <TextBlock TextWrapping="Wrap" FontSize="13"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
                   </Border>
                   <TextBlock Text="{DynamicResource Br_FlowTitle}" FontWeight="SemiBold" FontSize="13" Foreground="#0B2A5B" Margin="0,0,0,8"/>
                   <WrapPanel>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                    <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                   </WrapPanel>
                 </StackPanel>
               </Border>
@@ -940,7 +998,7 @@
                   <TextBlock Text="{DynamicResource Emu_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="10,4">
-                  <TextBlock Text="{DynamicResource Emu_Badge}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/>
+                  <TextBlock Text="{DynamicResource Emu_Badge}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/>
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}">
@@ -1003,7 +1061,7 @@
                   <TextBlock Text="{DynamicResource Exp_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="ExportBadge" Text="No export yet" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="ExportBadge" Text="No export yet" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Grid>
@@ -1054,7 +1112,7 @@
                           </DataGrid.Columns>
                         </DataGrid>
                       </Border>
-                      <TextBlock Text="{DynamicResource Exp_PreviewHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,10,0,0"/>
+                      <TextBlock Text="{DynamicResource Exp_PreviewHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,10,0,0"/>
                     </StackPanel>
                   </Border>
                   <Border Style="{StaticResource CardBorderStyle}">
@@ -1068,7 +1126,7 @@
                               <TextBlock Text="{Binding Icon}" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0"/>
                               <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Hint}" FontSize="12" Foreground="{StaticResource MutedBrush}"/>
+                                <TextBlock Text="{Binding Hint}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"/>
                               </StackPanel>
                               <Button Grid.Column="2" Content="{DynamicResource Exp_OpenFolder}" Style="{StaticResource SecondaryButton}" Height="32" Click="RecentOpenFileBtn_Click"/>
                             </Grid>
@@ -1091,7 +1149,7 @@
                   <TextBlock Text="{DynamicResource Log_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="LogBadge" Text="Today: 0 entries" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="LogBadge" Text="Today: 0 entries" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}">
@@ -1116,7 +1174,7 @@
                         <Grid Margin="0,6">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                          <TextBlock Text="{Binding Time, StringFormat={}{0:hh:mm:ss tt}}" FontSize="12" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                          <TextBlock Text="{Binding Time, StringFormat={}{0:hh:mm:ss tt}}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0"/>
                           <Border CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
                             <Border.Style>
@@ -1129,7 +1187,7 @@
                                 </Style.Triggers>
                               </Style>
                             </Border.Style>
-                            <TextBlock FontSize="12" FontWeight="SemiBold">
+                            <TextBlock FontSize="12.5" FontWeight="SemiBold">
                               <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                   <Setter Property="Text" Value="{DynamicResource Log_Info}"/>
@@ -1148,7 +1206,7 @@
                     </ListBox.ItemTemplate>
                   </ListBox>
                   <Border CornerRadius="8" Background="{StaticResource TintGreenBrush}" Padding="10,8">
-                    <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12"/>
+                    <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="{StaticResource GreenBrush}" FontWeight="SemiBold" FontSize="12.5"/>
                   </Border>
                 </StackPanel>
               </Border>
@@ -1164,7 +1222,7 @@
                   <TextBlock Text="{DynamicResource Set_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Margin="14,0,0,0" VerticalAlignment="Center" CornerRadius="8" Background="{StaticResource TintBlueBrush}" Padding="10,4">
-                  <TextBlock x:Name="SettingsBadge" Text="{DynamicResource Set_ThemeLight}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
+                  <TextBlock x:Name="SettingsBadge" Text="{DynamicResource Set_ThemeLight}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/>
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
@@ -1175,7 +1233,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,7,0">
                           <TextBlock Text="{DynamicResource Set_Language}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLanguage"><ComboBoxItem Content="English" IsSelected="True"/><ComboBoxItem Content="Roman Urdu"/><ComboBoxItem Content="Bengali"/><ComboBoxItem Content="Spanish"/></ComboBox>
-                          <TextBlock Text="{DynamicResource Set_LanguageNote}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                          <TextBlock Text="{DynamicResource Set_LanguageNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="7,0,0,0">
                           <TextBlock Text="{DynamicResource Set_StartupBehaviour}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetStartupBehaviour"><ComboBoxItem Content="Dashboard se khule" IsSelected="True"/><ComboBoxItem Content="Last open tab se khule"/></ComboBox>

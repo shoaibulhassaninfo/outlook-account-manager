@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 330px; font: 13.5px/1.5 "Segoe UI", system-ui, sans-serif; color: #17233B; background: #EAF2FB; }
+  .head { background: linear-gradient(90deg, #083B8A, #0F6CBD 55%, #2B8FE8); color: #fff; padding: 12px 14px; }
+  .head b { font-size: 15px; display: block; }
+  .head span { font-size: 12px; color: #CFE3F8; }
+  .body { padding: 12px 14px 14px; }
+  .card { background: #fff; border: 1px solid #E1EAF6; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; }
+  .row + .row { border-top: 1px solid #EEF3FA; }
+  .k { color: #5B6B84; }
+  .v { font-weight: 600; text-align: right; word-break: break-all; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+  .ok { background: #E6F7EC; color: #137333; }
+  .bad { background: #FDECEC; color: #B3261E; }
+  .warn { background: #FEF3C7; color: #B45309; }
+  .hint { font-size: 12.5px; color: #5B6B84; margin-top: 2px; }
+  .err { color: #B3261E; font-size: 12.5px; word-break: break-word; }
+  .btns { display: flex; gap: 8px; }
+  button { flex: 1; border: 0; border-radius: 8px; padding: 9px 10px; font: 600 13.5px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+  .primary { background: #0F6CBD; color: #fff; }
+  .secondary { background: #fff; color: #17233B; border: 1px solid #D8E4F2 !important; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <b>Outlook Account Manager</b>
+    <span>Auto-fill extension &middot; v0.5.0</span>
+  </div>
+  <div class="body">
+    <div class="card">
+      <div class="row"><span class="k">Host</span><span id="hostPill" class="pill warn">Checking&hellip;</span></div>
+      <div class="row" id="hostErrRow" style="display:none"><span class="k">Error</span><span id="hostErr" class="err"></span></div>
+      <div class="row"><span class="k">Extension ID</span><span class="v" id="extId" style="font-size:12px">olehidhfohbflniiddcfibgjmebaikpn</span></div>
+    </div>
+    <div class="card">
+      <div class="row"><span class="k">Fill session</span><span id="fillSession" class="v">Checking&hellip;</span></div>
+      <div class="row"><span class="k">Last fill</span><span id="lastFill" class="v">No fill yet</span></div>
+      <div id="fillHint" class="hint"></div>
+    </div>
+    <div class="btns">
+      <button id="reconnectBtn" class="primary">Reconnect host</button>
+      <button id="refreshBtn" class="secondary">Refresh</button>
+    </div>
+    <p class="hint" style="margin-top:10px">If the page was already open when the extension was installed, reload the Microsoft page once — content scripts only attach on navigation.</p>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>

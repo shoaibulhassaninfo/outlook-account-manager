@@ -13,28 +13,31 @@
       <Color x:Key="Bg">#EAF2FB</Color>
       <Color x:Key="Panel">#FFFFFF</Color>
       <Color x:Key="Card">#FFFFFF</Color>
-      <Color x:Key="CardBorder">#D9E2EC</Color>
-      <Color x:Key="InputBorder">#CBD5E1</Color>
-      <Color x:Key="Hover">#E8F0FA</Color>
-      <Color x:Key="Amber">#2563EB</Color>
-      <Color x:Key="AmberHover">#1D4ED8</Color>
-      <Color x:Key="AmberPressed">#1E40AF</Color>
+      <Color x:Key="CardBorder">#E1EAF6</Color>
+      <Color x:Key="InputBorder">#C9D8EC</Color>
+      <Color x:Key="Line">#D8E4F2</Color>
+      <Color x:Key="Hover">#EAF2FB</Color>
+      <Color x:Key="Amber">#0F6CBD</Color>
+      <Color x:Key="AmberHover">#0B57D0</Color>
+      <Color x:Key="AmberPressed">#083B8A</Color>
       <Color x:Key="AmberTint">#DBEAFE</Color>
-      <Color x:Key="TextPrimary">#0F2440</Color>
-      <Color x:Key="TextMuted">#5B6B80</Color>
-      <Color x:Key="Green">#15803D</Color>
+      <Color x:Key="TextPrimary">#17233B</Color>
+      <Color x:Key="TextMuted">#5B6B84</Color>
+      <Color x:Key="LabelText">#33465E</Color>
+      <Color x:Key="CardTitleColor">#102A52</Color>
+      <Color x:Key="Green">#1A9E4B</Color>
       <Color x:Key="GreenLight">#16A34A</Color>
       <Color x:Key="GreenTint">#DCFCE7</Color>
-      <Color x:Key="Red">#DC2626</Color>
+      <Color x:Key="Red">#D13438</Color>
       <Color x:Key="RedLight">#B91C1C</Color>
       <Color x:Key="RedTint">#FEE2E2</Color>
       <Color x:Key="DangerBorder">#FCA5A5</Color>
       <Color x:Key="DangerHover">#FEE2E2</Color>
       <Color x:Key="Sidebar">#0B2A5B</Color>
-      <Color x:Key="SidebarDark">#08224A</Color>
-      <Color x:Key="SidebarHover">#14386B</Color>
+      <Color x:Key="SidebarDark">#081F45</Color>
+      <Color x:Key="SidebarHover">#1AFFFFFF</Color>
       <Color x:Key="SidebarMuted">#B9C8E2</Color>
-      <Color x:Key="Orange">#D97706</Color>
+      <Color x:Key="Orange">#E67E00</Color>
       <Color x:Key="OrangeTint">#FEF3C7</Color>
       <Color x:Key="Purple">#7C3AED</Color>
       <Color x:Key="PurpleTint">#EDE9FE</Color>
@@ -43,12 +46,16 @@
       <SolidColorBrush x:Key="CardBrush" Color="{StaticResource Card}"/>
       <SolidColorBrush x:Key="BorderBrush" Color="{StaticResource CardBorder}"/>
       <SolidColorBrush x:Key="InputBorderBrush" Color="{StaticResource InputBorder}"/>
+      <SolidColorBrush x:Key="LineBrush" Color="{StaticResource Line}"/>
       <SolidColorBrush x:Key="HoverBrush" Color="{StaticResource Hover}"/>
       <SolidColorBrush x:Key="AmberBrush" Color="{StaticResource Amber}"/>
       <SolidColorBrush x:Key="AmberHoverBrush" Color="{StaticResource AmberHover}"/>
+      <SolidColorBrush x:Key="AmberPressedBrush" Color="{StaticResource AmberPressed}"/>
       <SolidColorBrush x:Key="AmberTintBrush" Color="{StaticResource AmberTint}"/>
       <SolidColorBrush x:Key="TextBrush" Color="{StaticResource TextPrimary}"/>
       <SolidColorBrush x:Key="MutedBrush" Color="{StaticResource TextMuted}"/>
+      <SolidColorBrush x:Key="LabelTextBrush" Color="{StaticResource LabelText}"/>
+      <SolidColorBrush x:Key="CardTitleBrush" Color="{StaticResource CardTitleColor}"/>
       <SolidColorBrush x:Key="GreenBrush" Color="{StaticResource Green}"/>
       <SolidColorBrush x:Key="GreenLightBrush" Color="{StaticResource GreenLight}"/>
       <SolidColorBrush x:Key="RedBrush" Color="{StaticResource Red}"/>
@@ -82,25 +89,35 @@
       <SolidColorBrush x:Key="NoteBlueBgBrush" Color="#EAF3FF"/>
       <SolidColorBrush x:Key="NoteBlueBorderBrush" Color="#B9D6F5"/>
 
-      <!-- ============ Text styles ============ -->
+      <!-- ============ Text styles ============
+           Design export values (v0.05): body 13.5px, page title (h2) 22px
+           Bold #0B2A5B, card title (h3) 16px Bold #102A52, field label 13px
+           SemiBold #33465E, table 13.8px, pill 12.5px. The default
+           TextBlock style below makes every un-sized text 13.5px Segoe UI,
+           so controls no longer fall back to the system 12px default. -->
+      <Style TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="Segoe UI"/>
+        <Setter Property="FontSize" Value="13.5"/>
+      </Style>
       <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="22"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{StaticResource SidebarBrush}"/>
       </Style>
       <Style x:Key="PageSubtitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
       </Style>
       <Style x:Key="CardTitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="15"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{StaticResource CardTitleBrush}"/>
       </Style>
       <Style x:Key="FieldLabel" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-        <Setter Property="Margin" Value="0,0,0,4"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{StaticResource LabelTextBrush}"/>
+        <Setter Property="Margin" Value="0,0,0,6"/>
       </Style>
 
       <!-- ============ Card ============ -->
@@ -113,10 +130,12 @@
       </Style>
 
       <!-- ============ Buttons ============ -->
+      <!-- Design .btn: min-height 38, padding 9px 14px, font 13.5 weight 600 -->
       <Style TargetType="Button">
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Height" Value="38"/>
         <Setter Property="Padding" Value="14,0"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="{StaticResource CardBrush}"/>
@@ -146,13 +165,13 @@
         <Setter Property="BorderThickness" Value="0"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource AmberHoverBrush}"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#1E40AF"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{StaticResource AmberPressedBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
       <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
@@ -171,13 +190,13 @@
         </Style.Triggers>
       </Style>
       <Style x:Key="GreenButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Background" Value="#22A447"/>
+        <Setter Property="Background" Value="#16A34A"/>
         <Setter Property="Foreground" Value="#FFFFFF"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1B8A3A"/></Trigger>
-          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#157347"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#15803D"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#166534"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
@@ -192,14 +211,18 @@
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
-      <!-- Sidebar navigation button: transparent on navy, white text, left aligned -->
+      <!-- Sidebar navigation button: transparent on navy, white text, left aligned.
+           Design .navbtn: 14.5px, padding 11px 12px, min-height 44, gap 11px,
+           colour #DCE8FA; hover rgba(255,255,255,.1); active #0F6CBD + weight 600
+           + shadow (active state is set in code-behind, ShowPage). -->
       <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="#DCE8FA"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
         <Setter Property="Padding" Value="12,0"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="14.5"/>
+        <Setter Property="FontWeight" Value="Normal"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SidebarHoverBrush}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#1E4A7A"/></Trigger>
@@ -218,18 +241,75 @@
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
-      <!-- Small Show/Hide eye toggle next to a password field -->
+      <!-- Small Show/Hide eye toggle next to a password field.
+           Design .eye-toggle: min-width 46, font 16, MDL2 eye glyph
+           (E9A8 show / E9A9 hide) set in code-behind. -->
       <Style x:Key="EyeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="Width" Value="64"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Width" Value="46"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontWeight" Value="Normal"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+        </Style.Triggers>
+      </Style>
+      <!-- Circular nav button (Built-in Browser toolbar, design .bnav):
+           34x34 circle, MDL2 glyph 16px #33465E, hover #EAF2FB, disabled .35 -->
+      <Style x:Key="CircleNavButton" TargetType="Button">
+        <Setter Property="Width" Value="34"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{StaticResource LabelTextBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" CornerRadius="17">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+        </Style.Triggers>
+      </Style>
+      <!-- New-tab (+) button in the tab strip (design .bnew):
+           30x30, MDL2 glyph 17px #0B57D0, hover rgba(255,255,255,.75) -->
+      <Style x:Key="TabNewButton" TargetType="Button">
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="#0B57D0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" CornerRadius="6">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#BFFFFFFF"/></Trigger>
         </Style.Triggers>
       </Style>
       <!-- Quick Access tile on the Dashboard: white card, content centered -->
@@ -259,13 +339,15 @@
       </Style>
 
       <!-- ============ TextBox ============ -->
+      <!-- Design .inp: border #C9D8EC, radius 8, padding 9px 11px, min-height 40 -->
       <Style TargetType="TextBox">
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
@@ -287,12 +369,13 @@
 
       <!-- ============ PasswordBox ============ -->
       <Style TargetType="PasswordBox">
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="Padding" Value="10,0"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
@@ -332,11 +415,12 @@
         </Setter>
       </Style>
       <Style TargetType="ComboBox">
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -424,25 +508,28 @@
         <Setter Property="VerticalContentAlignment" Value="Center"/>
       </Style>
       <Style TargetType="DatePicker">
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CalendarStyle" Value="{StaticResource DarkCalendar}"/>
       </Style>
 
       <!-- ============ DataGrid ============ -->
+      <!-- Design table: font 13.8; th bg #F2F7FE, padding 10px 12px,
+           colour #33465E, weight 700; td padding 10px 12px, border #EDF2F9 -->
       <Style x:Key="DarkGridHeader" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="#F1F5F9"/>
-        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-        <Setter Property="FontSize" Value="11"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="Background" Value="#F2F7FE"/>
+        <Setter Property="Foreground" Value="{StaticResource LabelTextBrush}"/>
+        <Setter Property="FontSize" Value="13.8"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Height" Value="40"/>
         <Setter Property="Padding" Value="12,0"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
       </Style>
       <Style x:Key="DarkGridRow" TargetType="DataGridRow">
@@ -478,9 +565,10 @@
         <Setter Property="RowBackground" Value="#FFFFFF"/>
         <Setter Property="AlternatingRowBackground" Value="#F8FAFC"/>
         <Setter Property="GridLinesVisibility" Value="Horizontal"/>
-        <Setter Property="HorizontalGridLinesBrush" Value="#E2E8F0"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="#EDF2F9"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.8"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="RowHeight" Value="40"/>
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource DarkGridHeader}"/>
         <Setter Property="RowStyle" Value="{StaticResource DarkGridRow}"/>
@@ -488,29 +576,31 @@
       </Style>
 
       <!-- ============ Status pill (DataGrid Login Status column) ============ -->
+      <!-- Design .pill: 12.5px weight 600; .p-green bg #E6F7EC colour #137333;
+           .p-blue bg #E6F0FE colour #0B57D0; .p-red bg #FDECEC colour #B3261E -->
       <DataTemplate x:Key="StatusPillTemplate">
         <Border CornerRadius="10" Padding="9,3" HorizontalAlignment="Left">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="Background" Value="#F1F5F9"/>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Background" Value="#DCFCE7"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Background" Value="#E6F7EC"/></DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Background" Value="#FEF3C7"/></DataTrigger>
                 <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Background" Value="#F1F5F9"/></DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Background" Value="#FEE2E2"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Background" Value="#FDECEC"/></DataTrigger>
               </Style.Triggers>
             </Style>
           </Border.Style>
-          <TextBlock FontSize="12" FontWeight="SemiBold">
+          <TextBlock FontSize="12.5" FontWeight="SemiBold">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
                 <Setter Property="Text" Value="{Binding Status}"/>
                 <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Foreground" Value="#15803D"/><Setter Property="Text" Value="Online"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Foreground" Value="#137333"/><Setter Property="Text" Value="Online"/></DataTrigger>
                   <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Foreground" Value="#B45309"/><Setter Property="Text" Value="Login Required"/></DataTrigger>
                   <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Foreground" Value="#64748B"/><Setter Property="Text" Value="Not Ready"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="#B91C1C"/><Setter Property="Text" Value="Failed"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="#B3261E"/><Setter Property="Text" Value="Failed"/></DataTrigger>
                 </Style.Triggers>
               </Style>
             </TextBlock.Style>
@@ -548,7 +638,8 @@
       <!-- ============ CheckBox / RadioButton ============ -->
       <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
@@ -571,7 +662,8 @@
       </Style>
       <Style TargetType="RadioButton">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
@@ -600,7 +692,8 @@
       </Style>
       <Style TargetType="TabItem">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontFamily" Value="Segoe UI"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
         <Setter Property="Padding" Value="14,8"/>
         <Setter Property="Margin" Value="0,0,6,0"/>

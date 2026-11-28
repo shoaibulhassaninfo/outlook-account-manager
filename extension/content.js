@@ -191,19 +191,20 @@
   // ---------- challenge detection (CAPTCHA / phone / OTP) ----------
 
   function challengePresent() {
+    // Returns the challenge kind ('captcha' | 'phone' | 'otp') or ''.
     try {
-      if (document.querySelector('iframe[src*="captcha" i], .g-recaptcha, [id*="captcha" i], [data-testid*="captcha" i], [class*="hcaptcha" i], [id*="hcaptcha" i]')) return true;
+      if (document.querySelector('iframe[src*="captcha" i], .g-recaptcha, [id*="captcha" i], [data-testid*="captcha" i], [class*="hcaptcha" i], [id*="hcaptcha" i]')) return 'captcha';
       var tel = firstVisible(['input[type="tel"]']);
-      if (tel) return true;
+      if (tel) return 'phone';
       var otp = firstVisible(['input[name*="otp" i]', 'input[name*="code" i]', 'input[inputmode="numeric"]']);
-      if (otp) return true;
+      if (otp) return 'otp';
       // Visible "enter the code" style prompt without a fillable field yet.
       var alerts = document.querySelectorAll('[role="alert"], [aria-live="assertive"]');
       for (var i = 0; i < alerts.length; i++) {
-        if (isVisible(alerts[i]) && /verif|code sent|enter the code|captcha/i.test(alerts[i].textContent || '')) return true;
+        if (isVisible(alerts[i]) && /verif|code sent|enter the code|captcha/i.test(alerts[i].textContent || '')) return 'captcha';
       }
     } catch (e) {}
-    return false;
+    return '';
   }
 
   // ---------- banner ----------
@@ -322,10 +323,36 @@
     } catch (e) { return false; }
   }
 
+  // ---------- status reporting (popup/badge) ----------
+
+  // The popup shows the last fill step / error, so the user is never in
+  // the dark about why a fill did not happen. Only sent when something
+  // changes (step change, pause, done, error) — never every tick.
+  var lastReported = '';
+  function reportStatus(step, error) {
+    try {
+      var key = step + '|' + (error || '');
+      if (key === lastReported) return;
+      lastReported = key;
+      chrome.runtime.sendMessage({ type: 'fillStatus', step: step, error: error || '', url: window.location.hostname });
+    } catch (e) {}
+  }
+
   // ---------- per-step fill ----------
 
   function emailValueForStep() {
     try {
+      // SIGNUP page (signup.live.com) takes the USERNAME ONLY — the page
+      // appends @outlook.com itself (domain dropdown). Filling the full
+      // "user@outlook.com" here is rejected by the page. LOGIN pages
+      // (login.live.com / outlook.live.com) take the full email.
+      // (v0.05 fix: the old code always returned the full email, so the
+      // signup step never filled — the WPF built-in browser already did
+      // this host check correctly.)
+      if (window.location.hostname === 'signup.live.com') {
+        if (fillData.username) return fillData.username.split('@')[0];
+        return (fillData.email || '').split('@')[0];
+      }
       if (fillData.username) return fillData.username + '@outlook.com';
       return fillData.email || '';
     } catch (e) { return ''; }
@@ -420,6 +447,7 @@
 
       if (step === 'done') {
         log('flow done');
+        reportStatus('done', '');
         stopPolling();
         try { chrome.runtime.sendMessage({ type: 'fillDone', originalEmail: fillData.originalEmail || fillData.email || '' }); } catch (e) {}
         return;
@@ -439,6 +467,7 @@
           var taken = emailEl ? findTakenError(emailEl) : null;
           if (taken) {
             setStatus('username taken: ' + taken);
+            reportStatus('email', 'username taken: ' + taken);
             if (usernameAttempts < MAX_USERNAME_ATTEMPTS) {
               tryUsernameVariant(emailEl);
               return;
@@ -446,6 +475,7 @@
             // Out of attempts — pause for the user.
             stopPolling();
             setStatus(t('pausedStatus'));
+            reportStatus('paused', 'username taken');
             showBanner(t('takenTitle'), true);
             return;
           }
@@ -462,15 +492,17 @@
       }
 
       // CAPTCHA / phone / OTP: pause, never auto-advance.
-      if (challengePresent()) {
+      var challengeKind = challengePresent();
+      if (challengeKind) {
         stopPolling();
         setStatus(t('pausedStatus'));
+        reportStatus('paused', challengeKind);
         showBanner(t('bannerTitle'), true);
         return;
       }
 
       // Fill the current step, then auto-click Next when it is complete.
-      if (step !== lastStep) { lastStep = step; }
+      if (step !== lastStep) { lastStep = step; reportStatus(step, ''); }
       var filled = fillStep(step);
       if (filled && allStepFieldsFilled(step)) {
         if (step === 'email') waitingForTakenCheck = true;

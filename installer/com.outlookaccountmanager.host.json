@@ -1,1 +1,1 @@
-{"allowed_origins":[],"description":"Outlook Account Manager native messaging host","name":"com.outlookaccountmanager.host","path":"REPLACE_WITH_INSTALLED_PATH","type":"stdio"}
+{"allowed_origins":["chrome-extension://olehidhfohbflniiddcfibgjmebaikpn/"],"description":"Outlook Account Manager native messaging host","name":"com.outlookaccountmanager.host","path":"REPLACE_WITH_INSTALLED_PATH","type":"stdio"}

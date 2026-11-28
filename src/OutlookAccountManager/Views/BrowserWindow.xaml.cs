@@ -80,6 +80,11 @@ public partial class BrowserWindow : Window
     }
     private readonly List<TabView> _tabs = new();
     private TabView? _selectedTab;
+    // One WebView2 environment per window (v0.05): the proxy is fixed when
+    // the environment is created, so a fresh environment per tab could
+    // silently ignore the proxy for later tabs (WebView2 caches envs per
+    // profile folder per process). Creating it once fixes that.
+    private Microsoft.Web.WebView2.Core.CoreWebView2Environment? _sharedEnv;
     private WebView2? CurrentWebView => _selectedTab?.View;
 
     public event EventHandler<FillChallengeEventArgs>? FillChallenge;
@@ -107,6 +112,35 @@ public partial class BrowserWindow : Window
             _fillTimer.Start();
         }
         Closed += (_, _) => { try { _fillTimer?.Stop(); } catch { } };
+        StateChanged += (_, _) => UpdateMaximizeGlyph();
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            UpdateMaximizeGlyph();
+        }
+        else if (e.ButtonState == MouseButtonState.Pressed)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
+    private void MinButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void MaxButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        UpdateMaximizeGlyph();
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void UpdateMaximizeGlyph()
+    {
+        try { MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922"; } catch { }
     }
 
     // First open must land fully on screen: on a short screen (e.g.
@@ -127,10 +161,13 @@ public partial class BrowserWindow : Window
     private async void AddTab(string url)
     {
         var wv = new WebView2();
-        var tab = new TabView { View = wv, TitleText = new TextBlock { Text = "Outlook", FontSize = 12, VerticalAlignment = VerticalAlignment.Center } };
+        // Tab chip per the design (.btab): 13px title, inactive #EDF3FC,
+        // active white + semibold; close is the MDL2 close glyph.
+        var tab = new TabView { View = wv, TitleText = new TextBlock { Text = "Outlook", FontSize = 13, VerticalAlignment = VerticalAlignment.Center } };
         var closeBtn = new Button
         {
-            Content = "✕", FontSize = 11, Padding = new Thickness(5, 0, 5, 0),
+            Content = "\uE8BB", FontSize = 12, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            Padding = new Thickness(6, 0, 2, 0),
             Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0),
             Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
             VerticalAlignment = VerticalAlignment.Center
@@ -141,29 +178,37 @@ public partial class BrowserWindow : Window
         inner.Children.Add(closeBtn);
         var chip = new Border
         {
-            CornerRadius = new CornerRadius(8, 8, 0, 0), Padding = new Thickness(10, 0, 4, 0),
-            Margin = new Thickness(0, 6, 4, 0), Height = 36,
+            CornerRadius = new CornerRadius(9, 9, 0, 0), Padding = new Thickness(12, 0, 8, 0),
+            Margin = new Thickness(0, 0, 6, 0), Height = 34,
             BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD8, 0xE4, 0xF2)),
             BorderThickness = new Thickness(1, 1, 1, 0),
+            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xED, 0xF3, 0xFC)),
             Child = inner
         };
         chip.MouseLeftButtonUp += (_, _) => SelectTab(tab);
         tab.Chip = chip;
         _tabs.Add(tab);
-        TabStrip.Children.Add(chip);
+        // The + button is the last child of the tab strip: insert the chip
+        // right before it, so + always sits after the last tab.
+        TabStrip.Children.Insert(Math.Max(0, TabStrip.Children.Count - 1), chip);
         WebViewHost.Children.Add(wv);
         SelectTab(tab);
-        // Per-profile proxy (v0.04): each window gets its own WebView2
-        // environment, so --proxy-server here applies to this window only.
-        var options = string.IsNullOrEmpty(_proxyArg)
-            ? null
-            : new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions("--proxy-server=" + _proxyArg);
-        try
+        // Shared environment (v0.05): created once per window, so the
+        // --proxy-server option is honoured for every tab, not just the
+        // first. Each window still has its own profile folder.
+        if (_sharedEnv == null)
         {
-            var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, _profileDir, options);
-            await wv.EnsureCoreWebView2Async(env);
+            var options = string.IsNullOrEmpty(_proxyArg)
+                ? null
+                : new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions("--proxy-server=" + _proxyArg);
+            try { _sharedEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, _profileDir, options); }
+            catch { /* WebView2 missing on this PC: the tab stays empty. */ }
         }
-        catch { /* WebView2 missing on this PC: the tab stays empty. */ }
+        if (_sharedEnv != null)
+        {
+            try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
+            catch { /* WebView2 missing on this PC: the tab stays empty. */ }
+        }
         if (wv.CoreWebView2 == null) return;
         wv.CoreWebView2.NavigationStarting += (_, _) =>
         {
@@ -196,8 +241,11 @@ public partial class BrowserWindow : Window
             t.View.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
             t.Chip.Background = t == tab
                 ? System.Windows.Media.Brushes.White
-                : System.Windows.Media.Brushes.Transparent;
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xED, 0xF3, 0xFC));
             t.TitleText.FontWeight = t == tab ? FontWeights.SemiBold : FontWeights.Normal;
+            t.TitleText.Foreground = t == tab
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x23, 0x3B))
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5B, 0x6B, 0x84));
         }
         if (tab.View.Source != null) AddressBox.Text = tab.View.Source.ToString();
     }
@@ -231,12 +279,30 @@ public partial class BrowserWindow : Window
     {
         if (_fill == null)
         {
-            FillStatusLabel.Text = L.T("Bw_FillOff");
-            FillStatusLabel.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
-            FillPill.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF1, 0xF5, 0xF9));
+            // No fill session for THIS window (e.g. opened from the
+            // sidebar). The pill must show the real setting, not a stale
+            // OFF: ON when "Auto-fill on open" is enabled (ready), OFF
+            // only when the setting itself is disabled. Pause is disabled
+            // — there is nothing to pause without a session.
+            bool autoFillOn = true;
+            try { autoFillOn = new SettingsService().Current.BrowserAutoFill; } catch { }
+            FillPauseBtn.IsEnabled = false;
+            if (autoFillOn)
+            {
+                FillStatusLabel.Text = L.T("Bw_FillOn");
+                FillStatusLabel.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D));
+                FillPill.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+            }
+            else
+            {
+                FillStatusLabel.Text = L.T("Bw_FillOff");
+                FillStatusLabel.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
+                FillPill.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF1, 0xF5, 0xF9));
+            }
             FillPauseBtn.Content = L.T("Bw_Pause");
             return;
         }
+        FillPauseBtn.IsEnabled = true;
         bool paused = _fillPaused || _challengePaused;
         FillStatusLabel.Text = paused ? L.T("Bw_FillPaused") : L.T("Bw_FillOn");
         FillStatusLabel.Foreground = paused

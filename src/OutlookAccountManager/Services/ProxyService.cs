@@ -9,12 +9,23 @@ using System.Threading.Tasks;
 
 namespace OutlookAccountManager.Services;
 
-// IP / Proxy selection (v0.04).
+// IP / Proxy selection (v0.04, fixed v0.05).
 //   System — no proxy, the PC's own IP (default).
 //   Custom — the user's own proxy (host/port/user/pass; the password lives
 //            ONLY in Windows Credential Manager, never in settings or logs).
 //   Free — a public free proxy from a free list, filtered by country and
 //          connectivity-tested before use.
+//
+// v0.05 fixes (Shoaib: "Free IP / random proxy kaam nahi kar rahi"):
+//   (1) The old fallback source (proxy-list.download) is DEAD (HTTP 502,
+//       verified 2026-11-27) — replaced with ProxyScrape v2 (verified
+//       live the same day). Geonode stays the primary source.
+//   (2) Free proxies are now tested CONCURRENTLY (up to 5 at a time)
+//       instead of one-by-one — a fresh proxy is found in seconds, not
+//       up to 80s. A dead proxy is never used.
+//   (3) GetVisibleIpAsync: the real visible IP + country fetched THROUGH
+//       the proxy (ipify + ip-api), so the UI shows the actual IP instead
+//       of just the mode name — and a clear error when the proxy is dead.
 //
 // HONEST LIMIT (also shown in the UI): free proxies are often slow or dead
 // and Microsoft may flag signups coming from them — there is no guarantee.
@@ -88,8 +99,11 @@ public static class ProxyService
                 }
             }
             if (list.Count > 0) return list;
-            // Fallback: proxy-list.download — plain "ip:port" lines, country-filtered.
-            var fallback = "https://www.proxy-list.download/api/v1/get?type=http&country=" + Uri.EscapeDataString(countryCode);
+            // Fallback: ProxyScrape v2 — plain "ip:port" lines,
+            // country-filtered. (The old fallback, proxy-list.download,
+            // is DEAD — HTTP 502, verified 2026-11-27.)
+            var fallback = "https://api.proxyscrape.com/v2/?request=getproxies&protocol=http&timeout=10000&country="
+                + Uri.EscapeDataString(countryCode) + "&anonymity=all&ssl=all";
             using var resp2 = await http.GetAsync(fallback, ct);
             if (resp2.IsSuccessStatusCode)
             {
@@ -126,24 +140,97 @@ public static class ProxyService
         catch { return false; }
     }
 
+    // The REAL visible IP + country, fetched through the given proxy
+    // (or direct when proxyArg is null = System IP). Uses api.ipify.org
+    // for the IP and ip-api.com for the country, both through the same
+    // proxy. Returns null when the proxy is dead / unreachable — never
+    // throws, and never returns a fake "System IP" for a dead proxy.
+    public static async Task<(string Ip, string Country)?> GetVisibleIpAsync(string? proxyArg, string? user = null, string? password = null, CancellationToken ct = default)
+    {
+        try
+        {
+            using var handler = new HttpClientHandler();
+            if (!string.IsNullOrWhiteSpace(proxyArg))
+            {
+                var proxyUri = proxyArg.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? proxyArg
+                    : "http://" + proxyArg.Trim();
+                var proxy = new WebProxy(proxyUri);
+                if (!string.IsNullOrEmpty(user))
+                    proxy.Credentials = new NetworkCredential(user, password ?? "");
+                handler.Proxy = proxy;
+                handler.UseProxy = true;
+            }
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
+            using var resp = await http.GetAsync("https://api.ipify.org?format=json", ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            var json = await resp.Content.ReadAsStringAsync(ct);
+            string? ip = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("ip", out var ipEl)) ip = ipEl.GetString();
+            }
+            catch { }
+            if (string.IsNullOrWhiteSpace(ip)) return null;
+            string country = "";
+            try
+            {
+                using var resp2 = await http.GetAsync("https://ip-api.com/json/" + Uri.EscapeDataString(ip) + "?fields=countryCode", ct);
+                if (resp2.IsSuccessStatusCode)
+                {
+                    var json2 = await resp2.Content.ReadAsStringAsync(ct);
+                    using var doc2 = JsonDocument.Parse(json2);
+                    if (doc2.RootElement.TryGetProperty("countryCode", out var cEl)) country = cEl.GetString() ?? "";
+                }
+            }
+            catch { /* country is nice-to-have; the IP is the proof */ }
+            return (ip.Trim(), country);
+        }
+        catch { return null; }
+    }
+
     // Fetch + test for one country (or "Random" = try US, GB, BD, IN in order).
-    // Tests up to 10 candidates; returns the first working one, or null when
-    // nothing works (caller falls back to System IP with a clear message).
+    // Candidates are tested CONCURRENTLY (up to 5 at a time); returns the
+    // first working one, or null when nothing works (caller falls back to
+    // System IP with a clear message).
     public static async Task<ProxyEndpoint?> GetWorkingFreeProxyAsync(string countryCode, CancellationToken ct = default)
     {
+        var found = await GetWorkingFreeProxiesAsync(countryCode, 1, ct);
+        return found.Count > 0 ? found[0] : null;
+    }
+
+    // Same as GetWorkingFreeProxyAsync, but returns up to `count` working
+    // proxies — so a bulk batch can give each window its OWN proxy instead
+    // of sharing one (or re-testing the same dead one per entry).
+    public static async Task<List<ProxyEndpoint>> GetWorkingFreeProxiesAsync(string countryCode, int count, CancellationToken ct = default)
+    {
+        var working = new List<ProxyEndpoint>();
+        if (count <= 0) count = 1;
         var countries = string.Equals(countryCode, "Random", StringComparison.OrdinalIgnoreCase)
             ? FreeCountries
             : new[] { countryCode };
         foreach (var cc in countries)
         {
-            if (ct.IsCancellationRequested) return null;
+            if (ct.IsCancellationRequested) return working;
             var list = await FetchFreeProxiesAsync(cc, ct);
-            foreach (var candidate in list.Take(10))
+            // Test up to 12 candidates, 5 at a time; keep order (fastest
+            // responders first is fine, but the list order is the freshest).
+            var candidates = list.Take(12).ToList();
+            var gate = new SemaphoreSlim(5);
+            var tasks = candidates.Select(async cand =>
             {
-                if (ct.IsCancellationRequested) return null;
-                if (await TestProxyAsync(candidate, ct: ct)) return candidate;
+                await gate.WaitAsync(ct);
+                try { return await TestProxyAsync(cand, ct: ct) ? cand : null; }
+                finally { gate.Release(); }
+            }).ToList();
+            var results = await Task.WhenAll(tasks);
+            foreach (var ok in results)
+            {
+                if (ok != null && working.Count < count) working.Add(ok);
             }
+            if (working.Count >= count) return working;
         }
-        return null;
+        return working;
     }
 }
