@@ -139,6 +139,11 @@ public sealed class AppSettings
     public int ScreenIndex { get; set; } = 0;
     public bool CheckForUpdatesOnStartup { get; set; } = true;
     public int UpdateCheckIntervalHours { get; set; } = 6;
+    // v0.13 (Task 6): LastUpdateCheckUtc is stamped ONLY when a check
+    // finds NO update (genuinely up-to-date) — it is the "already
+    // checked" throttle, and it must never silence a pending update.
+    // LastUpdateReminderUtc records the last "Baad Mein" / X dismiss
+    // (audit trail only) — a dismiss NEVER throttles a re-prompt.
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
     public DateTime LastUpdateReminderUtc { get; set; } = DateTime.MinValue;
     // Settings-page fields from the approved HTML design (0.04).

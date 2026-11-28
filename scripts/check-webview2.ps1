@@ -20,6 +20,11 @@
 #  3. No "http://user:pass@" / credential-bearing proxy string may be
 #     built anywhere in the C# sources (Chrome 156+ rejects the whole
 #     proxy with ERR_NO_SUPPORTED_PROXIES).
+#  4. Desktop Edge UA (v0.13, Task 4): every WebView2 tab pins an
+#     explicit standard desktop Edge UA after init (no reliance on the
+#     runtime default) — the const, the Settings.UserAgent assignment,
+#     and a call on every EnsureCoreWebView2Async path (new tab,
+#     proxy-fallback recreate, lazy init).
 # Exit code 1 on any error, 0 when clean.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot)
@@ -93,10 +98,21 @@ if ($joined -notmatch 'NormalizeProxyArg') {
   $errors += 'ProxyService.NormalizeProxyArg is not referenced anywhere.'
 }
 
+# Rule 4: desktop Edge UA pinned on every WebView2 init path.
+if ($text -notmatch 'DesktopEdgeUserAgent') { $errors += 'No DesktopEdgeUserAgent constant in BrowserWindow.xaml.cs (UA left to the runtime default).' }
+if ($text -notmatch 'Mozilla/5\.0 \(Windows NT 10\.0; Win64; x64\).*Chrome/\d+\.0\.0\.0 Safari/537\.36 Edg/\d+\.0\.0\.0') { $errors += 'DesktopEdgeUserAgent is not a standard desktop Edge UA (frozen .0.0.0 form).' }
+if ($text -notmatch 'Settings\.UserAgent = DesktopEdgeUserAgent') { $errors += 'BrowserWindow never assigns the desktop UA to CoreWebView2.Settings.UserAgent.' }
+$uaCalls = ([regex]::Matches($text, 'ApplyDesktopUserAgent\(wv\)')).Count
+if ($uaCalls -lt 3) { $errors += "ApplyDesktopUserAgent called only $uaCalls time(s) — expected 3 (new tab, proxy-fallback recreate, lazy init)." }
+
+if ($joined -notmatch 'NormalizeProxyArg') {
+  $errors += 'ProxyService.NormalizeProxyArg is not referenced anywhere.'
+}
+
 if ($errors.Count -gt 0) {
   Write-Host 'check-webview2 FAILED:'
   $errors | ForEach-Object { Write-Host "  ERROR: $_" }
   exit 1
 }
-Write-Host 'check-webview2 OK: all WebView2 call sites guarded; proxy flag clean.'
+Write-Host 'check-webview2 OK: all WebView2 call sites guarded; proxy flag clean; desktop Edge UA pinned.'
 exit 0

@@ -233,8 +233,8 @@
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel>
-                    <TextBlock x:Name="VerifyAccountText" Text="No account pending." FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="VerifyStatusText" Text="No verification pending." Margin="0,4,0,0" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="VerifyAccountText" Text="No account pending." FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#6B4E00"/>
+                    <TextBlock x:Name="VerifyStatusText" Text="No verification pending." Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#6B4E00"/>
                   </StackPanel>
                   <Button x:Name="ResumeBtn" Grid.Column="1" Content="{DynamicResource Bw_Resume}" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" IsEnabled="False" Click="ResumeBtn_Click"/>
                 </Grid>
@@ -248,7 +248,7 @@
                       <TextBlock Text="👥" FontFamily="Segoe UI Emoji" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource Dash_StatTotal}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource Dash_StatTotal}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                       <TextBlock x:Name="CardTotal" Text="0" FontSize="26" FontWeight="Bold" Margin="0,3,0,0"/>
                     </StackPanel>
                   </StackPanel>
@@ -259,7 +259,7 @@
                       <TextBlock Text="✓" FontSize="24" Foreground="{StaticResource GreenLightBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource Dash_StatActive}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource Dash_StatActive}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                       <TextBlock x:Name="CardActive" Text="0" FontSize="26" FontWeight="Bold" Margin="0,3,0,0"/>
                     </StackPanel>
                   </StackPanel>
@@ -270,7 +270,7 @@
                       <TextBlock Text="◷" FontSize="24" Foreground="{StaticResource OrangeBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource Dash_StatPending}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource Dash_StatPending}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                       <TextBlock x:Name="CardPending" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource OrangeBrush}" Margin="0,3,0,0"/>
                     </StackPanel>
                   </StackPanel>
@@ -281,7 +281,7 @@
                       <TextBlock Text="▥" FontSize="24" Foreground="{StaticResource PurpleBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource Dash_StatToday}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold"/>
+                      <TextBlock Text="{DynamicResource Dash_StatToday}" Foreground="{StaticResource MutedBrush}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                       <TextBlock x:Name="CardToday" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource PurpleBrush}" Margin="0,3,0,0"/>
                     </StackPanel>
                   </StackPanel>
@@ -290,8 +290,8 @@
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                      <TextBlock Text="{DynamicResource Dash_Banner1}" FontSize="20" FontWeight="SemiBold" Foreground="#FFFFFF"/>
-                      <TextBlock Text="{DynamicResource Dash_Banner2}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource YellowBrush}"/>
+                      <TextBlock Text="{DynamicResource Dash_Banner1}" FontSize="20" FontWeight="SemiBold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                      <TextBlock Text="{DynamicResource Dash_Banner2}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource YellowBrush}" TextWrapping="Wrap"/>
                     </StackPanel>
                     <Border Grid.Column="1" Width="58" Height="58" CornerRadius="12" Background="#0A84FF" VerticalAlignment="Center">
                       <TextBlock Text="O" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -306,8 +306,8 @@
                   <StackPanel>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <TextBlock Text="{DynamicResource Dash_AccountsTitle}" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                      <Border Grid.Column="1" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="320" Height="38">
+                      <TextBlock Text="{DynamicResource Dash_AccountsTitle}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                      <Border Grid.Column="1" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="280" Height="38">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                           <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -379,7 +379,7 @@
                       </Button>
                     </UniformGrid>
                     <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,12,0,0">
-                      <TextBlock Text="{DynamicResource Dash_Tip}" TextWrapping="Wrap" FontSize="13.5"/>
+                      <TextBlock Text="{DynamicResource Dash_Tip}" TextWrapping="Wrap" FontSize="13.5" Foreground="#123E6E"/>
                     </Border>
                     <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="12" Margin="0,12,0,0">
                       <StackPanel>
@@ -469,25 +469,24 @@
               </Grid>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                 <StackPanel>
-                  <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" MaxWidth="320" Margin="0,0,8,0">
+                  <WrapPanel Margin="0,0,0,4">
+                    <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="300" Height="38" Margin="0,0,8,8">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="SearchBox" Grid.Column="1" BorderThickness="0" Height="36" TextChanged="SearchBox_TextChanged"/>
                       </Grid>
                     </Border>
-                    <ComboBox x:Name="FilterCombo" Grid.Column="1" Width="150" Margin="0,0,8,0" SelectionChanged="FilterCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_FilterAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Mgr_FilterOnline}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterReady}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterLogin}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterNotReady}"/></ComboBox>
-                    <ComboBox x:Name="SortCombo" Grid.Column="2" Width="150" Margin="0,0,8,0" SelectionChanged="SortCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_SortName}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Mgr_SortLogin}"/><ComboBoxItem Content="{DynamicResource Mgr_SortStatus}"/><ComboBoxItem Content="{DynamicResource Mgr_SortAdded}"/></ComboBox>
-                    <ComboBox x:Name="ManagerBrowserCombo" Grid.Column="3" Width="140" SelectionChanged="ManagerBrowserCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_BrowserAll}" IsSelected="True"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Firefox"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserBuiltin}"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserEmu}"/></ComboBox>
-                    <TextBlock x:Name="ManagerSelectedText" Grid.Column="4" Text="0 selected" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <ComboBox x:Name="FilterCombo" Width="150" Margin="0,0,8,8" SelectionChanged="FilterCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_FilterAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Mgr_FilterOnline}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterReady}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterLogin}"/><ComboBoxItem Content="{DynamicResource Mgr_FilterNotReady}"/></ComboBox>
+                    <ComboBox x:Name="SortCombo" Width="150" Margin="0,0,8,8" SelectionChanged="SortCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_SortName}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Mgr_SortLogin}"/><ComboBoxItem Content="{DynamicResource Mgr_SortStatus}"/><ComboBoxItem Content="{DynamicResource Mgr_SortAdded}"/></ComboBox>
+                    <ComboBox x:Name="ManagerBrowserCombo" Width="140" Margin="0,0,8,8" SelectionChanged="ManagerBrowserCombo_Changed"><ComboBoxItem Content="{DynamicResource Mgr_BrowserAll}" IsSelected="True"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Firefox"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserBuiltin}"/><ComboBoxItem Content="{DynamicResource Mgr_BrowserEmu}"/></ComboBox>
+                    <TextBlock x:Name="ManagerSelectedText" Text="0 selected" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,8"/>
                     <!-- v0.06: Delete Selected right in the toolbar, next to
                          the count — the old Remove button only lived in the
                          Actions card below, so the feature was easy to miss.
                          Same handler (confirmation + app-only delete). -->
-                    <Button Grid.Column="5" Content="{DynamicResource Mgr_BtnDeleteSelected}" Style="{StaticResource DangerButton}" Margin="8,0,0,0" Click="RemoveBtn_Click"/>
-                  </Grid>
+                    <Button Content="{DynamicResource Mgr_BtnDeleteSelected}" Style="{StaticResource DangerButton}" Margin="0,0,0,8" Click="RemoveBtn_Click"/>
+                  </WrapPanel>
                   <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
                     <DataGrid x:Name="AccountsGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
                       <DataGrid.Columns>
@@ -529,10 +528,10 @@
                   <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Grid.Column="0" CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,0,6,0">
-                      <TextBlock Text="{DynamicResource Mgr_NoteTest}" TextWrapping="Wrap" FontSize="13.5"/>
+                      <TextBlock Text="{DynamicResource Mgr_NoteTest}" TextWrapping="Wrap" FontSize="13.5" Foreground="#123E6E"/>
                     </Border>
                     <Border Grid.Column="1" CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="14,12" Margin="6,0,0,0">
-                      <TextBlock Text="{DynamicResource Mgr_NoteRemove}" TextWrapping="Wrap" FontSize="13.5"/>
+                      <TextBlock Text="{DynamicResource Mgr_NoteRemove}" TextWrapping="Wrap" FontSize="13.5" Foreground="#6B4E00"/>
                     </Border>
                   </Grid>
                 </StackPanel>
@@ -627,7 +626,7 @@
                     <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="＋  "/><Run Text="{DynamicResource Cr_Personal}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Cr_Country}" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="CrCountryCombo" Margin="0,0,0,4" SelectionChanged="CrCountryCombo_Changed"><ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/></ComboBox>
-                    <TextBlock x:Name="CrCountryHint" Text="USA style: First — James, Michael, David • Last — Smith, Johnson, Williams" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="CrCountryHint" Text="{DynamicResource Hint_USA}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Margin="0,0,6,0">
@@ -675,24 +674,24 @@
                     </StackPanel>
                   </Border>
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,0,0,12">
-                    <TextBlock Text="{DynamicResource Cr_Note}" TextWrapping="Wrap" FontSize="13.5"/>
+                    <TextBlock Text="{DynamicResource Cr_Note}" TextWrapping="Wrap" FontSize="13.5" Foreground="#6B4E00"/>
                   </Border>
                   <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
                     <StackPanel>
                       <TextBlock Text="{DynamicResource Cr_FlowTitle}" FontWeight="SemiBold" FontSize="13.5" Foreground="#0B2A5B" Margin="0,0,0,6"/>
                       <TextBlock Text="{DynamicResource Cr_FlowIntro}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
                       <WrapPanel>
-                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                        <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" BorderBrush="#F5D48B" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -849,7 +848,7 @@
                   <Grid Margin="0,0,0,14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Grid.Column="0"  Margin="0,0,8,0" Padding="12"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=ModeSingle}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                      <RadioButton x:Name="ModeSingle" GroupName="Mode">
+                      <RadioButton x:Name="ModeSingle" GroupName="Mode" Background="Transparent">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Multi_ModeSingle}" FontWeight="SemiBold"/>
                           <TextBlock Text="{DynamicResource Multi_ModeSingleSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -857,7 +856,7 @@
                       </RadioButton>
                     </Border>
                     <Border Grid.Column="1"  Margin="8,0,0,0" Padding="12"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=ModeMulti}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                      <RadioButton x:Name="ModeMulti" GroupName="Mode" IsChecked="True">
+                      <RadioButton x:Name="ModeMulti" GroupName="Mode" IsChecked="True" Background="Transparent">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Multi_ModeMulti}" FontWeight="SemiBold"/>
                           <TextBlock Text="{DynamicResource Multi_ModeMultiSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -984,14 +983,14 @@
                 </Border>
               </Grid>
               <!-- IP Mode card (v0.04) -->
-              <Border Style="{StaticResource CardBorderStyle}">
+              <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                 <StackPanel>
                   <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,4"><Run Text="🌐  "/><Run Text="{DynamicResource Ip_Title}"/></TextBlock>
                   <TextBlock Text="{DynamicResource Ip_Subtitle}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Margin="0,0,8,0" Padding="12"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=IpModeSystem}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                      <RadioButton x:Name="IpModeSystem" GroupName="IpMode" IsChecked="True" Checked="IpMode_Checked">
+                      <RadioButton x:Name="IpModeSystem" GroupName="IpMode" IsChecked="True" Checked="IpMode_Checked" Background="Transparent">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_System}" FontWeight="SemiBold"/>
                           <TextBlock Text="{DynamicResource Ip_SystemSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -999,7 +998,7 @@
                       </RadioButton>
                     </Border>
                     <Border Grid.Column="1"  Margin="8,0,8,0" Padding="12"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=IpModeCustom}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                      <RadioButton x:Name="IpModeCustom" GroupName="IpMode" Checked="IpMode_Checked">
+                      <RadioButton x:Name="IpModeCustom" GroupName="IpMode" Checked="IpMode_Checked" Background="Transparent">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_Custom}" FontWeight="SemiBold"/>
                           <TextBlock Text="{DynamicResource Ip_CustomSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -1007,7 +1006,7 @@
                       </RadioButton>
                     </Border>
                     <Border Grid.Column="2"  Margin="8,0,0,0" Padding="12"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=IpModeFree}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                      <RadioButton x:Name="IpModeFree" GroupName="IpMode" Checked="IpMode_Checked">
+                      <RadioButton x:Name="IpModeFree" GroupName="IpMode" Checked="IpMode_Checked" Background="Transparent">
                         <StackPanel>
                           <TextBlock Text="{DynamicResource Ip_Free}" FontWeight="SemiBold"/>
                           <TextBlock Text="{DynamicResource Ip_FreeSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -1055,14 +1054,14 @@
                     <TextBlock x:Name="IpFreeResultText" Margin="0,8,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
                   </StackPanel>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,0,0,12">
-                    <TextBlock x:Name="IpActiveText" Text="{DynamicResource Ip_ActiveSystem}" FontSize="13.5" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="IpActiveText" Text="{DynamicResource Ip_ActiveSystem}" FontSize="13.5" FontWeight="SemiBold" Foreground="#123E6E"/>
                   </Border>
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="14,12">
-                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_LimitNote}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5" Foreground="#6B4E00"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_LimitNote}"/></TextBlock>
                   </Border>
                   <!-- v0.08 (Task 4d): creation-specific IP guidance. -->
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,8,0,0">
-                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_CreateNote}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5" Foreground="#6B4E00"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_CreateNote}"/></TextBlock>
                   </Border>
                 </StackPanel>
               </Border>
@@ -1115,27 +1114,27 @@
                     <TextBlock Text="{DynamicResource Br_ExtAutoInstallNote}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12.5"/>
                   </StackPanel>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,0,0,12">
-                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5" Foreground="#123E6E"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
                   </Border>
                   <!-- v0.06: Firefox needs Mozilla (AMO) signing for a
                        permanent install — say so plainly, with the test
                        route, instead of pretending it loads like Chrome. -->
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="14,12" Margin="0,0,0,12">
-                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🦊 "/><Run Text="{DynamicResource Br_FirefoxGuide}"/></TextBlock>
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5" Foreground="#6B4E00"><Run Text="🦊 "/><Run Text="{DynamicResource Br_FirefoxGuide}"/></TextBlock>
                   </Border>
                   <TextBlock Text="{DynamicResource Br_FlowTitle}" FontWeight="SemiBold" FontSize="13.5" Foreground="#0B2A5B" Margin="0,0,0,8"/>
                   <WrapPanel>
-                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                    <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" BorderBrush="#F5D48B" BorderThickness="1" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                   </WrapPanel>
                 </StackPanel>
               </Border>
@@ -1228,10 +1227,10 @@
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <Border Grid.Column="0"  Padding="12" Margin="0,0,8,0"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=ExportFormatExcel}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                        <RadioButton x:Name="ExportFormatExcel" Content="{DynamicResource Exp_Excel}" IsChecked="True" FontWeight="SemiBold"/>
+                        <RadioButton x:Name="ExportFormatExcel" Content="{DynamicResource Exp_Excel}" IsChecked="True" FontWeight="SemiBold" Background="Transparent"/>
                       </Border>
                       <Border Grid.Column="1"  Padding="12" Margin="8,0,0,0"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#D8E4F2"/><Setter Property="BorderThickness" Value="1.5"/><Setter Property="CornerRadius" Value="10"/><Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=ExportFormatText}" Value="True"><Setter Property="BorderBrush" Value="#0F6CBD"/><Setter Property="Background" Value="#F4F9FF"/></DataTrigger></Style.Triggers></Style></Border.Style>
-                        <RadioButton x:Name="ExportFormatText" Content="{DynamicResource Exp_Text}" FontWeight="SemiBold"/>
+                        <RadioButton x:Name="ExportFormatText" Content="{DynamicResource Exp_Text}" FontWeight="SemiBold" Background="Transparent"/>
                       </Border>
                     </Grid>
                     <TextBlock Text="{DynamicResource Exp_Scope}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="ExportScopeCombo" Margin="0,0,0,12"><ComboBoxItem Content="{DynamicResource Exp_ScopeAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Exp_ScopeSelected}"/><ComboBoxItem Content="{DynamicResource Exp_ScopeActive}"/><ComboBoxItem Content="{DynamicResource Exp_ScopeToday}"/></ComboBox>
@@ -1311,20 +1310,19 @@
               </Grid>
               <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                  <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <ComboBox x:Name="LogFilterCombo" Grid.Column="0" Width="170" Margin="0,0,8,0" SelectionChanged="LogFilterCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_FilterAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_FilterSuccess}"/><ComboBoxItem Content="{DynamicResource Log_FilterInfo}"/><ComboBoxItem Content="{DynamicResource Log_FilterWarn}"/><ComboBoxItem Content="{DynamicResource Log_FilterError}"/><ComboBoxItem Content="{DynamicResource Log_FilterCreate}"/><ComboBoxItem Content="{DynamicResource Log_FilterExports}"/></ComboBox>
-                    <ComboBox x:Name="LogDateCombo" Grid.Column="1" Width="140" Margin="0,0,8,0" SelectionChanged="LogDateCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_DateToday}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_DateYesterday}"/><ComboBoxItem Content="{DynamicResource Log_DateWeek}"/><ComboBoxItem Content="{DynamicResource Log_DateAll}"/></ComboBox>
-                    <Border Grid.Column="2" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" MaxWidth="320" Margin="0,0,8,0">
+                  <WrapPanel Margin="0,0,0,4">
+                    <ComboBox x:Name="LogFilterCombo" Width="170" Margin="0,0,8,8" SelectionChanged="LogFilterCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_FilterAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_FilterSuccess}"/><ComboBoxItem Content="{DynamicResource Log_FilterInfo}"/><ComboBoxItem Content="{DynamicResource Log_FilterWarn}"/><ComboBoxItem Content="{DynamicResource Log_FilterError}"/><ComboBoxItem Content="{DynamicResource Log_FilterCreate}"/><ComboBoxItem Content="{DynamicResource Log_FilterExports}"/></ComboBox>
+                    <ComboBox x:Name="LogDateCombo" Width="140" Margin="0,0,8,8" SelectionChanged="LogDateCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_DateToday}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_DateYesterday}"/><ComboBoxItem Content="{DynamicResource Log_DateWeek}"/><ComboBoxItem Content="{DynamicResource Log_DateAll}"/></ComboBox>
+                    <Border Grid.Column="2" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="300" Height="38" Margin="0,0,8,8">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="LogSearchBox" Grid.Column="1" BorderThickness="0" Height="36" TextChanged="LogSearchBox_TextChanged"/>
                       </Grid>
                     </Border>
-                    <Button Grid.Column="3" Content="{DynamicResource Log_Clear}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="ClearLogsBtn_Click"/>
-                    <Button Grid.Column="4" Content="{DynamicResource Log_Export}" Style="{StaticResource GreenButton}" Click="ExportLogsBtn_Click"/>
-                  </Grid>
+                    <Button Content="{DynamicResource Log_Clear}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ClearLogsBtn_Click"/>
+                    <Button Content="{DynamicResource Log_Export}" Style="{StaticResource GreenButton}" Margin="0,0,0,8" Click="ExportLogsBtn_Click"/>
+                  </WrapPanel>
                   <!-- v0.06: two columns — the log list on the left, a
                        Summary + Details panel on the right, so the page
                        is full on both sides instead of half-empty. -->
@@ -1413,170 +1411,172 @@
                   </Border>
               </Grid>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
-                <!-- v0.11 (Task 2): Shoaib's order — the 5 tabs span the FULL
-                     card width, equal widths. HTML has auto-width pills
-                     (.subtabs flex, gap 6px); his order overrides HTML here.
-                     UniformGrid as the TabPanel gives 1 row x 5 equal
-                     columns; the local TabItem Margin 3,0 keeps the 6px
-                     pill gaps with symmetric 3px outer insets. Pill look
-                     (rounded, blue #0F6CBD active) is the shared TabItem
-                     style in App.xaml — unchanged, as is tab behaviour. -->
-                <TabControl x:Name="SettingsTabs">
-                  <TabControl.Resources>
-                    <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
-                      <Setter Property="Margin" Value="3,0"/>
-                    </Style>
-                  </TabControl.Resources>
-                  <TabControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <UniformGrid Rows="1" Columns="5"/>
-                    </ItemsPanelTemplate>
-                  </TabControl.ItemsPanel>
-                  <TabItem Header="{DynamicResource Set_TabGeneral}">
-                    <Grid Margin="4,14,0,0">
+                <!-- v0.13 (Task 2) — SETTINGS SUBTABS REBUILD (not a patch).
+                     The 0.11 UniformGrid ItemsPanel never worked: TabControl's
+                     default template renders the header with a HARDCODED
+                     TabPanel, so ItemsPanel only sized the CONTENT area and
+                     the 5 pills stayed bunched left with the right side empty
+                     (verified on 0.12). The TabControl is gone. New
+                     construction: 5 SettingsTabButton pills in a UniformGrid
+                     1x5 strip (5 equal columns, 6px gaps, full card width)
+                     + the 5 tab contents as 5 Grids (each TabItem's content
+                     moved VERBATIM), switched by ShowSettingsTab() in
+                     MainWindow.xaml.cs. Active pill = #0F6CBD + white text,
+                     SAME SIZE as the others — only blue, not sunk (no
+                     trigger changes size/padding/margin anywhere). -->
+                <StackPanel>
+                <UniformGrid Rows="1" Columns="5">
+                  <Button x:Name="SetTabGeneralBtn" Tag="0" Style="{StaticResource SettingsTabButton}" Background="#0F6CBD" Foreground="#FFFFFF" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabGeneral}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabBrowserBtn" Tag="1" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabBrowser}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabEmulatorBtn" Tag="2" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabEmulator}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabExportBtn" Tag="3" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabExport}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabAboutBtn" Tag="4" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabAbout}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                </UniformGrid>
+                <Grid x:Name="SettingsTabGeneral" Visibility="Visible">
+                  <Grid Margin="4,14,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                    <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Margin="0,0,7,0">
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Set_Language}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLanguage"><ComboBoxItem Content="English" IsSelected="True"/><ComboBoxItem Content="Roman Urdu"/><ComboBoxItem Content="Bengali"/><ComboBoxItem Content="Spanish"/></ComboBox>
-                          <TextBlock Text="{DynamicResource Set_LanguageNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Set_StartupBehaviour}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetStartupBehaviour"><ComboBoxItem Content="Dashboard se khule" IsSelected="True"/><ComboBoxItem Content="Last open tab se khule"/></ComboBox>
-                        </StackPanel>
-                      </Grid>
-                      <CheckBox x:Name="SetStartup" Content="{DynamicResource Set_AutoStart}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetMinimizeToTray" Content="{DynamicResource Set_MinimizeToTray}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetLowResource" Content="{DynamicResource Set_LowResource}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Set_MaxConcurrent}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetMaxConcurrent"><ComboBoxItem Content="3"/><ComboBoxItem Content="4" IsSelected="True"/><ComboBoxItem Content="6"/></ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Set_WinCount}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetWinCount" Text="2"/>
-                        </StackPanel>
-                      </Grid>
-                      <TextBlock Text="{DynamicResource Set_Timeout}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetTimeout" Text="60"/>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Set_Language}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLanguage"><ComboBoxItem Content="English" IsSelected="True"/><ComboBoxItem Content="Roman Urdu"/><ComboBoxItem Content="Bengali"/><ComboBoxItem Content="Spanish"/></ComboBox>
+                        <TextBlock Text="{DynamicResource Set_LanguageNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                       </StackPanel>
-                      <!-- v0.06: right-side Data card — the tab used to end
-                           halfway across the page with empty space. -->
-                      <Border Grid.Column="1" CornerRadius="12" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="7,0,0,0">
-                        <StackPanel>
-                          <TextBlock Text="{DynamicResource Set_DataTitle}" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                          <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataAccounts}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataAccountsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
-                          <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataLogsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
-                          <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataFolder}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataFolderText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/></Grid>
-                          <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataExt}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataExtText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
-                        </StackPanel>
-                      </Border>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Set_StartupBehaviour}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetStartupBehaviour"><ComboBoxItem Content="Dashboard se khule" IsSelected="True"/><ComboBoxItem Content="Last open tab se khule"/></ComboBox>
+                      </StackPanel>
                     </Grid>
-                  </TabItem>
-                  <TabItem Header="{DynamicResource Set_TabBrowser}">
-                    <StackPanel Margin="4,14,0,0">
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Br_DefaultMode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultMode"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
-                        </StackPanel>
-                      </Grid>
-                      <CheckBox x:Name="SetSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetClearSessionCheck" Content="{DynamicResource Br_ClearCookies}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <TextBlock Text="{DynamicResource Set_CustomLayout}" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Set_Layout}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLayout"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Set_Screen}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetScreen" Text="0"/>
-                        </StackPanel>
-                      </Grid>
-                      <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,7,0"><TextBlock Text="{DynamicResource Set_Rows}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutRows" Text="2"/></StackPanel>
-                        <StackPanel Grid.Column="1" Margin="7,0,7,0"><TextBlock Text="{DynamicResource Set_Cols}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutCols" Text="2"/></StackPanel>
-                        <StackPanel Grid.Column="2" Margin="7,0,7,0"><TextBlock Text="{DynamicResource Set_HSpace}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetHSpace" Text="8"/></StackPanel>
-                        <StackPanel Grid.Column="3" Margin="7,0,0,0"><TextBlock Text="{DynamicResource Set_VSpace}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetVSpace" Text="8"/></StackPanel>
-                      </Grid>
-                      <TextBlock Text="{DynamicResource Set_Margin}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><TextBox x:Name="SetMargin" Text="8"/>
-                    </StackPanel>
-                  </TabItem>
-                  <TabItem Header="{DynamicResource Set_TabEmulator}">
-                    <StackPanel Margin="4,14,0,0">
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Set_DefaultEmulator}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultEmulator"><ComboBoxItem Content="LDPlayer" IsSelected="True"/><ComboBoxItem Content="MEmu"/><ComboBoxItem Content="Other"/></ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Set_EmuCount}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetEmuCount"><ComboBoxItem Content="1"/><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/></ComboBox>
-                        </StackPanel>
-                      </Grid>
-                      <CheckBox x:Name="SetEmuAutoTile" Content="{DynamicResource Set_EmuAutoTile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetEmuCloseWithTool" Content="{DynamicResource Set_EmuCloseWithTool}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                      <TextBlock Text="{DynamicResource Set_EmuNote}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                  </TabItem>
-                  <TabItem Header="{DynamicResource Set_TabExport}">
-                    <StackPanel Margin="4,14,0,0">
-                      <Grid Margin="0,0,0,12">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                          <TextBlock Text="{DynamicResource Set_ExportFormat}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetExportFormat"><ComboBoxItem Content="Excel (.xlsx)" IsSelected="True"/><ComboBoxItem Content="Text (.txt)"/></ComboBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Set_ExportFolder}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetExportFolder"/>
-                        </StackPanel>
-                      </Grid>
-                      <CheckBox x:Name="SetAlwaysEncrypted" Content="{DynamicResource Set_AlwaysEncrypted}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetAutoExport" Content="{DynamicResource Set_AutoExport}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
-                      <CheckBox x:Name="SetSecureStorage" Content="{DynamicResource Set_SecureStorage}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
-                      <TextBlock Text="{DynamicResource Set_LogRetention}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLogRetention" Text="30" Margin="0,0,0,12"/>
-                      <TextBlock Text="{DynamicResource Set_Theme}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetTheme"><ComboBoxItem Content="Outlook Automation (Light)" IsSelected="True"/></ComboBox>
-                    </StackPanel>
-                  </TabItem>
-                  <TabItem Header="{DynamicResource Set_TabAbout}">
-                    <Grid Margin="4,14,0,0">
+                    <CheckBox x:Name="SetStartup" Content="{DynamicResource Set_AutoStart}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetMinimizeToTray" Content="{DynamicResource Set_MinimizeToTray}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetLowResource" Content="{DynamicResource Set_LowResource}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                    <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Margin="0,0,7,0">
-                      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Width="60" Height="60" CornerRadius="14" Background="{StaticResource BlueBrush}">
-                          <TextBlock Text="O" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                          <TextBlock Text="Outlook Automation Tool" FontSize="18" FontWeight="SemiBold"/>
-                          <TextBlock Text="{DynamicResource Hdr_Subtitle}" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
-                        </StackPanel>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Set_MaxConcurrent}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetMaxConcurrent"><ComboBoxItem Content="3"/><ComboBoxItem Content="4" IsSelected="True"/><ComboBoxItem Content="6"/></ComboBox>
                       </StackPanel>
-                      <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutVersion}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="AboutVersionText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
-                      <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutDesign}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutDesignVal}"/></Grid>
-                      <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutPurpose}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutPurposeVal}"/></Grid>
-                      <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutUpdate}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutUpdateVal}" TextWrapping="Wrap"/></Grid>
-                      <TextBlock Text="{DynamicResource Set_UpdatesTitle}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0"/>
-                      <CheckBox x:Name="SetCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
-                      <TextBlock Text="{DynamicResource Set_UpdateInterval}" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
-                      <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="{DynamicResource Set_CheckNow}" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Set_WinCount}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetWinCount" Text="2"/>
                       </StackPanel>
-                      <!-- v0.06: right-side Features card — the tab used to
-                           end halfway across the page with empty space. -->
-                      <Border Grid.Column="1" CornerRadius="12" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="7,0,0,0">
-                        <StackPanel>
-                          <TextBlock Text="{DynamicResource Set_AboutFeatures}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,12"/>
-                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat1}"/></TextBlock>
-                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat2}"/></TextBlock>
-                          <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat3}"/></TextBlock>
-                          <TextBlock TextWrapping="Wrap"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat4}"/></TextBlock>
-                        </StackPanel>
-                      </Border>
                     </Grid>
-                  </TabItem>
-                </TabControl>
+                    <TextBlock Text="{DynamicResource Set_Timeout}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetTimeout" Text="60"/>
+                    </StackPanel>
+                    <!-- v0.06: right-side Data card — the tab used to end
+                         halfway across the page with empty space. -->
+                    <Border Grid.Column="1" CornerRadius="12" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="7,0,0,0">
+                      <StackPanel>
+                        <TextBlock Text="{DynamicResource Set_DataTitle}" FontWeight="SemiBold" FontSize="16" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                        <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataAccounts}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataAccountsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
+                        <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataLogsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
+                        <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataFolder}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataFolderText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/></Grid>
+                        <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataExt}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataExtText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                </Grid>
+                <Grid x:Name="SettingsTabBrowser" Visibility="Collapsed">
+                  <StackPanel Margin="4,14,0,0">
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Br_DefaultMode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultMode"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
+                      </StackPanel>
+                    </Grid>
+                    <CheckBox x:Name="SetSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetClearSessionCheck" Content="{DynamicResource Br_ClearCookies}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <TextBlock Text="{DynamicResource Set_CustomLayout}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Set_Layout}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetLayout"><ComboBoxItem Content="Auto" IsSelected="True"/><ComboBoxItem Content="Side by Side"/><ComboBoxItem Content="Grid 2x2"/><ComboBoxItem Content="Grid 3x2"/><ComboBoxItem Content="Custom"/></ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Set_Screen}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetScreen" Text="0"/>
+                      </StackPanel>
+                    </Grid>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,7,0"><TextBlock Text="{DynamicResource Set_Rows}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutRows" Text="2"/></StackPanel>
+                      <StackPanel Grid.Column="1" Margin="7,0,7,0"><TextBlock Text="{DynamicResource Set_Cols}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLayoutCols" Text="2"/></StackPanel>
+                      <StackPanel Grid.Column="2" Margin="7,0,7,0"><TextBlock Text="{DynamicResource Set_HSpace}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetHSpace" Text="8"/></StackPanel>
+                      <StackPanel Grid.Column="3" Margin="7,0,0,0"><TextBlock Text="{DynamicResource Set_VSpace}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetVSpace" Text="8"/></StackPanel>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource Set_Margin}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><TextBox x:Name="SetMargin" Text="8"/>
+                  </StackPanel>
+                </Grid>
+                <Grid x:Name="SettingsTabEmulator" Visibility="Collapsed">
+                  <StackPanel Margin="4,14,0,0">
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Set_DefaultEmulator}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultEmulator"><ComboBoxItem Content="LDPlayer" IsSelected="True"/><ComboBoxItem Content="MEmu"/><ComboBoxItem Content="Other"/></ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Set_EmuCount}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetEmuCount"><ComboBoxItem Content="1"/><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/></ComboBox>
+                      </StackPanel>
+                    </Grid>
+                    <CheckBox x:Name="SetEmuAutoTile" Content="{DynamicResource Set_EmuAutoTile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetEmuCloseWithTool" Content="{DynamicResource Set_EmuCloseWithTool}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="{DynamicResource Set_EmuNote}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Grid>
+                <Grid x:Name="SettingsTabExport" Visibility="Collapsed">
+                  <StackPanel Margin="4,14,0,0">
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                        <TextBlock Text="{DynamicResource Set_ExportFormat}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetExportFormat"><ComboBoxItem Content="Excel (.xlsx)" IsSelected="True"/><ComboBoxItem Content="Text (.txt)"/></ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                        <TextBlock Text="{DynamicResource Set_ExportFolder}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetExportFolder"/>
+                      </StackPanel>
+                    </Grid>
+                    <CheckBox x:Name="SetAlwaysEncrypted" Content="{DynamicResource Set_AlwaysEncrypted}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetAutoExport" Content="{DynamicResource Set_AutoExport}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <CheckBox x:Name="SetSecureStorage" Content="{DynamicResource Set_SecureStorage}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="{DynamicResource Set_LogRetention}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetLogRetention" Text="30" Margin="0,0,0,12"/>
+                    <TextBlock Text="{DynamicResource Set_Theme}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetTheme"><ComboBoxItem Content="Outlook Automation (Light)" IsSelected="True"/></ComboBox>
+                  </StackPanel>
+                </Grid>
+                <Grid x:Name="SettingsTabAbout" Visibility="Collapsed">
+                  <Grid Margin="4,14,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,7,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                      <Border Width="60" Height="60" CornerRadius="14" Background="{StaticResource BlueBrush}">
+                        <TextBlock Text="O" FontSize="32" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Border>
+                      <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Outlook Automation Tool" FontSize="18" FontWeight="SemiBold"/>
+                        <TextBlock Text="{DynamicResource Hdr_Subtitle}" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutVersion}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="AboutVersionText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutDesign}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutDesignVal}"/></Grid>
+                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutPurpose}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutPurposeVal}"/></Grid>
+                    <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutUpdate}" Foreground="{StaticResource MutedBrush}"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutUpdateVal}" TextWrapping="Wrap"/></Grid>
+                    <TextBlock Text="{DynamicResource Set_UpdatesTitle}" FontSize="16" FontWeight="SemiBold" Margin="0,4,0,0"/>
+                    <CheckBox x:Name="SetCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0"/>
+                    <TextBlock Text="{DynamicResource Set_UpdateInterval}" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
+                    <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="{DynamicResource Set_CheckNow}" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="320"/></StackPanel>
+                    </StackPanel>
+                    <!-- v0.06: right-side Features card — the tab used to
+                         end halfway across the page with empty space. -->
+                    <Border Grid.Column="1" CornerRadius="12" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="7,0,0,0">
+                      <StackPanel>
+                        <TextBlock Text="{DynamicResource Set_AboutFeatures}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,12"/>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat1}"/></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat2}"/></TextBlock>
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat3}"/></TextBlock>
+                        <TextBlock TextWrapping="Wrap"><Run Text="✓  " Foreground="#15803D" FontWeight="Bold"/><Run Text="{DynamicResource Set_AboutFeat4}"/></TextBlock>
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                </Grid>
+                </StackPanel>
               </Border>
               <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,14,0,0" Margin="0,16,0,0">
                 <Grid>

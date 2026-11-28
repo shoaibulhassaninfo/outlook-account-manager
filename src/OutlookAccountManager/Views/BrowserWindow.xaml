@@ -116,7 +116,7 @@
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="14,0,0,0"/>
-            <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
+            <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
         <Border x:Name="FillPill" Grid.Column="5" CornerRadius="999" Padding="9,4" VerticalAlignment="Center" Background="#DCFCE7" Margin="0,0,8,0">

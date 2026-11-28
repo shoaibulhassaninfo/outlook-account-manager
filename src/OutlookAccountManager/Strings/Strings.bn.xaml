@@ -144,6 +144,8 @@
   <system:String x:Key="Bw_EnvFailedUnknown">অজানা ত্রুটি</system:String>
   <system:String x:Key="Bw_EnvProxyHint">এটি আবার হলে, এই অ্যাকাউন্টের সব ব্রাউজার উইন্ডো বন্ধ করে আবার খুলুন।</system:String>
   <system:String x:Key="Bw_ProxyFallbackMsg">প্রক্সি ব্যর্থ হয়েছে — সিস্টেম IP-তে ফিরে যাচ্ছি এবং আবার খুলছি...</system:String>
+  <system:String x:Key="Bw_ProxyRetryMsg">প্রক্সি ধীর — একই প্রক্সি দিয়ে আবার চেষ্টা করছি...</system:String>
+  <system:String x:Key="Bw_ProxyFailedSystem">প্রক্সি ব্যর্থ হয়েছে — সিস্টেম IP</system:String>
   <system:String x:Key="Bw_StepDone">সম্পন্ন — মেইলবক্স খোলা হয়েছে</system:String>
   <system:String x:Key="Bw_StepEmail">ইমেইল পূরণ করা হচ্ছে...</system:String>
   <system:String x:Key="Bw_StepName">নাম পূরণ করা হচ্ছে...</system:String>

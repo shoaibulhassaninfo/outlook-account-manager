@@ -24,7 +24,13 @@
 (function () {
   'use strict';
 
-  var POLL_MS = 2000;
+  // Human-like pacing (v0.13, Task 4): the poll ran on a fixed 2000 ms
+  // cadence — perfectly regular ticks are a machine tell. Each tick now
+  // reschedules itself after a jittered 1.7–2.6 s (the WPF driver
+  // jitters the same way). The engine's own 0.9–2.5 s pause before Next
+  // is unchanged.
+  var POLL_MIN_MS = 1700;
+  var POLL_JITTER_MS = 900;
 
   var fillData = null;      // {email, username, password, firstName, lastName, dob, country, recoveryEmail, originalEmail, lang?}
   var lang = 'en';
@@ -347,20 +353,30 @@
     }
   }
 
+  function scheduleNextTick() {
+    try {
+      // A throwing tick must never kill polling (setInterval survived
+      // one; a chained setTimeout would not) — tick is guarded, and
+      // the next tick is scheduled regardless.
+      pollTimer = setTimeout(function () { if (polling) { try { tick(); } catch (e) {} scheduleNextTick(); } },
+        POLL_MIN_MS + Math.floor(Math.random() * POLL_JITTER_MS));
+    } catch (e) {}
+  }
+
   function startPolling() {
     try {
       if (polling) return;
       polling = true;
       lastStep = '';
       tick(); // run right after load
-      pollTimer = setInterval(tick, POLL_MS);
+      scheduleNextTick();
     } catch (e) {}
   }
 
   function stopPolling() {
     try {
       polling = false;
-      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
     } catch (e) {}
   }
 

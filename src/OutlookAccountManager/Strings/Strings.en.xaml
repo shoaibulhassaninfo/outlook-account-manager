@@ -144,6 +144,8 @@
   <system:String x:Key="Bw_EnvFailedUnknown">unknown error</system:String>
   <system:String x:Key="Bw_EnvProxyHint">If this keeps happening, close every browser window for this account and open it again.</system:String>
   <system:String x:Key="Bw_ProxyFallbackMsg">Proxy failed — falling back to System IP and reloading...</system:String>
+  <system:String x:Key="Bw_ProxyRetryMsg">Proxy is slow — retrying with the same proxy...</system:String>
+  <system:String x:Key="Bw_ProxyFailedSystem">Proxy failed — System IP</system:String>
   <system:String x:Key="Bw_StepDone">Done — mailbox open</system:String>
   <system:String x:Key="Bw_StepEmail">Filling email...</system:String>
   <system:String x:Key="Bw_StepName">Filling name...</system:String>

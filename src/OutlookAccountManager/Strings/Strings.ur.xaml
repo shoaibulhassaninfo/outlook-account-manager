@@ -144,6 +144,8 @@
   <system:String x:Key="Bw_EnvFailedUnknown">wajah pata nahi</system:String>
   <system:String x:Key="Bw_EnvProxyHint">Agar ye dobara ho to is account ki saari browser windows band karke dobara kholo.</system:String>
   <system:String x:Key="Bw_ProxyFallbackMsg">Proxy fail ho gayi — System IP par wapas ja kar dobara khol raha hoon...</system:String>
+  <system:String x:Key="Bw_ProxyRetryMsg">Proxy slow hai — usi proxy se dobara try kar raha hoon...</system:String>
+  <system:String x:Key="Bw_ProxyFailedSystem">Proxy fail ho gayi — System IP</system:String>
   <system:String x:Key="Bw_StepDone">Ho gaya — mailbox khul gaya</system:String>
   <system:String x:Key="Bw_StepEmail">Email bhar rahe hain...</system:String>
   <system:String x:Key="Bw_StepName">Naam bhar rahe hain...</system:String>

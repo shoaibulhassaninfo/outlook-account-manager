@@ -224,6 +224,30 @@
         <Setter Property="Padding" Value="12,0"/>
         <Setter Property="FontSize" Value="14.5"/>
         <Setter Property="FontWeight" Value="Normal"/>
+        <!-- v0.13 (Task 1) — SIDEBAR REBUILD. Root cause, measured on
+             Shoaib's 0.12 screenshot (icons STILL centred): the implicit
+             default Button template (above) hardcodes its ContentPresenter
+             HorizontalAlignment="Center" and never TemplateBinds
+             HorizontalContentAlignment — so this style's Stretch setter
+             was silently ignored and every nav row rendered as a centred
+             block (icon x tracked label length, 8/8 rows fit a centred
+             model). NavButton now owns its template: Border TemplateBinds
+             Background/BorderBrush/BorderThickness/Padding (so the
+             IsMouseOver/IsPressed triggers AND ShowPage's direct
+             b.Background active-state setting keep working) and the
+             ContentPresenter is EXPLICITLY Left — anchoring is fixed by
+             construction, no per-row Width hacks, no RenderTransform.
+             Inner Grid 20/11/* + baked icon paths unchanged. -->
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SidebarHoverBrush}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#1E4A7A"/></Trigger>
@@ -315,7 +339,7 @@
       </Style>
       <!-- Quick Access tile on the Dashboard: white card, content centered -->
       <Style x:Key="TileButton" TargetType="Button">
-        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="Background" Value="#FBFDFF"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
@@ -734,7 +758,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="RadioButton">
-              <StackPanel Orientation="Horizontal">
+              <StackPanel Orientation="Horizontal" Background="{TemplateBinding Background}">
                 <Grid Width="17" Height="17">
                   <Ellipse x:Name="Outer" Fill="#FFFFFF" Stroke="{StaticResource InputBorderBrush}" StrokeThickness="1"/>
                   <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{StaticResource AmberBrush}" Visibility="Collapsed"/>
@@ -794,6 +818,51 @@
             </ControlTemplate>
           </Setter.Value>
         </Setter>
+      </Style>
+
+      <!-- ============ Settings sub-tab pill button (v0.13 Task 2) ============
+           Replaces the TabControl header (removed — TabControl's template
+           renders its header with a hardcoded TabPanel, so the 0.11
+           UniformGrid ItemsPanel only ever sized the CONTENT area and the
+           5 pills stayed bunched left). These are plain Buttons in a
+           UniformGrid 1x5 strip (MainWindow.xaml), switched by
+           ShowSettingsTab in code-behind. Pill look = the old TabItem
+           pill: CornerRadius 19, Padding 14,8, Margin 3,0, FontSize 13.5
+           SemiBold. Height is Auto + MinHeight 38 (NOT fixed 38): at the
+           980px MinWidth the longest label ("Export aur Security") wraps
+           to two lines instead of clipping, and the UniformGrid row keeps
+           all five pills the same height. Active state is set in
+           code-behind (Background #0F6CBD + white text, local values);
+           inactive buttons ClearValue their Background/Foreground so the
+           IsMouseOver hover trigger below actually applies. Active pill
+           is the SAME SIZE as the others — only blue, never sunk: no
+           trigger here changes Padding/Margin/FontSize/Height/Width. -->
+      <Style x:Key="SettingsTabButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="Margin" Value="3,0"/>
+        <Setter Property="Height" Value="Auto"/>
+        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="19" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="#DCE6F2"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+        </Style.Triggers>
       </Style>
 
       <!-- ============ ProgressBar ============ -->

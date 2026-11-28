@@ -144,6 +144,8 @@
   <system:String x:Key="Bw_EnvFailedUnknown">error desconocido</system:String>
   <system:String x:Key="Bw_EnvProxyHint">Si vuelve a ocurrir, cierra todas las ventanas del navegador de esta cuenta y vuelve a abrirla.</system:String>
   <system:String x:Key="Bw_ProxyFallbackMsg">El proxy falló — volviendo a la IP del sistema y recargando...</system:String>
+  <system:String x:Key="Bw_ProxyRetryMsg">El proxy es lento — reintentando con el mismo proxy...</system:String>
+  <system:String x:Key="Bw_ProxyFailedSystem">Proxy fallido — IP del sistema</system:String>
   <system:String x:Key="Bw_StepDone">Hecho: buzón abierto</system:String>
   <system:String x:Key="Bw_StepEmail">Rellenando el correo...</system:String>
   <system:String x:Key="Bw_StepName">Rellenando el nombre...</system:String>

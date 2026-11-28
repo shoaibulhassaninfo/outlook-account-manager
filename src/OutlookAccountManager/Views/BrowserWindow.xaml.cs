@@ -46,14 +46,23 @@ public sealed class FillBlockedEventArgs : EventArgs
 // ENGINE (v0.06, verified): WebView2 IS Microsoft Edge (Chromium) —
 // the same Chromium engine Chrome uses. There is no separate "Chrome
 // engine" to embed (Google ships no embeddable WebView; CEF would be a
-// second, huge dependency for zero gain). WebView2's default
-// user-agent is already Edge-on-Windows, so Microsoft's pages treat
-// it like Edge — no user-agent override is set.
+// second, huge dependency for zero gain).
+//
+// USER-AGENT (v0.13, Task 4): the old code set NO override, trusting
+// WebView2's default UA — but the default is whatever the PC's
+// WebView2 runtime ships (an old major, and its client-hints brand can
+// read as an embedded browser), so Microsoft's pages may still treat
+// the window as embedded. Every tab now pins an explicit standard
+// desktop Edge UA (see DesktopEdgeUserAgent) right after init —
+// standalone + Create mini windows share this path, so both get it.
+// Engine unchanged (0.06 decision). NOTE: setting UserAgent may clear
+// the Sec-CH-UA-* client-hints headers (WebView2 docs) — accepted:
+// the UA string is the signal sites check most.
 //
 // AUTO-FILL ENGINE (v0.04): Microsoft's signup is a multi-step SPA — the
 // steps change by DOM swap, NOT navigation, so NavigationCompleted alone
 // can never fill past the first step (that is why 0.03 stopped after the
-// email). A 2-second poll runs the step-aware script instead: it fills
+// email). A ~2-second poll (jittered 1.7–2.6 s per tick, v0.13 Task 4 — a
 // the CURRENT step's fields, verifies each value stuck (read-back), then
 // auto-clicks that step's Next — email -> password -> first/last name ->
 // date of birth -> done. It PAUSES only at CAPTCHA / phone / OTP (amber
@@ -85,6 +94,16 @@ public partial class BrowserWindow : Window
     // the first page fails outright, the environment is recreated WITHOUT
     // the proxy and the page reloads, so the browser is never left broken.
     private bool _proxyFallbackDone;
+    // Proxy retry-before-fallback (v0.13, Task 3): the v0.09 fallback
+    // dropped the proxy on the FIRST failed navigation — ANY blip (a
+    // slow proxy, N bulk windows hitting one proxy at the same instant,
+    // the heavy signup page) turned the window into "System IP" for
+    // good. The retry flag below gives the proxy ONE reload first.
+    private bool _proxyRetryDone;
+    // The proxy failed twice and the window fell back to System IP —
+    // the proxy label shows this permanently (never a plain "System
+    // IP" that hides why the proxy is gone).
+    private bool _proxyFailed;
     private bool _anyNavSucceeded;
     // WebView2 env creation (Task 8): the last init failure reason, shown
     // instead of a crash when a WebView2 call finds nothing initialized.
@@ -156,6 +175,9 @@ public partial class BrowserWindow : Window
         AddTab(startUrl);
         if (_fill != null)
         {
+            // v0.13 (Task 4): the interval is re-jittered after every
+            // tick (see RunFillTickAsync) — a fixed 2.0 s cadence is a
+            // machine tell. Starts at 2 s; the first tick re-rolls it.
             _fillTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _fillTimer.Tick += async (_, _) => await RunFillTickAsync();
             _fillTimer.Start();
@@ -267,6 +289,7 @@ public partial class BrowserWindow : Window
             try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
             catch (Exception ex) { _envError = ex.Message; }
         }
+        ApplyDesktopUserAgent(wv);
         if (wv.CoreWebView2 == null)
         {
             if (!string.IsNullOrEmpty(_envError)) SetStatus(L.T("Bw_EnvFailedFmt", _envError));
@@ -350,6 +373,30 @@ public partial class BrowserWindow : Window
         }
     }
 
+    // Standard desktop Edge UA (v0.13, Task 4) — pinned 2026-11-28
+    // (Edge 158 stable; frozen ".0.0.0" form, so only the major
+    // matters — bump the major when Edge stable moves on). The string
+    // is exactly what desktop Edge on Windows sends; the WebView2
+    // default was left unset before, so the runtime's version — and
+    // its embedded-browser client-hints brand — leaked through.
+    private const string DesktopEdgeUserAgent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+
+    // Pins the desktop Edge UA on an initialized WebView2. No-op when
+    // init failed (CoreWebView2 null) and never throws — a UA failure
+    // must never break the window. Called after EVERY successful
+    // EnsureCoreWebView2Async (new tab, proxy-fallback recreate, lazy
+    // init), so standalone + Create mini windows all get it.
+    private static void ApplyDesktopUserAgent(WebView2 wv)
+    {
+        try
+        {
+            if (wv.CoreWebView2 != null)
+                wv.CoreWebView2.Settings.UserAgent = DesktopEdgeUserAgent;
+        }
+        catch { }
+    }
+
     private void AttachWebViewHandlers(TabView tab, WebView2 wv)
     {
         wv.CoreWebView2.NavigationStarting += (_, _) =>
@@ -367,22 +414,52 @@ public partial class BrowserWindow : Window
                 tab.TitleText.Text = string.IsNullOrWhiteSpace(wv.CoreWebView2.DocumentTitle) ? "Outlook" : wv.CoreWebView2.DocumentTitle;
             }
             if (e.IsSuccess) { _anyNavSucceeded = true; }
-            else if (!_anyNavSucceeded && !_proxyFallbackDone && !string.IsNullOrEmpty(_proxyArg)
+            else if (!_anyNavSucceeded && !string.IsNullOrEmpty(_proxyArg)
                 && e.WebErrorStatus != Microsoft.Web.WebView2.Core.CoreWebView2WebErrorStatus.OperationCanceled
                 && !IsCertificateError(e.WebErrorStatus))
             {
-                // Proxy auto-fallback (v0.09, Task 7c): the window opened
-                // WITH a proxy and the FIRST navigation failed outright —
-                // the proxy is the prime suspect (incl. the
-                // ERR_NO_SUPPORTED_PROXIES case). Recreate the environment
-                // WITHOUT the proxy and reload once, so the browser is
-                // never left broken. Certificate errors and user cancels
-                // are NOT proxy evidence, so they never trigger this.
-                _proxyFallbackDone = true;
-                var failedUrl = wv.Source.ToString();
-                SetStatus(L.T("Bw_ProxyFallbackMsg"));
-                await RecreateTabWithoutProxyAsync(tab, failedUrl);
-                return;
+                // Proxy first-navigation failure (v0.09 fallback, fixed
+                // v0.13 Task 3): the OLD code dropped the proxy on the
+                // FIRST failed navigation — any blip (a slow proxy, N
+                // bulk windows hitting one proxy at the same instant,
+                // the heavy signup page) turned the window into
+                // "System IP" for good, and the fallback message was
+                // transient (the fill tick overwrote the status), so the
+                // user only ever saw "System IP". Now: RETRY ONCE with
+                // the SAME proxy first (after a short pause, so a slow
+                // proxy can answer); only if the retry ALSO fails is the
+                // proxy dropped (recreate clean + reload), and the proxy
+                // label then permanently shows the failed state instead
+                // of a plain "System IP". Certificate errors and user
+                // cancels are NOT proxy evidence, so they never trigger
+                // this. (WebView2's error enum has no proxy-specific
+                // member — CannotConnect/Timeout/etc. can all be the
+                // proxy — so the retry, not an error classifier, is
+                // what separates a transient blip from a dead proxy.)
+                if (!_proxyRetryDone)
+                {
+                    _proxyRetryDone = true;
+                    SetStatus(L.T("Bw_ProxyRetryMsg"));
+                    try
+                    {
+                        await Task.Delay(1500);
+                        // The window may have closed during the pause —
+                        // never reload an uninitialized/disposed view
+                        // (also satisfies the check-webview2 init guard).
+                        if (wv.CoreWebView2 == null) return;
+                        if (!_anyNavSucceeded && !_proxyFallbackDone) wv.Reload();
+                    }
+                    catch { }
+                    return;
+                }
+                if (!_proxyFallbackDone)
+                {
+                    _proxyFallbackDone = true;
+                    var failedUrl = wv.Source.ToString();
+                    SetStatus(L.T("Bw_ProxyFallbackMsg"));
+                    await RecreateTabWithoutProxyAsync(tab, failedUrl);
+                    return;
+                }
             }
             await RunFillTickAsync();
         };
@@ -439,6 +516,7 @@ public partial class BrowserWindow : Window
     // the failed URL once.
     private async Task RecreateTabWithoutProxyAsync(TabView tab, string url)
     {
+        _proxyFailed = true;
         _proxyArg = null; _proxyUser = null; _proxyPass = null; _proxyCountry = null;
         UpdateProxyLabel();
         try { tab.View.Dispose(); } catch { }
@@ -455,6 +533,7 @@ public partial class BrowserWindow : Window
             try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
             catch (Exception ex) { _envError = ex.Message; }
         }
+        ApplyDesktopUserAgent(wv);
         if (wv.CoreWebView2 == null)
         {
             if (!string.IsNullOrEmpty(_envError)) SetStatus(L.T("Bw_EnvFailedFmt", _envError));
@@ -505,6 +584,7 @@ public partial class BrowserWindow : Window
         try { await wv.EnsureCoreWebView2Async(_sharedEnv); }
         catch (Exception ex) { _envError = ex.Message; ShowInitFailed(); return false; }
         if (wv.CoreWebView2 == null) { ShowInitFailed(); return false; }
+        ApplyDesktopUserAgent(wv);
         return true;
     }
 
@@ -588,6 +668,14 @@ public partial class BrowserWindow : Window
     private void UpdateProxyLabel()
     {
         if (ProxyLabel == null) return;
+        // v0.13 (Task 3): a proxy that failed twice is shown as FAILED,
+        // never as a plain "System IP" — the user must see WHY the proxy
+        // is gone (the old label hid the fallback completely).
+        if (_proxyFailed)
+        {
+            ProxyLabel.Text = L.T("Bw_ProxyFailedSystem");
+            return;
+        }
         ProxyLabel.Text = string.IsNullOrEmpty(_proxyArg)
             ? L.T("Bw_ProxySystem")
             : L.T("Bw_ProxyActiveFmt", _proxyArg) + (string.IsNullOrEmpty(_proxyCountry) ? "" : " (" + _proxyCountry + ")");
@@ -835,7 +923,19 @@ public partial class BrowserWindow : Window
         {
             // Auto-fill must never break the browser window.
         }
-        finally { _filling = false; }
+        finally
+        {
+            _filling = false;
+            // Human-like pacing (v0.13, Task 4): the fill timer ran on a
+            // fixed 2.0 s cadence — perfectly regular ticks are a machine
+            // tell. Re-roll the interval to 1.7–2.6 s after every tick
+            // (the extension driver jitters the same way). The engine's
+            // own 0.9–2.5 s pause before Next is unchanged.
+            if (_fillTimer != null && !_fillDone)
+            {
+                try { _fillTimer.Interval = TimeSpan.FromMilliseconds(1700 + Random.Shared.Next(0, 900)); } catch { }
+            }
+        }
     }
 
     private int TotalSteps() => !string.IsNullOrEmpty(_fill?.FirstName) || !string.IsNullOrEmpty(_fill?.LastName) ? 6 : 2;

@@ -18,7 +18,9 @@
 #     _failedUpdateVersions set, UpdateWindow reports failures via
 #     onFailed, and the already-installed check (lv <= cv) is present.
 #  6. UpdateWindow X-close counts as Later (Closed handler calls
-#     MarkLaterHandled) so the timer cannot re-prompt the same version.
+#     MarkLaterHandled) so the dismiss is recorded — v0.13 (Task 6):
+#     the record is an audit trail only; a dismiss NEVER throttles a
+#     re-prompt of a pending update (see check-updater-reprompt.ps1).
 #  7. (v0.12, 407 fix) CreateDownloadClient sets WebProxy.Credentials
 #     (new NetworkCredential) when a proxy user is supplied — .NET ignores
 #     userinfo in a proxy URI, so without Credentials EVERY download

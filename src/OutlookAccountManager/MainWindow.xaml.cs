@@ -205,6 +205,41 @@ public partial class MainWindow : Window
     }
     private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((System.Windows.Controls.Button)s).Tag);
 
+    // v0.13 (Task 2) — Settings sub-tabs, modelled on ShowPage. The old
+    // TabControl is gone (its header TabPanel ignored ItemsPanel, so the
+    // 5 pills stayed bunched left); 5 pill Buttons in a UniformGrid 1x5
+    // strip switch 5 content Grids. Active pill = #0F6CBD + white text,
+    // SAME SIZE as the others — only the colours change. Inactive pills
+    // ClearValue Background/Foreground (back to the style defaults) so
+    // the SettingsTabButton hover trigger still applies; the active pill
+    // keeps its local blue (hover is not needed on the active pill).
+    private void ShowSettingsTab(int index)
+    {
+        if (SetTabGeneralBtn == null || SettingsTabGeneral == null) return;
+        var buttons = new[] { SetTabGeneralBtn, SetTabBrowserBtn, SetTabEmulatorBtn, SetTabExportBtn, SetTabAboutBtn };
+        var panels = new[] { SettingsTabGeneral, SettingsTabBrowser, SettingsTabEmulator, SettingsTabExport, SettingsTabAbout };
+        if (index < 0 || index >= buttons.Length) index = 0;
+        for (var i = 0; i < buttons.Length; i++)
+        {
+            var active = i == index;
+            panels[i].Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            if (active)
+            {
+                buttons[i].Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x6C, 0xBD));
+                buttons[i].Foreground = System.Windows.Media.Brushes.White;
+            }
+            else
+            {
+                buttons[i].ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+                buttons[i].ClearValue(System.Windows.Controls.Button.ForegroundProperty);
+            }
+        }
+    }
+    private void SettingsTabBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (s is System.Windows.Controls.Button b && int.TryParse((string)b.Tag, out var i)) ShowSettingsTab(i);
+    }
+
     // v0.07 (Task 4) — scroll chaining. A DataGrid's internal
     // ScrollViewer swallows the mouse wheel even when it cannot scroll
     // any further, so the page feels stuck after a small scroll. The
@@ -2809,7 +2844,7 @@ public partial class MainWindow : Window
 
     // ---------- Dashboard quick actions ----------
     private void HeaderSettingsBtn_Click(object s, RoutedEventArgs e) => ShowPage("Settings");
-    private void HeaderAboutBtn_Click(object s, RoutedEventArgs e) { ShowPage("Settings"); SettingsTabs.SelectedIndex = 4; }
+    private void HeaderAboutBtn_Click(object s, RoutedEventArgs e) { ShowPage("Settings"); ShowSettingsTab(4); }
     private void DashSearchBox_TextChanged(object s, TextChangedEventArgs e)
     {
         if (!_initialized) return;
@@ -2891,17 +2926,34 @@ public partial class MainWindow : Window
         var interval = TimeSpan.FromHours(Math.Clamp(s.UpdateCheckIntervalHours, 1, 24));
         if (!force)
         {
-            // Polite: never check more often than the interval, and never
-            // re-prompt within the interval after the user said "Baad Mein".
+            // v0.13 (Task 6): the throttle is ONLY for a genuinely
+            // up-to-date result. LastUpdateCheckUtc is stamped ONLY
+            // when a check finds NO update (see below) — a check that
+            // FOUND an update the user has not installed yet never
+            // throttles. Dismissing ("Baad Mein" / X) only records
+            // LastUpdateReminderUtc — it NEVER suppresses a re-prompt:
+            // a dismissed update is still pending, so the next startup
+            // / timer check runs fresh and prompts again. The old code
+            // stamped the check time on EVERY check and throttled on
+            // the reminder too, so after one dismiss the app stayed
+            // silent for 6h as if "already checked" — while the update
+            // was never installed.
             if (s.LastUpdateCheckUtc != default && DateTime.UtcNow - s.LastUpdateCheckUtc < interval) return;
-            if (s.LastUpdateReminderUtc != default && DateTime.UtcNow - s.LastUpdateReminderUtc < interval) return;
         }
         _updateCheckRunning = true;
         try
         {
             var info = await _updates.CheckForUpdateAsync();
-            s.LastUpdateCheckUtc = DateTime.UtcNow;
-            try { _settings.Save(); } catch { }
+            // v0.13 (Task 6): stamp the "checked" time ONLY when this
+            // check found no update — that is the only case the
+            // throttle may silence ("already checked" is only true
+            // when up-to-date). A pending update leaves the stamp
+            // alone, so the next check runs fresh and prompts again.
+            if (!info.Available)
+            {
+                s.LastUpdateCheckUtc = DateTime.UtcNow;
+                try { _settings.Save(); } catch { }
+            }
             _logs.Log("Application Started", info.Available ? "Update available: v" + info.LatestVersion + "." : "Update check: no new version.");
             if (info.Available)
             {
@@ -2916,8 +2968,16 @@ public partial class MainWindow : Window
                 {
                     _logs.Log("Update", "Update v" + info.LatestVersion + " is not newer than installed " + AppVersion.Current + " — no prompt.");
                 }
-                else if (_failedUpdateVersions.Contains(info.LatestVersion))
+                else if (!force && _failedUpdateVersions.Contains(info.LatestVersion))
                 {
+                    // v0.13 (Task 6): a FAILED download is still not
+                    // re-prompted by AUTOMATIC checks in this session
+                    // (no failed-popup loop) — but a MANUAL check is the
+                    // user asking to try again, so it bypasses this
+                    // suppression and shows the popup. Dismissed
+                    // ("Baad Mein" / X) is NOT failed: dismissing never
+                    // adds the version here, so a dismissed update
+                    // always re-prompts. Failed ≠ dismissed.
                     _logs.Log("Update", "Update v" + info.LatestVersion + " failed earlier this session — not re-prompting.");
                 }
                 else
