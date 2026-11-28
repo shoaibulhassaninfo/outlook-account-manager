@@ -76,81 +76,103 @@
                  Builtin (0,0), Emulator (0,0), Export (0,0),
                  Logs (-1,0), Settings (-1.34,+0.04). If a path ever
                  changes, re-run scripts/measure-nav-ink.py and update the
-                 transforms — check-nav-ink.ps1 fails the gate otherwise. -->
+                 transforms — check-nav-ink.ps1 fails the gate otherwise.
+                 v0.11 — WHY 0.10 STILL FAILED (measured on Shoaib's 0.10
+                 screenshot, 224x507 crop): centres were 11/11 at 12.00,
+                 yet the rows STILL looked aage-peeche. Pixel measurement:
+                 text left edges 72-82px (10px spread), icon ink left
+                 edges 38-51px (13px spread). The eye reads LEFT EDGES,
+                 not centres: a narrow glyph (Create, raw ink 12..21)
+                 centred next to a wide one (Browser, raw 2..22) leaves
+                 their left edges 5+ units apart. New rule: translate
+                 EVERY Path so its rendered ink x_min is 0.00
+                 (dx = -raw_x_min; script prints the exact value in its
+                 dx_for_xmin0 column). Centres now differ by design
+                 (Create 4.50, Browser 10.00) — that is intended. Y stays
+                 centred at 12.00 (dy unchanged). After-fix table (all
+                 x_min 0.00): Dashboard (-3,-0.5), Accounts (-4,+0.5),
+                 Add (-3.8,0), Create (-12,+0.5), Multi (-3,0),
+                 Browser (-2,0), Builtin (-3,0), Emulator (-5,0),
+                 Export (-3.1,0), Logs (-5.2,0), Settings (-4.69,+0.04).
+                 Export icon also changed: its path is line-art, Fill
+                 rendered it as a single dash — now Stroke 1.8, Fill
+                 Transparent (like Logs). If a path ever changes, re-run
+                 scripts/measure-nav-ink.py and update the transforms —
+                 check-nav-ink.ps1 fails the gate otherwise. -->
             <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="0" Y="-0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-3" Y="-0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M4 4h16v3H4zm0 6h16v3H4zm0 6h10v3H4z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="0" Y="0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M4 4h16v3H4zm0 6h16v3H4zm0 6h10v3H4z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-4" Y="0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 5v14M5 12h14" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="2.4"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 5v14M5 12h14" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="2.4"><Path.RenderTransform><TranslateTransform X="-3.8" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm5 9v-1a5 5 0 0 0-5-5h-1a7 7 0 0 1-2-1.2V15a3 3 0 0 1 3 3h5z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-4.5" Y="0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm5 9v-1a5 5 0 0 0-5-5h-1a7 7 0 0 1-2-1.2V15a3 3 0 0 1 3 3h5z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-12" Y="0.5"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 4h8v7H3zm10 0h8v7h-8zM3 13h8v7H3zm10 0h8v7h-8z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 4h8v7H3zm10 0h8v7h-8zM3 13h8v7H3zm10 0h8v7h-8z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-3" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7 6H13a15 15 0 0 0-1.3-3.3A8 8 0 0 1 19 8zM11 4.7A15 15 0 0 0 9.7 8H4a8 8 0 0 1 7-3.3zM4 10h5.5c-.1 1.3-.1 2.7 0 4H4a8 8 0 0 1 0-4zm1 6h5.3A15 15 0 0 0 12 19.3 8 8 0 0 1 5 16zm9.5 0H20a8 8 0 0 1-7 3.3c.8-1 1.3-2.1 1.5-3.3zm.2-2c.1-1.3.1-2.7 0-4H20a8 8 0 0 1 0 4h-5.3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7 6H13a15 15 0 0 0-1.3-3.3A8 8 0 0 1 19 8zM11 4.7A15 15 0 0 0 9.7 8H4a8 8 0 0 1 7-3.3zM4 10h5.5c-.1 1.3-.1 2.7 0 4H4a8 8 0 0 1 0-4zm1 6h5.3A15 15 0 0 0 12 19.3 8 8 0 0 1 5 16zm9.5 0H20a8 8 0 0 1-7 3.3c.8-1 1.3-2.1 1.5-3.3zm.2-2c.1-1.3.1-2.7 0-4H20a8 8 0 0 1 0 4h-5.3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-2" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm2 2v12h14V7zm2.5 1.5h6v2h-6zm0 3.5h9v2h-9z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm2 2v12h14V7zm2.5 1.5h6v2h-6zm0 3.5h9v2h-9z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-3" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm6 17a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm6 17a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-5" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 3v10m0 0l-4-4m4 4l4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M12 3v10m0 0l-4-4m4 4l4-4M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.8"><Path.RenderTransform><TranslateTransform X="-3.1" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h9l5 5v15H6zM9 8h6M9 12h7M9 16h7" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.6"><Path.RenderTransform><TranslateTransform X="-1" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M6 2h9l5 5v15H6zM9 8h6M9 12h7M9 16h7" Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.6"><Path.RenderTransform><TranslateTransform X="-5.2" Y="0"/></Path.RenderTransform></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-1.34" Y="0.04"/></Path.RenderTransform><Path.Data><PathGeometry Figures="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4a9 9 0 0 1-.1 1.5l2 1.6-2 3.4-2.4-1a9 9 0 0 1-2.6 1.5L15.5 22h-4l-.4-3a9 9 0 0 1-2.6-1.5l-2.4 1-2-3.4 2-1.6A9 9 0 0 1 6 12c0-.5 0-1 .1-1.5l-2-1.6 2-3.4 2.4 1a9 9 0 0 1 2.6-1.5L11.5 2h4l.4 3a9 9 0 0 1 2.6 1.5l2.4-1 2 3.4-2 1.6c.1.5.1 1 .1 1.5z"><PathGeometry.Transform><TransformGroup><TranslateTransform X="1" Y="1"/><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></TransformGroup></PathGeometry.Transform></PathGeometry></Path.Data></Path></Canvas></Viewbox>
+                <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"><Path.RenderTransform><TranslateTransform X="-4.69" Y="0.04"/></Path.RenderTransform><Path.Data><PathGeometry Figures="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4a9 9 0 0 1-.1 1.5l2 1.6-2 3.4-2.4-1a9 9 0 0 1-2.6 1.5L15.5 22h-4l-.4-3a9 9 0 0 1-2.6-1.5l-2.4 1-2-3.4 2-1.6A9 9 0 0 1 6 12c0-.5 0-1 .1-1.5l-2-1.6 2-3.4 2.4 1a9 9 0 0 1 2.6-1.5L11.5 2h4l.4 3a9 9 0 0 1 2.6 1.5l2.4-1 2 3.4-2 1.6c.1.5.1 1 .1 1.5z"><PathGeometry.Transform><TransformGroup><TranslateTransform X="1" Y="1"/><ScaleTransform ScaleX="0.92" ScaleY="0.92"/></TransformGroup></PathGeometry.Transform></PathGeometry></Path.Data></Path></Canvas></Viewbox>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
@@ -265,7 +287,7 @@
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <TextBlock Text="{DynamicResource Dash_AccountsTitle}" Style="{StaticResource CardTitle}" VerticalAlignment="Center"/>
-                      <Border Grid.Column="1" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="220" Height="38">
+                      <Border Grid.Column="1" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="320" Height="38">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                           <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -391,10 +413,11 @@
                     <RadioButton x:Name="DashExportText" Content="{DynamicResource Dash_ExpText}" Margin="0,0,0,4"/>
                     <TextBlock Text="{DynamicResource Dash_ExpTextSub}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="24,0,0,12"/>
                     <TextBlock Text="{DynamicResource Dash_ExpLoc}" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-                      <TextBox x:Name="DashExportFolder" Width="200"/>
-                      <Button Content="📁" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="DashBrowseBtn_Click"/>
-                    </StackPanel>
+                    <Grid Margin="0,0,0,14">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <TextBox x:Name="DashExportFolder"/>
+                      <Button Grid.Column="1" Content="📁" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="DashBrowseBtn_Click"/>
+                    </Grid>
                     <Button Content="{DynamicResource Dash_ExpNow}" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashExportBtn_Click"/>
                   </StackPanel>
                 </Border>
@@ -427,7 +450,7 @@
                 <StackPanel>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" Margin="0,0,8,0">
+                    <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" MaxWidth="320" Margin="0,0,8,0">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -636,17 +659,17 @@
                       <TextBlock Text="{DynamicResource Cr_FlowTitle}" FontWeight="SemiBold" FontSize="13" Foreground="#0B2A5B" Margin="0,0,0,6"/>
                       <TextBlock Text="{DynamicResource Cr_FlowIntro}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,10"/>
                       <WrapPanel>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                        <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                         <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                        <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                        <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                       </WrapPanel>
                     </StackPanel>
                   </Border>
@@ -1030,7 +1053,7 @@
                   </Grid>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                    <StackPanel Grid.Column="0" Margin="0,0,6,0">
                       <TextBlock Text="{DynamicResource Br_ExtDesc}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Microsoft Edge" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtEdgeStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Google Chrome" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtChromeStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
@@ -1042,7 +1065,7 @@
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Br_ExtVersion}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtVersionText" Grid.Column="1" Text="—" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Button x:Name="ExtRegisterBtn" Content="{DynamicResource Br_ExtRegister}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="ExtRegisterBtn_Click"/>
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Margin="14,0,0,0">
+                    <StackPanel Grid.Column="1" Margin="6,0,0,0">
                       <TextBlock Text="{DynamicResource Br_ExtStepsTitle}" Style="{StaticResource FieldLabel}"/>
                       <TextBlock Text="{DynamicResource Br_ExtStep1}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                       <TextBlock Text="{DynamicResource Br_ExtStep2}" TextWrapping="Wrap" Margin="0,0,0,4"/>
@@ -1077,17 +1100,17 @@
                   </Border>
                   <TextBlock Text="{DynamicResource Br_FlowTitle}" FontWeight="SemiBold" FontSize="13" Foreground="#0B2A5B" Margin="0,0,0,8"/>
                   <WrapPanel>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Email}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Name}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Next}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
+                    <Border CornerRadius="14" Background="#EAF3FF" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Dob}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource BlueBrush}"/></Border>
                     <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,4,4" Foreground="{StaticResource MutedBrush}"/>
-                    <Border CornerRadius="8" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
+                    <Border CornerRadius="14" Background="{StaticResource TintOrangeBrush}" Padding="8,4" Margin="0,0,4,4"><TextBlock Text="{DynamicResource Flow_Captcha}" FontSize="12.8" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/></Border>
                   </WrapPanel>
                 </StackPanel>
               </Border>
@@ -1107,11 +1130,11 @@
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}">
-                <StackPanel HorizontalAlignment="Center" Margin="0,24,0,24">
-                  <Border Width="64" Height="64" CornerRadius="16" Background="{StaticResource TintBlueBrush}" HorizontalAlignment="Center">
-                    <TextBlock Text="📱" FontFamily="Segoe UI Emoji" FontSize="30" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <StackPanel HorizontalAlignment="Center" Margin="0,38,0,38">
+                  <Border Width="96" Height="96" CornerRadius="26" Background="{StaticResource TintBlueBrush}" HorizontalAlignment="Center">
+                    <TextBlock Text="📱" FontFamily="Segoe UI Emoji" FontSize="48" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
-                  <TextBlock Text="{DynamicResource Emu_ComingTitle}" FontSize="20" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,8"/>
+                  <TextBlock Text="{DynamicResource Emu_ComingTitle}" FontSize="22" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,8"/>
                   <TextBlock Text="{DynamicResource Emu_ComingText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460"/>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
                     <Button Content="{DynamicResource Emu_GotoBuiltin}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" Click="EmuGotoBuiltinBtn_Click"/>
@@ -1195,10 +1218,11 @@
                       </StackPanel>
                     </Grid>
                     <TextBlock Text="{DynamicResource Exp_Location}" Style="{StaticResource FieldLabel}"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                      <TextBox x:Name="ExportFolderBox" Width="300"/>
-                      <Button Content="{DynamicResource Exp_Browse}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BrowseExportBtn_Click"/>
-                    </StackPanel>
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <TextBox x:Name="ExportFolderBox"/>
+                      <Button Grid.Column="1" Content="{DynamicResource Exp_Browse}" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BrowseExportBtn_Click"/>
+                    </Grid>
                     <CheckBox x:Name="ExportEncryptedCheck" Content="{DynamicResource Exp_IncludePasswords}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <Button Content="{DynamicResource Exp_Now}" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Height="46" Click="DoExportBtn_Click"/>
                     <TextBlock x:Name="ExportStatusText" Margin="0,12,0,0" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
@@ -1263,7 +1287,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <ComboBox x:Name="LogFilterCombo" Grid.Column="0" Width="170" Margin="0,0,8,0" SelectionChanged="LogFilterCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_FilterAll}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_FilterSuccess}"/><ComboBoxItem Content="{DynamicResource Log_FilterInfo}"/><ComboBoxItem Content="{DynamicResource Log_FilterWarn}"/><ComboBoxItem Content="{DynamicResource Log_FilterError}"/><ComboBoxItem Content="{DynamicResource Log_FilterCreate}"/><ComboBoxItem Content="{DynamicResource Log_FilterExports}"/></ComboBox>
                     <ComboBox x:Name="LogDateCombo" Grid.Column="1" Width="140" Margin="0,0,8,0" SelectionChanged="LogDateCombo_Changed"><ComboBoxItem Content="{DynamicResource Log_DateToday}" IsSelected="True"/><ComboBoxItem Content="{DynamicResource Log_DateYesterday}"/><ComboBoxItem Content="{DynamicResource Log_DateWeek}"/><ComboBoxItem Content="{DynamicResource Log_DateAll}"/></ComboBox>
-                    <Border Grid.Column="2" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" Margin="0,0,8,0">
+                    <Border Grid.Column="2" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Height="38" MaxWidth="320" Margin="0,0,8,0">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
@@ -1360,7 +1384,25 @@
                 </Border>
               </StackPanel>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
+                <!-- v0.11 (Task 2): Shoaib's order — the 5 tabs span the FULL
+                     card width, equal widths. HTML has auto-width pills
+                     (.subtabs flex, gap 6px); his order overrides HTML here.
+                     UniformGrid as the TabPanel gives 1 row x 5 equal
+                     columns; the local TabItem Margin 3,0 keeps the 6px
+                     pill gaps with symmetric 3px outer insets. Pill look
+                     (rounded, blue #0F6CBD active) is the shared TabItem
+                     style in App.xaml — unchanged, as is tab behaviour. -->
                 <TabControl x:Name="SettingsTabs">
+                  <TabControl.Resources>
+                    <Style TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+                      <Setter Property="Margin" Value="3,0"/>
+                    </Style>
+                  </TabControl.Resources>
+                  <TabControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="1" Columns="5"/>
+                    </ItemsPanelTemplate>
+                  </TabControl.ItemsPanel>
                   <TabItem Header="{DynamicResource Set_TabGeneral}">
                     <Grid Margin="4,14,0,0">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -1393,11 +1435,11 @@
                            halfway across the page with empty space. -->
                       <Border Grid.Column="1" CornerRadius="10" Background="#F8FAFC" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Padding="14" VerticalAlignment="Top" Margin="14,0,0,0">
                         <StackPanel>
-                          <TextBlock Text="{DynamicResource Set_DataTitle}" FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12"/>
-                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataAccounts}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataAccountsText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
-                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataLogsText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
-                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataFolder}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataFolderText" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap"/></Grid>
-                          <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataExt}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataExtText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
+                          <TextBlock Text="{DynamicResource Set_DataTitle}" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextBrush}" Margin="0,0,0,12"/>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataAccounts}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataAccountsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataLogsText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
+                          <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataFolder}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataFolderText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/></Grid>
+                          <Grid Margin="0,0,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_DataExt}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="SetDataExtText" Grid.Column="1" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/></Grid>
                         </StackPanel>
                       </Border>
                     </Grid>

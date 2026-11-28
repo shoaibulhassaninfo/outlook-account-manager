@@ -10,6 +10,12 @@
 #    clip content on short screens) — warnings, triaged by hand.
 # 4. Every Click="Handler" in XAML must have a matching method in the
 #    window's .cs file (no dead buttons).
+# 5. (v0.11 Task 3) The TabItem IsSelected trigger must never set
+#    Foreground on the TabItem itself — Foreground inherits into the tab
+#    CONTENT, so every content element without an explicit Foreground
+#    renders white-on-white (the Settings Data card title + values went
+#    invisible on Shoaib's 0.10 screenshot). White belongs on the header
+#    pill only (TargetName="Bd", TextElement.Foreground).
 # Exit code 1 on any error, 0 when clean (warnings do not fail the gate).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot)
@@ -90,6 +96,22 @@ foreach ($file in 'MainWindow.xaml', 'Views/BrowserWindow.xaml', 'Views/UpdateWi
     $h = $m.Groups[1].Value
     if ($cs -notmatch [regex]::Escape($h)) { $errors += "$base : LostFocus handler '$h' has no method in $base.cs" }
   }
+}
+
+# --- Rule 5 (v0.11 Task 3): TabItem IsSelected trigger must not set an
+#     unscoped Foreground (it leaks white into the tab content). ---
+$appRaw = Get-Content -Raw (Join-Path $src 'App.xaml')
+$tiStart = $appRaw.IndexOf('<Style TargetType="TabItem">')
+if ($tiStart -ge 0) {
+  $tiEnd = $appRaw.IndexOf('</Style>', $tiStart)
+  $tiStyle = $appRaw.Substring($tiStart, $tiEnd - $tiStart)
+  foreach ($m in [regex]::Matches($tiStyle, '<Trigger Property="IsSelected"[^>]*>([\s\S]*?)</Trigger>')) {
+    if ($m.Groups[1].Value -match '<Setter Property="Foreground"') {
+      $errors += "App.xaml : TabItem IsSelected trigger sets Foreground on the TabItem — it leaks white into tab content (v0.11 Task 3); scope it to the header (TargetName=Bd, TextElement.Foreground)"
+    }
+  }
+} else {
+  $errors += "App.xaml : TabItem style not found"
 }
 
 if ($warnings.Count -gt 0) {

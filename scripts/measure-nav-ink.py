@@ -1,9 +1,23 @@
 #!/usr/bin/env python3
-"""v0.10 Task 5: measure the RENDERED ink centres of the 11 nav icons
+"""v0.11 Task 1: measure the RENDERED ink LEFT EDGES of the 11 nav icons
 straight from MainWindow.xaml (path data + stroke + RenderTransform).
-Exits 1 unless every icon's ink centre is 12.00 x 12.00 in 24-space
-(10.00px x 10.00px in the 20px Viewbox). Re-run after ANY nav icon
-change and update the RenderTransform shifts to match."""
+
+WHY LEFT EDGES (v0.11, replaces the v0.10 centre rule): 0.10 centred every
+ink CENTRE at 12.00 (PASS 11/11) and the sidebar STILL looked aage-peeche
+on Shoaib's screenshot. Measured on his 0.10 screenshot (224x507 crop):
+text left edges 72-82px (10px spread), icon ink left edges 38-51px (13px
+spread). The buttons all share one Grid template (20/11/*) — the BOXES
+are identical. What differs is where each glyph's ink STARTS inside its
+24-unit box (raw x_min 2..7.5). The eye reads left edges, not centres:
+centring a narrow glyph (Create, raw 12..21) next to a wide one
+(Browser, raw 2..22) leaves their left edges 5+ units apart.
+Fix: translate each Path so its rendered ink x_min is 0.00 for all 11
+(dx_new = dx_old - x_min_rendered). Centres will then differ — that is
+intended. Y stays centred (12.00).
+Exits 1 unless every icon's rendered ink x_min is within 0.60 of 0.00
+(0.50px in the 20px Viewbox) and every ink y centre is 12.00.
+Also prints the dx each icon needs (dx_new = dx - x_min) — apply those
+to the RenderTransforms in MainWindow.xaml, then re-run."""
 import math, re
 def tokenize(d):
     d = d.replace(',', ' ')
@@ -178,7 +192,7 @@ for m in re.finditer(r'x:Name="Nav(Dashboard|Accounts|Add|Create|Multi|Browser|B
     icons[name] = (data, stroke_half, dx, dy)
 
 assert len(icons) == 11, f"expected 11 nav icons, found {len(icons)}: {sorted(icons)}"
-print(f"{'icon':12} {'x_min':>6} {'x_max':>6} {'x_ctr':>6} {'y_min':>6} {'y_max':>6} {'y_ctr':>6}  rendered_cx  rendered_cy")
+print(f"{'icon':12} {'x_min':>6} {'x_max':>6} {'x_ctr':>6} {'y_ctr':>6}  {'dx_now':>6} {'dx_for_xmin0':>12}")
 bad = []
 for name, (d, sh, dx, dy) in icons.items():
     x0, x1, y0, y1 = bounds(d, sh)
@@ -188,11 +202,16 @@ for name, (d, sh, dx, dy) in icons.items():
         y0, y1 = 0.92 * (y0 + 1), 0.92 * (y1 + 1)
     x0, x1, y0, y1 = x0 + dx, x1 + dx, y0 + dy, y1 + dy
     xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
-    print(f"{name:12} {x0:6.2f} {x1:6.2f} {xc:6.2f} {y0:6.2f} {y1:6.2f} {yc:6.2f}  {xc*20/24:6.2f}      {yc*20/24:6.2f}")
-    if abs(xc - 12) > 0.01 or abs(yc - 12) > 0.01:
+    dx_new = dx - x0  # shift that brings this icon's ink left edge to 0.00
+    print(f"{name:12} {x0:6.2f} {x1:6.2f} {xc:6.2f} {yc:6.2f}  {dx:6.2f} {dx_new:12.2f}")
+    if abs(x0) > 0.60 or abs(yc - 12) > 0.05:
         bad.append(name)
 print()
 if bad:
-    print("FAIL: ink not centred (target 12.00, 12.00):", ", ".join(bad))
+    print("FAIL: ink left edge not at 0.00 (tolerance 0.60 = 0.50px rendered)")
+    print("      or ink y centre not 12.00:", ", ".join(bad))
+    print("      Apply the dx_for_xmin0 column above to each Path's")
+    print("      RenderTransform X in MainWindow.xaml, then re-run.")
     sys.exit(1)
-print("PASS: all 11 rendered ink centres are 12.00 x 12.00 (10.00px x 10.00px in the 20px box).")
+print("PASS: all 11 rendered ink left edges are 0.00 (+/-0.60) and")
+print("      all ink y centres are 12.00 — sidebar icons share one left edge.")
