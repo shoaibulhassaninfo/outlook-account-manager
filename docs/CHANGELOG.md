@@ -370,3 +370,5 @@
 - Export .xlsx / .txt to Documents\Outlook Accounts; encrypted (DPAPI) credential export only with explicit confirmation.
 - Automation logs (secrets never logged), resource monitor with warnings, tabbed Settings.
 - Inno Setup installer (closes running app, in-place upgrade), GitHub Actions build + smoke test.
+
+- Release trigger: CI green (run 46151469930), release job via [release] commit.
