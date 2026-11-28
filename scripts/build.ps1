@@ -48,6 +48,14 @@ Compress-Archive -Path (Join-Path $ffStage '*') -DestinationPath $xpi -Force
 if (-not (Test-Path $xpi)) { throw "Firefox .xpi build failed: $xpi not produced" }
 Write-Host "Firefox .xpi OK: $xpi"
 
+# Chrome/Edge .crx (v0.07, Task 5) — for the ExtensionInstallForcelist
+# policy auto-install. Skips gracefully when the private key is not
+# available (CI has no key); the .crx is only built when the key is
+# present. The release job must ALSO upload the .crx + update.xml
+# (workflow edit by the repo owner via the web UI — see
+# extension/README.md).
+.\scripts\build-crx.ps1
+
 # .NET 8.0 Desktop Runtime (x64) — bundled INSIDE the installer so the user
 # never has to download it separately. Downloaded at build time from the
 # official Microsoft builds host (never committed to the repo — 58 MB).

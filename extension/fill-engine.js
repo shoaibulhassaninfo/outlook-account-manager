@@ -1,0 +1,712 @@
+// Outlook Account Manager — SHARED auto-fill engine (v0.07).
+// ONE canonical implementation of Microsoft's signup/login steps, used by
+// BOTH hosts: the extension content script (content.js) AND the built-in
+// browser (WebView2 injects this file and calls the same functions).
+// Any future host (e.g. the emulator, when the user says "live karo")
+// injects this same file — there is never a third copy of the logic.
+//
+// Microsoft's real signup order (this is the flow — nothing is skipped,
+// and NOTHING pauses except verification):
+//   email/username -> Next -> password -> Next -> first+last name -> Next
+//   -> country/region -> DOB -> Next -> (phone / CAPTCHA: PAUSE, the user
+//   does it, Resume continues from the same step).
+//
+// Why the flow used to stop at DOB / name (v0.06 bug): Microsoft's DOB
+// fields are often CUSTOM dropdowns (div/button + listbox), not native
+// <select>s — the old selectors only looked for <select>/input, found
+// nothing, reported step "unknown" and waited forever. This engine
+// detects custom dropdowns too (role=combobox / aria-haspopup=listbox /
+// placeholder buttons) and drives them over two ticks (open, then pick
+// the option). The same treatment covers the country/region step.
+//
+// Username format (v0.07): firstname+lastname (letters/digits only, NO
+// separator) + random digits, e.g. emmawilson05. The taken-retry
+// variants use the same format (digits-only suffixes, no dot/underscore).
+//
+// Signup variant (v0.07): signup.live.com's first screen asks for a FULL
+// email ("someone@example.com") and shows a "Get a new email address"
+// link. Filling a bare username there is rejected by the page. So on
+// the email step, if that link is visible, the engine clicks it FIRST
+// (the form switches to username mode) and only then fills the username.
+//
+// This file must never throw: every function is try/catch-guarded and
+// returns a safe default. It has no dependencies and no DOM access at
+// load time, so it can also be loaded in Node for unit tests
+// (makeVariant / sanitizeUsername / countryDisplay are pure).
+(function () {
+  'use strict';
+
+  var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com'];
+  var MAX_USERNAME_ATTEMPTS = 5;
+
+  // ---------- pure helpers (also unit-tested in Node) ----------
+
+  function sanitizeUsername(base) {
+    // v0.07 format: letters + digits only, starts with a letter.
+    try {
+      base = (base || '').split('@')[0];
+      base = base.replace(/[^A-Za-z0-9]/g, '');
+      if (!/^[A-Za-z]/.test(base)) base = 'user' + base;
+      return base || 'user';
+    } catch (e) { return 'user'; }
+  }
+
+  function randDigits(n) {
+    var s = '';
+    for (var i = 0; i < n; i++) s += Math.floor(Math.random() * 10);
+    return s;
+  }
+
+  function makeVariant(base, attempt) {
+    // attempt is 1-based (1..5). Digits-only suffixes — no dot/underscore.
+    try {
+      base = sanitizeUsername(base);
+      var year = String(new Date().getFullYear());
+      var suffix = '';
+      if (attempt === 1) suffix = randDigits(2);
+      else if (attempt === 2) suffix = randDigits(3);
+      else if (attempt === 3) suffix = randDigits(2);
+      else if (attempt === 4) suffix = year;
+      else suffix = randDigits(4);
+      var maxBase = Math.max(1, 64 - suffix.length);
+      var b = base.length > maxBase ? base.slice(0, maxBase) : base;
+      return b + suffix;
+    } catch (e) { return 'user' + randDigits(2); }
+  }
+
+  var COUNTRY_NAMES = {
+    USA: 'United States', US: 'United States',
+    UK: 'United Kingdom', GB: 'United Kingdom',
+    Canada: 'Canada', Australia: 'Australia',
+    Ireland: 'Ireland', 'New Zealand': 'New Zealand'
+  };
+
+  function countryDisplay(v) {
+    try {
+      v = (v || '').trim();
+      if (!v) return 'United States';
+      return COUNTRY_NAMES[v] || COUNTRY_NAMES[v.toUpperCase()] || v;
+    } catch (e) { return 'United States'; }
+  }
+
+  // ---------- DOM helpers ----------
+
+  function isVisible(el) {
+    try {
+      if (!el) return false;
+      if (el.disabled) return false;
+      var r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) return false;
+      var cs = window.getComputedStyle(el);
+      return cs && cs.display !== 'none' && cs.visibility !== 'hidden';
+    } catch (e) { return false; }
+  }
+
+  function firstVisible(selectors) {
+    try {
+      for (var i = 0; i < selectors.length; i++) {
+        var els = document.querySelectorAll(selectors[i]);
+        for (var j = 0; j < els.length; j++) {
+          if (isVisible(els[j])) return els[j];
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function allVisible(selectors) {
+    var out = [];
+    try {
+      for (var i = 0; i < selectors.length; i++) {
+        var els = document.querySelectorAll(selectors[i]);
+        for (var j = 0; j < els.length; j++) {
+          if (isVisible(els[j]) && out.indexOf(els[j]) === -1) out.push(els[j]);
+        }
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  function setNativeValue(el, value) {
+    try {
+      var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype
+        : el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype
+        : window.HTMLInputElement.prototype;
+      var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+      setter.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function fillField(el, value) {
+    if (!el || value === undefined || value === null || value === '') return false;
+    try {
+      if (el.value === value) return true;
+      el.focus();
+      setNativeValue(el, value);
+      if (el.value !== value) {
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return el.value === value || el.value !== '';
+    } catch (e) { return false; }
+  }
+
+  function setSelect(el, value, monthName) {
+    try {
+      var opts = el.options;
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i].value === String(value) || opts[i].text.trim().toLowerCase() === String(value).toLowerCase()
+          || (monthName && opts[i].text.trim().toLowerCase().indexOf(monthName.toLowerCase()) === 0)) {
+          el.selectedIndex = i;
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+          return true;
+        }
+      }
+      setNativeValue(el, value);
+      return el.value === String(value);
+    } catch (e) { return false; }
+  }
+
+  function isRecovery(el) {
+    try {
+      var s = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+      return s.indexOf('recover') >= 0;
+    } catch (e) { return false; }
+  }
+
+  // ---------- field selectors (broad — Microsoft renames fields often) ----------
+
+  var EMAIL_SELECTORS = [
+    'input[name="loginfmt"]', '#MemberName', 'input[type="email"]', '#i0118',
+    'input[name*="mail" i]', 'input[id*="email" i]', 'input[placeholder*="mail" i]',
+    'input[placeholder*="email" i]', 'input[placeholder*="username" i]',
+    'input[autocomplete="username"]', 'input[autocomplete="email"]'
+  ];
+  var PASSWORD_SELECTORS = ['input[type="password"]', '#i0118', 'input[name="passwd"]', 'input[autocomplete="new-password"]', 'input[autocomplete="current-password"]'];
+  var FIRST_SELECTORS = ['#FirstName', 'input[name="FirstName"]', 'input[name*="first" i]', 'input[id*="first" i]',
+    'input[autocomplete="given-name"]', 'input[aria-label*="first name" i]'];
+  var LAST_SELECTORS = ['#LastName', 'input[name="LastName"]', 'input[name*="last" i]', 'input[id*="last" i]',
+    'input[autocomplete="family-name"]', 'input[aria-label*="last name" i]', 'input[aria-label*="surname" i]'];
+  var COUNTRY_SELECTORS = ['#Country', 'select[name="Country"]', 'select[name*="country" i]', 'select[id*="country" i]',
+    'input[name*="country" i]', 'input[aria-label*="country" i]', 'input[autocomplete="country-name"]'];
+  var MONTH_SELECTORS = ['#BirthMonth', 'select[name="BirthMonth"]', 'select[name*="month" i]', 'input[name*="month" i]',
+    'input[autocomplete="bday-month"]', 'select[aria-label*="month" i]'];
+  var DAY_SELECTORS = ['#BirthDay', 'select[name="BirthDay"]', 'input[name="BirthDay"]', 'select[name*="day" i]',
+    'input[name*="day" i]', 'input[autocomplete="bday-day"]', 'select[aria-label*="day" i]'];
+  var YEAR_SELECTORS = ['#BirthYear', 'select[name="BirthYear"]', 'input[name="BirthYear"]', 'select[name*="year" i]',
+    'input[name*="year" i]', 'input[autocomplete="bday-year"]', 'select[aria-label*="year" i]'];
+  var DATE_SELECTORS = ['input[type="date"]'];
+
+  function findEmail() {
+    var els = allVisible(EMAIL_SELECTORS);
+    for (var i = 0; i < els.length; i++) {
+      if (!isRecovery(els[i]) && els[i].type !== 'password') return els[i];
+    }
+    return null;
+  }
+  function findPassword() { return firstVisible(PASSWORD_SELECTORS); }
+  function findFirst() { return firstVisible(FIRST_SELECTORS); }
+  function findLast() { return firstVisible(LAST_SELECTORS); }
+  function findCountry() { return firstVisible(COUNTRY_SELECTORS); }
+  function findMonth() { return firstVisible(MONTH_SELECTORS); }
+  function findDay() { return firstVisible(DAY_SELECTORS); }
+  function findYear() { return firstVisible(YEAR_SELECTORS); }
+  function findDateInput() { return firstVisible(DATE_SELECTORS); }
+
+  // ---------- custom dropdowns (div/button + listbox, not <select>) ----------
+
+  // A custom dropdown needs two ticks: tick 1 opens it, tick 2 picks the
+  // option. State lives here so both hosts (extension poll + WebView2
+  // tick) drive the same flow without knowing about each other.
+  var pendingDropdown = null; // {kind, value, tries, at}
+  // Values already picked via a custom dropdown on THIS page, by kind.
+  // Without this, a multi-field custom DOB loops forever: fillDobFields
+  // always checks month first, so after the day dropdown opens, the
+  // next tick re-opens the month dropdown instead of picking the day.
+  var pickedKinds = {};
+  var pickedDob = ''; // the dob the picks above belong to
+
+  function controlLabel(el) {
+    try {
+      var s = (el.getAttribute('aria-label') || '') + ' ' + (el.textContent || '') + ' ' + (el.getAttribute('title') || '');
+      return s.trim();
+    } catch (e) { return ''; }
+  }
+
+  function findCustomControl(kind) {
+    // kind: 'month' | 'day' | 'year' | 'country'
+    try {
+      var labels = {
+        month: [/birth month/i, /^month$/i, /month/i],
+        day: [/birth day/i, /^day$/i, /day of birth/i, /day/i],
+        year: [/birth year/i, /^year$/i, /year of birth/i, /year/i],
+        country: [/country/i, /region/i, /where are you from/i]
+      };
+      var pats = labels[kind] || [];
+      // 1) combobox / listbox button with a matching aria-label.
+      var cands = allVisible(['[role="combobox"]', 'button[aria-haspopup="listbox"]', 'button[aria-haspopup="true"]', '[aria-haspopup="listbox"]']);
+      for (var i = 0; i < cands.length; i++) {
+        var lab = controlLabel(cands[i]);
+        for (var p = 0; p < pats.length; p++) { if (pats[p].test(lab)) return cands[i]; }
+      }
+      // 2) a button whose own text is the placeholder ("Month", "Day", "Year", "Country").
+      var btns = document.querySelectorAll('button');
+      for (var j = 0; j < btns.length; j++) {
+        var b = btns[j];
+        if (!isVisible(b)) continue;
+        var t = (b.textContent || '').trim();
+        for (var q = 0; q < pats.length; q++) { if (pats[q].test(t) && t.length < 40) return b; }
+      }
+      // 3) a labelled container: find the label text, take the button/combobox inside its parent.
+      var all = document.querySelectorAll('label, [class*="label" i], span, div');
+      for (var k = 0; k < all.length; k++) {
+        var el = all[k];
+        var txt = (el.textContent || '').trim();
+        if (!txt || txt.length > 40) continue;
+        var hit = false;
+        for (var r = 0; r < pats.length; r++) { if (pats[r].test(txt)) { hit = true; break; } }
+        if (!hit) continue;
+        var parent = el.parentElement;
+        if (!parent) continue;
+        var inner = parent.querySelectorAll('button, [role="combobox"], [aria-haspopup="listbox"]');
+        for (var m = 0; m < inner.length; m++) { if (isVisible(inner[m])) return inner[m]; }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function findOpenListbox() {
+    try {
+      var boxes = allVisible(['[role="listbox"]', '[role="menu"]', '[class*="dropdown" i][class*="open" i]', '[class*="menu" i][class*="open" i]']);
+      if (boxes.length) return boxes[0];
+      // Fallback: options visible anywhere (some pages render them inline).
+      return null;
+    } catch (e) { return null; }
+  }
+
+  function pickOption(kind, valueText) {
+    // Clicks the option matching valueText inside the open listbox.
+    // Returns true when an option was clicked.
+    try {
+      var box = findOpenListbox();
+      var scope = box || document;
+      var opts = scope.querySelectorAll('[role="option"], li, button, [class*="option" i]');
+      var want = String(valueText).trim().toLowerCase();
+      var monthNum = parseInt(valueText, 10);
+      var monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+      for (var i = 0; i < opts.length; i++) {
+        var o = opts[i];
+        if (!isVisible(o)) continue;
+        var t = (o.textContent || '').trim().toLowerCase();
+        if (!t) continue;
+        if (t === want) { o.click(); return true; }
+        if (kind === 'month' && monthNum >= 1 && monthNum <= 12 && (t === monthNames[monthNum - 1] || t.indexOf(monthNames[monthNum - 1]) === 0)) { o.click(); return true; }
+        if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) { o.click(); return true; }
+      }
+      // Loose match: option text starts with the wanted text (e.g. "United States (US)").
+      for (var j = 0; j < opts.length; j++) {
+        var o2 = opts[j];
+        if (!isVisible(o2)) continue;
+        var t2 = (o2.textContent || '').trim().toLowerCase();
+        if (t2 && t2.indexOf(want) === 0) { o2.click(); return true; }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function controlShowsValue(ctl, kind, valueText) {
+    // The control already shows the wanted value (picked on an earlier
+    // tick, or filled by the user before the engine took over) — do not
+    // re-open it. After a pick, Microsoft's dropdown button shows the
+    // selected value (e.g. "May"), not the placeholder ("Month").
+    try {
+      var t = (ctl.textContent || '').trim().toLowerCase();
+      if (!t) return false;
+      var want = String(valueText).trim().toLowerCase();
+      if (t === want) return true;
+      if (kind === 'month') {
+        var monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        var n = parseInt(valueText, 10);
+        if (n >= 1 && n <= 12 && (t === monthNames[n - 1] || t === String(n))) return true;
+      }
+      if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) return true;
+      return false;
+    } catch (e) { return false; }
+  }
+
+  function fillCustomDropdown(kind, valueText) {
+    // Returns 'done' | 'waiting' | 'failed'.
+    try {
+      if (pickedKinds[kind] === valueText) return 'done';
+      if (pendingDropdown && pendingDropdown.kind === kind) {
+        pendingDropdown.tries++;
+        if (pickOption(kind, valueText)) { pendingDropdown = null; pickedKinds[kind] = valueText; return 'done'; }
+        if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 6000) {
+          pendingDropdown = null;
+          return 'failed';
+        }
+        return 'waiting';
+      }
+      var ctl = findCustomControl(kind);
+      if (!ctl) return 'failed';
+      if (controlShowsValue(ctl, kind, valueText)) { pickedKinds[kind] = valueText; return 'done'; }
+      ctl.click();
+      pendingDropdown = { kind: kind, value: valueText, tries: 0, at: Date.now() };
+      return 'waiting';
+    } catch (e) { return 'failed'; }
+  }
+
+  function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; }
+
+  // ---------- "Get a new email address" (signup variant) ----------
+
+  var newEmailClicked = false;
+
+  function findNewEmailLink() {
+    try {
+      var els = document.querySelectorAll('a, button, [role="link"], [role="button"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '').trim();
+        if (/get a new email/i.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function clickNewEmailLink() {
+    try {
+      var link = findNewEmailLink();
+      if (!link) return false;
+      link.click();
+      newEmailClicked = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ---------- step detection ----------
+
+  function pageHeading() {
+    try {
+      var hs = document.querySelectorAll('h1, h2, [role="heading"]');
+      for (var i = 0; i < hs.length; i++) {
+        var t = (hs[i].innerText || '').trim();
+        if (t) return t;
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  function detectStep() {
+    try {
+      var host = window.location.hostname;
+      var path = window.location.pathname || '';
+      if (host === 'outlook.live.com' && (path.indexOf('/mail') === 0 || path.indexOf('/owa') === 0 || path === '/')) return 'done';
+      if (findPassword()) return 'password';
+      if (findFirst() || findLast()) return 'name';
+      if (findCountry() || findCustomControl('country')) return 'country';
+      if (findMonth() || findDay() || findYear() || findDateInput()
+        || findCustomControl('month') || findCustomControl('day') || findCustomControl('year')) return 'dob';
+      if (findEmail()) return 'email';
+      // Heading fallback: fields renamed, but the page title still says
+      // which step this is. Never leave the flow stuck on "unknown"
+      // when the heading is clear.
+      var h = pageHeading();
+      if (/password/i.test(h)) return 'password';
+      if (/your name|what.?s your name/i.test(h)) return 'name';
+      if (/country|region|where are you from/i.test(h)) return 'country';
+      if (/date of birth|birthday|when were you born/i.test(h)) return 'dob';
+      if (/email|sign.?in|create your/i.test(h)) return 'email';
+      if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
+      if (host === 'outlook.live.com') return 'done';
+      return 'unknown';
+    } catch (e) { return 'unknown'; }
+  }
+
+  // ---------- challenge detection ----------
+
+  function challengePresent() {
+    try {
+      if (document.querySelector('iframe[src*="captcha" i], .g-recaptcha, [id*="captcha" i], [data-testid*="captcha" i], [class*="hcaptcha" i], [id*="hcaptcha" i]')) return 'captcha';
+      var tel = firstVisible(['input[type="tel"]']);
+      if (tel) return 'phone';
+      var otp = firstVisible(['input[name*="otp" i]', 'input[name*="code" i]', 'input[inputmode="numeric"]']);
+      if (otp) return 'otp';
+      var alerts = document.querySelectorAll('[role="alert"], [aria-live="assertive"]');
+      for (var i = 0; i < alerts.length; i++) {
+        if (isVisible(alerts[i]) && /verif|code sent|enter the code|captcha/i.test(alerts[i].textContent || '')) return 'captcha';
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  // ---------- taken-username detection ----------
+
+  var TAKEN_RE = /already|taken|not available|isn'?t available|try another|in use|already exists/i;
+
+  function findTakenError(emailEl) {
+    try {
+      var els = document.querySelectorAll('[role="alert"], [aria-live="assertive"], [class*="error" i], [id*="error" i]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (isVisible(el) && TAKEN_RE.test(el.textContent || '')) return (el.textContent || '').trim();
+      }
+      var node = emailEl;
+      for (var level = 0; level < 2 && node; level++) {
+        node = node.parentElement;
+        if (!node) break;
+        var errKids = node.querySelectorAll('[class*="error" i], [id*="error" i], [role="alert"]');
+        for (var j = 0; j < errKids.length; j++) {
+          if (TAKEN_RE.test(errKids[j].textContent || '')) return (errKids[j].textContent || '').trim();
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // ---------- Next button ----------
+
+  function clickNext() {
+    try {
+      // Throttle: at most one Next click per step per 4s, so a slow page
+      // never gets double-clicked (the built-in driver relied on this;
+      // the content script's poll re-clicks while the step is unchanged).
+      var now = Date.now();
+      var stepNow = '';
+      try { stepNow = detectStep(); } catch (e) {}
+      if (window.__oamNextAt && window.__oamNextStep === stepNow && (now - window.__oamNextAt) < 4000) return false;
+      var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
+      if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
+      var buttons = document.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) {
+        var b = buttons[i];
+        if (isVisible(b) && !b.disabled && /^(next|continue|sign in)$/i.test((b.textContent || '').trim())) { b.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  // ---------- per-step fill ----------
+
+  function emailValueForStep(data) {
+    try {
+      // SIGNUP page takes the USERNAME ONLY (the page appends
+      // @outlook.com itself). LOGIN pages take the full email.
+      if (window.location.hostname === 'signup.live.com') {
+        if (data.username) return data.username.split('@')[0];
+        return (data.email || '').split('@')[0];
+      }
+      if (data.username) return data.username + '@outlook.com';
+      return data.email || '';
+    } catch (e) { return ''; }
+  }
+
+  function fillDobFields(data) {
+    // Returns {filled: bool, waiting: bool} — fills month/day/year from
+    // native controls or custom dropdowns, whichever the page uses.
+    var out = { filled: true, waiting: false };
+    try {
+      if (!data.dob) return { filled: false, waiting: false };
+      var parts = String(data.dob).split('-'); // yyyy-MM-dd
+      if (parts.length !== 3) return { filled: false, waiting: false };
+      // A different DOB than the one already picked: forget old picks.
+      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; }
+      var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
+      var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      var dateEl = findDateInput();
+      if (dateEl) {
+        if (!dateEl.value) fillField(dateEl, data.dob);
+        return { filled: !!dateEl.value, waiting: false };
+      }
+      // Month
+      var mEl = findMonth();
+      if (mEl) {
+        if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) out.filled = false; } }
+        else if (!mEl.value) { if (!fillField(mEl, String(monthNum))) out.filled = false; }
+      } else {
+        var rm = fillCustomDropdown('month', monthNames[monthNum - 1]);
+        if (rm === 'waiting') { out.filled = false; out.waiting = true; return out; }
+        if (rm === 'failed') out.filled = false;
+      }
+      // Day
+      var dEl = findDay();
+      if (dEl) {
+        if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) out.filled = false; } }
+        else if (!dEl.value) { if (!fillField(dEl, String(day))) out.filled = false; }
+      } else {
+        var rd = fillCustomDropdown('day', String(day));
+        if (rd === 'waiting') { out.filled = false; out.waiting = true; return out; }
+        if (rd === 'failed') out.filled = false;
+      }
+      // Year
+      var yEl = findYear();
+      if (yEl) {
+        if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) out.filled = false; } }
+        else if (!yEl.value) { if (!fillField(yEl, String(year))) out.filled = false; }
+      } else {
+        var ry = fillCustomDropdown('year', String(year));
+        if (ry === 'waiting') { out.filled = false; out.waiting = true; return out; }
+        if (ry === 'failed') out.filled = false;
+      }
+      return out;
+    } catch (e) { return { filled: false, waiting: false }; }
+  }
+
+  function fillCountryField(data) {
+    // Returns 'done' | 'waiting' | 'failed'.
+    try {
+      var want = countryDisplay(data.country);
+      var cEl = findCountry();
+      if (cEl) {
+        if (cEl.tagName === 'SELECT') return setSelect(cEl, want) ? 'done' : 'failed';
+        if (!cEl.value) return fillField(cEl, want) ? 'done' : 'failed';
+        return 'done';
+      }
+      var rc = fillCustomDropdown('country', want);
+      return rc;
+    } catch (e) { return 'failed'; }
+  }
+
+  function fillStep(step, data) {
+    // Fills the current step's fields. Returns:
+    // {filled, newEmailClicked, waiting, fields[]}
+    // filled=false means "not ready yet — poll again, do NOT click Next".
+    var res = { filled: false, newEmailClicked: false, waiting: false, fields: [] };
+    try {
+      if (step === 'email') {
+        // Signup variant: the first screen wants a FULL email and shows
+        // "Get a new email address". Click it once; the form switches
+        // to username mode and the next poll fills the username.
+        if (window.location.hostname === 'signup.live.com' && !newEmailClicked) {
+          if (findNewEmailLink()) {
+            if (clickNewEmailLink()) { res.newEmailClicked = true; return res; }
+          }
+        }
+        var emailEl = findEmail();
+        if (!emailEl) return res;
+        var val = emailValueForStep(data);
+        if (val && !emailEl.value) fillField(emailEl, val);
+        if (!emailEl.value) return res;
+        res.filled = true;
+        res.fields = ['email'];
+        return res;
+      }
+      if (step === 'password') {
+        var pwEl = findPassword();
+        if (!pwEl) return res;
+        if (data.password && !pwEl.value) fillField(pwEl, data.password);
+        if (!pwEl.value) return res;
+        res.filled = true;
+        res.fields = ['password'];
+        return res;
+      }
+      if (step === 'name') {
+        var f = findFirst(), l = findLast();
+        if (f && data.firstName && !f.value) fillField(f, data.firstName);
+        if (l && data.lastName && !l.value) fillField(l, data.lastName);
+        if (f && !f.value) return res;
+        if (l && !l.value) return res;
+        if (!f && !l) return res;
+        res.filled = true;
+        res.fields = ['first name', 'last name'];
+        return res;
+      }
+      if (step === 'country') {
+        var rc = fillCountryField(data);
+        if (rc === 'waiting') { res.waiting = true; return res; }
+        if (rc === 'failed') return res;
+        res.fields = ['country'];
+        // Country and DOB sometimes share one page — fill DOB too
+        // before Next, so we never click Next with an empty DOB.
+        if (findMonth() || findDay() || findYear() || findDateInput()
+          || findCustomControl('month') || findCustomControl('day') || findCustomControl('year')) {
+          var dob = fillDobFields(data);
+          if (dob.waiting) { res.waiting = true; return res; }
+          if (!dob.filled) return res;
+          res.fields.push('date of birth');
+        }
+        res.filled = true;
+        return res;
+      }
+      if (step === 'dob') {
+        var d = fillDobFields(data);
+        if (d.waiting) { res.waiting = true; return res; }
+        if (!d.filled) return res;
+        res.filled = true;
+        res.fields = ['date of birth'];
+        return res;
+      }
+    } catch (e) {}
+    return res;
+  }
+
+  function allStepFieldsFilled(step, data) {
+    // Re-check after fillStep: every field this step needs holds a value.
+    try {
+      if (step === 'email') { var e = findEmail(); return e && !!e.value; }
+      if (step === 'password') { var p = findPassword(); return p && !!p.value; }
+      if (step === 'name') {
+        var f = findFirst(), l = findLast();
+        if (f && !f.value) return false;
+        if (l && !l.value) return false;
+        return !!(f || l);
+      }
+      if (step === 'country') {
+        var c = findCountry();
+        if (c && !c.value) return false;
+        return true;
+      }
+      if (step === 'dob') {
+        var m = findMonth(), d = findDay(), y = findYear(), dt = findDateInput();
+        if (dt) return !!dt.value;
+        if (m && m.tagName === 'SELECT' && !m.value) return false;
+        if (m && m.tagName !== 'SELECT' && !m.value) return false;
+        if (d && !d.value) return false;
+        if (y && !y.value) return false;
+        return !!(m || d || y);
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  var api = {
+    HOSTS: HOSTS,
+    MAX_USERNAME_ATTEMPTS: MAX_USERNAME_ATTEMPTS,
+    sanitizeUsername: sanitizeUsername,
+    makeVariant: makeVariant,
+    countryDisplay: countryDisplay,
+    isVisible: isVisible,
+    findEmail: findEmail,
+    findPassword: findPassword,
+    findFirst: findFirst,
+    findLast: findLast,
+    findCountry: findCountry,
+    findMonth: findMonth,
+    findDay: findDay,
+    findYear: findYear,
+    findDateInput: findDateInput,
+    findNewEmailLink: findNewEmailLink,
+    clickNewEmailLink: clickNewEmailLink,
+    detectStep: detectStep,
+    challengePresent: challengePresent,
+    findTakenError: findTakenError,
+    clickNext: clickNext,
+    fillField: fillField,
+    setNativeValue: setNativeValue,
+    fillStep: fillStep,
+    allStepFieldsFilled: allStepFieldsFilled,
+    resetDropdownState: resetDropdownState,
+    emailValueForStep: emailValueForStep
+  };
+
+  try {
+    if (typeof window !== 'undefined') window.OAMFillEngine = api;
+    if (typeof globalThis !== 'undefined') globalThis.OAMFillEngine = api;
+  } catch (e) {}
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();

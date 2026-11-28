@@ -1,4 +1,4 @@
-REM Outlook Account Manager - Windows build launcher (v0.06)
+REM Outlook Account Manager - Windows build launcher (v0.07)
 REM Double-click on Windows. Requires .NET 8 SDK. Inno Setup is optional (installer step only).
 @echo off
 setlocal
@@ -14,7 +14,7 @@ powershell -ExecutionPolicy Bypass -File "%~dp0build.ps1"
 if errorlevel 1 ( echo Build failed. & pause & exit /b 1 )
 if exist "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" (
   "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "%~dp0..\installer\OutlookAccountManager.iss"
-  echo Installer built in out\OutlookAccountManager-Setup-0.06.exe
+  echo Installer built in out\OutlookAccountManager-Setup-0.07.exe
 ) else (
   echo Inno Setup not found - app built, installer skipped. Install Inno Setup 6 to build the installer.
 )

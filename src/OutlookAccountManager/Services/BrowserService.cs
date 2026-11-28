@@ -80,6 +80,29 @@ public sealed class BrowserService
         return proc;
     }
 
+    // Opens Edge/Chrome once with the extension loaded from the app's
+    // extension folder (--load-extension, session-only). The browser
+    // must NOT already be running with the default profile, or the new
+    // flags are ignored (Chrome reuses the running process). Shows a
+    // developer-mode notice; the extension unloads on browser restart.
+    // This is the one-click fallback while the forcelist/store routes
+    // are not in place — NOT a permanent install.
+    public Process? OpenBrowserWithExtension(string kind)
+    {
+        var installed = DetectInstalled();
+        var browser = installed.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) && !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
+                      ?? installed.FirstOrDefault(b => !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase));
+        if (browser == null)
+            throw new InvalidOperationException("No Edge or Chrome install found.");
+        var extDir = NativeHostBridge.InstalledExtensionDir;
+        if (!Directory.Exists(extDir) || !File.Exists(Path.Combine(extDir, "manifest.json")))
+            throw new InvalidOperationException("Extension folder not found next to the app — reinstall the app.");
+        var args = $"--load-extension=\"{extDir}\" --new-window \"{MicrosoftSignupUrl}\"";
+        var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
+        try { return Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
+        catch (Exception ex) { throw new InvalidOperationException("Browser launch failed: " + ex.Message, ex); }
+    }
+
     public static bool IsValidEmail(string email)
     {
         try { var addr = new System.Net.Mail.MailAddress(email); return addr.Address == email.Trim(); }

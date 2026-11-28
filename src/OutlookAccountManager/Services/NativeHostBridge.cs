@@ -86,6 +86,7 @@ public static class NativeHostBridge
                 ["firstName"] = fill.FirstName ?? "",
                 ["lastName"] = fill.LastName ?? "",
                 ["dob"] = fill.Dob.HasValue ? fill.Dob.Value.ToString("yyyy-MM-dd") : "",
+                ["country"] = fill.Country ?? "",
                 ["recoveryEmail"] = fill.RecoveryEmail ?? "",
                 ["originalEmail"] = originalEmail ?? "",
                 ["lang"] = string.IsNullOrEmpty(lang) ? "en" : lang

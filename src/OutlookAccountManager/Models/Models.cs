@@ -99,6 +99,10 @@ public sealed class BrowserFillData
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
     public DateTime? Dob { get; set; }
+    // Country/region for the Microsoft signup step (e.g. "USA", "UK").
+    // The fill engine maps it to the page's display name ("United States").
+    // Empty => the engine defaults to "United States".
+    public string? Country { get; set; }
     public string? RecoveryEmail { get; set; }
 }
 

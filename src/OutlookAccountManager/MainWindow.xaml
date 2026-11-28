@@ -37,73 +37,84 @@
           <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <!-- Nav scrolls on short screens (13" laptop): the branding card
                stays pinned in the bottom row and never covers a tab. -->
-          <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer x:Name="NavScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="NavScrollViewer_PreviewMouseWheel">
             <StackPanel>
             <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" Width="24" TextAlignment="Center" VerticalAlignment="Center" Margin="0,0,11,0"/>
-                <TextBlock Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
-              </StackPanel>
+              <Grid HorizontalAlignment="Stretch">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
+              </Grid>
             </Button>
             <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
               <StackPanel>
@@ -132,7 +143,7 @@
       </Border>
 
       <!-- ============ MAIN (2-column shell: sidebar + main, like the HTML) ============ -->
-      <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16" Background="{StaticResource BgBrush}">
+      <ScrollViewer x:Name="MainScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="16" Background="{StaticResource BgBrush}" PreviewMouseWheel="MainScrollViewer_PreviewMouseWheel">
         <Grid>
           <!-- 1. DASHBOARD -->
           <Grid x:Name="PageDashboard" Visibility="Visible">
@@ -225,13 +236,13 @@
                       </Border>
                     </Grid>
                     <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                      <DataGrid x:Name="DashboardGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="300" BorderThickness="0">
+                      <DataGrid x:Name="DashboardGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" Height="300" BorderThickness="0">
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{DynamicResource Col_Num}" Binding="{Binding Id}" Width="40"/>
-                          <DataGridTextColumn Header="{DynamicResource Col_Client}" Binding="{Binding ClientName}" Width="*"/>
-                          <DataGridTextColumn Header="{DynamicResource Col_Email}" Binding="{Binding Email}" Width="1.6*"/>
+                          <DataGridTextColumn Header="{DynamicResource Col_Client}" Binding="{Binding ClientName}" Width="*" MinWidth="150"/>
+                          <DataGridTextColumn Header="{DynamicResource Col_Email}" Binding="{Binding Email}" Width="1.6*" MinWidth="190"/>
                           <DataGridTemplateColumn Header="{DynamicResource Col_Status}" Width="110" CellTemplate="{StaticResource StatusPillTemplate}"/>
-                          <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*"/>
+                          <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*" MinWidth="110"/>
                           <DataGridTemplateColumn Header="{DynamicResource Dash_ColAction}" Width="110">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
@@ -396,7 +407,7 @@
                     <Button Grid.Column="5" Content="{DynamicResource Mgr_BtnDeleteSelected}" Style="{StaticResource DangerButton}" Margin="8,0,0,0" Click="RemoveBtn_Click"/>
                   </Grid>
                   <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                    <DataGrid x:Name="AccountsGrid" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" Height="330" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
+                    <DataGrid x:Name="AccountsGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" Height="330" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
                       <DataGrid.Columns>
                         <DataGridTemplateColumn Width="40">
                           <DataGridTemplateColumn.Header>
@@ -977,6 +988,10 @@
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Google Chrome" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtChromeStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Mozilla Firefox" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtFirefoxStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Br_ExtHost}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtHostStatusText" Grid.Column="1" Text="{DynamicResource Br_NotRegistered}" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
+                      <!-- v0.07 (Task 2): installed extension version vs the
+                           version this app ships — a stale install (e.g.
+                           0.05) is visible at a glance. -->
+                      <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Br_ExtVersion}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtVersionText" Grid.Column="1" Text="—" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
                       <Button x:Name="ExtRegisterBtn" Content="{DynamicResource Br_ExtRegister}" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Click="ExtRegisterBtn_Click"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="14,0,0,0">
@@ -985,9 +1000,24 @@
                       <TextBlock Text="{DynamicResource Br_ExtStep2}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                       <TextBlock Text="{DynamicResource Br_ExtStep3}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                       <TextBlock Text="{DynamicResource Br_ExtStep4}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                      <TextBlock Text="{DynamicResource Br_ExtStep5}" TextWrapping="Wrap"/>
+                      <TextBlock Text="{DynamicResource Br_ExtStep5}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                      <TextBlock Text="{DynamicResource Br_ExtStep6}" TextWrapping="Wrap"/>
                     </StackPanel>
                   </Grid>
+                  <!-- v0.07 (Task 5): auto-install via ExtensionInstallForcelist
+                       policy + one-click "open browser with extension".
+                       Developer Mode cannot be switched on by any program
+                       (Chrome/Edge security) — the note says so plainly. -->
+                  <StackPanel Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource Br_ExtAutoTitle}" Style="{StaticResource FieldLabel}"/>
+                    <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Br_ExtPolicy}" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="ExtPolicyStatusText" Grid.Column="1" Text="—" FontWeight="SemiBold" HorizontalAlignment="Right"/></Grid>
+                    <WrapPanel>
+                      <Button x:Name="ExtAutoInstallBtn" Content="{DynamicResource Br_ExtAutoInstall}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="ExtAutoInstallBtn_Click"/>
+                      <Button x:Name="ExtAutoRemoveBtn" Content="{DynamicResource Br_ExtAutoRemove}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ExtAutoRemoveBtn_Click"/>
+                      <Button x:Name="ExtOpenWithExtBtn" Content="{DynamicResource Br_ExtOpenWithExt}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="ExtOpenWithExtBtn_Click"/>
+                    </WrapPanel>
+                    <TextBlock Text="{DynamicResource Br_ExtAutoInstallNote}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="12.5"/>
+                  </StackPanel>
                   <Border CornerRadius="10" Background="{StaticResource NoteBlueBgBrush}" BorderBrush="{StaticResource NoteBlueBorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,12">
                     <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="🧩 "/><Run Text="{DynamicResource Br_ExtNote}"/></TextBlock>
                   </Border>
@@ -1131,7 +1161,7 @@
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="👁  "/><Run Text="{DynamicResource Exp_PreviewTitle}"/></TextBlock>
                       <Border CornerRadius="10" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
-                        <DataGrid x:Name="ExportPreviewGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="170" BorderThickness="0">
+                        <DataGrid x:Name="ExportPreviewGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" Height="170" BorderThickness="0">
                           <DataGrid.Columns>
                             <DataGridTextColumn Header="{DynamicResource Exp_ColClient}" Binding="{Binding ClientName}" Width="*"/>
                             <DataGridTextColumn Header="{DynamicResource Exp_ColEmail}" Binding="{Binding Email}" Width="1.6*"/>

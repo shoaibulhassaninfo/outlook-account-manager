@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -154,7 +155,25 @@ public sealed class UpdateService
     {
         if (string.IsNullOrEmpty(info.DownloadUrl) || string.IsNullOrEmpty(info.FileName))
             throw new InvalidOperationException("No installer download link in the latest release.");
-        var dest = Path.Combine(Path.GetTempPath(), info.FileName);
+        // v0.07 (Task 1): a UNIQUE temp name per attempt. The old FIXED
+        // name ("...Temp\OutlookAccountManager-Setup-0.06.exe") meant a
+        // stale lock — an old installer still running, or an AV scan —
+        // blocked every retry with "being used by another process".
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var unique = Path.GetFileNameWithoutExtension(info.FileName) + "-" + stamp + "-" +
+                     Guid.NewGuid().ToString("N").Substring(0, 8) + Path.GetExtension(info.FileName);
+        var dest = Path.Combine(Path.GetTempPath(), unique);
+        // Best-effort: remove stale installers from earlier attempts (a
+        // locked one is simply left alone).
+        try
+        {
+            foreach (var old in Directory.EnumerateFiles(Path.GetTempPath(), "OutlookAccountManager-Setup-*.exe"))
+            {
+                if (!string.Equals(old, dest, StringComparison.OrdinalIgnoreCase))
+                { try { File.Delete(old); } catch { } }
+            }
+        }
+        catch { }
         HttpClient client = DownloadHttp;
         bool ownClient = false;
         if (!string.IsNullOrWhiteSpace(proxyArg))
@@ -169,7 +188,21 @@ public sealed class UpdateService
             response.EnsureSuccessStatusCode();
             var total = response.Content.Headers.ContentLength;
             await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            await using var file = File.Create(dest);
+            // Retry the create a few times: an AV scan can briefly hold
+            // the new file. After 3 attempts, a clear Roman Urdu error.
+            FileStream? file = null;
+            IOException? lastLock = null;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try { file = File.Create(dest); lastLock = null; break; }
+                catch (IOException ex)
+                {
+                    lastLock = ex;
+                    if (attempt < 2) await Task.Delay(500 * (attempt + 1), ct).ConfigureAwait(false);
+                }
+            }
+            if (file == null) throw new IOException(L.T("Upd_Locked"), lastLock);
+            await using var fileStream = file;
             var buffer = new byte[128 * 1024];
             long read = 0; int n;
             var started = DateTime.UtcNow;
@@ -204,7 +237,7 @@ public sealed class UpdateService
             }
             while ((n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
             {
-                await file.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                await fileStream.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
                 read += n;
                 Report(force: false);
             }
@@ -230,14 +263,59 @@ public sealed class UpdateService
         }
     }
 
-    /// <summary>Starts the installer and closes this app so the in-place upgrade can replace files.</summary>
+    /// <summary>
+    /// v0.07 (Task 1): the 0.06 update failed with "the process cannot
+    /// access the file ...Temp\OutlookAccountManager-Setup-0.06.exe
+    /// because it is being used by another process". The installer was
+    /// launched while THIS app was still alive (and the download used a
+    /// fixed temp name — a stale lock blocked every retry). Now the app
+    /// writes a small helper .bat and launches it FULLY DETACHED
+    /// (cmd /c start), then exits. The bat (1) waits until THIS process
+    /// (PID) is gone, (2) runs the installer silently, (3) relaunches
+    /// the app (even if the install failed/cancelled — the user is never
+    /// left with nothing open), (4) deletes itself. The installer never
+    /// runs while the app still holds its files. If the bat cannot be
+    /// written or launched, fall back to the old direct launch.
+    /// </summary>
     public static void LaunchInstallerAndExit(string installerPath)
     {
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        try
         {
-            FileName = installerPath,
-            UseShellExecute = true
-        });
+            var appExe = Environment.ProcessPath
+                ?? System.Diagnostics.Process.GetCurrentProcess().MainModule?.FileName
+                ?? Path.Combine(AppContext.BaseDirectory, "OutlookAccountManager.exe");
+            var pid = Environment.ProcessId;
+            var batPath = Path.Combine(Path.GetTempPath(),
+                "OAM-Update-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".bat");
+            var bat = "@echo off\r\n" +
+                ":wait\r\n" +
+                "tasklist /FI \"PID eq " + pid + "\" 2>nul | findstr /I \"" + pid + "\" >nul\r\n" +
+                "if %errorlevel%==0 (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
+                "\"" + installerPath + "\" /SILENT\r\n" +
+                "start \"\" \"" + appExe + "\"\r\n" +
+                "(goto) 2>nul & del \"%~f0\"\r\n";
+            File.WriteAllText(batPath, bat);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c start \"\" \"" + batPath + "\"",
+                UseShellExecute = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+            });
+        }
+        catch
+        {
+            // Fallback: old behaviour — launch the installer directly.
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = installerPath,
+                    UseShellExecute = true
+                });
+            }
+            catch { }
+        }
         System.Windows.Application.Current.Shutdown();
     }
 }

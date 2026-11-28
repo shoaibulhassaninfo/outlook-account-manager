@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -410,6 +411,12 @@ public partial class BrowserWindow : Window
             if (wv?.CoreWebView2 == null) return;
             var host = new Uri(wv.Source.ToString()).Host.ToLowerInvariant();
             if (!FillHosts.Contains(host)) return;
+
+            // v0.07: make sure the shared fill engine is injected before
+            // the driver runs (once per page). Without it the driver
+            // returns step "unknown" and the fields are left for the user.
+            if (!await EnsureFillEngineAsync()) return;
+
             var data = new
             {
                 username = _currentUsername,
@@ -418,9 +425,10 @@ public partial class BrowserWindow : Window
                 first = _fill.FirstName ?? "",
                 last = _fill.LastName ?? "",
                 dob = _fill.Dob?.ToString("yyyy-MM-dd") ?? "",
+                country = _fill.Country ?? "",
                 forceEmail = _forceEmail ?? ""
             };
-            var script = FillScript.Replace("__FILL_JSON__", JsonSerializer.Serialize(data));
+            var script = FillDriverScript.Replace("__FILL_JSON__", JsonSerializer.Serialize(data));
             string raw = await wv.CoreWebView2.ExecuteScriptAsync(script);
             string? inner = null;
             try { inner = JsonSerializer.Deserialize<string>(raw); } catch { }
@@ -500,11 +508,11 @@ public partial class BrowserWindow : Window
         finally { _filling = false; }
     }
 
-    private int TotalSteps() => !string.IsNullOrEmpty(_fill?.FirstName) || !string.IsNullOrEmpty(_fill?.LastName) ? 4 : 2;
+    private int TotalSteps() => !string.IsNullOrEmpty(_fill?.FirstName) || !string.IsNullOrEmpty(_fill?.LastName) ? 5 : 2;
 
     private static int StepNumber(string step) => step switch
     {
-        "email" => 1, "password" => 2, "name" => 3, "dob" => 4, _ => 1
+        "email" => 1, "password" => 2, "name" => 3, "country" => 4, "dob" => 5, _ => 1
     };
 
     private static string StepText(string step) => step switch
@@ -512,27 +520,30 @@ public partial class BrowserWindow : Window
         "email" => L.T("Bw_StepEmail"),
         "password" => L.T("Bw_StepPassword"),
         "name" => L.T("Bw_StepName"),
+        "country" => L.T("Bw_StepCountry"),
         "dob" => L.T("Bw_StepDob"),
         _ => L.T("Bw_StepWaiting")
     };
 
-    // Username variant for a taken name: base + random digits / "." +
-    // digits / "_" + digits / year — inside Outlook's rules (letters,
-    // digits, . _ -, starts with a letter, max 64 chars).
+    // Username variant for a taken name (v0.07 format — mirrors
+    // fill-engine.js makeVariant exactly): firstname+lastname with
+    // digits only, no dot/underscore/dash separator. The base is
+    // sanitized the same way (letters/digits only, starts with a letter).
     private string MakeVariant(string baseName, int attempt)
     {
         var rnd = Random.Shared;
         string suffix = attempt switch
         {
-            1 => rnd.Next(100, 1000).ToString(),
-            2 => "." + rnd.Next(100, 1000),
-            3 => "_" + rnd.Next(10, 100),
+            1 => rnd.Next(0, 100).ToString("D2"),
+            2 => rnd.Next(100, 1000).ToString(),
+            3 => rnd.Next(0, 100).ToString("D2"),
             4 => DateTime.Now.Year.ToString(),
-            _ => "." + rnd.Next(1000, 10000)
+            _ => rnd.Next(1000, 10000).ToString()
         };
+        var clean = new string((baseName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        if (string.IsNullOrEmpty(clean) || !char.IsLetter(clean[0])) clean = "user" + clean;
         int maxBase = Math.Max(1, 64 - suffix.Length);
-        var b = baseName.Length > maxBase ? baseName.Substring(0, maxBase) : baseName;
-        b = b.TrimEnd('.');
+        var b = clean.Length > maxBase ? clean.Substring(0, maxBase) : clean;
         if (string.IsNullOrEmpty(b)) b = "user";
         return b + suffix;
     }
@@ -553,45 +564,72 @@ public partial class BrowserWindow : Window
         SetStatus(L.T("Bw_TakenFmt", variant, _takenAttempts));
     }
 
-    // One script per tick: detects challenges/done, fills the current
-    // step's fields (verifying each value stuck), auto-clicks Next, and
-    // reports scoped page errors (taken / not available) — never throws.
-    private const string FillScript = @"(function(){try{
+    // ---------- Fill engine (v0.07): the shared fill-engine.js ----------
+    // The step logic lives in ONE place (extension/fill-engine.js) — the
+    // extension content script loads the same file, so both hosts run the
+    // EXACT same flow. This driver only injects the engine (once per
+    // page) and calls its functions each tick. If the engine file is
+    // missing (a dev run without the extension folder next to the exe),
+    // the fill simply does not run — fields are left for the user and
+    // nothing crashes.
+    private static string? _fillEngineSource;
+
+    private static string? LoadFillEngineSource()
+    {
+        if (_fillEngineSource != null) return _fillEngineSource;
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "extension", "fill-engine.js");
+            if (!File.Exists(path)) return null;
+            _fillEngineSource = File.ReadAllText(path);
+            return _fillEngineSource;
+        }
+        catch { return null; }
+    }
+
+    private async Task<bool> EnsureFillEngineAsync()
+    {
+        var wv = CurrentWebView;
+        if (wv?.CoreWebView2 == null) return false;
+        try
+        {
+            string has = await wv.CoreWebView2.ExecuteScriptAsync("typeof window.OAMFillEngine");
+            if ((JsonSerializer.Deserialize<string>(has) ?? "") == "object") return true;
+        }
+        catch { return false; }
+        var src = LoadFillEngineSource();
+        if (string.IsNullOrEmpty(src)) return false;
+        try { await wv.CoreWebView2.ExecuteScriptAsync(src); return true; }
+        catch { return false; }
+    }
+
+    // Thin per-tick driver: asks the engine for the step, fills it, and
+    // auto-clicks Next when complete. Returns the same JSON shape the
+    // old embedded script returned, so the C# state machine below is
+    // unchanged (taken-retry, challenge pause, status text).
+    private const string FillDriverScript = @"(function(){try{
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:'',newEmailClicked:false,waiting:false};
+if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
-var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:''};
-function vis(el){return !!el&&el.offsetParent!==null&&!el.disabled;}
-function q(sel){var els=document.querySelectorAll(sel);for(var i=0;i<els.length;i++){if(vis(els[i]))return els[i];}return null;}
-function qAll(sel){var out=[];var els=document.querySelectorAll(sel);for(var i=0;i<els.length;i++){if(vis(els[i]))out.push(els[i]);}return out;}
-function setVal(el,val){if(!vis(el)||val==null||val==='')return false;if(el.value)return false;var p=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;try{var s=Object.getOwnPropertyDescriptor(p,'value').set;s.call(el,val);}catch(e){el.value=val;}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return el.value===val;}
-function clearVal(el){if(!vis(el))return;var p=el.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;try{var s=Object.getOwnPropertyDescriptor(p,'value').set;s.call(el,'');}catch(e){el.value='';}el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
-function isRecovery(el){var s=((el.name||'')+' '+(el.id||'')+' '+(el.placeholder||'')).toLowerCase();return s.indexOf('recover')>=0;}
-function pickEmail(){var cands=qAll('input[name=""loginfmt""],#MemberName,input[type=""email""],#i0118,input[name*=""mail"" i],input[id*=""email"" i]');for(var i=0;i<cands.length;i++){if(!isRecovery(cands[i])&&cands[i].type!=='password')return cands[i];}return null;}
-var cap=q('iframe[src*=""captcha"" i],iframe[src*=""recaptcha"" i],iframe[src*=""hcaptcha"" i]')||q('[id*=""captcha"" i],[class*=""captcha"" i]');
-if(cap)R.challenge='captcha';
-if(!R.challenge){var otp=q('input[name*=""otp"" i],input[id*=""otp"" i],input[name*=""verificationcode"" i],input[id*=""verificationcode"" i],input[name*=""securitycode"" i],input[placeholder*=""code"" i]');if(otp)R.challenge='otp';}
-if(!R.challenge){var tel=q('input[type=""tel""],input[name*=""phone"" i],input[id*=""phone"" i]');if(tel)R.challenge='phone';}
 var host=location.host.toLowerCase();
 if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
-function errText(){var els=qAll('[role=""alert""],[aria-live=""assertive""],[id*=""error"" i],[class*=""error"" i]');for(var i=0;i<els.length;i++){var t=(els[i].innerText||'').trim();if(t)return t;}return '';}
-var em=pickEmail();if(em)R.currentEmailValue=em.value||'';
-var pw=q('input[type=""password""]');
-var fn=q('#FirstName,input[name=""FirstName""]');
-var ln=q('#LastName,input[name=""LastName""]');
-var mo=q('#BirthMonth'),dy=q('#BirthDay'),yr=q('#BirthYear');
-var step='unknown';
-if(pw)step='password';else if(fn||ln)step='name';else if(mo||dy||yr)step='dob';else if(em)step='email';
-R.step=step;
-var pe=errText();if(pe)R.pageError=pe.substring(0,120);
-if(/already|taken|not available|isn'?t available|try another|in use|already exists/i.test(pe))R.takenError=true;
-if(R.challenge){return JSON.stringify(R);}
-function clickNext(){var b=q('button[type=""submit""],#idSIButton9');if(!b){var btns=qAll('button');for(var i=0;i<btns.length;i++){var t=(btns[i].innerText||'').trim().toLowerCase();if(t==='next'||t==='continue'||t==='sign in'){b=btns[i];break;}}}if(!b||b.disabled)return false;var now=Date.now();if(!d.forceEmail&&window.__oamNextAt&&window.__oamNextStep===step&&(now-window.__oamNextAt)<4000)return false;b.click();window.__oamNextAt=now;window.__oamNextStep=step;return true;}
-var expectEmail=(host==='signup.live.com')?d.username:d.email;
-if(step==='email'&&em){var target=d.forceEmail||expectEmail;var ok=false;if(em.value===target)ok=true;else{if(d.forceEmail)clearVal(em);ok=setVal(em,target);}if(ok){R.filled.push('email');R.currentEmailValue=em.value||'';R.clickedNext=clickNext();}}
-else if(step==='password'&&pw){if(pw.value===d.password||setVal(pw,d.password)){R.filled.push('password');R.clickedNext=clickNext();}}
-else if(step==='name'){var okF=!fn||fn.value===d.first||setVal(fn,d.first);var okL=!ln||ln.value===d.last||setVal(ln,d.last);if(okF&&okL){if(fn)R.filled.push('first name');if(ln)R.filled.push('last name');R.clickedNext=clickNext();}}
-else if(step==='dob'&&d.dob){var pt=d.dob.split('-');var months=['','january','february','march','april','may','june','july','august','september','october','november','december'];function setDob(el,val,txt){if(!el)return true;if(el.value===val)return true;if(el.tagName==='SELECT'){var v=String(parseInt(val,10));for(var k=0;k<el.options.length;k++){if(el.options[k].value===v||el.options[k].value===val){el.value=el.options[k].value;el.dispatchEvent(new Event('change',{bubbles:true}));return true;}}if(txt){for(var k2=0;k2<el.options.length;k2++){if((el.options[k2].text||'').toLowerCase().indexOf(txt)===0){el.value=el.options[k2].value;el.dispatchEvent(new Event('change',{bubbles:true}));return true;}}}return false;}return setVal(el,val);}var okM=setDob(mo,String(parseInt(pt[1],10)),months[parseInt(pt[1],10)]);var okD=setDob(dy,String(parseInt(pt[2],10)),'');var okY=setDob(yr,pt[0],'');if(okM&&okD&&okY){R.filled.push('date of birth');R.clickedNext=clickNext();}}
+var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
+var step=E.detectStep();R.step=step;
+if(step==='done'){R.done=true;return JSON.stringify(R);}
+if(step==='unknown')return JSON.stringify(R);
+var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
+// Taken-retry variant: C# sets d.forceEmail — clear the old username
+// first (the engine never clobbers a filled field on its own), then
+// the engine fills the variant.
+if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
+var res=E.fillStep(step,d);
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.filled=res.fields||[];
+if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
+if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
+if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
+if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
 
     private void BackButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoBack();
     private void ForwardButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoForward();

@@ -5,10 +5,11 @@
   'use strict';
 
   var STEP_NAMES = {
-    email: 'Step 1/4 — Email / username',
-    password: 'Step 2/4 — Password',
-    name: 'Step 3/4 — First / last name',
-    dob: 'Step 4/4 — Date of birth',
+    email: 'Step 1/5 — Email / username',
+    password: 'Step 2/5 — Password',
+    name: 'Step 3/5 — First / last name',
+    country: 'Step 4/5 — Country / region',
+    dob: 'Step 5/5 — Date of birth',
     done: 'Done — mailbox reached',
     paused: 'Paused',
     unknown: 'Waiting for a step…'
@@ -84,6 +85,9 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
+    // v0.07 (Task 2): the version is read from the manifest, never
+    // hardcoded — so a stale install is visible at a glance.
+    try { el('extVersion').textContent = 'v' + chrome.runtime.getManifest().version; } catch (e) {}
     el('refreshBtn').addEventListener('click', refresh);
     el('reconnectBtn').addEventListener('click', function () {
       try {

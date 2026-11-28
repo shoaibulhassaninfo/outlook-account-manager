@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -191,6 +192,51 @@ public partial class MainWindow : Window
         if (name == "Dashboard") RefreshDashboard();
     }
     private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((System.Windows.Controls.Button)s).Tag);
+
+    // v0.07 (Task 4) — scroll chaining. A DataGrid's internal
+    // ScrollViewer swallows the mouse wheel even when it cannot scroll
+    // any further, so the page feels stuck after a small scroll. The
+    // wheel tunnels (PreviewMouseWheel), so these handlers run BEFORE
+    // the inner viewer: when the nested scrollable is already at its
+    // limit in the wheel's direction, the wheel is forwarded to the
+    // outer ScrollViewer and marked handled. When it CAN scroll, the
+    // event is left alone and the inner viewer scrolls normally.
+    private static System.Windows.Controls.ScrollViewer? FindNestedScrollViewer(System.Windows.DependencyObject? start, System.Windows.Controls.ScrollViewer outer)
+    {
+        var current = start;
+        while (current != null)
+        {
+            if (current is System.Windows.Controls.ScrollViewer sv && !ReferenceEquals(sv, outer)) return sv;
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+        return null;
+    }
+
+    private void MainScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (e.Handled) return;
+        var nested = FindNestedScrollViewer(e.OriginalSource as System.Windows.DependencyObject, MainScrollViewer);
+        if (nested == null) return;
+        bool atTop = nested.VerticalOffset <= 0;
+        bool atBottom = nested.VerticalOffset >= nested.ScrollableHeight - 0.5;
+        if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+        {
+            MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
+            e.Handled = true;
+        }
+    }
+
+    private void NavScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (e.Handled) return;
+        bool atTop = NavScrollViewer.VerticalOffset <= 0;
+        bool atBottom = NavScrollViewer.VerticalOffset >= NavScrollViewer.ScrollableHeight - 0.5;
+        if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+        {
+            MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
+            e.Handled = true;
+        }
+    }
 
     // ---------- Accounts ----------
     private void LoadAccounts()
@@ -685,6 +731,44 @@ public partial class MainWindow : Window
         ExtFirefoxStatusText.Text = firefox ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtHostStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
+        // v0.07 (Task 2): installed extension version vs the version this
+        // app ships — a stale install (e.g. 0.05) is visible at a glance.
+        try
+        {
+            var expected = "";
+            if (Version.TryParse(AppVersion.Current, out var av)) expected = av.Major + "." + av.Minor + ".0";
+            var manifestPath = Path.Combine(NativeHostBridge.InstalledExtensionDir, "manifest.json");
+            if (!File.Exists(manifestPath))
+            {
+                ExtVersionText.Text = L.T("Br_ExtVersionMissing");
+                ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09));
+            }
+            else
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
+                var installed = doc.RootElement.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
+                if (installed == expected)
+                {
+                    ExtVersionText.Text = L.T("Br_ExtVersionOkFmt", installed);
+                    ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D));
+                }
+                else
+                {
+                    ExtVersionText.Text = L.T("Br_ExtVersionMismatchFmt", installed, expected);
+                    ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09));
+                }
+            }
+        }
+        catch { ExtVersionText.Text = "—"; }
+        // v0.07 (Task 5): forcelist policy status.
+        var (chromePolicy, edgePolicy) = ExtensionPolicyService.InstallForcelistStatus(AppVersion.Current);
+        ExtPolicyStatusText.Text = (chromePolicy, edgePolicy) switch
+        {
+            (true, true) => L.T("Br_ExtPolicyOn"),
+            (false, false) => L.T("Br_ExtPolicyOff"),
+            (true, false) => L.T("Br_ExtPolicyPartialFmt", "Chrome"),
+            (false, true) => L.T("Br_ExtPolicyPartialFmt", "Edge")
+        };
         ExtStatusPill.Background = NativeHostBridge.IsHostRegistered()
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
@@ -710,6 +794,68 @@ public partial class MainWindow : Window
         _logs.Log("Application Started", "Extension host registration: " + code);
         System.Windows.MessageBox.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK,
             code == "registered" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    // v0.07 (Task 5): auto-install via the ExtensionInstallForcelist
+    // policy (Chrome + Edge). The browser picks it up on restart and
+    // installs the .crx from the release's update manifest. Honest
+    // limit: on an unmanaged personal PC Chrome/Edge ignore a
+    // self-hosted forcelist — the note under the buttons says so, and
+    // the manifest-reachability check below tells the user whether the
+    // release assets are even published yet.
+    private async void ExtAutoInstallBtn_Click(object s, RoutedEventArgs e)
+    {
+        var code = ExtensionPolicyService.WriteForcelist(AppVersion.Current);
+        var reachable = await IsUpdateManifestReachableAsync();
+        string msg = code switch
+        {
+            "ok" => L.T("Br_ExtAutoInstallOk"),
+            "windows-only" => L.T("Ext_RegWindowsOnly"),
+            _ => L.T("Ext_RegFailed", code.StartsWith("failed: ") ? code["failed: ".Length..] : code)
+        };
+        if (code == "ok" && !reachable) msg += "\n\n" + L.T("Br_ExtManifestMissing");
+        UpdateExtensionStatus();
+        _logs.Log("Application Started", "Extension auto-install policy: " + code + ", update manifest reachable: " + reachable);
+        System.Windows.MessageBox.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK,
+            code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    private void ExtAutoRemoveBtn_Click(object s, RoutedEventArgs e)
+    {
+        var code = ExtensionPolicyService.RemoveForcelist();
+        UpdateExtensionStatus();
+        _logs.Log("Application Started", "Extension auto-install policy removed: " + code);
+        System.Windows.MessageBox.Show(code == "ok" ? L.T("Br_ExtAutoRemoveOk") : L.T("Ext_RegFailed", code),
+            L.T("Title_ExtensionHost"), MessageBoxButton.OK,
+            code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    private void ExtOpenWithExtBtn_Click(object s, RoutedEventArgs e)
+    {
+        // One-click fallback: open Edge/Chrome once with the extension
+        // loaded (--load-extension, session-only). The browser must not
+        // already be running, or the flags are ignored.
+        try
+        {
+            var kind = _settings.Current.DefaultBrowser;
+            new BrowserService().OpenBrowserWithExtension(kind == "Firefox" ? "Edge" : kind);
+            _logs.Log("Application Started", "Browser opened with extension loaded (" + kind + ").");
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(ex.Message, L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static async System.Threading.Tasks.Task<bool> IsUpdateManifestReachableAsync()
+    {
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            using var res = await http.GetAsync(ExtensionPolicyService.UpdateManifestUrl(AppVersion.Current));
+            return res.IsSuccessStatusCode;
+        }
+        catch { return false; }
     }
 
     private void NavBuiltin_Click(object s, RoutedEventArgs e) => OpenBuiltinBrowser();
@@ -1096,6 +1242,42 @@ public partial class MainWindow : Window
         return u.All(c => char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-');
     }
 
+    // v0.07 username format: firstname+lastname (letters/digits only —
+    // NO separator between the names, no dot/dash/underscore) + random
+    // 2 digits, e.g. emmawilson05. Outlook rules: starts with a letter,
+    // max 64 chars. Manual entry may still contain dots (validation
+    // above stays permissive) — generation never produces them.
+    private static string SanitizeNamePart(string? s) =>
+        new string((s ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    private static string BuildUsername(string first, string last)
+    {
+        var baseName = SanitizeNamePart(first) + SanitizeNamePart(last);
+        if (string.IsNullOrEmpty(baseName) || !char.IsLetter(baseName[0])) baseName = "user" + baseName;
+        if (baseName.Length > 62) baseName = baseName[..62];
+        return baseName + Random.Shared.Next(0, 100).ToString("D2");
+    }
+
+    // Queue uniqueness (v0.07, Task 6): a username that is already queued
+    // gets fresh random digits until it is unique (max 10 tries) instead
+    // of blocking the add with an error. `exclude` is the entry being
+    // regenerated (its own old username must not count as a collision).
+    private string MakeUniqueQueueUsername(string username, BulkEntry? exclude = null)
+    {
+        var candidate = username;
+        for (int i = 0; i < 10; i++)
+        {
+            if (!_bulkQueue.Any(b => !ReferenceEquals(b, exclude) &&
+                b.Username.Equals(candidate, StringComparison.OrdinalIgnoreCase)))
+                return candidate;
+            var stem = candidate.TrimEnd("0123456789".ToCharArray());
+            if (string.IsNullOrEmpty(stem) || !char.IsLetter(stem[0])) stem = "user";
+            if (stem.Length > 62) stem = stem[..62];
+            candidate = stem + Random.Shared.Next(0, 100).ToString("D2");
+        }
+        return candidate + Random.Shared.Next(100, 1000).ToString();
+    }
+
     // Full-email fields (v0.05): the Create / Bulk / Dashboard forms hold
     // the FULL address (username + "@outlook.com"); the username part is
     // stripped only where the signup page / record needs it.
@@ -1180,11 +1362,12 @@ public partial class MainWindow : Window
         var rnd = Random.Shared;
         if (force || string.IsNullOrWhiteSpace(CrFirstName.Text)) CrFirstName.Text = names.First[rnd.Next(names.First.Length)];
         if (force || string.IsNullOrWhiteSpace(CrLastName.Text)) CrLastName.Text = names.Last[rnd.Next(names.Last.Length)];
+        // v0.07 (Task 6 parity): an explicit Generate always regenerates
+        // the username too — never leave a stale email behind when the
+        // names changed. Country change (force:false) only fills empties.
         if (force || string.IsNullOrWhiteSpace(CrUsername.Text))
-        {
-            var baseName = (CrFirstName.Text.Trim() + "." + CrLastName.Text.Trim()).ToLowerInvariant();
-            CrUsername.Text = FullEmailFromUsername(new string(baseName.Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray()));
-        }
+            CrUsername.Text = FullEmailFromUsername(BuildUsername(CrFirstName.Text, CrLastName.Text));
+        if (force) CrDob.SelectedDate = RandomDob18Plus();
         UpdateCrEmailPreview();
     }
 
@@ -1195,14 +1378,14 @@ public partial class MainWindow : Window
         System.Windows.MessageBox.Show(L.T("Msg_PasswordGenerated"), L.T("Title_PasswordGenerated"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
-    // Generates a plain username from first.last — no country suffix,
-    // ever (the user explicitly forbade ".usa" and friends).
+    // Generates a fresh username from first+last (v0.07 format:
+    // firstname+lastname + random 2 digits, no separator) — always a
+    // NEW username, never the stale one.
     private void CrGenUserBtn_Click(object s, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text))
         { System.Windows.MessageBox.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        var baseName = (CrFirstName.Text.Trim() + "." + CrLastName.Text.Trim()).ToLowerInvariant();
-        CrUsername.Text = FullEmailFromUsername(new string(baseName.Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray()));
+        CrUsername.Text = FullEmailFromUsername(BuildUsername(CrFirstName.Text, CrLastName.Text));
         UpdateCrEmailPreview();
     }
 
@@ -1338,6 +1521,7 @@ public partial class MainWindow : Window
             FirstName = CrFirstName.Text.Trim(),
             LastName = CrLastName.Text.Trim(),
             Dob = CrDob.SelectedDate,
+            Country = ComboText(CrCountryCombo),
             RecoveryEmail = CrRecovery.Text.Trim(),
             Password = GetCrPassword()
         };
@@ -1618,8 +1802,11 @@ public partial class MainWindow : Window
         BulkStatusText.Text = L.T("Bulk_ProgressFmt", ActiveBulkCount(), done, _bulkQueue.Count);
     }
 
-    // Bulk "Generate names": country-based first/last names + a username
-    // from first.last (full email), like single Create (v0.05, parity).
+    // Bulk "Generate names": country-based first/last names + a FRESH
+    // username + email + DOB every time (v0.07, Task 6). The old code only
+    // regenerated the username when the field was empty — after adding one
+    // account to the queue, Generate changed the names but left the old
+    // email behind, so the next Add hit "already taken username".
     private void BulkSuggestNamesBtn_Click(object s, RoutedEventArgs e)
     {
         var country = ComboText(BulkCountryCombo);
@@ -1628,14 +1815,12 @@ public partial class MainWindow : Window
         var rnd = Random.Shared;
         BulkFirstName.Text = names.First[rnd.Next(names.First.Length)];
         BulkLastName.Text = names.Last[rnd.Next(names.Last.Length)];
-        if (string.IsNullOrWhiteSpace(BulkUsername.Text))
-        {
-            var baseName = (BulkFirstName.Text.Trim() + "." + BulkLastName.Text.Trim()).ToLowerInvariant();
-            BulkUsername.Text = FullEmailFromUsername(new string(baseName.Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray()));
-        }
+        BulkUsername.Text = FullEmailFromUsername(BuildUsername(BulkFirstName.Text, BulkLastName.Text));
+        BulkDob.SelectedDate = RandomDob18Plus();
     }
 
-    // Per-row regen (queue ↻): new names + new 18+ DOB for that entry.
+    // Per-row regen (queue ↻): new names + new 18+ DOB + a fresh username
+    // for that entry (unique inside the queue).
     private void BulkRegenRowBtn_Click(object s, RoutedEventArgs e)
     {
         if ((s as Button)?.Tag is not BulkEntry entry) return;
@@ -1644,7 +1829,7 @@ public partial class MainWindow : Window
         var rnd = Random.Shared;
         entry.FirstName = names.First[rnd.Next(names.First.Length)];
         entry.LastName = names.Last[rnd.Next(names.Last.Length)];
-        entry.Username = new string((entry.FirstName + "." + entry.LastName).ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray());
+        entry.Username = MakeUniqueQueueUsername(BuildUsername(entry.FirstName, entry.LastName), entry);
         entry.Dob = RandomDob18Plus();
         entry.DisplayName = entry.FirstName + " " + entry.LastName;
         BulkQueueList.Items.Refresh();
@@ -1668,12 +1853,19 @@ public partial class MainWindow : Window
         var username = UsernameFromFullEmail(BulkUsername.Text);
         if (string.IsNullOrEmpty(username))
         {
-            var baseName = (first + "." + last).ToLowerInvariant();
-            username = new string(baseName.Where(c => char.IsLetterOrDigit(c) || c == '.').ToArray());
+            username = BuildUsername(first, last);
             BulkUsername.Text = FullEmailFromUsername(username);
         }
         if (!IsValidUsername(username)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        if (_bulkQueue.Any(b => b.Username.Equals(username, StringComparison.OrdinalIgnoreCase))) { System.Windows.MessageBox.Show(L.T("Msg_DuplicateUsername"), L.T("Title_DuplicateUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        // v0.07 (Task 6): a username that is already queued is no longer
+        // a blocking error — fresh random digits are appended until it is
+        // unique, and the form shows the new email.
+        if (_bulkQueue.Any(b => b.Username.Equals(username, StringComparison.OrdinalIgnoreCase)))
+        {
+            username = MakeUniqueQueueUsername(username);
+            BulkUsername.Text = FullEmailFromUsername(username);
+            _logs.Log("Account Creation Started", L.T("Bulk_UsernameAutoFmt", username + "@outlook.com"));
+        }
         var pwd = GetBulkPassword();
         if (string.IsNullOrEmpty(pwd))
         {
@@ -1770,7 +1962,7 @@ public partial class MainWindow : Window
     private async void StartBulkEntry(BulkEntry entry, string? resolvedProxyArg = null, bool proxyResolved = false)
     {
         entry.Status = "Creating";
-        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
+        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
         var window = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxyArg, proxyResolved, false);
         if (window != null)
         {
@@ -2367,6 +2559,7 @@ public partial class MainWindow : Window
             FirstName = parts.Length > 0 ? parts[0] : "",
             LastName = parts.Length > 1 ? string.Join(" ", parts.Skip(1)) : "",
             Dob = DashCrDob.SelectedDate,
+            Country = "USA",
             RecoveryEmail = DashCrRecovery.Text.Trim(),
             Password = GetDashCrPassword()
         };

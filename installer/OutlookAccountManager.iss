@@ -7,7 +7,7 @@
 ; proxy fix with real-IP verification (see CHANGELOG).
 #define MyAppName "Outlook Automation Tool"
 #define MyAppShortName "Outlook AM"
-#define MyAppVersion "0.06"
+#define MyAppVersion "0.07"
 ; Stable extension ID (v0.05): derived from the RSA public "key" in
 ; extension/manifest.json — must match NativeHostBridge.ExtensionId and
 ; the host exe's KnownExtensionId.
@@ -45,6 +45,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; v0.07 (Task 2): wipe the old extension folder BEFORE the new files are
+; copied, so a stale extension (e.g. 0.05) can never survive an update.
+; Without this, files removed from the extension in a newer version
+; stayed on disk and Edge/Chrome kept loading the old code.
+Type: filesandordirs; Name: "{app}\extension"
 
 [Files]
 Source: "..\src\OutlookAccountManager\bin\Release\net8.0-windows\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
