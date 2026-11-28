@@ -156,7 +156,7 @@ if ($mwcs -notmatch 'Msg_TestLoginDismiss') {
   $errors += "MainWindow.xaml.cs : no Msg_TestLoginDismiss dialog — Test Login Cancel has no exit except Resume -> Cancel in a loop (F6)"
 }
 $askBody = $mwcs.Substring($mwcs.IndexOf('private void AskTestLoginResult'))
-$askBody = $askBody.Substring(0, $askBody.IndexOf("`n    }`n"))
+$askBody = $askBody.Substring(0, $askBody.IndexOf("`n    }"))
 if ($askBody -notmatch '_verification\.ClearFor\(a\.Email\)') {
   $errors += "MainWindow.xaml.cs : AskTestLoginResult dismiss path does not ClearFor — the pill would stay Paused after dismiss (F6)"
 }
@@ -172,7 +172,7 @@ if ($askBody -notmatch 'account status unchanged') {
 # was lost. (The log call itself sits after Resume() in the source;
 # what matters is that it logs the pre-Resume capture.)
 $resumeBtn = $mwcs.Substring($mwcs.IndexOf('private void ResumeBtn_Click'))
-$resumeBtn = $resumeBtn.Substring(0, $resumeBtn.IndexOf("`n    }`n"))
+$resumeBtn = $resumeBtn.Substring(0, $resumeBtn.IndexOf("`n    }"))
 $cap = [regex]::Match($resumeBtn, 'var (\w+) = _verification\.StatusText;')
 $resAt = $resumeBtn.IndexOf('_verification.Resume();')
 if (-not $cap.Success -or $resAt -lt 0) {

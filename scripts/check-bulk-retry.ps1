@@ -67,7 +67,7 @@ if ($Negative) {
 
 # BulkEntry lives inside MainWindow.xaml.cs — slice it out.
 $bulkEntry = $mwcs.Substring($mwcs.IndexOf('private sealed class BulkEntry'))
-$bulkEntry = $bulkEntry.Substring(0, $bulkEntry.IndexOf("`n    }`n"))
+$bulkEntry = $bulkEntry.Substring(0, $bulkEntry.IndexOf("`n    }"))
 
 # Retry method slice (handler + RetryBulkEntryAsync).
 $retry = $mwcs.Substring($mwcs.IndexOf('private async void BulkRetryBtn_Click'))
@@ -84,7 +84,7 @@ if ($bulkEntry -notmatch 'public bool IsFailed => Status == "Failed";') {
   $errors += "MainWindow.xaml.cs : BulkEntry.IsFailed (Status == ""Failed"") missing"
 }
 $statusSetter = $bulkEntry.Substring($bulkEntry.IndexOf('public string Status'))
-$statusSetter = $statusSetter.Substring(0, $statusSetter.IndexOf("`n        }`n"))
+$statusSetter = $statusSetter.Substring(0, $statusSetter.IndexOf("`n        }"))
 if ($statusSetter -notmatch 'nameof\(IsFailed\)') {
   $errors += "MainWindow.xaml.cs : BulkEntry.Status setter must notify IsFailed (the retry guard / visibility depends on it)"
 }
@@ -171,7 +171,7 @@ if ($queuedAt -lt 0 -or $startAt -lt 0 -or $queuedAt -gt $startAt) {
   $errors += "MainWindow.xaml.cs : the _bulkRunning branch must set Bulk_RetryQueuedFmt and return BEFORE any StartBulkEntry call"
 }
 $runningBranch = $retry.Substring($retry.IndexOf('if (_bulkRunning)'))
-$runningBranch = $runningBranch.Substring(0, $runningBranch.IndexOf("`n        }`n"))
+$runningBranch = $runningBranch.Substring(0, $runningBranch.IndexOf("`n        }"))
 if ($runningBranch -notmatch 'return;') {
   $errors += "MainWindow.xaml.cs : the _bulkRunning branch must return without starting a window (no refill mid-batch)"
 }

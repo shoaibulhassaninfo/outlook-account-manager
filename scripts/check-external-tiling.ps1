@@ -160,7 +160,7 @@ $launchAt = $bulkStart.IndexOf('await StartBulkEntry(entry')
 if ($snapAt -lt 0 -or $launchAt -lt 0 -or $snapAt -gt $launchAt) {
   $errors += "MainWindow.xaml.cs : BulkStartBtn_Click must snapshot pre-batch handles (SnapshotBrowserWindows) BEFORE launching the batch"
 }
-$batchProcsLine = ($bulkStart -split "`n" | Where-Object { $_ -match 'var batchProcs =' }) -join ''
+$batchProcsLine = ($bulkStart -split "`r?`n" | Where-Object { $_ -match 'var batchProcs =' }) -join ''
 if ($batchProcsLine -match '!p\.HasExited') {
   $errors += "MainWindow.xaml.cs : batchProcs must NOT filter !p.HasExited — an exited launcher is still the launch record (Id + exe name) the finder uses"
 }

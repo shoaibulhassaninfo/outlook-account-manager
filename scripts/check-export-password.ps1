@@ -141,7 +141,7 @@ if ($accountsTable -notmatch 'HasStoredPassword INTEGER NOT NULL DEFAULT 0') {
 # engine — explicitly never DB/log — so scope this to the Account
 # class, not the whole file.)
 $accountClass = $models.Substring($models.IndexOf('public sealed class Account'))
-$accountClass = $accountClass.Substring(0, $accountClass.IndexOf("`n}`n"))
+$accountClass = $accountClass.Substring(0, $accountClass.IndexOf("`n}"))
 if ($accountClass -match 'public string\?? Password \{ get; set; \}') {
   $errors += "Models/Models.cs : Account must have NO string Password property (flag only)"
 }

@@ -1,0 +1,7 @@
+# Line endings: PowerShell gate scripts must check out with LF on every
+# platform (Windows CI runners check out CRLF by default). LF-only
+# IndexOf("`n ...") patterns in gate scripts break on CRLF checkouts
+# (v0.16 CI run 46187671282: check-paused-pill.ps1:159 Substring(0, -1)).
+# Gate scripts must also never rely on a trailing "`n" after a closing
+# brace — match "`n    }" / "`n}" instead.
+*.ps1 text eol=lf

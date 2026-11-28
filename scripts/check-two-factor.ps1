@@ -118,7 +118,7 @@ if ($mwcs -notmatch 'CredentialService\.SaveTwoFactorKey\(email, key\)') {
   $errors += "MainWindow.xaml.cs : OnTwoFactorKeyFound must save the key the moment the wizard shows it (CredentialService.SaveTwoFactorKey(email, key))"
 }
 $keyFound = $mwcs.Substring($mwcs.IndexOf('private void OnTwoFactorKeyFound'))
-$keyFound = $keyFound.Substring(0, $keyFound.IndexOf("`n    }`n"))
+$keyFound = $keyFound.Substring(0, $keyFound.IndexOf("`n    }"))
 if ($keyFound -match '_logs\.Log\([^;]*\+ key(\s*\+|\s*\))') {
   $errors += "MainWindow.xaml.cs : OnTwoFactorKeyFound must never log the key VALUE (email/count only)"
 }
@@ -136,7 +136,7 @@ if ($db -notmatch 'ADD COLUMN HasTwoFactor INTEGER NOT NULL DEFAULT 0') {
   $errors += "Services/DatabaseService.cs : HasTwoFactor flag migration missing (the ONLY 2FA column allowed)"
 }
 $accountClass = $models.Substring($models.IndexOf('public sealed class Account'))
-$accountClass = $accountClass.Substring(0, $accountClass.IndexOf("`n}`n"))
+$accountClass = $accountClass.Substring(0, $accountClass.IndexOf("`n}"))
 if ($accountClass -match 'public string\?? (TwoFactorKey|RecoveryCode|TotpCode|TwoFactorCode) \{ get; set; \}') {
   $errors += "Models/Models.cs : Account must have NO string 2FA key / recovery code / TOTP code property (flag only)"
 }
@@ -175,7 +175,7 @@ if ($engine -notmatch "if \(!other\) \{ out\.needOther = true; return out; \}") 
 # 6. NO Microsoft Authenticator path (code only — comments may name it).
 $twoFaSection = $engine.Substring($engine.IndexOf('var TWOFACTOR_OTHER_RE'))
 $twoFaSection = $twoFaSection.Substring(0, $twoFaSection.IndexOf('twoFactorStep: twoFactorStep,'))
-$twoFaCode = ($twoFaSection -split "`n" | Where-Object { $_.Trim() -notmatch '^//' }) -join "`n"
+$twoFaCode = ($twoFaSection -split "`r?`n" | Where-Object { $_.Trim() -notmatch '^//' }) -join "`n"
 if ($twoFaCode -match 'get it now') {
   $errors += "extension/fill-engine.js : the 2FA functions must never click 'Get it now' (Microsoft Authenticator download)"
 }
