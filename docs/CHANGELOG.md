@@ -380,3 +380,5 @@
 - Inno Setup installer (closes running app, in-place upgrade), GitHub Actions build + smoke test.
 
 - Release trigger: CI green (run 46151469930), release job via [release] commit.
+
+- Release trigger: CI green (run 46160527855), release job via [release] commit.
