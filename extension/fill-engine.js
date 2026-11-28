@@ -1,4 +1,4 @@
-// Outlook Account Manager — SHARED auto-fill engine (v0.09).
+// Outlook Account Manager — SHARED auto-fill engine (v0.10).
 // ONE canonical implementation of Microsoft's signup/login steps, used by
 // BOTH hosts: the extension content script (content.js) AND the built-in
 // browser (WebView2 injects this file and calls the same functions).
@@ -14,6 +14,15 @@
 // Drivers keep WATCHING while paused (see content.js / BrowserWindow):
 // when the challenge disappears, filling resumes by itself — Resume
 // is only a manual fallback, never required.
+//
+// v0.10 (Task 6, CORRECTED per Shoaib 04:42 EST): the email field gets
+// the FULL address EVERYWHERE — including signup's "Get a new email
+// address" field (username@outlook.com, name to dot-com). His
+// experience: typing the full address lets Microsoft pick the domain
+// itself, while a bare username errors ("enter the full email"). The
+// old username-only-on-signup rule was WRONG and is replaced by this.
+// After filling, the domain selector (when one is visible) is confirmed
+// at @outlook.com — set it when it is not (ensureDomainOutlook).
 //
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
@@ -38,11 +47,14 @@
 // separator) + random digits, e.g. emmawilson05. The taken-retry
 // variants use the same format (digits-only suffixes, no dot/underscore).
 //
-// Signup variant (v0.07): signup.live.com's first screen asks for a FULL
-// email ("someone@example.com") and shows a "Get a new email address"
-// link. Filling a bare username there is rejected by the page. So on
-// the email step, if that link is visible, the engine clicks it FIRST
-// (the form switches to username mode) and only then fills the username.
+// Signup variant (v0.07, corrected v0.10 Task 6): signup.live.com's
+// first screen asks for a FULL email ("someone@example.com") and shows
+// a "Get a new email address" link. The engine clicks it FIRST (the
+// form switches to username mode) and then fills the FULL address
+// (username@outlook.com) — Shoaib's experience is that Microsoft
+// parses the full address and picks the domain itself, while a bare
+// username errors ("enter the full email"). After filling, the domain
+// selector (when visible) is confirmed at @outlook.com.
 //
 // This file must never throw: every function is try/catch-guarded and
 // returns a safe default. It has no dependencies and no DOM access at
@@ -282,7 +294,10 @@
         month: [/birth month/i, /^month$/i, /month/i],
         day: [/birth day/i, /^day$/i, /day of birth/i, /day/i],
         year: [/birth year/i, /^year$/i, /year of birth/i, /year/i],
-        country: [/country/i, /region/i, /where are you from/i]
+        country: [/country/i, /region/i, /where are you from/i],
+        // v0.10 (Task 6): the signup domain selector (@outlook.com /
+        // @hotmail.com) next to the username field.
+        domain: [/outlook\.com/i, /hotmail\.com/i, /domain/i]
       };
       var pats = labels[kind] || [];
       // 1) combobox / listbox button with a matching aria-label.
@@ -334,6 +349,9 @@
       var scope = box || document;
       var opts = scope.querySelectorAll('[role="option"], li, button, [class*="option" i]');
       var want = String(valueText).trim().toLowerCase();
+      // Domain options may carry a leading '@' ("@outlook.com") —
+      // compare without it so 'outlook.com' matches either form.
+      var wantN = want.replace(/^@/, '');
       var monthNum = parseInt(valueText, 10);
       var monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
       for (var i = 0; i < opts.length; i++) {
@@ -341,7 +359,8 @@
         if (!isVisible(o)) continue;
         var t = (o.textContent || '').trim().toLowerCase();
         if (!t) continue;
-        if (t === want) { o.click(); noteWrite(); return true; }
+        var tN = t.replace(/^@/, '');
+        if (t === want || tN === wantN) { o.click(); noteWrite(); return true; }
         if (kind === 'month' && monthNum >= 1 && monthNum <= 12 && (t === monthNames[monthNum - 1] || t.indexOf(monthNames[monthNum - 1]) === 0)) { o.click(); noteWrite(); return true; }
         if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) { o.click(); noteWrite(); return true; }
       }
@@ -350,7 +369,7 @@
         var o2 = opts[j];
         if (!isVisible(o2)) continue;
         var t2 = (o2.textContent || '').trim().toLowerCase();
-        if (t2 && t2.indexOf(want) === 0) { o2.click(); noteWrite(); return true; }
+        if (t2 && (t2.indexOf(want) === 0 || t2.replace(/^@/, '').indexOf(wantN) === 0)) { o2.click(); noteWrite(); return true; }
       }
     } catch (e) {}
     return false;
@@ -366,6 +385,12 @@
       if (!t) return false;
       var want = String(valueText).trim().toLowerCase();
       if (t === want) return true;
+      if (kind === 'domain') {
+        // The control shows "@outlook.com" (with '@') — compare
+        // without it, and accept any outlook.com display.
+        var tN = t.replace(/^@/, '');
+        return tN === want.replace(/^@/, '') || tN.indexOf('outlook.com') >= 0;
+      }
       if (kind === 'month') {
         var monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
         var n = parseInt(valueText, 10);
@@ -399,6 +424,67 @@
   }
 
   function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; }
+
+  // ---------- domain selector (@outlook.com, v0.10 Task 6) ----------
+
+  // The signup username field has a domain selector next to it
+  // (@outlook.com / @hotmail.com) — a native <select> or a custom
+  // dropdown. The full address is filled into the field itself;
+  // Microsoft picks the domain from it — but when a selector IS
+  // visible, confirm it says @outlook.com and set it when it does not.
+  function findDomainSelect() {
+    try {
+      var emailEl = findEmail();
+      var scopes = [];
+      if (emailEl && emailEl.parentElement) scopes.push(emailEl.parentElement);
+      scopes.push(document);
+      for (var s = 0; s < scopes.length; s++) {
+        var sels = scopes[s].querySelectorAll('select');
+        for (var i = 0; i < sels.length; i++) {
+          var opts = sels[i].options || [];
+          for (var j = 0; j < opts.length; j++) {
+            var txt = (((opts[j].value || '') + ' ' + (opts[j].text || '')).toLowerCase());
+            if (txt.indexOf('outlook.com') >= 0 || txt.indexOf('hotmail.com') >= 0) return sels[i];
+          }
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function domainShowsOutlook() {
+    try {
+      var sel = findDomainSelect();
+      if (sel) {
+        var v = (sel.value || '').toLowerCase();
+        var txt = '';
+        try { txt = (sel.options && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '').toLowerCase(); } catch (e) {}
+        return v.indexOf('outlook.com') >= 0 || txt.indexOf('outlook.com') >= 0;
+      }
+      var ctl = findCustomControl('domain');
+      if (ctl) {
+        var t = (ctl.textContent || '').trim().toLowerCase();
+        return t.indexOf('outlook.com') >= 0;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function ensureDomainOutlook() {
+    // Returns 'done' | 'waiting' | 'failed' | 'none' (no domain
+    // control on this page — Microsoft picked the domain itself).
+    try {
+      if (domainShowsOutlook()) return 'done';
+      var sel = findDomainSelect();
+      if (sel) {
+        if (setSelect(sel, 'outlook.com')) return domainShowsOutlook() ? 'done' : 'failed';
+        return 'failed';
+      }
+      var rc = fillCustomDropdown('domain', 'outlook.com');
+      if (rc === 'failed') return 'none'; // no custom domain control either
+      return rc; // 'done' | 'waiting'
+    } catch (e) { return 'failed'; }
+  }
 
   // ---------- "Get a new email address" (signup variant) ----------
 
@@ -637,14 +723,16 @@
 
   function emailValueForStep(data) {
     try {
-      // SIGNUP page takes the USERNAME ONLY (the page appends
-      // @outlook.com itself). LOGIN pages take the full email.
-      if (window.location.hostname === 'signup.live.com') {
-        if (data.username) return data.username.split('@')[0];
-        return (data.email || '').split('@')[0];
-      }
-      if (data.username) return data.username + '@outlook.com';
-      return data.email || '';
+      // v0.10 (Task 6, CORRECTED per Shoaib 04:42 EST): FULL email
+      // EVERYWHERE — including signup's "Get a new email address"
+      // field. His experience: typing the full address lets Microsoft
+      // pick the domain itself, while a bare username errors ("enter
+      // the full email"). The username wins over a stale stored email:
+      // after a taken-retry the variant IS the address to fill.
+      if (data.username) return data.username.split('@')[0] + '@outlook.com';
+      if (data.email && data.email.indexOf('@') >= 0) return data.email;
+      if (data.email) return data.email.split('@')[0] + '@outlook.com';
+      return '';
     } catch (e) { return ''; }
   }
 
@@ -734,6 +822,16 @@
         var val = emailValueForStep(data);
         if (val && !emailEl.value) fillField(emailEl, val);
         if (!emailEl.value) return res;
+        // v0.10 (Task 6): the FULL address is filled above; Microsoft
+        // picks the domain from it — but when a domain selector is
+        // visible next to the field, confirm it says @outlook.com
+        // (set it when it does not). No selector at all ('none') is
+        // fine — Microsoft handled the domain itself.
+        if (window.location.hostname === 'signup.live.com') {
+          var dom = ensureDomainOutlook();
+          if (dom === 'waiting') { res.waiting = true; res.domain = 'waiting'; return res; }
+          res.domain = dom; // 'done' | 'failed' | 'none'
+        }
         res.filled = true;
         res.fields = ['email'];
         return res;
@@ -862,6 +960,9 @@
     findDateInput: findDateInput,
     findNewEmailLink: findNewEmailLink,
     clickNewEmailLink: clickNewEmailLink,
+    findDomainSelect: findDomainSelect,
+    domainShowsOutlook: domainShowsOutlook,
+    ensureDomainOutlook: ensureDomainOutlook,
     detectStep: detectStep,
     challengePresent: challengePresent,
     findPressHold: findPressHold,

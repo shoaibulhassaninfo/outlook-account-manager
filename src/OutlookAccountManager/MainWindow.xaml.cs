@@ -28,6 +28,10 @@ public partial class MainWindow : Window
     private readonly VerificationService _verification = new();
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _updateTimer = new();
+    // v0.10 (Task 1): versions whose update FAILED in this session are
+    // never re-prompted until the app restarts — the user already saw
+    // the failure once, the popup must not nag them again and again.
+    private static readonly HashSet<string> _failedUpdateVersions = new(StringComparer.OrdinalIgnoreCase);
     private bool _updateCheckRunning;
     private DateTime? _lastExportAt;
     private readonly ObservableCollection<Account> _accounts = new();
@@ -122,7 +126,7 @@ public partial class MainWindow : Window
         {
             var msg = L.T("Msg_StartupProblems", string.Join("\n- ", _startupProblems), CrashLog.LogPath);
             try { _logs.Log("Error Occurred", "Startup problems: " + string.Join("; ", _startupProblems)); } catch { }
-            System.Windows.MessageBox.Show(msg, L.T("Title_StartupWarning"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(msg, L.T("Title_StartupWarning"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -417,8 +421,8 @@ public partial class MainWindow : Window
     private Account? SaveAddAccount()
     {
         var email = AddEmail.Text.Trim();
-        if (!BrowserService.IsValidEmail(email)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidEmail"), L.T("Title_InvalidEmail"), MessageBoxButton.OK, MessageBoxImage.Warning); return null; }
-        if (string.IsNullOrWhiteSpace(AddAccountName.Text)) { System.Windows.MessageBox.Show(L.T("Msg_MissingAccountName"), L.T("Title_MissingAccountName"), MessageBoxButton.OK, MessageBoxImage.Warning); return null; }
+        if (!BrowserService.IsValidEmail(email)) { DialogService.Show(L.T("Msg_InvalidEmail"), L.T("Title_InvalidEmail"), MessageBoxButton.OK, MessageBoxImage.Warning); return null; }
+        if (string.IsNullOrWhiteSpace(AddAccountName.Text)) { DialogService.Show(L.T("Msg_MissingAccountName"), L.T("Title_MissingAccountName"), MessageBoxButton.OK, MessageBoxImage.Warning); return null; }
         var a = new Account
         {
             Id = _editingId ?? 0,
@@ -443,13 +447,13 @@ public partial class MainWindow : Window
             LoadAccounts();
             return a;
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Save account failed: " + ex.Message); return null; }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Save account failed: " + ex.Message); return null; }
     }
 
     private void SaveAccountBtn_Click(object s, RoutedEventArgs e)
     {
         if (SaveAddAccount() == null) return;
-        System.Windows.MessageBox.Show(L.T("Msg_SavedAccount"), L.T("Title_Saved"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_SavedAccount"));
         ShowPage("AccountManager");
     }
 
@@ -475,7 +479,7 @@ public partial class MainWindow : Window
     private void EditBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         _editingId = a.Id;
         AddClientName.Text = a.ClientName; AddAccountName.Text = a.AccountName; AddEmail.Text = a.Email;
         AddProfile.Text = a.BrowserProfile; AddNotes.Text = a.Notes;
@@ -486,9 +490,9 @@ public partial class MainWindow : Window
     private void RemoveBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var names = string.Join(", ", sel.Select(a => a.Email));
-        if (System.Windows.MessageBox.Show(L.T("Msg_RemoveConfirm", sel.Count, names), L.T("Title_RemoveAccount"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (DialogService.Show(L.T("Msg_RemoveConfirm", sel.Count, names), L.T("Title_RemoveAccount"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         foreach (var a in sel)
         {
             _db.DeleteAccount(a.Id);
@@ -501,7 +505,7 @@ public partial class MainWindow : Window
     private void ChangeProfileBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var next = Prompt(L.T("Title_ChangeProfile"), L.T("Msg_NewProfileName"), a.BrowserProfile);
         if (next == null) return;
         a.BrowserProfile = string.IsNullOrWhiteSpace(next) ? "Default" : next.Trim();
@@ -565,7 +569,7 @@ public partial class MainWindow : Window
         {
             proxy = await ResolveProxyArgAsync(ipModeOverride ?? a.IpMode);
             if (proxy.FailedMode != null && warnOnFreeFailure)
-                System.Windows.MessageBox.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         if (a.Browser == "BuiltIn")
         {
@@ -597,7 +601,7 @@ public partial class MainWindow : Window
             a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
             _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile");
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, L.T("Title_BrowserLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
+        catch (Exception ex) { DialogService.Show(ex.Message, L.T("Title_BrowserLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
         RefreshDashboard();
         return null;
     }
@@ -605,7 +609,7 @@ public partial class MainWindow : Window
     private void OpenBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         foreach (var a in sel) _ = OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
         LoadAccounts();
     }
@@ -620,7 +624,7 @@ public partial class MainWindow : Window
         // browser window closes (built-in) or when the user presses
         // Resume (external browsers) — never automatically.
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var win = await OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
         _verification.Require(VerificationState.WaitingSecurityConfirmation, a.Email);
         UpdateVerificationUi();
@@ -636,7 +640,7 @@ public partial class MainWindow : Window
     {
         if (_verification.State != VerificationState.WaitingSecurityConfirmation) return;
         if (!string.Equals(_verification.AccountEmail, a.Email, StringComparison.OrdinalIgnoreCase)) return;
-        var result = System.Windows.MessageBox.Show(L.T("Msg_TestLoginAsk"), L.T("Title_TestLogin"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        var result = DialogService.Show(L.T("Msg_TestLoginAsk"), L.T("Title_TestLogin"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (result == MessageBoxResult.Yes) { a.Status = LoginStatus.Active; _verification.MarkLogin(true, a.Email); _logs.Log("Login Successful", $"Login successful for {a.Email}"); }
         else if (result == MessageBoxResult.No) { a.Status = LoginStatus.Failed; _verification.MarkLogin(false, a.Email); _logs.Log("Login Failed", $"Login failed for {a.Email}"); }
         else { _logs.Log("Verification Required", $"Test login result not answered yet for {a.Email}"); }
@@ -663,9 +667,9 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(browser)) browser = _settings.Current.DefaultBrowser;
         var selected = SelectedAccounts();
         var targets = selected.Count > 0 ? selected : _accounts.ToList();
-        if (targets.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_NoAccounts"), L.T("Title_NoAccounts"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (targets.Count == 0) { DialogService.Show(L.T("Msg_NoAccounts"), L.T("Title_NoAccounts"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var warning = _resources.CheckLaunch(count, 0, _settings.Current.LowResourceMode);
-        if (warning != null && System.Windows.MessageBox.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (warning != null && DialogService.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         if (!int.TryParse(MaxConcurrent.Text, out var max)) max = 4;
         max = Math.Clamp(max, 1, 12);
         var toOpen = targets.Take(count).ToList();
@@ -677,7 +681,7 @@ public partial class MainWindow : Window
             if (opened >= max)
             {
                 QueueList.ItemsSource = toOpen.Skip(opened).Concat(queued).Select(x => x.Email + " - " + L.T("Multi_QueuedMaxSuffix")).ToList();
-                System.Windows.MessageBox.Show(L.T("Msg_QueueMax", opened, max), L.T("Title_Queue"), MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogService.Toast(L.T("Msg_QueueMax", opened, max));
                 break;
             }
             var copy = new Account { Id = a.Id, ClientName = a.ClientName, AccountName = a.AccountName, Email = a.Email, BrowserProfile = a.BrowserProfile, Browser = browser, Notes = a.Notes, Status = a.Status, HasStoredPassword = a.HasStoredPassword, IpMode = a.IpMode };
@@ -716,7 +720,7 @@ public partial class MainWindow : Window
         };
     }
 
-    private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); System.Windows.MessageBox.Show(L.T("Msg_LayoutApplied"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information); }
+    private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); DialogService.Show(L.T("Msg_LayoutApplied"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information); }
 
     // Creation tiling (v0.08): a bulk batch opens N browsers at once —
     // tile JUST that batch in mini windows (same WindowTilingService as
@@ -851,7 +855,7 @@ public partial class MainWindow : Window
         try { _settings.Save(); } catch { }
         LoadSettingsIntoUi();
         _logs.Log("Application Started", "Browser options saved.");
-        System.Windows.MessageBox.Show(L.T("Msg_SettingsSaved"), L.T("Title_Settings"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_SettingsSaved"));
     }
 
     // Extension host (Native Messaging) status + in-app registration.
@@ -924,8 +928,7 @@ public partial class MainWindow : Window
         };
         UpdateExtensionStatus();
         _logs.Log("Application Started", "Extension host registration: " + code);
-        System.Windows.MessageBox.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK,
-            code == "registered" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        DialogService.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK, code == "registered" ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     // v0.07 (Task 5): auto-install via the ExtensionInstallForcelist
@@ -948,8 +951,7 @@ public partial class MainWindow : Window
         if (code == "ok" && !reachable) msg += "\n\n" + L.T("Br_ExtManifestMissing");
         UpdateExtensionStatus();
         _logs.Log("Application Started", "Extension auto-install policy: " + code + ", update manifest reachable: " + reachable);
-        System.Windows.MessageBox.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK,
-            code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        DialogService.Show(msg, L.T("Title_ExtensionHost"), MessageBoxButton.OK, code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     private void ExtAutoRemoveBtn_Click(object s, RoutedEventArgs e)
@@ -957,9 +959,7 @@ public partial class MainWindow : Window
         var code = ExtensionPolicyService.RemoveForcelist();
         UpdateExtensionStatus();
         _logs.Log("Application Started", "Extension auto-install policy removed: " + code);
-        System.Windows.MessageBox.Show(code == "ok" ? L.T("Br_ExtAutoRemoveOk") : L.T("Ext_RegFailed", code),
-            L.T("Title_ExtensionHost"), MessageBoxButton.OK,
-            code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        DialogService.Show(code == "ok" ? L.T("Br_ExtAutoRemoveOk") : L.T("Ext_RegFailed", code), L.T("Title_ExtensionHost"), MessageBoxButton.OK, code == "ok" ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
     private void ExtOpenWithExtBtn_Click(object s, RoutedEventArgs e)
@@ -981,8 +981,7 @@ public partial class MainWindow : Window
                 var xpi = Path.Combine(NativeHostBridge.InstalledExtensionDir,
                     "OutlookAccountManager-Firefox-" + AppVersion.Current + ".xpi");
                 _logs.Log("Application Started", "Firefox opened to signup (extension needs temporary .xpi install).");
-                System.Windows.MessageBox.Show(L.T("Br_ExtFirefoxNote", xpi),
-                    L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogService.Show(L.T("Br_ExtFirefoxNote", xpi), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             new BrowserService().OpenBrowserWithExtension(kind);
@@ -990,7 +989,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(ex.Message, L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -1015,7 +1014,7 @@ public partial class MainWindow : Window
         if (a != null) { await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); return; }
         var blank = new Account { Email = "", Browser = "BuiltIn", BrowserProfile = "Default", Status = LoginStatus.LoginRequired };
         var proxy = await ResolveProxyArgAsync(null);
-        if (proxy.FailedMode != null) System.Windows.MessageBox.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (proxy.FailedMode != null) DialogService.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         var w = new BrowserWindow(blank, _browsers.ProfileDirFor(blank), BrowserService.OutlookLoginUrl, null, proxy);
         _builtInWindows.Add(w);
         w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
@@ -1152,7 +1151,7 @@ public partial class MainWindow : Window
         {
             if (string.IsNullOrEmpty(host) || !int.TryParse(IpPortBox.Text.Trim(), out port) || port <= 0 || port > 65535)
             {
-                System.Windows.MessageBox.Show(L.T("Ip_Invalid"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Show(L.T("Ip_Invalid"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
         }
@@ -1163,7 +1162,7 @@ public partial class MainWindow : Window
         _settings.Current.ProxyHost = host;
         _settings.Current.ProxyPort = port;
         _settings.Current.ProxyUsername = user;
-        try { _settings.Save(); } catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_SettingsFailed", ex.Message), L.T("Title_SettingsError"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
+        try { _settings.Save(); } catch (Exception ex) { DialogService.Show(L.T("Msg_SettingsFailed", ex.Message), L.T("Title_SettingsError"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
         // Proxy password: Windows Credential Manager only, never settings/logs.
         if (mode == ProxyModes.Custom && !string.IsNullOrEmpty(user) && !string.IsNullOrEmpty(pass))
         {
@@ -1183,7 +1182,7 @@ public partial class MainWindow : Window
         var host = IpHostBox.Text.Trim();
         if (string.IsNullOrEmpty(host) || !int.TryParse(IpPortBox.Text.Trim(), out var port) || port <= 0)
         {
-            System.Windows.MessageBox.Show(L.T("Ip_Invalid"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(L.T("Ip_Invalid"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         IpTestBtn.IsEnabled = false;
@@ -1257,10 +1256,10 @@ public partial class MainWindow : Window
 
     private void LaunchEmuBtn_Click(object s, RoutedEventArgs e)
     {
-        if (_selectedEmulator == null) { System.Windows.MessageBox.Show(L.T("Msg_NoEmulator"), L.T("Title_EmulatorUnavailable"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (_selectedEmulator == null) { DialogService.Show(L.T("Msg_NoEmulator"), L.T("Title_EmulatorUnavailable"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var count = RequestedEmuCount();
         var warning = _resources.CheckLaunch(0, count, _settings.Current.LowResourceMode);
-        if (warning != null && System.Windows.MessageBox.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (warning != null && DialogService.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         var assign = AssignEmuAccountCombo.SelectedItem as string;
         int started = 0;
         foreach (var inst in _selectedEmulator.Instances.Take(count))
@@ -1272,7 +1271,7 @@ public partial class MainWindow : Window
                 _logs.Log("Emulator Started", $"Emulator started: {_selectedEmulator.Name} {inst}" + (assign != null ? $" for {assign}" : ""));
                 started++;
             }
-            catch (Exception ex) { System.Windows.MessageBox.Show(ex.Message, L.T("Title_EmulatorLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Emulator launch failed: " + ex.Message); }
+            catch (Exception ex) { DialogService.Show(ex.Message, L.T("Title_EmulatorLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Emulator launch failed: " + ex.Message); }
         }
         InstanceList.ItemsSource = _emulatorInstances.Select(i => $"{i.Id} - {i.Status}" + (i.AssignedAccountEmail != null ? $" - {i.AssignedAccountEmail}" : "")).ToList();
         EmuStatusText.Text = L.T("Emu_StartedFmt", started);
@@ -1301,14 +1300,14 @@ public partial class MainWindow : Window
         var s2 = _settings.Current;
         var rects = _tiling.ComputeRects(Math.Max(1, _emulatorInstances.Count), 2, 2, s2.HorizontalSpacing, s2.VerticalSpacing, s2.WindowMargin, s2.ScreenIndex);
         _logs.Log("Window Layout Applied", $"Emulator layout computed for {_emulatorInstances.Count} instance(s) ({rects.Count} rect(s)). Move emulator windows with the emulator's own window controls if they do not move automatically.");
-        System.Windows.MessageBox.Show(L.T("Msg_EmuLayout"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_EmuLayout"));
     }
     private void AssignEmulatorBtn_Click(object s, RoutedEventArgs e)
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { System.Windows.MessageBox.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var inst = _emulatorInstances.FirstOrDefault();
-        if (inst == null) { System.Windows.MessageBox.Show(L.T("Msg_NoRunningInstance"), L.T("Title_NoRunningInstance"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (inst == null) { DialogService.Show(L.T("Msg_NoRunningInstance"), L.T("Title_NoRunningInstance"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         a.AssignedEmulator = inst.Id; _db.UpdateAccount(a);
         inst.AssignedAccountEmail = a.Email;
         _logs.Log("Emulator Started", $"Assigned {a.Email} to emulator instance {inst.Id}");
@@ -1349,7 +1348,7 @@ public partial class MainWindow : Window
     {
         var pwd = BrowserService.GenerateSecurePassword();
         BulkPassword.Password = pwd; BulkPasswordVisible.Text = pwd;
-        System.Windows.MessageBox.Show(L.T("Msg_PasswordGenerated"), L.T("Title_PasswordGenerated"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_PasswordGenerated"));
     }
     private void BulkUsername_TextChanged(object s, TextChangedEventArgs e)
     {
@@ -1560,7 +1559,7 @@ public partial class MainWindow : Window
     {
         var pwd = BrowserService.GenerateSecurePassword();
         SetCrPassword(pwd);
-        System.Windows.MessageBox.Show(L.T("Msg_PasswordGenerated"), L.T("Title_PasswordGenerated"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_PasswordGenerated"));
     }
 
     // Generates a fresh username from first+last (v0.07 format:
@@ -1569,7 +1568,7 @@ public partial class MainWindow : Window
     private void CrGenUserBtn_Click(object s, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text))
-        { System.Windows.MessageBox.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         CrUsername.Text = FullEmailFromUsername(BuildUsername(CrFirstName.Text, CrLastName.Text));
         UpdateCrEmailPreview();
     }
@@ -1752,8 +1751,8 @@ public partial class MainWindow : Window
     private async void OpenSignupBtn_Click(object s, RoutedEventArgs e)
     {
         var username = UsernameFromFullEmail(CrUsername.Text);
-        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { System.Windows.MessageBox.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var fill = new BrowserFillData
         {
             Username = username,
@@ -1770,7 +1769,7 @@ public partial class MainWindow : Window
     private void SaveCreatedBtn_Click(object s, RoutedEventArgs e)
     {
         var username = UsernameFromFullEmail(CrUsername.Text);
-        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidUsernameCreated"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsernameCreated"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var email = username + "@outlook.com";
         var a = new Account
         {
@@ -1787,9 +1786,9 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(pwd)) { CredentialService.Save(email, pwd); a.HasStoredPassword = true; _db.UpdateAccount(a); }
             _logs.Log("Account Creation Completed", $"Account creation completed for {email}");
             LoadAccounts();
-            System.Windows.MessageBox.Show(L.T("Msg_SavedCreated"), L.T("Title_Saved"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Toast(L.T("Msg_SavedCreated"));
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     // ---------- Bulk creation (up to 5 accounts, BATCH model, v0.04) ----------
@@ -1989,7 +1988,7 @@ public partial class MainWindow : Window
         var selected = _bulkQueue.Where(x => x.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            System.Windows.MessageBox.Show(L.T("Bulk_SelectFirst"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Show(L.T("Bulk_SelectFirst"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         // Only Pending / Failed rows may be deleted. A row that is
@@ -2001,10 +2000,10 @@ public partial class MainWindow : Window
         int skipped = selected.Count - deletable.Count;
         if (deletable.Count == 0)
         {
-            System.Windows.MessageBox.Show(L.T("Bulk_DeleteNone"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Show(L.T("Bulk_DeleteNone"), L.T("Bulk_DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (System.Windows.MessageBox.Show(L.T("Bulk_DeleteConfirm", deletable.Count), L.T("Bulk_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (DialogService.Show(L.T("Bulk_DeleteConfirm", deletable.Count), L.T("Bulk_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         foreach (var entry in deletable) _bulkQueue.Remove(entry);
         UpdateBulkCount();
         BulkStatusText.Text = L.T("Bulk_DeletedFmt", deletable.Count)
@@ -2076,7 +2075,7 @@ public partial class MainWindow : Window
 
     private void BulkAddBtn_Click(object s, RoutedEventArgs e)
     {
-        if (_bulkQueue.Count >= 5) { System.Windows.MessageBox.Show(L.T("Msg_QueueFull"), L.T("Title_QueueFull"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (_bulkQueue.Count >= 5) { DialogService.Show(L.T("Msg_QueueFull"), L.T("Title_QueueFull"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         // Names auto-fill from the country picker when empty (v0.05):
         // the user can change them afterwards.
         var first = BulkFirstName.Text.Trim();
@@ -2095,7 +2094,7 @@ public partial class MainWindow : Window
             username = BuildUsername(first, last);
             BulkUsername.Text = FullEmailFromUsername(username);
         }
-        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         // v0.07 (Task 6): a username that is already queued is no longer
         // a blocking error — fresh random digits are appended until it is
         // unique, and the form shows the new email.
@@ -2149,7 +2148,7 @@ public partial class MainWindow : Window
         {
             var msg = _bulkQueue.Count == 0 ? L.T("Msg_QueueEmpty") : L.T("Bulk_NoPending");
             var title = _bulkQueue.Count == 0 ? L.T("Title_EmptyQueue") : L.T("Title_Queue");
-            System.Windows.MessageBox.Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Show(msg, title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         // Batch: take the first N Pending entries and open them ALL AT ONCE.
@@ -2219,7 +2218,7 @@ public partial class MainWindow : Window
         var batchWins = _builtInWindows.Except(beforeWins).ToList();
         TileCreationBatch(batchProcs, batchWins);
         if (failedModes.Count > 0)
-            System.Windows.MessageBox.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         UpdateBulkProgress();
     }
 
@@ -2241,7 +2240,7 @@ public partial class MainWindow : Window
                 {
                     entry.Status = "Failed";
                     _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
-                    System.Windows.MessageBox.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 UpdateBulkProgress();
                 if (ActiveBulkCount() == 0) FinishBulk();
@@ -2285,7 +2284,7 @@ public partial class MainWindow : Window
         {
             entry.Status = "Failed";
             _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
-            System.Windows.MessageBox.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
+            DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
         UpdateBulkProgress();
         if (ActiveBulkCount() == 0) FinishBulk();
@@ -2313,12 +2312,12 @@ public partial class MainWindow : Window
         BulkStatusText.Text = msg;
         _verification.Resume(); UpdateVerificationUi();
         LoadAccounts();
-        System.Windows.MessageBox.Show(msg, L.T("Title_BulkCreation"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Show(msg, L.T("Title_BulkCreation"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void BulkClearBtn_Click(object s, RoutedEventArgs e)
     {
-        if (_bulkRunning) { System.Windows.MessageBox.Show(L.T("Msg_BulkRunning"), L.T("Title_BulkRunning"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (_bulkRunning) { DialogService.Show(L.T("Msg_BulkRunning"), L.T("Title_BulkRunning"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         _bulkQueue.Clear();
         UpdateBulkCount();
         BulkStatusText.Text = L.T("Bulk_Cleared");
@@ -2431,7 +2430,7 @@ public partial class MainWindow : Window
         _verification.Resume();
         UpdateVerificationUi();
         _logs.Log("Verification Required", "Verification resumed by user: " + _verification.StatusText);
-        System.Windows.MessageBox.Show(L.T("Msg_Resumed"), L.T("Title_Resumed"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_Resumed"));
     }
 
     // ---------- Export ----------
@@ -2443,7 +2442,7 @@ public partial class MainWindow : Window
     private void ExportSelectedBtn_Click(object s, RoutedEventArgs e)
     {
         var sel = SelectedAccounts();
-        if (sel.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_SelectOneOrMore"), L.T("Title_NothingSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectOneOrMore"), L.T("Title_NothingSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(sel);
     }
     private void DoExportBtn_Click(object s, RoutedEventArgs e)
@@ -2457,7 +2456,7 @@ public partial class MainWindow : Window
             3 => _accounts.Where(a => a.CreatedAt.Date == DateTime.Today).ToList(),
             _ => _accounts.ToList()
         };
-        if (accounts.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (accounts.Count == 0) { DialogService.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(accounts);
     }
     private void DoExport(List<Account> accounts) => DoExport(accounts, ExportFormatText.IsChecked == true, ExportFolderBox.Text.Trim());
@@ -2466,7 +2465,7 @@ public partial class MainWindow : Window
         var folder = string.IsNullOrWhiteSpace(folderOverride) ? ExportService.DefaultFolder : folderOverride;
         var free = ResourceMonitorService.FreeDiskMb(folder);
         if (free >= 0 && free < 50)
-        { System.Windows.MessageBox.Show(L.T("Msg_DiskSpace"), L.T("Title_InsufficientDiskSpace"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        { DialogService.Show(L.T("Msg_DiskSpace"), L.T("Title_InsufficientDiskSpace"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var name = string.IsNullOrWhiteSpace(ExportFileName.Text) ? "Outlook Accounts" : ExportFileName.Text.Trim();
         // "Add date to file name" (index 0 = Yes) appends yyyy-MM-dd.
         if (ExportDateCombo.SelectedIndex == 0) name += " " + DateTime.Now.ToString("yyyy-MM-dd");
@@ -2480,7 +2479,7 @@ public partial class MainWindow : Window
             // flow ONLY — passwords are NEVER exported in plain text.
             if (ExportEncryptedCheck.IsChecked == true || _settings.Current.AlwaysEncryptedExport)
             {
-                if (System.Windows.MessageBox.Show(L.T("Msg_ExportEncryptedConfirm"), L.T("Title_EncryptedCredentialExport"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                if (DialogService.Show(L.T("Msg_ExportEncryptedConfirm"), L.T("Title_EncryptedCredentialExport"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
                     var creds = accounts.Select(a => (a.Email, CredentialService.Read(a.Email) ?? "")).Where(c => !string.IsNullOrEmpty(c.Item2)).ToList();
                     extra = L.T("Exp_EncryptedFmt", ExportService.ExportEncryptedCredentials(creds, folder, name + " - Credentials"));
@@ -2490,12 +2489,12 @@ public partial class MainWindow : Window
             ExportBadge.Text = L.T("Exp_BadgeFmt", _lastExportAt.Value.ToString("HH:mm"));
             ExportStatusText.Text = L.T("Exp_DoneFmt", accounts.Count, path, extra);
             _logs.Log("Export Completed", $"Exported {accounts.Count} account(s) to {path}");
-            System.Windows.MessageBox.Show(L.T("Msg_ExportDone", path, extra), L.T("Title_ExportCompleted"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Toast(L.T("Msg_ExportDone", path, extra));
             RefreshRecentExports();
         }
         catch (UnauthorizedAccessException)
-        { System.Windows.MessageBox.Show(L.T("Msg_ExportDenied"), L.T("Title_ExportPermissionDenied"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export permission denied."); }
-        catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_ExportFailed", ex.Message), L.T("Title_ExportFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export failed: " + ex.Message); }
+        { DialogService.Show(L.T("Msg_ExportDenied"), L.T("Title_ExportPermissionDenied"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export permission denied."); }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_ExportFailed", ex.Message), L.T("Title_ExportFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Export failed: " + ex.Message); }
     }
 
     private void RefreshExportPreview()
@@ -2614,9 +2613,9 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, "Automation Logs.txt");
             File.WriteAllLines(path, _logs.Entries.Select(x => $"{x.Time:yyyy-MM-dd HH:mm:ss} [{x.Category}] {x.Message}"));
-            System.Windows.MessageBox.Show(L.T("Msg_LogsExported", path), L.T("Title_LogsExported"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Toast(L.T("Msg_LogsExported", path));
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_LogsExportFailed", ex.Message), L.T("Title_ExportFailed"), MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_LogsExportFailed", ex.Message), L.T("Title_ExportFailed"), MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     // ---------- Resources ----------
@@ -2773,22 +2772,22 @@ public partial class MainWindow : Window
             // needed. Sync the Browser Options page too.
             LanguageService.Apply(st.Language);
             LoadBrowserOptions();
-            System.Windows.MessageBox.Show(L.T("Msg_SettingsSaved"), L.T("Title_Settings"), MessageBoxButton.OK, MessageBoxImage.Information);
+            DialogService.Toast(L.T("Msg_SettingsSaved"));
             _logs.Log("Application Started", "Settings saved.");
         }
-        catch (Exception ex) { System.Windows.MessageBox.Show(L.T("Msg_SettingsSaveFailed", ex.Message), L.T("Title_SettingsError"), MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_SettingsSaveFailed", ex.Message), L.T("Title_SettingsError"), MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 
     private void RestoreDefaultsBtn_Click(object s, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(L.T("Msg_RestoreDefaultsConfirm"), L.T("Title_RestoreDefaults"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (DialogService.Show(L.T("Msg_RestoreDefaultsConfirm"), L.T("Title_RestoreDefaults"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _settings.RestoreDefaults();
         LoadSettingsIntoUi();
         ExportFolderBox.Text = _settings.Current.ExportFolder;
         LowResourceToggle.IsChecked = _settings.Current.LowResourceMode;
         LanguageService.Apply(_settings.Current.Language);
         LoadBrowserOptions();
-        System.Windows.MessageBox.Show(L.T("Msg_SettingsRestored"), L.T("Title_Settings"), MessageBoxButton.OK, MessageBoxImage.Information);
+        DialogService.Toast(L.T("Msg_SettingsRestored"));
     }
 
     // The window must open fully on screen. A fixed 1440x900 window
@@ -2822,7 +2821,7 @@ public partial class MainWindow : Window
     private void TileInstalledBtn_Click(object s, RoutedEventArgs e)
     {
         var installed = _browsers.DetectInstalled().FirstOrDefault();
-        if (installed == null) { System.Windows.MessageBox.Show(L.T("Msg_NoInstalledBrowser"), L.T("Title_NoInstalledBrowser"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (installed == null) { DialogService.Show(L.T("Msg_NoInstalledBrowser"), L.T("Title_NoInstalledBrowser"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         LaunchSelectedWindows(installed.Kind);
     }
     private void TileBuiltInBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows("BuiltIn");
@@ -2843,9 +2842,9 @@ public partial class MainWindow : Window
     private async void DashCrStartBtn_Click(object s, RoutedEventArgs e)
     {
         var username = UsernameFromFullEmail(DashCrUsername.Text);
-        if (!IsValidUsername(username)) { System.Windows.MessageBox.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var display = DashCrDisplayName.Text.Trim();
-        if (string.IsNullOrWhiteSpace(display)) { System.Windows.MessageBox.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (string.IsNullOrWhiteSpace(display)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var parts = display.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var fill = new BrowserFillData
         {
@@ -2866,7 +2865,7 @@ public partial class MainWindow : Window
     }
     private void DashExportBtn_Click(object s, RoutedEventArgs e)
     {
-        if (_accounts.Count == 0) { System.Windows.MessageBox.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (_accounts.Count == 0) { DialogService.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(_accounts.ToList(), DashExportText.IsChecked == true, DashExportFolder.Text.Trim());
     }
 
@@ -2904,25 +2903,49 @@ public partial class MainWindow : Window
             _logs.Log("Application Started", info.Available ? "Update available: v" + info.LatestVersion + "." : "Update check: no new version.");
             if (info.Available)
             {
-                // The update download uses the app's proxy setting (if any);
-                // otherwise it goes direct — no system proxy.
-                var win = new UpdateWindow(info, _updates, () =>
+                // v0.10 (Task 1): never prompt for a version that is
+                // already installed (or older) — the service already
+                // compares lv > cv, this is the belt-and-braces check
+                // for the 1.1.0-vs-0.0x numeric case — and never
+                // re-prompt a version that failed in this session.
+                var alreadyInstalled = Version.TryParse(info.LatestVersion, out var lv)
+                    && Version.TryParse(AppVersion.Current, out var cv) && lv <= cv;
+                if (alreadyInstalled)
                 {
-                    _settings.Current.LastUpdateReminderUtc = DateTime.UtcNow;
-                    try { _settings.Save(); } catch { }
-                }, ResolveProxyArg(null));
-                win.Owner = this;
-                win.ShowDialog();
+                    _logs.Log("Update", "Update v" + info.LatestVersion + " is not newer than installed " + AppVersion.Current + " — no prompt.");
+                }
+                else if (_failedUpdateVersions.Contains(info.LatestVersion))
+                {
+                    _logs.Log("Update", "Update v" + info.LatestVersion + " failed earlier this session — not re-prompting.");
+                }
+                else
+                {
+                    // The update download uses the app's proxy setting (if any);
+                    // otherwise it goes direct — no system proxy.
+                    var win = new UpdateWindow(info, _updates, () =>
+                    {
+                        _settings.Current.LastUpdateReminderUtc = DateTime.UtcNow;
+                        try { _settings.Save(); } catch { }
+                    }, ResolveProxyArg(null),
+                    onFailed: v =>
+                    {
+                        _failedUpdateVersions.Add(v);
+                        _logs.Log("Update", "Update v" + v + " failed this session — will not re-prompt until restart.");
+                    },
+                    log: msg => _logs.Log("Update", msg));
+                    win.Owner = this;
+                    win.ShowDialog();
+                }
             }
             else if (force)
             {
-                System.Windows.MessageBox.Show(L.T("Msg_UpdateLatest", AppVersion.Display), L.T("Title_UpdateCheck"), MessageBoxButton.OK, MessageBoxImage.Information);
+                DialogService.Toast(L.T("Msg_UpdateLatest", AppVersion.Display));
             }
         }
         catch (Exception ex)
         {
             _logs.Log("Error Occurred", "Update check failed: " + ex.Message);
-            if (force) System.Windows.MessageBox.Show(L.T("Msg_UpdateCheckFailed", ex.Message), L.T("Title_UpdateCheck"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (force) DialogService.Show(L.T("Msg_UpdateCheckFailed", ex.Message), L.T("Title_UpdateCheck"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _updateCheckRunning = false; }
     }

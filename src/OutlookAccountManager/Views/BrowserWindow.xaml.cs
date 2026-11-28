@@ -288,6 +288,31 @@ public partial class BrowserWindow : Window
         return _envCreateTask;
     }
 
+    // WebView2 environment folder (v0.10, Task 7): ONE user-data folder
+    // cannot host two environments with DIFFERENT options in the same
+    // process — CreateAsync fails with 0x8007139F ("The group or
+    // resource is not in the correct state to perform the requested
+    // operation") when a second env is created on a folder that already
+    // runs with other options. That is exactly what happened on Shoaib's
+    // PC: a window for the same account was already open with System IP
+    // (or the v0.09 proxy auto-fallback recreated the env without the
+    // proxy on the SAME folder), then a window with a custom proxy tried
+    // the same folder with --proxy-server — "Browser could not start".
+    // So the folder depends on the proxy config: System IP keeps the
+    // plain profile folder (back-compat — existing cookies survive), a
+    // proxy gets the folder suffixed with a short hash of the normalized
+    // proxy arg (credentials are never in the arg, so the hash leaks
+    // nothing). Same config => same folder (the shared env still
+    // works); different config => different folder (no collision, ever).
+    private string EnvProfileDir()
+    {
+        if (string.IsNullOrWhiteSpace(_proxyArg)) return _profileDir;
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(_proxyArg.Trim()));
+        var hex = Convert.ToHexString(bytes).ToLowerInvariant()[..12];
+        return _profileDir + "-px" + hex;
+    }
+
     private async Task<bool> CreateSharedEnvCoreAsync()
     {
         try
@@ -309,7 +334,7 @@ public partial class BrowserWindow : Window
             var args = string.IsNullOrWhiteSpace(_proxyArg)
                 ? "--no-proxy-server"
                 : "--proxy-server=" + _proxyArg;
-            _sharedEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, _profileDir,
+            _sharedEnv = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, EnvProfileDir(),
                 new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions(args));
             _envError = null;
             return true;
@@ -486,8 +511,18 @@ public partial class BrowserWindow : Window
     private void ShowInitFailed()
     {
         var reason = string.IsNullOrEmpty(_envError) ? L.T("Bw_EnvFailedUnknown") : _envError;
-        SetStatus(L.T("Bw_EnvFailedFmt", reason));
-        System.Windows.MessageBox.Show(L.T("Bw_EnvFailedFmt", reason), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        // v0.10 (Task 7): the WebView2 "not in the correct state" error
+        // (0x8007139F) means an environment for this profile is already
+        // running with different options — tell the user what to do,
+        // not just the error text. (The status bar still truncates long
+        // text with an ellipsis by design — the full reason + this hint
+        // are in this dialog, whose message wraps and scrolls.)
+        if (reason.IndexOf("correct state", StringComparison.OrdinalIgnoreCase) >= 0
+            || reason.IndexOf("8007139F", StringComparison.OrdinalIgnoreCase) >= 0)
+            reason += " " + L.T("Bw_EnvProxyHint");
+        var msg = L.T("Bw_EnvFailedFmt", reason);
+        SetStatus(msg);
+        DialogService.Show(msg, L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     private async void Navigate(string url)
@@ -497,7 +532,7 @@ public partial class BrowserWindow : Window
         if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) url = "https://" + url;
         if (!await EnsureBrowserReadyAsync(wv)) return;
         try { wv.Source = new Uri(url); }
-        catch { System.Windows.MessageBox.Show(L.T("Bw_BadAddress"), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch { DialogService.Show(L.T("Bw_BadAddress"), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     // Microsoft hosts only — never inject into any other page.
@@ -676,8 +711,8 @@ public partial class BrowserWindow : Window
                 username = _currentUsername,
                 email = _fill.Email ?? "",
                 password = _fill.Password ?? "",
-                first = _fill.FirstName ?? "",
-                last = _fill.LastName ?? "",
+                firstName = _fill.FirstName ?? "",
+                lastName = _fill.LastName ?? "",
                 dob = _fill.Dob?.ToString("yyyy-MM-dd") ?? "",
                 country = _fill.Country ?? "",
                 recoveryEmail = _fill.RecoveryEmail ?? "",
@@ -861,7 +896,11 @@ public partial class BrowserWindow : Window
         var variant = MakeVariant(_baseUsername, _takenAttempts);
         _currentUsername = variant;
         if (_fill != null) { _fill.Username = variant; _fill.Email = variant + "@outlook.com"; }
-        _forceEmail = variant;
+        // v0.10 (Task 6): the forced value is the FULL email — the
+        // engine fills username@outlook.com, and the driver clears the
+        // field when its value differs from _forceEmail, so a bare
+        // variant here would clear the full address every tick.
+        _forceEmail = variant + "@outlook.com";
         SetStatus(L.T("Bw_TakenFmt", variant, _takenAttempts));
     }
 

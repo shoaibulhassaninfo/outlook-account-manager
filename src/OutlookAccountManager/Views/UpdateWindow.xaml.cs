@@ -19,21 +19,58 @@ public partial class UpdateWindow : Window
     private readonly UpdateInfo _info;
     private readonly UpdateService _updates;
     private readonly Action _onLater;
+    private readonly Action<string>? _onFailed;
+    private readonly Action<string>? _log;
     private readonly string? _proxyArg;
     private string? _downloadedPath;
     private DispatcherTimer? _countdown;
     private int _secondsLeft;
     private CancellationTokenSource? _downloadCts;
+    private bool _laterHandled;
+    private bool _launched;
 
-    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater, string? proxyArg = null)
+    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater, string? proxyArg = null,
+        Action<string>? onFailed = null, Action<string>? log = null)
     {
         _info = info;
         _updates = updates;
         _onLater = onLater;
+        _onFailed = onFailed;
+        _log = log;
         _proxyArg = proxyArg;
         InitializeComponent();
         BodyText.Text = L.T("Upd_BodyFmt", info.LatestVersion, AppVersion.Current);
         NotesText.Text = string.IsNullOrWhiteSpace(info.Notes) ? "" : info.Notes;
+        // v0.10 (Task 2): no empty notes area when there are no notes.
+        NotesScroll.Visibility = string.IsNullOrWhiteSpace(info.Notes) ? Visibility.Collapsed : Visibility.Visible;
+        // v0.10 (Task 1): closing with X counts as "Baad Mein" — the
+        // reminder is recorded, so the timer does not re-prompt the same
+        // version again in this interval.
+        Closed += (_, _) =>
+        {
+            if (_launched) return;
+            try { _downloadCts?.Cancel(); } catch { }
+            MarkLaterHandled();
+        };
+    }
+
+    private void MarkLaterHandled()
+    {
+        if (_laterHandled) return;
+        _laterHandled = true;
+        try { _onLater(); } catch { }
+    }
+
+    private void SetStatus(string text)
+    {
+        StatusText.Text = text;
+        StatusText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void SetCountdown(string text)
+    {
+        CountdownText.Text = text;
+        CountdownText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void PrimaryBtn_Click(object s, RoutedEventArgs e)
@@ -49,7 +86,7 @@ public partial class UpdateWindow : Window
             PercentText.Text = "0%";
             SizeText.Text = L.T("Upd_DownloadedFmt", FormatSize(0), "?");
             SpeedText.Text = "";
-            StatusText.Text = L.T("Upd_Downloading");
+            SetStatus(L.T("Upd_Downloading"));
             _downloadCts = new CancellationTokenSource();
             try
             {
@@ -65,12 +102,13 @@ public partial class UpdateWindow : Window
                             : FormatSpeed(p.SpeedBytesPerSec))
                         : "";
                 });
-                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress, _proxyArg, _downloadCts.Token);
+                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress, _proxyArg, _downloadCts.Token,
+                    msg => _log?.Invoke(msg));
                 DownloadBar.Value = 100;
                 PercentText.Text = "100%";
                 CancelBtn.Visibility = Visibility.Collapsed;
                 DownloadPanel.Visibility = Visibility.Collapsed;
-                StatusText.Text = L.T("Upd_Downloaded");
+                SetStatus(L.T("Upd_Downloaded"));
                 PrimaryBtn.Content = L.T("Upd_InstallNow");
                 PrimaryBtn.IsEnabled = true;
                 LaterBtn.IsEnabled = true;
@@ -79,19 +117,24 @@ public partial class UpdateWindow : Window
             catch (OperationCanceledException)
             {
                 ResetDownloadUi();
-                StatusText.Text = L.T("Upd_Cancelled");
+                SetStatus(L.T("Upd_Cancelled"));
             }
             catch (Exception ex)
             {
                 ResetDownloadUi();
-                StatusText.Text = L.T("Upd_FailedFmt", ex.Message);
+                SetStatus(L.T("Upd_FailedFmt", ex.Message));
+                _log?.Invoke("Update: download failed for v" + _info.LatestVersion + " — " + ex.GetType().Name + ": " + ex.Message);
+                // v0.10 (Task 1): a failed version is not re-prompted
+                // again in this session.
+                try { _onFailed?.Invoke(_info.LatestVersion); } catch { }
             }
             return;
         }
 
         // Stage 2: install now (countdown also ends here).
         StopCountdown();
-        UpdateService.LaunchInstallerAndExit(_downloadedPath);
+        _launched = true;
+        UpdateService.LaunchInstallerAndExit(_downloadedPath, msg => _log?.Invoke(msg));
     }
 
     private void ResetDownloadUi()
@@ -137,7 +180,7 @@ public partial class UpdateWindow : Window
     private void StartCountdown()
     {
         _secondsLeft = 10;
-        CountdownText.Text = L.T("Upd_CountdownFmt", 10);
+        SetCountdown(L.T("Upd_CountdownFmt", 10));
         _countdown = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _countdown.Tick += (_, _) =>
         {
@@ -145,9 +188,13 @@ public partial class UpdateWindow : Window
             if (_secondsLeft <= 0)
             {
                 StopCountdown();
-                if (_downloadedPath != null) UpdateService.LaunchInstallerAndExit(_downloadedPath);
+                if (_downloadedPath != null)
+                {
+                    _launched = true;
+                    UpdateService.LaunchInstallerAndExit(_downloadedPath, msg => _log?.Invoke(msg));
+                }
             }
-            else CountdownText.Text = L.T("Upd_CountdownFmt", _secondsLeft);
+            else SetCountdown(L.T("Upd_CountdownFmt", _secondsLeft));
         };
         _countdown.Start();
     }
@@ -156,14 +203,14 @@ public partial class UpdateWindow : Window
     {
         _countdown?.Stop();
         _countdown = null;
-        CountdownText.Text = "";
+        SetCountdown("");
     }
 
     private void LaterBtn_Click(object s, RoutedEventArgs e)
     {
         StopCountdown();
         try { _downloadCts?.Cancel(); } catch { }
-        _onLater();
+        MarkLaterHandled();
         Close();
     }
 }

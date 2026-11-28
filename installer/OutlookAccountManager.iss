@@ -7,7 +7,7 @@
 ; proxy fix with real-IP verification (see CHANGELOG).
 #define MyAppName "Outlook Automation Tool"
 #define MyAppShortName "Outlook AM"
-#define MyAppVersion "0.09"
+#define MyAppVersion "0.10"
 ; Stable extension ID (v0.05): derived from the RSA public "key" in
 ; extension/manifest.json — must match NativeHostBridge.ExtensionId and
 ; the host exe's KnownExtensionId.
@@ -34,6 +34,14 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma
 SolidCompression=yes
 CloseApplications=yes
+; v0.10 (Task 8): install/uninstall must never run while the app is
+; open — the single-instance Mutex the app itself holds
+; (SingleInstanceService.MutexName). If it exists, Inno shows the
+; "close the app" prompt instead of deleting files under a running
+; process. InitializeUninstall below already closes the app first, so
+; in practice this check passes silently; it is the backstop for a
+; stuck/renamed process.
+AppMutex=Local\OutlookAccountManager-SingleInstance-v1
 RestartApplications=no
 WizardStyle=modern
 OutputDir=..\out
@@ -52,6 +60,29 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Without this, files removed from the extension in a newer version
 ; stayed on disk and Edge/Chrome kept loading the old code.
 Type: filesandordirs; Name: "{app}\extension"
+
+[UninstallDelete]
+; v0.10 (Task 9): FULL cleanup on uninstall — no folder of the app is
+; left behind. Everything the app writes at runtime lives under
+; %LocalAppData%\OutlookAccountManager (accounts.db, settings.json,
+; crash.log, startup.log, NativeHost manifests, native-host
+; pending-fill, WebView2 Profiles incl. -px proxy variants) — one
+; entry deletes them all. {app} is the install dir itself. The Temp
+; entries cover the updater downloads, the updater helper .bat, the
+; crash/startup log fallbacks and the Temp database fallback dir.
+; NOTE: this deletes saved accounts/data — a reinstall starts empty
+; (accounts must be added again). That is what was asked for.
+; Deliberately NOT deleted: {userdocs}\Outlook Accounts (the user's
+; EXPORTED files in Documents — their data, not install files).
+; Only the app's own exact paths are listed here — never a broad or
+; shared path.
+Type: filesandordirs; Name: "{localappdata}\OutlookAccountManager"
+Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{tmp}\OutlookAccountManager"
+Type: files; Name: "{tmp}\OutlookAccountManager-Setup-*.exe"
+Type: files; Name: "{tmp}\OAM-Update-*.bat"
+Type: files; Name: "{tmp}\OutlookAccountManager-crash.log"
+Type: files; Name: "{tmp}\OutlookAccountManager-startup.log"
 
 [Files]
 Source: "..\src\OutlookAccountManager\bin\Release\net8.0-windows\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -105,6 +136,62 @@ begin
   // never fails because the old app is locked.
   Exec('taskkill.exe', '/F /IM OutlookAccountManager.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
+end;
+
+// v0.10 (Task 8): close a running copy BEFORE uninstalling, so the app
+// cannot stay open in the taskbar after uninstall (the files are
+// deleted but the in-memory process lives on). The installer already
+// taskkills in InitializeSetup; the uninstaller never did — that was
+// the bug. The native host exe is killed too (it lives in
+// {app}\NativeHost and must not hold its files). External browsers are
+// NOT killed — they are the user's own processes, not the app's.
+// WebView2 subprocesses (msedgewebview2.exe) are children of the app
+// and exit when it dies; they are deliberately NOT killed by name
+// (other apps use WebView2 too).
+function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/F /IM OutlookAccountManager.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill.exe', '/F /IM OutlookAccountManager.NativeHost.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := True;
+end;
+
+// Removes OUR extension-forcelist entry (value "1") from a Chrome/Edge
+// policy key — only when the value starts with our extension ID, so
+// another extension's forcelist entry is never touched. The key itself
+// is deleted only when nothing is left in it.
+procedure RemoveForcelistValue(const Key: String);
+var
+  Value: String;
+  Names: TArrayOfString;
+begin
+  if RegQueryStringValue(HKCU, Key, '1', Value) then
+  begin
+    if Pos('{#MyExtensionId};', Value) = 1 then
+    begin
+      RegDeleteValue(HKCU, Key, '1');
+      Log('Removed extension forcelist value: ' + Key);
+    end;
+  end;
+  if RegGetValueNames(HKCU, Key, Names) then
+  begin
+    if GetArrayLength(Names) = 0 then
+      RegDeleteKey(HKCU, Key);
+  end;
+end;
+
+// v0.10 (Task 9): registry cleanup on uninstall. The native-host keys
+// in [Registry] have uninsdeletekey (automatic); the
+// ExtensionInstallForcelist policy values are written at RUNTIME by
+// ExtensionPolicyService, so they need explicit removal here.
+procedure CurUninstallStepChanged(CurStep: TUninstallStep);
+begin
+  if CurStep = usUninstall then
+  begin
+    RemoveForcelistValue('Software\Policies\Google\Chrome\ExtensionInstallForcelist');
+    RemoveForcelistValue('Software\Policies\Microsoft\Edge\ExtensionInstallForcelist');
+  end;
 end;
 
 // True when a .NET 8.x WindowsDesktop shared-framework folder exists

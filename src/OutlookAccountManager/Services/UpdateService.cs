@@ -151,7 +151,8 @@ public sealed class UpdateService
     public async Task<string> DownloadUpdateAsync(UpdateInfo info,
         IProgress<DownloadProgress>? progress = null,
         string? proxyArg = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string>? log = null)
     {
         if (string.IsNullOrEmpty(info.DownloadUrl) || string.IsNullOrEmpty(info.FileName))
             throw new InvalidOperationException("No installer download link in the latest release.");
@@ -189,71 +190,88 @@ public sealed class UpdateService
             var total = response.Content.Headers.ContentLength;
             await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             // Retry the create a few times: an AV scan can briefly hold
-            // the new file. After 3 attempts, a clear Roman Urdu error.
+            // the new file. After 5 attempts, a clear Roman Urdu error.
             FileStream? file = null;
             IOException? lastLock = null;
-            for (int attempt = 0; attempt < 3; attempt++)
+            for (int attempt = 0; attempt < 5; attempt++)
             {
                 try { file = File.Create(dest); lastLock = null; break; }
                 catch (IOException ex)
                 {
                     lastLock = ex;
-                    if (attempt < 2) await Task.Delay(500 * (attempt + 1), ct).ConfigureAwait(false);
+                    log?.Invoke("Update: installer create locked, attempt " + (attempt + 1) + "/5 — " + ex.Message);
+                    if (attempt < 4) await Task.Delay(500 * (attempt + 1), ct).ConfigureAwait(false);
                 }
             }
             if (file == null) throw new IOException(L.T("Upd_Locked"), lastLock);
-            await using var fileStream = file;
-            var buffer = new byte[128 * 1024];
-            long read = 0; int n;
-            var started = DateTime.UtcNow;
-            var lastReport = started;
-            long lastReportedBytes = 0;
-            double speedEma = 0;
-            void Report(bool force)
+            log?.Invoke("Update: download writing to " + dest);
+            // v0.10 (Task 1) — ROOT CAUSE of the 0.09 lock, found in code:
+            // the write FileStream (File.Create = FileShare.None) was
+            // declared with `await using` at the top of this method, so it
+            // stayed open while the SHA256 check below re-opened the file
+            // for reading — the app locked its OWN file and the open
+            // failed with "being used by another process" (the
+            // "another process" was this app). Every in-app update with
+            // a hash failed at exactly this point. The write now lives in
+            // its own block: flushed + disposed BEFORE any re-open.
+            long read;
             {
-                if (progress == null) return;
-                var now = DateTime.UtcNow;
-                var elapsed = (now - lastReport).TotalSeconds;
-                // Throttle: ~5/sec max, or every 512 KB, or forced (done).
-                if (!force && elapsed < 0.2 && read - lastReportedBytes < 512 * 1024) return;
-                if (elapsed > 0)
+                await using var fileStream = file;
+                var buffer = new byte[128 * 1024];
+                read = 0; int n;
+                var started = DateTime.UtcNow;
+                var lastReport = started;
+                long lastReportedBytes = 0;
+                double speedEma = 0;
+                void Report(bool force)
                 {
-                    double instant = (read - lastReportedBytes) / elapsed;
-                    speedEma = speedEma <= 0 ? instant : speedEma * 0.7 + instant * 0.3;
+                    if (progress == null) return;
+                    var now = DateTime.UtcNow;
+                    var elapsed = (now - lastReport).TotalSeconds;
+                    // Throttle: ~5/sec max, or every 512 KB, or forced (done).
+                    if (!force && elapsed < 0.2 && read - lastReportedBytes < 512 * 1024) return;
+                    if (elapsed > 0)
+                    {
+                        double instant = (read - lastReportedBytes) / elapsed;
+                        speedEma = speedEma <= 0 ? instant : speedEma * 0.7 + instant * 0.3;
+                    }
+                    lastReport = now;
+                    lastReportedBytes = read;
+                    TimeSpan? eta = null;
+                    if (total.HasValue && total.Value > 0 && speedEma > 0)
+                        eta = TimeSpan.FromSeconds((total.Value - read) / speedEma);
+                    progress.Report(new DownloadProgress
+                    {
+                        BytesRead = read,
+                        TotalBytes = total,
+                        Percent = total.HasValue && total.Value > 0 ? (int)(read * 100 / total.Value) : 0,
+                        SpeedBytesPerSec = speedEma,
+                        Eta = eta
+                    });
                 }
-                lastReport = now;
-                lastReportedBytes = read;
-                TimeSpan? eta = null;
-                if (total.HasValue && total.Value > 0 && speedEma > 0)
-                    eta = TimeSpan.FromSeconds((total.Value - read) / speedEma);
-                progress.Report(new DownloadProgress
+                while ((n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
-                    BytesRead = read,
-                    TotalBytes = total,
-                    Percent = total.HasValue && total.Value > 0 ? (int)(read * 100 / total.Value) : 0,
-                    SpeedBytesPerSec = speedEma,
-                    Eta = eta
-                });
-            }
-            while ((n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-            {
-                await fileStream.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
-                read += n;
-                Report(force: false);
-            }
-            Report(force: true);
+                    await fileStream.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                    read += n;
+                    Report(force: false);
+                }
+                Report(force: true);
+                await fileStream.FlushAsync(ct).ConfigureAwait(false);
+            } // fileStream disposed here — the installer file is free now.
+            log?.Invoke("Update: download complete, " + read + " bytes, write stream closed.");
             if (total.HasValue && new FileInfo(dest).Length != total.Value)
                 throw new InvalidOperationException("Download incomplete — file size does not match the release.");
             if (!string.IsNullOrEmpty(info.Sha256))
             {
                 using var sha = SHA256.Create();
-                await using var f = File.OpenRead(dest);
+                await using var f = await OpenForHashWithRetryAsync(dest, log, ct).ConfigureAwait(false);
                 var hash = Convert.ToHexString(await sha.ComputeHashAsync(f, ct).ConfigureAwait(false)).ToLowerInvariant();
                 if (hash != info.Sha256)
                 {
                     try { File.Delete(dest); } catch { }
                     throw new InvalidOperationException("Download failed the hash check — file deleted, update cancelled.");
                 }
+                log?.Invoke("Update: SHA256 verified.");
             }
             return dest;
         }
@@ -261,6 +279,30 @@ public sealed class UpdateService
         {
             if (ownClient) client.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Opens the downloaded installer for the SHA256 read, retrying with
+    /// backoff when the file is briefly locked (Windows Defender / AV
+    /// scans a freshly written .exe). v0.10: the 0.09 failure was the
+    /// app's OWN write handle (FileShare.None) still being open — fixed
+    /// by disposing the writer first — but an AV scan can still hold
+    /// the file for a moment, so the open is retried, never assumed.
+    /// </summary>
+    private static async Task<FileStream> OpenForHashWithRetryAsync(string path, Action<string>? log, CancellationToken ct)
+    {
+        IOException? last = null;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            try { return File.OpenRead(path); }
+            catch (IOException ex)
+            {
+                last = ex;
+                log?.Invoke("Update: hash read locked, attempt " + (attempt + 1) + "/5 — " + ex.Message);
+                if (attempt < 4) await Task.Delay(500 * (attempt + 1), ct).ConfigureAwait(false);
+            }
+        }
+        throw new IOException(L.T("Upd_Locked"), last);
     }
 
     /// <summary>
@@ -276,8 +318,12 @@ public sealed class UpdateService
     /// left with nothing open), (4) deletes itself. The installer never
     /// runs while the app still holds its files. If the bat cannot be
     /// written or launched, fall back to the old direct launch.
+    /// v0.10: the bat ALSO waits until the installer file itself is
+    /// free (an AV scan can still hold it after the app exits) — up to
+    /// 60 s — before running it, so a stale scan can no longer break
+    /// the install either.
     /// </summary>
-    public static void LaunchInstallerAndExit(string installerPath)
+    public static void LaunchInstallerAndExit(string installerPath, Action<string>? log = null)
     {
         try
         {
@@ -287,14 +333,18 @@ public sealed class UpdateService
             var pid = Environment.ProcessId;
             var batPath = Path.Combine(Path.GetTempPath(),
                 "OAM-Update-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".bat");
+            // PowerShell single-quoted path: a ' in the path doubles.
+            var psPath = installerPath.Replace("'", "''");
             var bat = "@echo off\r\n" +
                 ":wait\r\n" +
                 "tasklist /FI \"PID eq " + pid + "\" 2>nul | findstr /I \"" + pid + "\" >nul\r\n" +
                 "if %errorlevel%==0 (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
+                "powershell -NoProfile -Command \"$t=0; while ($true) { try { $s=[IO.File]::Open('" + psPath + "','Open','Read','None'); $s.Close(); break } catch { $t++; if ($t -gt 120) { break } Start-Sleep -Milliseconds 500 } }\"\r\n" +
                 "\"" + installerPath + "\" /SILENT\r\n" +
                 "start \"\" \"" + appExe + "\"\r\n" +
                 "(goto) 2>nul & del \"%~f0\"\r\n";
             File.WriteAllText(batPath, bat);
+            log?.Invoke("Update: helper bat written, launching installer " + installerPath);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
                 FileName = "cmd.exe",
@@ -303,8 +353,9 @@ public sealed class UpdateService
                 WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
             });
         }
-        catch
+        catch (Exception ex)
         {
+            log?.Invoke("Update: helper launch failed (" + ex.Message + ") — direct launch fallback.");
             // Fallback: old behaviour — launch the installer directly.
             try
             {

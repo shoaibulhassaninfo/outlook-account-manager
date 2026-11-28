@@ -1,0 +1,34 @@
+<Window x:Class="OutlookAccountManager.Views.AppDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="" Width="420" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        ShowInTaskbar="False" Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}">
+  <!-- Styled modal dialog (v0.10): replaces every default Windows
+       MessageBox. Same approved light-blue design as the app — Segoe UI,
+       rounded card, colored icon, blue primary button. -->
+  <Border Style="{StaticResource CardBorderStyle}" Margin="12" Padding="18">
+    <StackPanel>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="IconBorder" Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Margin="0,2,0,0">
+          <TextBlock x:Name="IconText" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+          <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap"/>
+          <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0">
+            <TextBlock x:Name="MessageText" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+          </ScrollViewer>
+        </StackPanel>
+      </Grid>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <Button x:Name="NoBtn" Width="110" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="NoBtn_Click" Visibility="Collapsed"/>
+        <Button x:Name="CancelBtn" Width="110" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="CancelBtn_Click" Visibility="Collapsed"/>
+        <Button x:Name="OkBtn" Width="110" Height="34" Style="{StaticResource PrimaryButton}" Click="OkBtn_Click" Visibility="Collapsed"/>
+        <Button x:Name="YesBtn" Width="110" Height="34" Style="{StaticResource PrimaryButton}" Click="YesBtn_Click" Visibility="Collapsed"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

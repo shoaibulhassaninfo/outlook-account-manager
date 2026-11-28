@@ -1,0 +1,25 @@
+<Window x:Class="OutlookAccountManager.Views.AppToast"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="" Width="340" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize">
+  <!-- Small non-modal success/info toast (v0.10): replaces the plain
+       "saved" MessageBox popups. Green check, app card style, auto-dismiss. -->
+  <Border Style="{StaticResource CardBorderStyle}" Margin="6" Padding="12">
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <Border Width="26" Height="26" CornerRadius="13" Background="#DCFCE7" VerticalAlignment="Top">
+        <TextBlock Text="✓" FontSize="14" FontWeight="Bold" Foreground="#16A34A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <StackPanel Grid.Column="1" Margin="10,0,0,0">
+        <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <TextBlock x:Name="ToastMessage" FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+      </StackPanel>
+      <TextBlock Grid.Column="2" Text="✕" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="CloseText_MouseLeftButtonUp"/>
+    </Grid>
+  </Border>
+</Window>

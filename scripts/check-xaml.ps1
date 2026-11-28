@@ -1,5 +1,6 @@
 # XAML sanity check (v0.05, part of the local-first gate).
-# 1. Parses MainWindow.xaml + BrowserWindow.xaml + UpdateWindow.xaml as XML.
+# 1. Parses MainWindow.xaml + BrowserWindow.xaml + UpdateWindow.xaml +
+#    AppDialog.xaml + AppToast.xaml as XML.
 # 2. Every DynamicResource / StaticResource key must exist:
 #      - StaticResource keys must be defined in App.xaml (strict).
 #      - DynamicResource keys must exist in ALL FOUR Strings dictionaries
@@ -42,9 +43,11 @@ $csFiles = @{
   'MainWindow.xaml'    = (Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs'))
   'BrowserWindow.xaml' = (Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml.cs'))
   'UpdateWindow.xaml'  = (Get-Content -Raw (Join-Path $src 'Views/UpdateWindow.xaml.cs'))
+  'AppDialog.xaml'     = (Get-Content -Raw (Join-Path $src 'Views/AppDialog.xaml.cs'))
+  'AppToast.xaml'      = (Get-Content -Raw (Join-Path $src 'Views/AppToast.xaml.cs'))
 }
 
-foreach ($file in 'MainWindow.xaml', 'Views/BrowserWindow.xaml', 'Views/UpdateWindow.xaml') {
+foreach ($file in 'MainWindow.xaml', 'Views/BrowserWindow.xaml', 'Views/UpdateWindow.xaml', 'Views/AppDialog.xaml', 'Views/AppToast.xaml') {
   $path = Join-Path $src $file
   $base = Split-Path -Leaf $file
   try { $x = [xml](Get-Content -Raw $path) } catch {

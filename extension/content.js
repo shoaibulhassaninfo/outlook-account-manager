@@ -166,7 +166,10 @@
   function tryUsernameVariant(emailEl) {
     // Returns true if a variant was filled + Next clicked.
     // Variants come from the shared engine (v0.07 format:
-    // firstname+lastname + digits only, no separator).
+    // firstname+lastname + digits only, no separator). v0.10 (Task 6):
+    // the variant is filled as the FULL email (username@outlook.com),
+    // same as every other email fill — a bare username errors on the
+    // signup page.
     try {
       var E = engine();
       if (!E) return false;
@@ -175,7 +178,7 @@
       var variant = E.makeVariant(usernameBase, usernameAttempts);
       log('username taken — trying variant', usernameAttempts, variant);
       E.setNativeValue(emailEl, '');
-      E.fillField(emailEl, variant);
+      E.fillField(emailEl, E.emailValueForStep({ username: variant }));
       fillData.username = variant;
       E.clickNext();
       waitingForTakenCheck = true;

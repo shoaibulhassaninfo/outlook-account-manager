@@ -17,6 +17,19 @@ public partial class App : System.Windows.Application
 {
     protected override void OnStartup(System.Windows.StartupEventArgs e)
     {
+        // Single instance (v0.10): a second launch only brings the
+        // running window forward, never opens a second window. The
+        // second instance signals through the pipe and exits BEFORE
+        // any window is created — no flash, no popup.
+        if (!SingleInstanceService.TryAcquire())
+        {
+            SingleInstanceService.SignalExistingInstance();
+            Shutdown();
+            return;
+        }
+        SingleInstanceService.ActivateRequested += () => SingleInstanceService.ActivateMainWindow();
+        SingleInstanceService.StartPipeServer();
+        Exit += (_, _) => SingleInstanceService.Release();
         // Language (v0.04): apply the saved language before the main window
         // shows. Falls back to English if the setting or dictionary is missing.
         try
@@ -65,9 +78,7 @@ public partial class App : System.Windows.Application
         var details = CrashLog.FormatChain(ex);
         if (details.Length > 2000)
             details = details.Substring(0, 2000) + "\n" + L.T("Crash_Truncated");
-        System.Windows.MessageBox.Show(
-            L.T("Crash_BodyFmt", details, CrashLog.LogPath),
-            L.T("Crash_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
+        DialogService.Show(L.T("Crash_BodyFmt", details, CrashLog.LogPath), L.T("Crash_Title"), MessageBoxButton.OK, MessageBoxImage.Error);
         // The process must NOT stay alive behind the dialog: on CI the
         // dialog is never dismissed, so a crashed app looked like a healthy
         // running one and the smoke test passed it. A crash is a crash —
