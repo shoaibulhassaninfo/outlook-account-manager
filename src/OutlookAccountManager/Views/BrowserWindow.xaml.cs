@@ -69,7 +69,7 @@ public sealed class FillBlockedEventArgs : EventArgs
 // banner + Resume continues from the same step). A step advancing is
 // NEVER a failure: page errors are shown as text only. A "username
 // already taken" error triggers an automatic retry with a free variant
-// (max 5 attempts), and the accepted variant is reported so the account
+// (max 8 attempts: retries 1-3 plain, 4-8 dotted firstname.lastname), and the accepted variant is reported so the account
 // record / queue entry is updated. Fill runs ONLY on Microsoft
 // login/signup hosts, and NEVER throws: a failed fill just leaves the
 // fields for the user to type. External browsers can never be filled
@@ -264,7 +264,9 @@ public partial class BrowserWindow : Window
             Content = "\uE8BB", FontSize = 13, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
             Padding = new Thickness(6, 0, 2, 0),
             Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0),
-            Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush"),
+            // v0.15 (Task 5): tab close is red, like the HTML .btab .x
+            // hover colour — the grey glyph read as a black line icon.
+            Foreground = (System.Windows.Media.Brush)FindResource("RedBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
         closeBtn.Click += (_, _) => CloseTab(tab);
@@ -1007,12 +1009,41 @@ public partial class BrowserWindow : Window
     };
 
     // Username variant for a taken name (v0.07 format — mirrors
-    // fill-engine.js makeVariant exactly): firstname+lastname with
-    // digits only, no dot/underscore/dash separator. The base is
-    // sanitized the same way (letters/digits only, starts with a letter).
-    private string MakeVariant(string baseName, int attempt)
+    // fill-engine.js makeVariant exactly). Sequence (v0.15, Task 10):
+    // attempts 1-3 PLAIN — firstname+lastname with digits only, no
+    // dot/underscore/dash separator; attempts 4-8 DOTTED —
+    // firstname.lastname + a fresh random 2-4 digit suffix every time
+    // (e.g. emma.wilson47). Max 8 attempts; RetryTaken pauses after
+    // that. The base is sanitized the same way (letters/digits only,
+    // starts with a letter). The dot NEVER appears in the first fill
+    // or the name picker (BuildUsername stays dot-free) — retry only.
+    // When first/last names are missing the dotted form cannot be
+    // built — attempts 4+ fall back to the plain form with fresh
+    // digits rather than failing.
+    private string MakeVariant(string baseName, int attempt, string? firstName = null, string? lastName = null)
     {
         var rnd = Random.Shared;
+        if (attempt >= 4)
+        {
+            var dotted = DottedUsernameBase(firstName, lastName);
+            if (!string.IsNullOrEmpty(dotted))
+            {
+                var n = rnd.Next(2, 5); // 2, 3 or 4 digits
+                var dsuffix = new string(Enumerable.Repeat(0, n).Select(_ => (char)('0' + rnd.Next(0, 10))).ToArray());
+                var dmax = Math.Max(1, 64 - dsuffix.Length);
+                var d = dotted;
+                if (d.Length > dmax)
+                {
+                    // Truncate the LAST part first so the dot + first name survive.
+                    var dotAt = d.IndexOf('.');
+                    var head = d[..(dotAt + 1)];
+                    var tail = d[(dotAt + 1)..];
+                    tail = tail[..Math.Max(1, dmax - head.Length)];
+                    d = head + tail;
+                }
+                return d + dsuffix;
+            }
+        }
         string suffix = attempt switch
         {
             1 => rnd.Next(0, 100).ToString("D2"),
@@ -1035,16 +1066,28 @@ public partial class BrowserWindow : Window
         return b + suffix;
     }
 
+    // Dotted retry base (v0.15, Task 10 — mirrors fill-engine.js
+    // dottedUsernameBase): "firstname.lastname", both parts
+    // letters/digits only, lowercased. "" when either name is missing.
+    private static string DottedUsernameBase(string? firstName, string? lastName)
+    {
+        var f = new string((firstName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        var l = new string((lastName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        if (string.IsNullOrEmpty(f) || string.IsNullOrEmpty(l)) return "";
+        if (!char.IsLetter(f[0])) f = "user" + f;
+        return f + "." + l;
+    }
+
     private void RetryTaken()
     {
         _pendingTakenCheck = null;
-        if (_takenAttempts >= 5)
+        if (_takenAttempts >= 8)
         {
             PauseForManualUsername();
             return;
         }
         _takenAttempts++;
-        var variant = MakeVariant(_baseUsername, _takenAttempts);
+        var variant = MakeVariant(_baseUsername, _takenAttempts, _fill?.FirstName, _fill?.LastName);
         _currentUsername = variant;
         if (_fill != null) { _fill.Username = variant; _fill.Email = variant + "@outlook.com"; }
         // v0.12 (Shoaib 05:53 EST): the forced value is the BARE

@@ -45,7 +45,7 @@
       recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
       recoverySkipTitle: "Microsoft ne is page par skip ka option nahi diya — recovery email type karo ya page par 'Skip' / 'I'll do this later' dhoondh kar click karo, phir Resume dabao.",
       resumeBtn: 'Resume',
-      takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
+      takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       pausedStatus: 'Auto-fill paused'
     },
@@ -55,7 +55,7 @@
       recoveryEmailTitle: 'Recovery email chahiye — page par apni recovery email type karo, phir Resume dabao.',
       recoverySkipTitle: "Microsoft ne is page par skip ka option nahi diya — recovery email type karo ya page par 'Skip' / 'I'll do this later' dhoondh kar click karo, phir Resume dabao.",
       resumeBtn: 'Resume',
-      takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
+      takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       pausedStatus: 'Auto-fill paused'
     },
@@ -65,7 +65,7 @@
       recoveryEmailTitle: 'পুনরুদ্ধারের ইমেল দরকার — পাতায় আপনার পুনরুদ্ধারের ইমেল লিখুন, তারপর Resume চাপুন।',
       recoverySkipTitle: "Microsoft এই পাতায় স্কিপের সুযোগ দেয়নি — পুনরুদ্ধারের ইমেল লিখুন বা পাতায় 'Skip' / 'I'll do this later' খুঁজে ক্লিক করুন, তারপর Resume চাপুন।",
       resumeBtn: 'Resume',
-      takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — নিজে নতুন নাম লিখে Resume চাপুন।',
+      takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
       pausedStatus: 'অটো-ফিল থেমে আছে'
     },
@@ -75,7 +75,7 @@
       recoveryEmailTitle: 'Falta el correo de recuperación — escríbelo en la página y pulsa Reanudar.',
       recoverySkipTitle: "Microsoft no ofrece omitir este paso en esta página: escribe el correo de recuperación o busca 'Skip' / 'I'll do this later' en la página y pulsa Reanudar.",
       resumeBtn: 'Reanudar',
-      takenTitle: 'Ese nombre de usuario ya está en uso; escribe uno nuevo y pulsa Reanudar.',
+      takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       pausedStatus: 'Autocompletado en pausa'
     }
@@ -181,8 +181,10 @@
 
   function tryUsernameVariant(emailEl) {
     // Returns true if a variant was filled + Next clicked.
-    // Variants come from the shared engine (v0.07 format:
-    // firstname+lastname + digits only, no separator).
+    // Sequence (v0.15, Task 10 — same in the app + built-in + CDP):
+    // retries 1-3 PLAIN (firstname+lastname + digits, no dot),
+    // retries 4-8 DOTTED (firstname.lastname + fresh 2-4 digits),
+    // max 8 attempts, then the poll pauses for the user.
     // v0.12 (Shoaib 05:53 EST): the retry fills the BARE username
     // only (base + new digits) — NO @outlook.com, NO .com. The
     // domain was already set by the first FULL fill; refilling the
@@ -192,7 +194,8 @@
       if (!E) return false;
       if (usernameAttempts >= E.MAX_USERNAME_ATTEMPTS) return false;
       usernameAttempts++;
-      var variant = E.makeVariant(usernameBase, usernameAttempts);
+      var variant = E.makeVariant(usernameBase, usernameAttempts,
+        fillData ? fillData.firstName : '', fillData ? fillData.lastName : '');
       log('username taken — trying variant', usernameAttempts, variant);
       E.setNativeValue(emailEl, '');
       fillData.retryFill = true; // engine: bare value + leave the domain alone

@@ -7,7 +7,7 @@
 ; proxy fix with real-IP verification (see CHANGELOG).
 #define MyAppName "Outlook Automation Tool"
 #define MyAppShortName "Outlook AM"
-#define MyAppVersion "0.14"
+#define MyAppVersion "0.15"
 ; Stable extension ID (v0.05): derived from the RSA public "key" in
 ; extension/manifest.json — must match NativeHostBridge.ExtensionId and
 ; the host exe's KnownExtensionId.
@@ -72,12 +72,15 @@ Type: filesandordirs; Name: "{app}\extension"
 ; crash/startup log fallbacks and the Temp database fallback dir.
 ; NOTE: this deletes saved accounts/data — a reinstall starts empty
 ; (accounts must be added again). That is what was asked for.
-; Deliberately NOT deleted: {userdocs}\Outlook Accounts (the user's
-; EXPORTED files in Documents — their data, not install files).
+; v0.15 (Shoaib, 2026-11-28): {userdocs}\Outlook Accounts IS deleted
+; now — his explicit order: no folder of the app is left behind on
+; uninstall ("koi bhi folder nahi bachna chahiye"). The exported files
+; in Documents are deleted too — that is his decision, not a mistake.
 ; Only the app's own exact paths are listed here — never a broad or
 ; shared path.
 Type: filesandordirs; Name: "{localappdata}\OutlookAccountManager"
 Type: filesandordirs; Name: "{app}"
+Type: filesandordirs; Name: "{userdocs}\Outlook Accounts"
 Type: filesandordirs; Name: "{tmp}\OutlookAccountManager"
 Type: files; Name: "{tmp}\OutlookAccountManager-Setup-*.exe"
 Type: files; Name: "{tmp}\OAM-Update-*.bat"

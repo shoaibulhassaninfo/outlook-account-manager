@@ -105,17 +105,17 @@
              four defaulted to column 0 and piled on top of each other
              (Home over Refresh over Forward over Back). Each button now
              has its own column; the address pill stays in column 4. -->
-        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource LabelTextBrush}"/></Button>
-        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource LabelTextBrush}"/></Button>
-        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource LabelTextBrush}"/></Button>
-        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource LabelTextBrush}"/></Button>
+        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
+        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
+        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
+        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
         <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="17" Background="#F0F5FC" BorderBrush="#D8E4F2" BorderThickness="1">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="14,0,0,0"/>
+            <TextBlock Text="🔒" FontFamily="Segoe UI Emoji" FontSize="14" VerticalAlignment="Center" Margin="14,0,0,0"/>
             <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
@@ -137,7 +137,7 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="18" Foreground="#6B4E00" VerticalAlignment="Center"/>
+        <TextBlock Text="🛡" FontFamily="Segoe UI Emoji" FontSize="18" VerticalAlignment="Center"/>
         <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.8" Foreground="#6B4E00" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
         <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" Width="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
       </Grid>

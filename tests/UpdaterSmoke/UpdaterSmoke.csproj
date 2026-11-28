@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>UpdaterSmoke</AssemblyName>
+    <Description>Updater end-to-end smoke test (v0.15 Task 11). Links the REAL UpdateService.cs + AppVersion.cs — no copies — so a pass proves the shipped code, not a duplicate of it.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\UpdateService.cs" Link="UpdateService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\AppVersion.cs" Link="AppVersion.cs" />
+  </ItemGroup>
+</Project>

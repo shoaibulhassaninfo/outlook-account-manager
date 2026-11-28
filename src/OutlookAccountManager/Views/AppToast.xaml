@@ -19,7 +19,7 @@
         <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
         <TextBlock x:Name="ToastMessage" FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
       </StackPanel>
-      <TextBlock Grid.Column="2" Text="✕" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="CloseText_MouseLeftButtonUp"/>
+      <TextBlock Grid.Column="2" Text="✕" FontSize="12" Foreground="{StaticResource RedBrush}" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="CloseText_MouseLeftButtonUp"/>
     </Grid>
   </Border>
 </Window>

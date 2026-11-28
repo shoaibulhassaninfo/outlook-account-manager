@@ -31,6 +31,33 @@
 // (needRecoverySkipManual) instead of clicking "Add email" or filling
 // anything. Skip OFF keeps the exact v0.09 behaviour.
 //
+// v0.15 (Task 12 — DOB, Task 13 — recovery skip, from Shoaib's live
+// test): two engine bugs, both found by stub-DOM reproduction, not
+// guessed. (a) DOB: fillDobFields DID pick month/day/year on custom
+// dropdowns, but allStepFieldsFilled('dob') only knew native controls
+// (`!!(m || d || y)`) — with no native control it returned false
+// forever, so all three drivers never clicked Next and the flow sat
+// on the DOB page. It now verifies each kind (native value, or the
+// custom control's shown text / the engine's pick for this DOB).
+// Text inputs with only an aria-label (Fluent TextField style) were
+// not matched at all — the month/day/year selectors now cover
+// input[aria-label] / input[placeholder] too. A pick from an earlier
+// tick is no longer trusted blindly: when the control is findable and
+// does not show the picked value (page re-rendered, user changed it),
+// the pick is dropped and driven again. (b) Recovery: the skip FLAG
+// arrived fine on every path (setting -> checkbox -> fill JSON /
+// pending fill -> engine); the break was detection — the recovery
+// page's other headings ("Add a recovery email", "Help us secure
+// your account", "Keep your account secure") were misdetected as
+// the 'email' step (or 'unknown'), so the recovery/skip branch never
+// ran; and the skip pattern missed "Remind me later" / "I'll add it
+// later" / "Continue without adding" / "No thanks" / "Add later" /
+// the X (Close/Dismiss) control. Both are broadened; a "Skip to
+// main content" nav link is explicitly NOT a skip control. Skip
+// clicks per page: 3 (was 2 — a slow redirect after the click no
+// longer false-pauses). No skip control on the page still pauses
+// with guidance by design — a skip is never invented.
+//
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
 //   email/username -> Next -> password -> Next -> first+last name -> Next
@@ -52,7 +79,12 @@
 //
 // Username format (v0.07): firstname+lastname (letters/digits only, NO
 // separator) + random digits, e.g. emmawilson05. The taken-retry
-// variants use the same format (digits-only suffixes, no dot/underscore).
+// variants use the same format for the first 3 retries (digits-only
+// suffixes, no dot/underscore). From the 4th retry on (v0.15, Task 10)
+// the variant switches to the DOTTED form firstname.lastname + new
+// 2-4 digits, e.g. emma.wilson47 — plain retries 1-3, dotted 4-8,
+// max 8 attempts, then the host pauses for the user. The dot NEVER
+// appears in the first fill or the name picker — retry only.
 //
 // Signup variant (v0.07, corrected v0.10 Task 6): signup.live.com's
 // first screen asks for a FULL email ("someone@example.com") and shows
@@ -66,12 +98,12 @@
 // This file must never throw: every function is try/catch-guarded and
 // returns a safe default. It has no dependencies and no DOM access at
 // load time, so it can also be loaded in Node for unit tests
-// (makeVariant / sanitizeUsername / countryDisplay are pure).
+// (makeVariant / dottedUsernameBase / sanitizeUsername / countryDisplay are pure).
 (function () {
   'use strict';
 
   var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com'];
-  var MAX_USERNAME_ATTEMPTS = 5;
+  var MAX_USERNAME_ATTEMPTS = 8;
 
   // ---------- pure helpers (also unit-tested in Node) ----------
 
@@ -91,13 +123,55 @@
     return s;
   }
 
-  function makeVariant(base, attempt) {
-    // attempt is 1-based (1..5). Digits-only suffixes — no dot/underscore.
+  // Dotted retry base (v0.15, Task 10): "firstname.lastname", both
+  // parts letters/digits only, lowercased. Returns '' when either
+  // name is missing — the caller then falls back to the plain form
+  // (a dot needs two real name parts; never guess a split from the
+  // plain base "emmawilson", it cannot be split back reliably).
+  function dottedUsernameBase(firstName, lastName) {
+    try {
+      var f = (firstName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      var l = (lastName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!f || !l) return '';
+      if (!/^[a-z]/.test(f)) f = 'user' + f;
+      return f + '.' + l;
+    } catch (e) { return ''; }
+  }
+
+  function makeVariant(base, attempt, firstName, lastName) {
+    // attempt is 1-based (1..8).
+    // Attempts 1-3 PLAIN (v0.07 format, unchanged): firstname+lastname
+    // + digits-only suffix, no dot/underscore. Suffix lengths stay
+    // exactly as before (2, 3, 2 digits).
+    // Attempts 4-8 DOTTED (v0.15, Task 10): firstname.lastname + a
+    // FRESH random 2-4 digit suffix every time, e.g. emma.wilson47.
+    // The retry fill stays BARE (usernameValueForRetry) — NO
+    // @outlook.com, NO .com (v0.12 rule, unchanged).
     // v0.09 (Task 6): the suffix is ALWAYS 2-4 digits, NEVER 5+.
     // The base may already end in digits (a previous variant, e.g.
     // "jenniferjohnson87") — strip them first, or "87" + "532"
     // becomes 5 trailing digits (the jenniferjohnson87532 bug).
     try {
+      if (attempt >= 4) {
+        var dotted = dottedUsernameBase(firstName, lastName);
+        if (dotted) {
+          var n = 2 + Math.floor(Math.random() * 3); // 2, 3 or 4
+          var dsuffix = randDigits(n);
+          var dmax = Math.max(1, 64 - dsuffix.length);
+          var d = dotted;
+          if (d.length > dmax) {
+            // Truncate the LAST part first so the dot + first name survive.
+            var dotAt = d.indexOf('.');
+            var head = d.slice(0, dotAt + 1);
+            var tail = d.slice(dotAt + 1);
+            tail = tail.slice(0, Math.max(1, dmax - head.length));
+            d = head + tail;
+          }
+          return d + dsuffix;
+        }
+        // No usable first/last names: fall through to the plain form
+        // rather than failing — the retry still gets fresh digits.
+      }
       base = sanitizeUsername(base).replace(/\d+$/, '');
       if (!base) base = 'user';
       var year = String(new Date().getFullYear());
@@ -251,12 +325,18 @@
   var COUNTRY_SELECTORS = ['#Country', 'select[name="Country"]', 'select[name*="country" i]', 'select[id*="country" i]',
     'input[name*="country" i]', 'input[aria-label*="country" i]', 'input[autocomplete="country-name"]'];
   var MONTH_SELECTORS = ['#BirthMonth', 'select[name="BirthMonth"]', 'select[name*="month" i]', 'input[name*="month" i]',
-    'input[autocomplete="bday-month"]', 'select[aria-label*="month" i]'];
+    'input[autocomplete="bday-month"]', 'select[aria-label*="month" i]',
+    // v0.15 (Task 12): Fluent text fields carry only an aria-label /
+    // placeholder ("Month") — no name/id to match. Without these the
+    // engine never saw the field and the DOB step never filled.
+    'input[aria-label*="month" i]', 'input[placeholder*="month" i]'];
   var DAY_SELECTORS = ['#BirthDay', 'select[name="BirthDay"]', 'input[name="BirthDay"]', 'select[name*="day" i]',
-    'input[name*="day" i]', 'input[autocomplete="bday-day"]', 'select[aria-label*="day" i]'];
+    'input[name*="day" i]', 'input[autocomplete="bday-day"]', 'select[aria-label*="day" i]',
+    'input[aria-label*="day" i]', 'input[placeholder*="day" i]'];
   var YEAR_SELECTORS = ['#BirthYear', 'select[name="BirthYear"]', 'input[name="BirthYear"]', 'select[name*="year" i]',
-    'input[name*="year" i]', 'input[autocomplete="bday-year"]', 'select[aria-label*="year" i]'];
-  var DATE_SELECTORS = ['input[type="date"]'];
+    'input[name*="year" i]', 'input[autocomplete="bday-year"]', 'select[aria-label*="year" i]',
+    'input[aria-label*="year" i]', 'input[placeholder*="year" i]'];
+  var DATE_SELECTORS = ['input[type="date"]', 'input[autocomplete="bday"]'];
 
   function findEmail() {
     var els = allVisible(EMAIL_SELECTORS);
@@ -411,7 +491,18 @@
   function fillCustomDropdown(kind, valueText) {
     // Returns 'done' | 'waiting' | 'failed'.
     try {
-      if (pickedKinds[kind] === valueText) return 'done';
+      if (pickedKinds[kind] === valueText) {
+        // v0.15 (Task 12): a pick from an earlier tick is only
+        // trusted while the control still shows it. A re-rendered
+        // page (validation error, back-nav, slow SPA swap) can clear
+        // the dropdowns while pickedKinds still says "done" — trusting
+        // that reported filled=true with EMPTY fields and clicked Next
+        // on an empty DOB. When the control is findable and shows
+        // something else, drop the stale pick and drive it again.
+        var ctl0 = findCustomControl(kind);
+        if (!ctl0 || controlShowsValue(ctl0, kind, valueText)) return 'done';
+        delete pickedKinds[kind];
+      }
       if (pendingDropdown && pendingDropdown.kind === kind) {
         pendingDropdown.tries++;
         if (pickOption(kind, valueText)) { pendingDropdown = null; pickedKinds[kind] = valueText; return 'done'; }
@@ -543,30 +634,42 @@
     return null;
   }
 
-  // v0.14 (Task 4): the recovery step's SKIP control. Microsoft
-  // sometimes offers "Skip for now" / "I'll do this later" / "Not now"
-  // / "Maybe later" on the "Help protect your account" page — the text
-  // varies, so match the label OR aria-label against one pattern.
-  // Our own banner's Resume button is excluded (it says "Resume",
-  // which does not match — but the closest() guard stays, belt and
-  // braces, in case Microsoft ever labels its skip "Resume").
-  var SKIP_RECOVERY_RE = /skip|not now|i'?ll do this later|do this later|maybe later/i;
-  // Clicks on the skip control on THIS recovery page (max 2 — if the
-  // page is still on the recovery step after two clicks, the control
+  // v0.14 (Task 4) + v0.15 (Task 13): the recovery step's SKIP
+  // control. Microsoft's label varies by page/country — match the
+  // label OR aria-label OR title against one pattern. v0.15 adds the
+  // variants the 0.14 pattern missed ("Remind me later", "I'll add
+  // it later", "Continue without adding", "No thanks", "Add later",
+  // "Set up later", "Not right now"). A "Skip to main content" /
+  // "Skip to content" nav link is NOT a skip control (guarded in
+  // findSkipRecoveryControl below) — clicking it would only move
+  // focus, never advance the page.
+  var SKIP_RECOVERY_RE = /skip|not now|not right now|i'?ll (do|add) (this|it) later|do (this|it) later|maybe later|remind me later|add( it| this| email)? later|continue without|no thanks|set up later/i;
+  // Clicks on the skip control on THIS recovery page (max 3 — if the
+  // page is still on the recovery step after three clicks, the control
   // did not advance anything and the driver must pause for the user).
-  // Reset whenever fillStep runs on any other step.
+  // v0.15: 3, was 2 — a slow redirect after the click no longer
+  // false-pauses. Reset whenever fillStep runs on any other step.
   var recoverySkipClicks = 0;
 
   function findSkipRecoveryControl() {
     try {
-      var els = document.querySelectorAll('button, [role="button"], a, [role="link"]');
+      var els = document.querySelectorAll('button, [role="button"], a, [role="link"], [data-testid*="skip" i]');
+      var closeCtl = null; // last resort: a bare X (Close/Dismiss) control
       for (var i = 0; i < els.length; i++) {
         var b = els[i];
         if (!isVisible(b)) continue;
         try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e) {}
-        var t = ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '')).trim();
-        if (t && SKIP_RECOVERY_RE.test(t)) return b;
+        var t = ((b.textContent || '') + ' ' + (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '')).trim();
+        if (!t) continue;
+        if (/skip to (main )?content/i.test(t)) continue; // nav link, not a skip control
+        if (SKIP_RECOVERY_RE.test(t)) return b;
+        if (!closeCtl) {
+          var al = (b.getAttribute('aria-label') || '').trim().toLowerCase();
+          var tx = (b.textContent || '').trim();
+          if (al === 'close' || al === 'dismiss' || tx === '×' || tx === '✕') closeCtl = b;
+        }
       }
+      return closeCtl;
     } catch (e) {}
     return null;
   }
@@ -583,10 +686,18 @@
   function isRecoveryPage() {
     try {
       var h = pageHeading();
-      if (/help protect your account|let.?s protect your account/i.test(h)) return true;
+      // v0.15 (Task 13): "Help protect your account" was only ONE of
+      // Microsoft's headings for this step. "Add a recovery email"
+      // used to fall through to the 'email' step (its heading contains
+      // "email"), so the recovery/skip branch never ran and the engine
+      // filled the USERNAME into the recovery field; "Help us secure
+      // your account" / "Keep your account secure" fell through to
+      // 'unknown' and nothing happened at all. All variants below are
+      // the same step: ask for a recovery contact (or skip it).
+      if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|help us secure your account|secure your account|keep your account secure|add security info|more information required/i.test(h)) return true;
       var bodyText = '';
       try { bodyText = (document.body && (document.body.innerText || document.body.textContent)) || ''; } catch (e) {}
-      if (/add an email so you can safely sign in/i.test(bodyText)) return true;
+      if (/add an email so you can safely sign in|add a recovery email|help us secure your account|let.?s protect your account|add (a|an) (recovery|alternate|alternative) (email|phone)/i.test(bodyText)) return true;
     } catch (e) {}
     return false;
   }
@@ -627,7 +738,7 @@
       if (/your name|what.?s your name/i.test(h)) return 'name';
       if (/country|region|where are you from/i.test(h)) return 'country';
       if (/date of birth|birthday|when were you born/i.test(h)) return 'dob';
-      if (/help protect your account|let.?s protect your account/i.test(h)) return 'recovery';
+      if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|secure your account|add security info|more information required/i.test(h)) return 'recovery';
       if (/email|sign.?in|create your/i.test(h)) return 'email';
       if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
       if (host === 'outlook.live.com') return 'done';
@@ -805,7 +916,16 @@
       var mEl = findMonth();
       if (mEl) {
         if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) out.filled = false; } }
-        else if (!mEl.value) { if (!fillField(mEl, String(monthNum))) out.filled = false; }
+        // v0.15 (Task 12): a text month field holding a WRONG number
+        // is corrected, not skipped (the old code only filled empty
+        // fields). A non-numeric value (the month NAME, e.g. "May")
+        // is left alone — the control already shows the right month
+        // in its own format.
+        else {
+          var mv = (mEl.value || '').trim();
+          var mNum = parseInt(mv, 10);
+          if (!mv || (!isNaN(mNum) && mNum !== monthNum)) { if (!fillField(mEl, String(monthNum))) out.filled = false; }
+        }
       } else {
         var rm = fillCustomDropdown('month', monthNames[monthNum - 1]);
         if (rm === 'waiting') { out.filled = false; out.waiting = true; return out; }
@@ -815,7 +935,11 @@
       var dEl = findDay();
       if (dEl) {
         if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) out.filled = false; } }
-        else if (!dEl.value) { if (!fillField(dEl, String(day))) out.filled = false; }
+        else {
+          var dv = (dEl.value || '').trim();
+          var dNum = parseInt(dv, 10);
+          if (!dv || (!isNaN(dNum) && dNum !== day)) { if (!fillField(dEl, String(day))) out.filled = false; }
+        }
       } else {
         var rd = fillCustomDropdown('day', String(day));
         if (rd === 'waiting') { out.filled = false; out.waiting = true; return out; }
@@ -825,7 +949,11 @@
       var yEl = findYear();
       if (yEl) {
         if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) out.filled = false; } }
-        else if (!yEl.value) { if (!fillField(yEl, String(year))) out.filled = false; }
+        else {
+          var yv = (yEl.value || '').trim();
+          var yNum = parseInt(yv, 10);
+          if (!yv || (!isNaN(yNum) && yNum !== parseInt(year, 10))) { if (!fillField(yEl, String(year))) out.filled = false; }
+        }
       } else {
         var ry = fillCustomDropdown('year', String(year));
         if (ry === 'waiting') { out.filled = false; out.waiting = true; return out; }
@@ -955,8 +1083,8 @@
           }
           var skipCtl = findSkipRecoveryControl();
           if (skipCtl) {
-            if (recoverySkipClicks >= 2) {
-              // Clicked twice, still on this step: the control did not
+            if (recoverySkipClicks >= 3) {
+              // Clicked three times, still on this step: the control did not
               // advance the page — pause, do not click forever.
               res.needRecoverySkipManual = true;
               return res;
@@ -1019,13 +1147,37 @@
         return true;
       }
       if (step === 'dob') {
-        var m = findMonth(), d = findDay(), y = findYear(), dt = findDateInput();
-        if (dt) return !!dt.value;
-        if (m && m.tagName === 'SELECT' && !m.value) return false;
-        if (m && m.tagName !== 'SELECT' && !m.value) return false;
-        if (d && !d.value) return false;
-        if (y && !y.value) return false;
-        return !!(m || d || y);
+        // v0.15 (Task 12 — THE DOB BUG): the old code only knew
+        // native controls (`!!(m || d || y)`). On a custom-dropdown
+        // DOB page there is no native control at all, so this returned
+        // false forever — fillDobFields had picked all three values,
+        // but the drivers gate clickNext() on this function and Next
+        // was never clicked. Verify per kind instead: a native
+        // control must hold a value; a custom dropdown counts when
+        // its control (when findable) shows the wanted value — that
+        // covers engine picks AND values the user picked by hand —
+        // and falls back to the engine's pick state for this DOB when
+        // the control cannot be found.
+        var dt2 = findDateInput();
+        if (dt2) return !!dt2.value;
+        if (!data || !data.dob) return false;
+        var dp = String(data.dob).split('-');
+        if (dp.length !== 3) return false;
+        var mNum2 = parseInt(dp[1], 10);
+        var monthNames2 = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        var kinds = [
+          { kind: 'month', el: findMonth(), want: monthNames2[mNum2 - 1] || '' },
+          { kind: 'day', el: findDay(), want: String(parseInt(dp[2], 10)) },
+          { kind: 'year', el: findYear(), want: dp[0] }
+        ];
+        for (var k = 0; k < kinds.length; k++) {
+          var kk = kinds[k];
+          if (kk.el) { if (!kk.el.value) return false; continue; }
+          var ctl = findCustomControl(kk.kind);
+          if (ctl) { if (!controlShowsValue(ctl, kk.kind, kk.want)) return false; continue; }
+          if (pickedDob !== data.dob || pickedKinds[kk.kind] !== kk.want) return false;
+        }
+        return true;
       }
       if (step === 'recovery') {
         var r = findRecoveryEmailField();
@@ -1039,6 +1191,7 @@
     HOSTS: HOSTS,
     MAX_USERNAME_ATTEMPTS: MAX_USERNAME_ATTEMPTS,
     sanitizeUsername: sanitizeUsername,
+    dottedUsernameBase: dottedUsernameBase,
     makeVariant: makeVariant,
     countryDisplay: countryDisplay,
     isVisible: isVisible,

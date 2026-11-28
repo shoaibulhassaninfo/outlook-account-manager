@@ -46,10 +46,44 @@ public sealed class UpdateService
     public const string Repo = "outlook-account-manager";
     private const string LatestReleaseUrl = "https://api.github.com/repos/shoaibulhassaninfo/outlook-account-manager/releases/latest";
 
-    private static readonly HttpClient Http = new()
+    /// <summary>
+    /// API client for the update CHECK (GitHub releases API, 30 s
+    /// timeout). Same proxy rule as the download client: NO system
+    /// proxy ever — direct when no proxy is configured, the user's
+    /// proxy (credentials via WebProxy.Credentials only, never in the
+    /// URI — see CreateDownloadClient) otherwise.
+    /// </summary>
+    private static HttpClient CreateApiClient(string? proxyArg, string? proxyUser = null, string? proxyPass = null)
     {
-        Timeout = TimeSpan.FromSeconds(30)
-    };
+        HttpClient client;
+        if (string.IsNullOrWhiteSpace(proxyArg))
+        {
+            client = new HttpClient(new HttpClientHandler { UseProxy = false })
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+        }
+        else
+        {
+            var cleanArg = SanitizeProxyMessage(proxyArg.Contains("://", StringComparison.Ordinal)
+                ? proxyArg.Trim()
+                : "http://" + proxyArg.Trim());
+            var proxy = new WebProxy(cleanArg);
+            if (!string.IsNullOrEmpty(proxyUser))
+                proxy.Credentials = new NetworkCredential(proxyUser, proxyPass ?? "");
+            client = new HttpClient(new HttpClientHandler
+            {
+                UseProxy = true,
+                Proxy = proxy
+            })
+            {
+                Timeout = TimeSpan.FromSeconds(30)
+            };
+        }
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OutlookAccountManager", AppVersion.Current));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return client;
+    }
 
     // Download client: a 71 MB installer at 1-2 MB/s needs 35-70 s, so the
     // 30 s timeout of the API client would cancel it mid-download. The
@@ -111,59 +145,85 @@ public sealed class UpdateService
         return client;
     }
 
-    static UpdateService()
+    /// <summary>
+    /// v0.15 (Task 11) — the check used to go through a static HttpClient
+    /// with the DEFAULT handler, i.e. the SYSTEM proxy, while the download
+    /// deliberately uses NO system proxy (a proxy only when the user
+    /// configured one in the app). A system proxy that needs auth or
+    /// blocks api.github.com therefore killed the CHECK — no popup at
+    /// all — even though the download would have worked direct. The
+    /// check now takes the same proxy the download uses (clean
+    /// host:port + separate credentials) and falls back to direct on a
+    /// proxy failure (407 / refused / timeout), exactly like
+    /// DownloadUpdateAsync. No proxy = direct, never the system proxy.
+    /// There is no CancellationToken here, so an OperationCanceledException
+    /// can only be an HttpClient timeout — never a user cancel.
+    /// </summary>
+    public async Task<UpdateInfo> CheckForUpdateAsync(string? proxyArg = null, string? proxyUser = null, string? proxyPass = null)
     {
-        Http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("OutlookAccountManager", AppVersion.Current));
-        Http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-    }
-
-    public async Task<UpdateInfo> CheckForUpdateAsync()
-    {
-        using var response = await Http.GetAsync(LatestReleaseUrl);
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException("Update check failed (GitHub returned " + (int)response.StatusCode + ").");
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var root = doc.RootElement;
-        var tag = root.GetProperty("tag_name").GetString() ?? "";
-        var latest = tag.TrimStart('v', 'V');
-        string? installerUrl = null, fileName = null, shaUrl = null;
-        if (root.TryGetProperty("assets", out var assets))
+        async Task<UpdateInfo> CheckWithAsync(HttpClient client)
         {
-            foreach (var a in assets.EnumerateArray())
+            using var response = await client.GetAsync(LatestReleaseUrl).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("Update check failed (GitHub returned " + (int)response.StatusCode + ").");
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+            var root = doc.RootElement;
+            var tag = root.GetProperty("tag_name").GetString() ?? "";
+            var latest = tag.TrimStart('v', 'V');
+            string? installerUrl = null, fileName = null, shaUrl = null;
+            if (root.TryGetProperty("assets", out var assets))
             {
-                var name = a.GetProperty("name").GetString() ?? "";
-                var url = a.GetProperty("browser_download_url").GetString();
-                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
-                { installerUrl = url; fileName = name; }
-                else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
-                    shaUrl = url;
-            }
-        }
-        var info = new UpdateInfo
-        {
-            LatestVersion = latest,
-            ReleaseUrl = root.TryGetProperty("html_url", out var h) ? h.GetString() : null,
-            Notes = root.TryGetProperty("body", out var b) ? b.GetString() : null,
-            DownloadUrl = installerUrl,
-            FileName = fileName
-        };
-        if (Version.TryParse(latest, out var lv) && Version.TryParse(AppVersion.Current, out var cv))
-            info.Available = lv > cv && installerUrl != null;
-        if (info.Available && shaUrl != null)
-        {
-            try
-            {
-                var sums = await Http.GetStringAsync(shaUrl);
-                foreach (var line in sums.Split('\n'))
+                foreach (var a in assets.EnumerateArray())
                 {
-                    var parts = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length >= 2 && parts[1].TrimStart('*') == fileName)
-                        info.Sha256 = parts[0].Trim().ToLowerInvariant();
+                    var name = a.GetProperty("name").GetString() ?? "";
+                    var url = a.GetProperty("browser_download_url").GetString();
+                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && name.Contains("Setup", StringComparison.OrdinalIgnoreCase))
+                    { installerUrl = url; fileName = name; }
+                    else if (name.Equals("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                        shaUrl = url;
                 }
             }
-            catch { /* Hash is best-effort; the download is still size-checked below. */ }
+            var info = new UpdateInfo
+            {
+                LatestVersion = latest,
+                ReleaseUrl = root.TryGetProperty("html_url", out var h) ? h.GetString() : null,
+                Notes = root.TryGetProperty("body", out var b) ? b.GetString() : null,
+                DownloadUrl = installerUrl,
+                FileName = fileName
+            };
+            if (Version.TryParse(latest, out var lv) && Version.TryParse(AppVersion.Current, out var cv))
+                info.Available = lv > cv && installerUrl != null;
+            if (info.Available && shaUrl != null)
+            {
+                try
+                {
+                    var sums = await client.GetStringAsync(shaUrl).ConfigureAwait(false);
+                    foreach (var line in sums.Split('\n'))
+                    {
+                        var parts = line.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (parts.Length >= 2 && parts[1].TrimStart('*') == fileName)
+                            info.Sha256 = parts[0].Trim().ToLowerInvariant();
+                    }
+                }
+                catch { /* Hash is best-effort; the download is still size-checked below. */ }
+            }
+            return info;
         }
-        return info;
+
+        // Proxy first, then ONE direct retry — same rule as the download:
+        // a dead or wrongly-logged-in proxy must never block the update.
+        if (!string.IsNullOrWhiteSpace(proxyArg))
+        {
+            using var proxyClient = CreateApiClient(proxyArg, proxyUser, proxyPass);
+            try
+            {
+                return await CheckWithAsync(proxyClient).ConfigureAwait(false);
+            }
+            catch (HttpRequestException) { /* Proxy check failed — direct retry below. */ }
+            catch (OperationCanceledException) { /* Proxy check timed out (no token here, so this is a timeout, never a user cancel) — direct retry below. */ }
+        }
+        using var directClient = CreateApiClient(null);
+        return await CheckWithAsync(directClient).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -184,6 +244,28 @@ public sealed class UpdateService
     /// gets Upd_ProxyAuthFailed (Roman Urdu + Settings hint); a direct
     /// network failure gets Upd_NetworkFailed. Never throws for a
     /// cancelled download: OperationCanceledException propagates.
+    /// v0.15 (Task 11): a proxy attempt that TIMES OUT is retried direct
+    /// too — an HttpClient timeout throws TaskCanceledException (an
+    /// OperationCanceledException, NOT an HttpRequestException), so the
+    /// v0.12 catch never saw it: a hanging proxy killed the update and
+    /// was misreported as "cancelled". A timeout with the user's token
+    /// NOT cancelled is a network failure (Upd_NetworkFailed), never
+    /// Upd_Cancelled; only a real user cancel propagates as cancel.
+    /// v0.15 (Task 6) — THREADING CONTRACT: every await in here uses
+    /// ConfigureAwait(false), so after the first await this method runs
+    /// on a THREAD-POOL thread, and BOTH callbacks fire there — log
+    /// (every "Update: ..." line, incl. the proxy-fallback and hash
+    /// lines) and progress.Report. That is by design for a service
+    /// (never capture the UI context — it would deadlock a modal
+    /// ShowDialog caller); callers must marshal. The two callers do:
+    /// progress is a Progress&lt;T&gt; built on the UI thread, which
+    /// captures the UI SynchronizationContext and runs its handler
+    /// there; log forwards to LogService.Log, which marshals its
+    /// ObservableCollection mutation to the Dispatcher (see
+    /// LogService.MarshalToUi). v0.14 crashed here because Log did a
+    /// bare Entries.Add from this pool thread — NotSupportedException,
+    /// mid-download. NEVER touch a UI-bound collection (or a UI
+    /// control) directly from a log/progress callback in this service.
     /// </summary>
     public async Task<string> DownloadUpdateAsync(UpdateInfo info,
         IProgress<DownloadProgress>? progress = null,
@@ -323,14 +405,28 @@ public sealed class UpdateService
             }
             catch (HttpRequestException ex)
             {
-                // Transport-level proxy failure (407 tunnel, refused,
-                // timeout). Hash/size/cancel problems throw other types
-                // and are NOT retried direct.
+                // Transport-level proxy failure (407 tunnel, refused).
+                // Hash/size/cancel problems throw other types and are
+                // NOT retried direct. (A timeout is NOT here — it throws
+                // TaskCanceledException, see the next catch.)
                 var safe = SanitizeProxyMessage(ex.Message);
                 proxyAuthFailed = safe.Contains("407", StringComparison.Ordinal)
                     || safe.Contains("Proxy Authentication Required", StringComparison.OrdinalIgnoreCase)
                     || ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired;
                 log?.Invoke("Update: proxy se download nahi hua (" + safe + ") — direct try kar raha hun.");
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // v0.15 (Task 11): an HttpClient TIMEOUT throws
+                // TaskCanceledException — an OperationCanceledException,
+                // NOT an HttpRequestException — so the catch above never
+                // saw it. A hanging proxy used to kill the whole update
+                // here AND get misreported as "Download cancelled" (the
+                // user never cancelled). A timeout is not a user cancel
+                // (ct is not cancelled) and not an auth failure, so it
+                // falls through to the direct retry like any other proxy
+                // failure; proxyAuthFailed stays false.
+                log?.Invoke("Update: proxy se download timeout hua — direct try kar raha hun.");
             }
         }
         try
@@ -341,6 +437,15 @@ public sealed class UpdateService
         {
             if (proxyAuthFailed) throw new InvalidOperationException(L.T("Upd_ProxyAuthFailed"), ex);
             throw new InvalidOperationException(L.T("Upd_NetworkFailed"), ex);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // v0.15 (Task 11): HttpClient timeout (TaskCanceledException).
+            // The download stalled — the user did NOT press Cancel, so
+            // this must never surface as Upd_Cancelled in the popup. A
+            // timeout is a network failure.
+            if (proxyAuthFailed) throw new InvalidOperationException(L.T("Upd_ProxyAuthFailed"));
+            throw new InvalidOperationException(L.T("Upd_NetworkFailed"));
         }
     }
 

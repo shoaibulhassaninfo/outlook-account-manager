@@ -649,14 +649,48 @@ public partial class MainWindow : Window
                 && string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase))
             {
                 var session = new CdpBrowserService();
-                await session.LaunchAsync(a.Browser, _browsers.ProfileDirFor(a), url, fill, a.Email, proxy.Arg);
-                _cdpSessions.Add(session);
-                session.Exited += (_, _) => _cdpSessions.Remove(session);
-                if (session.Process != null) _browserProcesses.Add(session.Process);
-                a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
-                _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile (CDP fill method)");
-                RefreshDashboard();
-                return (null, session);
+                var launched = false;
+                var requestedProfile = _browsers.ProfileDirFor(a);
+                try
+                {
+                    await session.LaunchAsync(a.Browser, requestedProfile, url, fill, a.Email, proxy.Arg);
+                    launched = true;
+                }
+                catch (Exception cdpEx) when (a.Browser == "Firefox")
+                {
+                    // v0.15 (Task 8): Firefox CDP attach failed (after
+                    // the -no-remote fix + one retry inside the
+                    // service) — do NOT fail the create. Fall back to
+                    // the Extension method in this same call: the
+                    // branch below writes the pending fill and opens
+                    // Firefox the extension way, so auto-fill still
+                    // runs (through the installed extension). The
+                    // dialog says so plainly; the full reason is in
+                    // the log. Edge/Chrome CDP failures are NOT
+                    // caught here — they still fail with the error
+                    // dialog below (CDP is expected to work there).
+                    _logs.Log("Error Occurred", "Firefox CDP attach failed for " + a.Email + ", falling back to the Extension method: " + cdpEx.Message);
+                    DialogService.Show(L.T("Cdp_FirefoxFallback"), L.T("Title_CdpFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+                if (launched)
+                {
+                    _cdpSessions.Add(session);
+                    session.Exited += (_, _) => _cdpSessions.Remove(session);
+                    if (session.Process != null) _browserProcesses.Add(session.Process);
+                    a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
+                    // v0.15 (Task 9): the session may run on a suffixed
+                    // profile dir ("<dir>-2") when the account's own dir
+                    // is already held by another CDP window — log it so
+                    // the extra folder is explainable, not mysterious.
+                    _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile (CDP fill method)" +
+                        (!string.Equals(session.EffectiveProfileDir, requestedProfile, StringComparison.OrdinalIgnoreCase)
+                            ? " — separate session profile: " + session.EffectiveProfileDir : ""));
+                    RefreshDashboard();
+                    return (null, session);
+                }
+                // Firefox CDP failed: fall through to the Extension
+                // branch below (pending fill + OpenAccount) instead
+                // of failing the create.
             }
             // Extension (Edge / Chrome / Firefox): hand the fill data to
             // the native host so the content script auto-fills the page
@@ -741,7 +775,11 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(browser)) browser = _settings.Current.DefaultBrowser;
         var selected = SelectedAccounts();
         var targets = selected.Count > 0 ? selected : _accounts.ToList();
-        if (targets.Count == 0) { DialogService.Show(L.T("Msg_NoAccounts"), L.T("Title_NoAccounts"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        // v0.15 (Task 2): no accounts is not a dead end — instead of a
+        // "No accounts" popup, take the user straight to the page where
+        // accounts are added (Add Account). A short toast explains the
+        // redirect; no modal popup is shown.
+        if (targets.Count == 0) { ShowPage("AddAccount"); DialogService.Toast(L.T("Msg_NoAccounts")); _logs.Log("Browser Opened", "Launch: no accounts yet — redirected to Add Account instead of a popup."); return; }
         var warning = _resources.CheckLaunch(count, 0, _settings.Current.LowResourceMode);
         if (warning != null && DialogService.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         if (!int.TryParse(MaxConcurrent.Text, out var max)) max = 4;
@@ -3047,6 +3085,9 @@ public partial class MainWindow : Window
         SetSeparateProfileCheck.IsChecked = s.BrowserSeparateProfile;
         SetAutoFillCheck.IsChecked = s.BrowserAutoFill;
         SetClearSessionCheck.IsChecked = s.BrowserClearCookiesOnClose;
+        // v0.15 (Task 7): fill-method mirror — same setting as the
+        // Browser Options combo (ExternalFillMethodCombo).
+        SetComboByContent(SetExternalFillMethodCombo, s.ExternalFillMethod);
         UpdateSettingsDataCard();
     }
 
@@ -3117,6 +3158,10 @@ public partial class MainWindow : Window
         st.BrowserSeparateProfile = SetSeparateProfileCheck.IsChecked == true;
         st.BrowserAutoFill = SetAutoFillCheck.IsChecked == true;
         st.BrowserClearCookiesOnClose = SetClearSessionCheck.IsChecked == true;
+        // v0.15 (Task 7): the Settings mirror writes the SAME setting;
+        // LoadBrowserOptions() below (already called after Save) syncs
+        // the Browser Options combo the other way.
+        st.ExternalFillMethod = ComboText(SetExternalFillMethodCombo);
         try
         {
             _settings.Save();
@@ -3266,7 +3311,13 @@ public partial class MainWindow : Window
         _updateCheckRunning = true;
         try
         {
-            var info = await _updates.CheckForUpdateAsync();
+            // v0.15 (Task 11): the check uses the SAME proxy as the
+            // download (never the system proxy — see
+            // UpdateService.CheckForUpdateAsync). A system proxy that
+            // blocks api.github.com used to kill the check silently
+            // (no popup) even though the download would have worked.
+            var proxy = ResolveProxyArg(null);
+            var info = await _updates.CheckForUpdateAsync(proxy.Arg, proxy.User, proxy.Pass);
             // v0.13 (Task 6): stamp the "checked" time ONLY when this
             // check found no update — that is the only case the
             // throttle may silence ("already checked" is only true
@@ -3329,7 +3380,11 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _logs.Log("Error Occurred", "Update check failed: " + ex.Message);
+            // v0.15 (Task 11): sanitize — a check failure must never
+            // carry proxy credentials into the Logs (same rule as the
+            // download path; the arg itself is clean, this is the
+            // belt-and-braces copy).
+            _logs.Log("Error Occurred", "Update check failed: " + UpdateService.SanitizeProxyMessage(ex.Message));
             if (force) DialogService.Show(L.T("Msg_UpdateCheckFailed", ex.Message), L.T("Title_UpdateCheck"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { _updateCheckRunning = false; }

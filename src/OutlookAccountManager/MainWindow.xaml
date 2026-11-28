@@ -22,6 +22,16 @@
           </StackPanel>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <!-- Status pill — v0.15 Task 9, FINAL location: main window TOP
+               HEADER bar, beside Settings/About (moved from the sidebar,
+               where it sat above the branding box). Same x:Name, so
+               UpdateVerificationUi() keeps updating it live (Ready /
+               Paused); only the place changed. Translucent-white pill on
+               the blue header so it reads in the white/blue header theme.
+               NOT in Settings, NOT on any page header — only here. -->
+          <Border CornerRadius="999" Padding="12,6" VerticalAlignment="Center" Margin="0,0,10,0" Background="#33FFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1">
+            <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+          </Border>
           <Button Content="{DynamicResource Hdr_Settings}" Style="{StaticResource GhostHeaderButton}" Click="HeaderSettingsBtn_Click"/>
           <Button Content="{DynamicResource Hdr_About}" Style="{StaticResource GhostHeaderButton}" Margin="4,0,0,0" Click="HeaderAboutBtn_Click"/>
         </StackPanel>
@@ -196,11 +206,6 @@
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
-            <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1">
-              <StackPanel>
-                <TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80"/>
-              </StackPanel>
-            </Border>
             </StackPanel>
           </ScrollViewer>
           <!-- Sidebar bottom card (HTML side-card) — v0.06: smaller and
@@ -309,7 +314,7 @@
                       <Border Grid.Column="1" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="280" Height="38">
                         <Grid>
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                          <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                          <TextBlock Text="⌕" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                           <TextBox x:Name="DashSearchBox" Grid.Column="1" BorderThickness="0" Height="36" TextChanged="DashSearchBox_TextChanged"/>
                         </Grid>
                       </Border>
@@ -399,7 +404,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.1*"/></Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource Dash_CreateTitle}" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="＋  " Foreground="{StaticResource GreenLightBrush}"/><Run Text="{DynamicResource Dash_CreateTitle}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Dash_CreateUser}" Style="{StaticResource FieldLabel}"/>
                     <TextBox x:Name="DashCrUsername" Margin="0,0,0,4" TextChanged="DashCrUsername_TextChanged" LostFocus="DashCrUsername_LostFocus"/>
                     <TextBlock x:Name="DashCrEmailPreview" Text="" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10"/>
@@ -408,7 +413,7 @@
                     <Grid Margin="0,0,0,10">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <DatePicker x:Name="DashCrDob"/>
-                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="DashCrDobRegenBtn_Click"/>
+                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Foreground="{StaticResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="DashCrDobRegenBtn_Click"/>
                     </Grid>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,4"/>
                     <!-- v0.14 (Task 4): skip the recovery-email step (default = Settings). -->
@@ -420,14 +425,14 @@
                       <PasswordBox x:Name="DashCrPassword"/>
                       <TextBox x:Name="DashCrPasswordVisible" Visibility="Collapsed"/>
                       <Button x:Name="DashCrEyeBtn" Grid.Column="1" Content="&#xE9A8;" Style="{StaticResource EyeButton}" Margin="8,0,0,0" Click="DashCrEyeBtn_Click"/>
-                      <Button Content="↻" Grid.Column="2" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" Click="DashCrGenerateBtn_Click" ToolTip="{DynamicResource Dash_GenPassTip}"/>
+                      <Button Content="↻" Grid.Column="2" Style="{StaticResource SecondaryButton}" Foreground="{StaticResource BlueBrush}" Width="40" Margin="8,0,0,0" Click="DashCrGenerateBtn_Click" ToolTip="{DynamicResource Dash_GenPassTip}"/>
                     </Grid>
                     <Button Content="{DynamicResource Cr_Start}" Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashCrStartBtn_Click"/>
                   </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,7,0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource Dash_ExpTitle}" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="⬇  " Foreground="{StaticResource PurpleBrush}"/><Run Text="{DynamicResource Dash_ExpTitle}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Dash_ExpSub}" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Dash_ExpFormat}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                     <RadioButton x:Name="DashExportExcel" Content="{DynamicResource Dash_ExpExcel}" IsChecked="True" Margin="0,0,0,4"/>
@@ -445,7 +450,7 @@
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
-                    <TextBlock Text="{DynamicResource Dash_LogTitle}" Style="{StaticResource CardTitle}" Margin="0,0,0,12"/>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="ⓘ  " Foreground="{StaticResource BlueBrush}"/><Run Text="{DynamicResource Dash_LogTitle}"/></TextBlock>
                     <ListBox x:Name="DashLogsList" BorderThickness="0" Margin="0,0,0,12"/>
                     <Border CornerRadius="8" Background="#E7F8ED" BorderBrush="#BDE8CB" BorderThickness="1" Padding="12,10">
                       <TextBlock Text="{DynamicResource Dash_LogReady}" Foreground="#137333" FontWeight="SemiBold" FontSize="13.5"/>
@@ -475,7 +480,7 @@
                     <Border CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="300" Height="38" Margin="0,0,8,8">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="⌕" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="SearchBox" Grid.Column="1" BorderThickness="0" Height="36" TextChanged="SearchBox_TextChanged"/>
                       </Grid>
                     </Border>
@@ -629,7 +634,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="＋  "/><Run Text="{DynamicResource Cr_Personal}"/></TextBlock>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="＋  " Foreground="{StaticResource GreenLightBrush}"/><Run Text="{DynamicResource Cr_Personal}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Cr_Country}" Style="{StaticResource FieldLabel}"/>
                     <ComboBox x:Name="CrCountryCombo" Margin="0,0,0,4" SelectionChanged="CrCountryCombo_Changed"><ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/></ComboBox>
                     <TextBlock x:Name="CrCountryHint" Text="{DynamicResource Hint_USA}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
@@ -647,7 +652,7 @@
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                       <DatePicker x:Name="CrDob"/>
-                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="CrDobRegenBtn_Click"/>
+                      <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Foreground="{StaticResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="CrDobRegenBtn_Click"/>
                     </Grid>
                     <TextBlock Text="{DynamicResource Cr_DobHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="CrRecovery" Margin="0,0,0,4"/>
@@ -660,7 +665,7 @@
                 <StackPanel Grid.Column="1" Margin="7,0,0,0">
                   <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                     <StackPanel>
-                      <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="✉  "/><Run Text="{DynamicResource Cr_UserPass}"/></TextBlock>
+                      <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="✉  " Foreground="{StaticResource BlueBrush}"/><Run Text="{DynamicResource Cr_UserPass}"/></TextBlock>
                       <TextBlock Text="{DynamicResource Cr_Username}" Style="{StaticResource FieldLabel}"/>
                       <TextBox x:Name="CrUsername" Margin="0,0,0,4" TextChanged="CrUsername_TextChanged" LostFocus="CrUsername_LostFocus"/>
                       <TextBlock x:Name="CrEmailPreview" Text="" FontSize="12.5" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,12"/>
@@ -712,7 +717,7 @@
               <!-- Bulk Create card (new export) -->
               <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
-                  <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,4"><Run Text="▦  "/><Run Text="{DynamicResource Bulk_Title}"/></TextBlock>
+                  <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,4"><Run Text="▦  " Foreground="{StaticResource PurpleBrush}"/><Run Text="{DynamicResource Bulk_Title}"/></TextBlock>
                   <TextBlock Text="{DynamicResource Bulk_Sub}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -734,7 +739,7 @@
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <DatePicker x:Name="BulkDob"/>
-                        <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="BulkDobRegenBtn_Click"/>
+                        <Button Grid.Column="1" Content="↻" Style="{StaticResource SecondaryButton}" Foreground="{StaticResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="BulkDobRegenBtn_Click"/>
                       </Grid>
                     </StackPanel>
                   </Grid>
@@ -781,14 +786,19 @@
                     <Button Content="{DynamicResource Bulk_DeleteSelected}" Style="{StaticResource DangerButton}" Margin="12,0,0,0" Click="BulkDeleteSelectedBtn_Click"/>
                     <TextBlock x:Name="BulkSelectedText" Text="0 selected" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
                   </StackPanel>
-                  <ListBox x:Name="BulkQueueList" BorderThickness="0" Margin="0,0,0,8">
+                  <ListBox x:Name="BulkQueueList" BorderThickness="0" Margin="0,0,0,8" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,4">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                           <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Checked="BulkRowCheck_Changed" Unchecked="BulkRowCheck_Changed" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                          <StackPanel Grid.Column="1">
-                            <TextBlock Text="{Binding Email, Mode=OneWay}" FontWeight="SemiBold"/>
+                          <StackPanel Grid.Column="1" MinWidth="0">
+                            <TextBlock Text="{Binding Email, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                             <!-- v0.06 crash fix: Run.Text binds TwoWay by
                                  default in WPF (BindsTwoWayByDefault), so
                                  every Run binding MUST be explicit OneWay —
@@ -796,7 +806,7 @@
                                  throws XamlParseException at template load. -->
                             <TextBlock FontSize="12.5" Foreground="{StaticResource MutedBrush}"><Run Text="{Binding FirstName, Mode=OneWay}"/><Run Text=" "/><Run Text="{Binding LastName, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding Country, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding DobDisplay, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding BrowserDisplay, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding IpModeDisplay, Mode=OneWay}"/></TextBlock>
                           </StackPanel>
-                          <Button Grid.Column="2" Content="↻" Style="{StaticResource SecondaryButton}" Width="34" Height="34" Padding="0" Margin="8,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RegenRowTip}" Click="BulkRegenRowBtn_Click"/>
+                          <Button Grid.Column="2" Content="↻" Style="{StaticResource SecondaryButton}" Foreground="{StaticResource BlueBrush}" Width="34" Height="34" Padding="0" Margin="8,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RegenRowTip}" Click="BulkRegenRowBtn_Click"/>
                           <Border Grid.Column="3" CornerRadius="999" Padding="9,4" VerticalAlignment="Center">
                             <Border.Style>
                               <Style TargetType="Border">
@@ -878,7 +888,7 @@
                   </Grid>
                   <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel>
-                      <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="🗔  "/><Run Text="{DynamicResource Multi_LaunchTitle}"/></TextBlock>
+                      <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="🗔  " Foreground="{StaticResource BlueBrush}"/><Run Text="{DynamicResource Multi_LaunchTitle}"/></TextBlock>
                       <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,6,0">
@@ -913,7 +923,7 @@
                 </StackPanel>
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="☰  "/><Run Text="{DynamicResource Multi_QueueTitle}"/></TextBlock>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="☰  " Foreground="{StaticResource BlueBrush}"/><Run Text="{DynamicResource Multi_QueueTitle}"/></TextBlock>
                     <ListBox x:Name="QueueList" BorderThickness="0" Margin="0,0,0,12"/>
                     <Border CornerRadius="8" Background="#E7F8ED" BorderBrush="#BDE8CB" BorderThickness="1" Padding="12,10">
                       <TextBlock Text="{DynamicResource Multi_QueueReady}" Foreground="#137333" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap"/>
@@ -946,15 +956,30 @@
                       <TextBlock Style="{StaticResource CardTitle}" VerticalAlignment="Center"><Run Text="🌐  "/><Run Text="{DynamicResource Br_DetectedTitle}"/></TextBlock>
                       <Button Grid.Column="1" Content="{DynamicResource Br_Refresh}" Style="{StaticResource PrimaryButton}" Height="36" Click="RefreshBrowsersBtn_Click"/>
                     </Grid>
-                    <ListBox x:Name="DetectedBrowsersList" BorderThickness="0">
+                    <!-- v0.15 (Task 3): pills were clipped at the right edge.
+                         Root cause: a ListBoxItem does NOT stretch by
+                         default (HorizontalContentAlignment = Left), so a
+                         long browser path sized the item wider than the
+                         list and pushed the pill (Grid.Column 2) off the
+                         visible edge. Fix: stretch the items to the list
+                         width (ItemContainerStyle + ListBox attribute),
+                         disable horizontal scrolling so nothing can slide
+                         out of view, and let the path shrink with an
+                         ellipsis (full path on hover via ToolTip). -->
+                    <ListBox x:Name="DetectedBrowsersList" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                      <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        </Style>
+                      </ListBox.ItemContainerStyle>
                       <ListBox.ItemTemplate>
                         <DataTemplate>
                           <Grid Margin="0,6">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="{Binding Icon}" FontSize="24" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
                               <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                              <TextBlock Text="{Binding Path}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding Path}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
                             </StackPanel>
                             <Border Grid.Column="2" CornerRadius="999" Padding="9,4" VerticalAlignment="Center">
                               <Border.Style>
@@ -984,7 +1009,7 @@
                 </Border>
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="⚙  "/><Run Text="{DynamicResource Br_DefaultsTitle}"/></TextBlock>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="⚙  " Foreground="{StaticResource BlueBrush}"/><Run Text="{DynamicResource Br_DefaultsTitle}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
                     <TextBlock Text="{DynamicResource Br_DefaultMode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultModeCombo" Margin="0,0,0,12"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
                     <CheckBox x:Name="BrowserSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
@@ -1236,7 +1261,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
-                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="⬇  "/><Run Text="{DynamicResource Exp_SettingsTitle}"/></TextBlock>
+                    <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="⬇  " Foreground="{StaticResource PurpleBrush}"/><Run Text="{DynamicResource Exp_SettingsTitle}"/></TextBlock>
                     <TextBlock Text="{DynamicResource Exp_Format}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -1287,15 +1312,20 @@
                   <Border Style="{StaticResource CardBorderStyle}">
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Margin="0,0,0,12"><Run Text="🕘  "/><Run Text="{DynamicResource Exp_RecentTitle}"/></TextBlock>
-                      <ListBox x:Name="RecentExportsList" BorderThickness="0">
+                      <ListBox x:Name="RecentExportsList" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                          <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                          </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                           <DataTemplate>
                             <Grid Margin="0,6">
                               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                               <TextBlock Text="{Binding Icon}" FontSize="20" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                              <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                <TextBlock Text="{Binding Hint}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"/>
+                              <StackPanel Grid.Column="1" VerticalAlignment="Center" MinWidth="0">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{Binding Hint}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
                               </StackPanel>
                               <Button Grid.Column="2" Content="{DynamicResource Exp_OpenFolder}" Style="{StaticResource SecondaryButton}" Height="32" Click="RecentOpenFileBtn_Click"/>
                             </Grid>
@@ -1330,7 +1360,7 @@
                     <Border Grid.Column="2" CornerRadius="8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" Background="#FFFFFF" Padding="10,0" Width="300" Height="38" Margin="0,0,8,8">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                        <TextBlock Text="⌕" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                        <TextBlock Text="⌕" Foreground="{StaticResource BlueBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="LogSearchBox" Grid.Column="1" BorderThickness="0" Height="36" TextChanged="LogSearchBox_TextChanged"/>
                       </Grid>
                     </Border>
@@ -1343,18 +1373,30 @@
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,7,0">
-                  <ListBox x:Name="LogsList" BorderThickness="0" Margin="0,0,0,12" SelectionChanged="LogsList_SelectionChanged">
+                  <!-- v0.15 (Task 4): icon, time and pill had NO Grid.Column,
+                       so all three fell into column 0 and piled on top of
+                       each other (only the message had Grid.Column="2").
+                       Every child now has an explicit column: icon 0,
+                       time 1, message 2, pill 3. Items also stretch to
+                       the list width so the pill sits at the right edge
+                       on every row instead of floating mid-row. -->
+                  <ListBox x:Name="LogsList" BorderThickness="0" Margin="0,0,0,12" SelectionChanged="LogsList_SelectionChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                       <DataTemplate>
                         <Grid Margin="0,6">
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                          <TextBlock Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                          <TextBlock Text="{Binding Time, StringFormat={}{0:hh:mm:ss tt}}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                          <TextBlock Grid.Column="0" Text="{Binding Icon}" FontSize="16" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Time, StringFormat={}{0:hh:mm:ss tt}}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                          <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="0">
                             <TextBlock Text="{Binding Message, Mode=OneWay}" TextWrapping="Wrap" FontWeight="SemiBold"/>
                             <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"><Run Text="{Binding Category, Mode=OneWay}"/><Run Text=" • "/><Run Text="{Binding Time, StringFormat={}{0:yyyy-MM-dd}, Mode=OneWay}"/></TextBlock>
                           </StackPanel>
-                          <Border CornerRadius="999" Padding="9,4" VerticalAlignment="Center">
+                          <Border Grid.Column="3" CornerRadius="999" Padding="9,4" VerticalAlignment="Center">
                             <Border.Style>
                               <Style TargetType="Border">
                                 <Setter Property="Background" Value="#DBEAFE"/>
@@ -1503,6 +1545,14 @@
                     <CheckBox x:Name="SetSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="SetAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="SetClearSessionCheck" Content="{DynamicResource Br_ClearCookies}" Foreground="{StaticResource TextBrush}" Margin="0,0,0,14"/>
+                    <!-- v0.15 (Task 7): External browser fill method, mirrored
+                         from Browser Options — same setting
+                         (AppSettings.ExternalFillMethod), same i18n keys,
+                         same save/load path. The two combos sync through
+                         LoadSettingsIntoUi / LoadBrowserOptions: every save
+                         on either page reloads the other page. -->
+                    <TextBlock Text="{DynamicResource Br_ExternalFillMethod}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetExternalFillMethodCombo" Margin="0,0,0,4"><ComboBoxItem Content="Extension" IsSelected="True"/><ComboBoxItem Content="CDP"/></ComboBox>
+                    <TextBlock Text="{DynamicResource Br_ExternalFillMethodNote}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,14"/>
                     <!-- v0.14 (Task 1): Low Resource Mode moved here from the
                          sidebar (it looked odd under the "Ready" pill). Same
                          checkbox, same setting — only the place changed. -->

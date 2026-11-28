@@ -36,16 +36,33 @@
 #     --load-extension (and has NO remote-debugging-port);
 #     WritePendingFill still writes skipRecovery; the completed-
 #     creation marker poll (PollCompletedCreation) still exists.
-#  8. i18n: the 3 new keys exist in all 4 Strings files, and all 4
-#     files have identical key counts.
+#  8. i18n: the 5 keys exist in all 4 Strings files, and all 4
+#     files have identical key counts (3 from v0.14 + 2 from v0.15
+#     Task 8: Cdp_FirefoxFallback + Title_CdpFallback).
 #  9. No new NuGet: the csproj still has exactly 4 PackageReferences.
 # 10. Neighbour tasks untouched: Task 3 auto-save (FillFinished ->
 #     AutoSaveSingleCreated + PollCompletedCreation) and Task 1 Low
 #     Resource Mode (SetLowResource checkbox) still present; Task 4
 #     skipRecovery still in the built-in fill JSON.
+# 11. v0.15 (Task 8, Firefox): -no-remote on the Firefox launch (a
+#     running Firefox must not swallow the launch via remoting);
+#     Firefox discovery 60 s + 250 ms poll; profile-in-use hint via
+#     parent.lock; Firefox CDP failure falls back to the Extension
+#     method in MainWindow (Firefox-only catch + Cdp_FirefoxFallback
+#     + Title_CdpFallback).
+# 12. v0.15 (Task 9, Edge+Edge): ports reserved in-process
+#     (ReservedPorts + LaunchLock + AllocatePortLocked + ReleasePort,
+#     allocate + Process.Start under one lock); profile dirs reserved
+#     per window (ReservedProfileDirs + ReserveProfileDirLocked +
+#     "<dir>-2" suffix + ReleaseProfileDir + EffectiveProfileDir);
+#     one relaunch retry (MaxLaunchAttempts = 2 +
+#     AttachFailedException / ProcessStillRunning); launcher handoff
+#     grace (LauncherHandoffGrace); the Exited handler only releases
+#     the current attempt's reservations (attempt-id guard).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no debugging port, no FillFinished event, fill JSON
-# hardcoded to skipRecovery = false.
+# hardcoded to skipRecovery = false, no -no-remote, no port/profile
+# reservation, no retry, no Firefox fallback.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -65,17 +82,40 @@ $csproj = Get-Content -Raw (Join-Path $src 'OutlookAccountManager.csproj')
 
 if ($Negative) {
   # Simulate the pre-Task-2 pattern: no debugging port, no FillFinished
-  # event, recovery skip hardcoded off in the CDP fill JSON.
+  # event, recovery skip hardcoded off in the CDP fill JSON — plus the
+  # pre-v0.15 patterns: Firefox without -no-remote, no port/profile
+  # reservation, no relaunch retry, no Firefox fallback.
   $cdp = $cdp.Replace('--remote-debugging-port', '--remote-debugging-port-off')
   $cdp = $cdp.Replace('public event EventHandler? FillFinished;', 'public event EventHandler? FillFinishedRemoved;')
   $cdp = $cdp.Replace('skipRecovery = _fill.SkipRecoveryEmail,', 'skipRecovery = false,')
+  $cdp = $cdp.Replace('-no-remote -profile', '-profile')
+  $cdp = $cdp.Replace('ReservedPorts', 'ReservedPortsOff')
+  $cdp = $cdp.Replace('ReservedProfileDirs', 'ReservedProfileDirsOff')
+  $cdp = $cdp.Replace('MaxLaunchAttempts = 2', 'MaxLaunchAttempts = 1')
+  $mw = $mw.Replace('Cdp_FirefoxFallback', 'Cdp_FirefoxFallbackOff')
 }
 
 # 1. Service: launch + discovery + transport + ports + cleanup.
 if ($cdp -notmatch 'class CdpBrowserService') { $errors += 'CdpBrowserService: class missing' }
 if ($cdp -notmatch '--remote-debugging-port=\{Port\}') { $errors += 'CdpBrowserService: Chromium launch lacks --remote-debugging-port' }
-if ($cdp -notmatch '--user-data-dir=\\"{profileDir}\\"') { $errors += 'CdpBrowserService: Chromium launch lacks --user-data-dir (per-account profile)' }
-if ($cdp -notmatch '-profile \\"{profileDir}\\" --remote-debugging-port=\{Port\}') { $errors += 'CdpBrowserService: Firefox launch lacks -profile + --remote-debugging-port' }
+if ($cdp -notmatch '--user-data-dir=\\"{attemptDir}\\"') { $errors += 'CdpBrowserService: Chromium launch lacks --user-data-dir (per-window profile dir)' }
+if ($cdp -notmatch '-profile \\"{attemptDir}\\" --remote-debugging-port=\{Port\}') { $errors += 'CdpBrowserService: Firefox launch lacks -profile + --remote-debugging-port' }
+if ($cdp -notmatch '-no-remote -profile') { $errors += 'CdpBrowserService: Firefox launch lacks -no-remote (a running Firefox would swallow the launch via remoting, Task 8)' }
+if ($cdp -notmatch 'FirefoxDiscoveryTimeout = TimeSpan\.FromSeconds\(60\)') { $errors += 'CdpBrowserService: Firefox discovery is not 60 s (Task 8)' }
+if ($cdp -notmatch 'DiscoveryPollMs = 250') { $errors += 'CdpBrowserService: discovery poll is not 250 ms (Task 8)' }
+if ($cdp -notmatch 'parent\.lock') { $errors += 'CdpBrowserService: Firefox profile-in-use hint (parent.lock) missing (Task 8)' }
+if ($cdp -notmatch 'ReservedPorts') { $errors += 'CdpBrowserService: port reservation set (ReservedPorts) missing (Task 9)' }
+if ($cdp -notmatch 'AllocatePortLocked') { $errors += 'CdpBrowserService: AllocatePortLocked missing (Task 9)' }
+if ($cdp -notmatch 'LaunchLock') { $errors += 'CdpBrowserService: LaunchLock missing (allocate + start must be atomic, Task 9)' }
+if ($cdp -notmatch 'ReservedProfileDirs') { $errors += 'CdpBrowserService: profile-dir reservation set (ReservedProfileDirs) missing (Task 9)' }
+if ($cdp -notmatch 'ReserveProfileDirLocked') { $errors += 'CdpBrowserService: ReserveProfileDirLocked missing (Task 9)' }
+if ($cdp -notmatch 'profileDir \+ "-" \+ n\+\+') { $errors += 'CdpBrowserService: suffixed session profile dir ("<dir>-2") missing (Task 9)' }
+if ($cdp -notmatch 'public string EffectiveProfileDir') { $errors += 'CdpBrowserService: EffectiveProfileDir missing (Task 9)' }
+if ($cdp -notmatch 'MaxLaunchAttempts = 2') { $errors += 'CdpBrowserService: relaunch retry is not 2 attempts (Task 9)' }
+if ($cdp -notmatch 'AttachFailedException') { $errors += 'CdpBrowserService: AttachFailedException missing (Task 9 retry)' }
+if ($cdp -notmatch 'ProcessStillRunning') { $errors += 'CdpBrowserService: ProcessStillRunning missing (retry must only fire when the browser is up, Task 9)' }
+if ($cdp -notmatch 'LauncherHandoffGrace') { $errors += 'CdpBrowserService: LauncherHandoffGrace missing (Edge launcher handoff, Task 9)' }
+if ($cdp -notmatch 'attemptId == _attemptId') { $errors += 'CdpBrowserService: Exited-handler attempt-id guard missing (Task 9)' }
 if ($cdp -notmatch '/json/list') { $errors += 'CdpBrowserService: target discovery does not use /json/list' }
 if ($cdp -notmatch 'webSocketDebuggerUrl') { $errors += 'CdpBrowserService: discovery does not read webSocketDebuggerUrl' }
 if ($cdp -notmatch 'ClientWebSocket') { $errors += 'CdpBrowserService: no ClientWebSocket attach' }
@@ -123,7 +163,12 @@ if ($mw -notmatch 'st\.ExternalFillMethod = ComboText\(ExternalFillMethodCombo\)
 
 # 6. Wiring: launch branch + auto-save hooks + status.
 if ($mw -notmatch 'ExternalFillMethod, CdpBrowserService\.FillMethodCdp') { $errors += 'MainWindow: OpenAccountAsync does not branch on ExternalFillMethod == CDP' }
-if ($mw -notmatch 'await session\.LaunchAsync\(a\.Browser, _browsers\.ProfileDirFor\(a\), url, fill, a\.Email, proxy\.Arg\);') { $errors += 'MainWindow: CDP branch does not launch the session with the per-account profile' }
+if ($mw -notmatch 'var requestedProfile = _browsers\.ProfileDirFor\(a\);') { $errors += 'MainWindow: CDP branch does not resolve the per-account profile dir first (Task 9)' }
+if ($mw -notmatch 'await session\.LaunchAsync\(a\.Browser, requestedProfile, url, fill, a\.Email, proxy\.Arg\);') { $errors += 'MainWindow: CDP branch does not launch the session with the per-account profile' }
+if ($mw -notmatch 'session\.EffectiveProfileDir') { $errors += 'MainWindow: CDP open log does not note the effective (possibly suffixed) session profile (Task 9)' }
+if ($mw -notmatch 'catch \(Exception cdpEx\) when \(a\.Browser == "Firefox"\)') { $errors += 'MainWindow: Firefox CDP failure is not caught separately for the Extension fallback (Task 8)' }
+if ($mw -notmatch 'L\.T\("Cdp_FirefoxFallback"\)') { $errors += 'MainWindow: Firefox CDP fallback dialog message (Cdp_FirefoxFallback) missing (Task 8)' }
+if ($mw -notmatch 'L\.T\("Title_CdpFallback"\)') { $errors += 'MainWindow: Firefox CDP fallback dialog title (Title_CdpFallback) missing (Task 8)' }
 if ($mw -notmatch '(?s)cdp\.FillFinished \+= .*?AutoSaveSingleCreated\(effectiveEmail') { $errors += 'MainWindow: StartSignupAsync does not auto-save a single CDP create on FillFinished (Task 3)' }
 if ($mw -notmatch '(?s)cdp\.FillFinished \+= .*?SaveBulkEntry\(entry\)') { $errors += 'MainWindow: StartBulkEntry does not save a bulk CDP row on FillFinished' }
 if ($mw -notmatch 'cdp\.Exited \+= .*?OnBulkWindowClosed\(entry\)') { $errors += 'MainWindow: StartBulkEntry does not fail the row when the CDP browser exits' }
@@ -137,11 +182,11 @@ if ($bridge -notmatch '\["skipRecovery"\] = fill\.SkipRecoveryEmail \? "true" : 
 if ($mw -notmatch 'private void PollCompletedCreation\(\)') { $errors += 'MainWindow: PollCompletedCreation missing (Task 3 regression)' }
 if ($mw -notmatch 'NativeHostBridge\.WritePendingFill\(fill, a\.Email') { $errors += 'MainWindow: extension pending-fill write missing (regression)' }
 
-# 8. i18n: 3 new keys in all 4 files, identical counts.
+# 8. i18n: 5 keys in all 4 files, identical counts.
 $counts = @{}
 foreach ($lang in 'en', 'ur', 'bn', 'es') {
   $sx = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
-  foreach ($key in 'Br_ExternalFillMethod', 'Br_ExternalFillMethodNote', 'Cr_OpenedCdp') {
+  foreach ($key in 'Br_ExternalFillMethod', 'Br_ExternalFillMethodNote', 'Cr_OpenedCdp', 'Cdp_FirefoxFallback', 'Title_CdpFallback') {
     if ($sx -notmatch "x:Key=`"$key`"") { $errors += "Strings.${lang}: $key key missing" }
   }
   $counts[$lang] = ([regex]::Matches($sx, 'x:Key="')).Count
@@ -169,4 +214,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + free ports + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + 3 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched).'
+Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 5 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched).'

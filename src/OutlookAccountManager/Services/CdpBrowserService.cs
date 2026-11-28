@@ -1,4 +1,4 @@
-// CDP fill driver (v0.14, Task 2) — the extension-free route for
+// CDP fill driver (v0.14, Task 2; v0.15 Tasks 8-9) — the extension-free route for
 // external browsers.
 //
 // The app launches an installed Edge / Chrome / Firefox with a remote
@@ -24,11 +24,49 @@
 //   (b) Firefox CDP support is partial: Page + Runtime (what this
 //       driver uses) work in recent Firefox, but some domains are
 //       missing and the /json endpoint may not answer at all — in
-//       that case LaunchAsync fails with a clear message and the
-//       user should use the Extension method for Firefox.
+//       that case LaunchAsync retries once with a fresh port and
+//       then fails with a clear message, and the caller
+//       (MainWindow.OpenAccountAsync) falls back to the Extension
+//       method for Firefox automatically (v0.15, Task 8). CDP is
+//       never blocked in the UI for Firefox — the fix is tried
+//       first, the fallback is the second line.
 //   (c) A proxy can only be applied to Chromium here
 //       (--proxy-server). Firefox has no such launch flag — same
 //       documented limit as BrowserService.OpenAccount.
+//   (d) v0.15 (Task 8) root cause, live-tested 2026-11-28 12:01 EST:
+//       Firefox + CDP failed with "The browser closed before its
+//       debugging port answered" while Edge + CDP worked. Cause:
+//       the 0.14 launch had NO -no-remote, so a running Firefox
+//       swallowed the launch via remoting (the new process handed
+//       over and exited — the debugging port never opened). Fix:
+//       Firefox now launches with -no-remote (always its own
+//       instance on its own profile + port), a 60 s discovery
+//       budget, and a 250 ms poll. See LaunchAsync.
+//   (e) v0.15 (Task 9): two browsers at once — CORRECTION 12:11 EST:
+//       BOTH were Edge, not Firefox (the "second browser was
+//       Firefox" hypothesis is dropped). Root causes, checked in
+//       code: (1) PORT: GetFreePort() released the port the moment
+//       it was picked, so two near-simultaneous launches could
+//       receive the SAME port and the second browser's debugging
+//       server could not bind. Fixed: ports are reserved
+//       in-process for the session's lifetime and allocate +
+//       Process.Start run under one static lock. (2) PROFILE (most
+//       likely): Chromium's single-instance lock is per
+//       user-data-dir — a second launch against a dir another
+//       process holds is silently absorbed (the new
+//       --remote-debugging-port is ignored, a tab opens in the
+//       existing process, the port never binds). Two CDP windows
+//       for the same account would share ProfileDirFor(account) —
+//       and windows never auto-close, so a create window left open
+//       still holds its profile. Fixed: every CDP window reserves
+//       its own profile dir (the requested one when free, else
+//       "<dir>-2", "-3", ...). (3) HANDOFF: Edge sometimes exits
+//       its spawned launcher (code 0) while a relaunched browser
+//       takes over the same arguments + port — discovery now gives
+//       the endpoint a 5 s grace window after the process exits
+//       instead of failing at once. A still-running browser whose
+//       endpoint never answers is killed and retried once with a
+//       fresh port.
 // - The extension path is untouched: this service never writes
 //   pending-fill.json and never touches the native host. Settings >
 //   Browser > "External browser fill method" picks Extension
@@ -64,8 +102,99 @@ public sealed class CdpBrowserService
         "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com"
     };
 
-    // How long to wait for the browser's /json endpoint to answer.
-    private static readonly TimeSpan DiscoveryTimeout = TimeSpan.FromSeconds(30);
+    // How long to wait for the browser's /json endpoint to answer
+    // (v0.15, Task 8): Firefox gets 60 s — cold start on a fresh
+    // profile is slower than Chromium's 30 s. Poll every 250 ms
+    // (was 500 ms) so a fast answer attaches at once.
+    private static readonly TimeSpan ChromiumDiscoveryTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan FirefoxDiscoveryTimeout = TimeSpan.FromSeconds(60);
+    private const int DiscoveryPollMs = 250;
+
+    // Grace window after the spawned process exits (v0.15, Task 9):
+    // Edge/Chrome sometimes hand off on startup — the launcher
+    // exits (code 0) while a relaunched browser takes over the same
+    // arguments + debugging port. Discovery waits this long for the
+    // endpoint to answer before declaring the browser really gone.
+    private static readonly TimeSpan LauncherHandoffGrace = TimeSpan.FromSeconds(5);
+
+    // Max CDP launch attempts per window (v0.15, Task 9): one retry
+    // when the browser is up but its endpoint never answered. An
+    // early process exit is NOT retried (a profile-in-use / crash
+    // exit would fail the same way again).
+    private const int MaxLaunchAttempts = 2;
+
+    // Ports handed out to CDP windows, held for the session's
+    // lifetime (v0.15, Task 9). GetFreePort() used to release the
+    // port the moment it was picked, so two near-simultaneous
+    // launches could receive the SAME port (the OS re-issues a
+    // just-freed ephemeral port) and the second browser's
+    // debugging server could not bind. The set + LaunchLock close
+    // that race inside the app; an outside process stealing a
+    // port between release and browser bind is covered by the one
+    // relaunch retry in LaunchAsync. AllocatePortLocked must be
+    // called while holding LaunchLock.
+    private static readonly object LaunchLock = new();
+    private static readonly HashSet<int> ReservedPorts = new();
+
+    // Profile dirs held by live CDP sessions (v0.15, Task 9 —
+    // Edge+Edge). Chromium's single-instance lock is per
+    // user-data-dir: a second launch against a dir another process
+    // holds is silently absorbed (the new --remote-debugging-port
+    // is ignored, a tab opens in the existing process, the port
+    // never binds). Two CDP windows for the same account would
+    // otherwise share ProfileDirFor(account) — and windows never
+    // auto-close, so a create window left open still holds its
+    // profile. Each window therefore reserves its own dir: the
+    // requested one when free, else "<dir>-2", "-3", ... . The
+    // suffixed dir is a one-off session dir; the account's real
+    // dir is never moved or deleted.
+    private static readonly HashSet<string> ReservedProfileDirs = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string ReserveProfileDirLocked(string profileDir)
+    {
+        var candidate = profileDir;
+        var n = 2;
+        while (!ReservedProfileDirs.Add(candidate))
+            candidate = profileDir + "-" + n++;
+        return candidate;
+    }
+
+    private static void ReleaseProfileDir(string profileDir)
+    {
+        if (string.IsNullOrEmpty(profileDir)) return;
+        lock (LaunchLock) { ReservedProfileDirs.Remove(profileDir); }
+    }
+
+    private static int AllocatePortLocked()
+    {
+        while (true)
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            if (ReservedPorts.Add(port)) return port;
+            // The OS re-issued a port this app already reserved —
+            // try again for a different one.
+        }
+    }
+
+    private static void ReleasePort(int port)
+    {
+        if (port <= 0) return;
+        lock (LaunchLock) { ReservedPorts.Remove(port); }
+    }
+
+    // Thrown by one launch attempt. ProcessStillRunning tells the
+    // caller whether the browser is up but its endpoint never
+    // answered (retryable once with a fresh port) or the process
+    // exited early (not retryable).
+    private sealed class AttachFailedException : InvalidOperationException
+    {
+        public bool ProcessStillRunning { get; }
+        public AttachFailedException(string message, bool processStillRunning, Exception? inner = null)
+            : base(message, inner) { ProcessStillRunning = processStillRunning; }
+    }
 
     // Human-like pacing (v0.13, Task 4): same jittered cadence as the
     // built-in driver and the extension driver — 1.7–2.6 s per tick.
@@ -90,6 +219,16 @@ public sealed class CdpBrowserService
     // --- Session state -------------------------------------------------
     public Process? Process { get; private set; }
     public int Port { get; private set; }
+    private string _profileDir = "";
+    // The profile dir this session actually runs on (v0.15, Task 9):
+    // the requested dir when it was free, else "<dir>-2", "-3", ...
+    // — so two CDP windows for the same account never share one.
+    public string EffectiveProfileDir => _profileDir;
+    // Launch attempt counter: the Exited handler of an old attempt
+    // must not release the retry's port/profile reservations (the
+    // killed process's exit event can fire after the retry already
+    // re-reserved the same port/dir).
+    private int _attemptId;
     public string BrowserKind { get; private set; } = "";
     public bool IsRunning => Process is { HasExited: false };
 
@@ -150,7 +289,10 @@ public sealed class CdpBrowserService
     // proxyArg is the clean "--proxy-server" value (Chromium only —
     // Firefox opens without one, same limit as BrowserService).
     // Throws InvalidOperationException with a plain message on failure;
-    // the caller shows it (same as the extension launch path).
+    // the caller shows it (same as the extension launch path). For
+    // Firefox the caller (MainWindow.OpenAccountAsync) falls back to
+    // the Extension method automatically instead of failing (v0.15,
+    // Task 8).
     public async Task LaunchAsync(string browserKind, string profileDir, string url,
         BrowserFillData fill, string originalEmail, string? proxyArg = null)
     {
@@ -167,37 +309,35 @@ public sealed class CdpBrowserService
         _baseUsername = _currentUsername;
         Directory.CreateDirectory(profileDir);
 
-        Port = GetFreePort();
-        var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
-            ? $" --proxy-server=\"{proxyArg}\""
-            : "";
-        // NOTE: --remote-debugging-port makes Chrome/Edge show the
-        // "controlled by automated software" infobar. Expected, not hidden.
-        var args = browser.Kind switch
+        // v0.15 (Task 9): one retry when the browser is up but its
+        // endpoint never answered (port stolen by an outside
+        // process, or a very slow start — the second start is warm).
+        // An early process exit is NOT retried: a profile-in-use /
+        // crash exit would fail the same way again.
+        string? wsUrl = null;
+        AttachFailedException? lastError = null;
+        var retried = false;
+        for (var attempt = 1; attempt <= MaxLaunchAttempts; attempt++)
         {
-            "Firefox" => $"-profile \"{profileDir}\" --remote-debugging-port={Port} -new-window \"{url}\"",
-            _ => $"--user-data-dir=\"{profileDir}\" --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
-        };
-        var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
-        Process proc;
-        try { proc = Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
-        catch (Exception ex) when (ex is not InvalidOperationException)
-        { throw new InvalidOperationException("Browser launch failed: " + ex.Message, ex); }
-        Process = proc;
-        proc.EnableRaisingEvents = true;
-        proc.Exited += (_, _) => { try { _cts?.Cancel(); } catch { } Raise(() => Exited?.Invoke(this, EventArgs.Empty)); };
-
-        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        string wsUrl;
-        try { wsUrl = await DiscoverWebSocketUrlAsync(browser.Kind); }
-        catch (Exception ex)
+            try
+            {
+                wsUrl = await LaunchAttemptAsync(browser, profileDir, url, proxyArg);
+                break;
+            }
+            catch (AttachFailedException ex)
+            {
+                lastError = ex;
+                if (!ex.ProcessStillRunning || attempt == MaxLaunchAttempts) break;
+                retried = true;
+            }
+        }
+        if (wsUrl == null)
         {
-            await StopAsync();
             throw new InvalidOperationException("Could not attach to the browser's debugging port" +
                 (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
                     ? " — Firefox CDP support is partial and this Firefox did not answer the debugging endpoint. Use the Extension method for Firefox."
                     : " — is another copy of the browser already running on this profile? Close it and try again.") +
-                " (" + ex.Message + ")", ex);
+                " (" + (retried ? "Tried twice with different ports. " : "") + lastError!.Message + ")", lastError);
         }
 
         _ws = new ClientWebSocket();
@@ -218,8 +358,101 @@ public sealed class CdpBrowserService
         _fillTask = RunFillLoopAsync(_cts.Token);
     }
 
+    // One launch attempt: allocate a reserved port and start the
+    // browser under the port lock (v0.15, Task 9 — allocation and
+    // start must not interleave across parallel windows), then
+    // discover the page WebSocket URL. On failure the attempt
+    // cleans up after itself (StopAsync) and throws
+    // AttachFailedException so LaunchAsync can decide on a retry.
+    private async Task<string> LaunchAttemptAsync(BrowserService.InstalledBrowser browser, string profileDir, string url, string? proxyArg)
+    {
+        var attemptId = ++_attemptId;
+        var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
+            ? $" --proxy-server=\"{proxyArg}\""
+            : "";
+        // NOTE: --remote-debugging-port makes Chrome/Edge show the
+        // "controlled by automated software" infobar. Expected, not hidden.
+        // v0.15 (Task 8): Firefox gets -no-remote FIRST. Without it,
+        // a running Firefox swallows the launch via remoting — the
+        // new process hands its command line to the running instance
+        // and exits at once, so the debugging port never opens
+        // (Mozilla: -no-remote means "Do not accept or send remote
+        // commands", i.e. always start a separate instance). That
+        // was the 2026-11-28 live-test failure: Edge + CDP worked,
+        // Firefox + CDP died with "The browser closed before its
+        // debugging port answered" because his Firefox was already
+        // running. -no-remote lets the CDP Firefox run next to it.
+        // The args are built inside the lock below: the port is only
+        // known once allocated, and allocation + start must be one
+        // atomic step across parallel windows (Task 9). The profile
+        // dir is reserved in the same lock: every CDP window gets
+        // its own dir (Task 9, Edge+Edge) — the requested one when
+        // free, else "<dir>-2", "-3", ... — so a second window can
+        // never be silently absorbed by the first one's
+        // single-instance lock.
+        Process proc;
+        string attemptDir;
+        lock (LaunchLock)
+        {
+            Port = AllocatePortLocked();
+            attemptDir = ReserveProfileDirLocked(profileDir);
+            _profileDir = attemptDir;
+            var args = browser.Kind switch
+            {
+                "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port} -new-window \"{url}\"",
+                _ => $"--user-data-dir=\"{attemptDir}\" --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
+            };
+            var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
+            try { proc = StartBrowserProcess(psi); }
+            catch { ReleaseProfileDir(attemptDir); throw; }
+        }
+        Process = proc;
+        // The port + profile dir belong to THIS attempt: capture them
+        // for the exit handler — both are reassigned on a retry, so
+        // the handler must not release the retry's reservations.
+        // The attempt-id guard covers the same race from the other
+        // side: a killed attempt's exit event can fire after the
+        // retry already re-reserved the same port/dir.
+        var attemptPort = Port;
+        proc.EnableRaisingEvents = true;
+        proc.Exited += (_, _) => { if (attemptId == _attemptId) { ReleasePort(attemptPort); ReleaseProfileDir(attemptDir); } try { _cts?.Cancel(); } catch { } Raise(() => Exited?.Invoke(this, EventArgs.Empty)); };
+
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        try { return await DiscoverWebSocketUrlAsync(browser.Kind); }
+        catch (Exception ex)
+        {
+            var alive = Process is { HasExited: false };
+            await StopAsync();
+            throw new AttachFailedException(ex.Message, alive, ex);
+        }
+    }
+
+    // Starts the browser process for one attempt (called inside the
+    // LaunchLock). On any start failure the reserved port is released
+    // before the exception propagates, so a failed start never
+    // leaks a reservation for the session's lifetime.
+    private Process StartBrowserProcess(ProcessStartInfo psi)
+    {
+        Process? started = null;
+        try
+        {
+            started = Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start.");
+            return started;
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            throw new AttachFailedException("Browser launch failed: " + ex.Message, processStillRunning: false, ex);
+        }
+        finally
+        {
+            if (started == null) { ReleasePort(Port); Port = 0; }
+        }
+    }
+
     // Stops the fill loop, closes the CDP socket and kills the browser
     // process (whole tree) if it is still alive. Safe to call twice.
+    // Releases this session's reserved debugging port + profile dir
+    // (v0.15, Task 9) — after the kill, never before it.
     public async Task StopAsync()
     {
         try { _cts?.Cancel(); } catch { }
@@ -233,35 +466,32 @@ public sealed class CdpBrowserService
         _ws = null;
         try { _http?.Dispose(); } catch { }
         _http = null;
+        // Kill FIRST, release second (v0.15, Task 9): releasing the
+        // port/dir while the browser still holds them would let a
+        // new session reserve the same ones and then fail to bind
+        // (port) or be silently absorbed (profile). The kill is
+        // issued before the release, so by the time another session
+        // can reserve them the old browser is already dying.
         try
         {
             if (Process is { HasExited: false })
                 Process.Kill(entireProcessTree: true);
         }
         catch { }
+        ReleasePort(Port);
+        ReleaseProfileDir(_profileDir);
         try { if (_fillTask != null) await _fillTask.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
-    }
-
-    // A free loopback port for this window's debugging endpoint — every
-    // CDP window gets its own port (bulk batch model runs N at once).
-    public static int GetFreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 
     // --- CDP transport (minimal JSON-RPC over one WebSocket) -----------
     private async Task<string> DiscoverWebSocketUrlAsync(string kind)
     {
-        var deadline = DateTime.UtcNow + DiscoveryTimeout;
+        var isFirefox = kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
+        var deadline = DateTime.UtcNow + (isFirefox ? FirefoxDiscoveryTimeout : ChromiumDiscoveryTimeout);
         Exception? last = null;
+        DateTime? exitedNoticedAt = null;
         while (DateTime.UtcNow < deadline)
         {
-            if (Process is { HasExited: true })
-                throw new InvalidOperationException("The browser closed before its debugging port answered.");
             try
             {
                 using var res = await _http!.GetAsync($"http://127.0.0.1:{Port}/json/list");
@@ -277,10 +507,38 @@ public sealed class CdpBrowserService
                 last = new InvalidOperationException("No page target in the browser's target list yet.");
             }
             catch (Exception ex) { last = ex; }
-            await Task.Delay(500);
+
+            if (Process is { HasExited: true })
+            {
+                // v0.15 (Task 9): the spawned process is gone. Edge /
+                // Chrome sometimes hand off on startup — the launcher
+                // exits (code 0) while a relaunched browser takes over
+                // the same arguments + debugging port. Give the
+                // endpoint a short grace window; only when it stays
+                // silent is the browser really gone (profile in use
+                // by another window for this account, or a startup
+                // crash). NOTE: on Windows there is NO SingletonLock
+                // file to check (Chromium uses a named mutex there),
+                // so the Chromium hint below is conditional, not a
+                // file check.
+                exitedNoticedAt ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
+                {
+                    var hint = "";
+                    if (isFirefox && !string.IsNullOrEmpty(_profileDir)
+                        && File.Exists(Path.Combine(_profileDir, "parent.lock")))
+                        hint = " This account's Firefox profile is already in use by another Firefox window — close that window and try again.";
+                    else if (!isFirefox)
+                        hint = " Another window for this account may already be using its browser profile — close that window and try again.";
+                    throw new InvalidOperationException("The browser closed before its debugging port answered." + hint);
+                }
+            }
+            else exitedNoticedAt = null;
+
+            await Task.Delay(DiscoveryPollMs);
         }
         throw new InvalidOperationException("The browser's debugging endpoint did not answer on port " + Port +
-            (kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
+            (isFirefox
                 ? " (Firefox CDP is partial — see the CDP notes)."
                 : "") + " Last error: " + (last?.Message ?? "?"));
     }
@@ -570,7 +828,7 @@ public sealed class CdpBrowserService
     private void RetryTaken()
     {
         _pendingTakenCheck = null;
-        if (_takenAttempts >= 5)
+        if (_takenAttempts >= 8)
         {
             _manualTakenPause = true;
             _adoptManualUsername = true;
@@ -580,7 +838,7 @@ public sealed class CdpBrowserService
             return;
         }
         _takenAttempts++;
-        var variant = MakeVariant(_baseUsername, _takenAttempts);
+        var variant = MakeVariant(_baseUsername, _takenAttempts, _fill?.FirstName, _fill?.LastName);
         _currentUsername = variant;
         if (_fill != null) { _fill.Username = variant; _fill.Email = variant + "@outlook.com"; }
         // v0.12: the forced value is the BARE username only (base + new
@@ -592,9 +850,36 @@ public sealed class CdpBrowserService
 
     // Username variant for a taken name (v0.07 format — mirrors
     // fill-engine.js makeVariant exactly, same as BrowserWindow).
-    private static string MakeVariant(string baseName, int attempt)
+    // Sequence (v0.15, Task 10): attempts 1-3 PLAIN
+    // (firstname+lastname + digits, no dot); attempts 4-8 DOTTED
+    // (firstname.lastname + a fresh random 2-4 digit suffix every
+    // time, e.g. emma.wilson47). Max 8 attempts; RetryTaken pauses
+    // after that. No first/last names => attempts 4+ fall back to
+    // the plain form with fresh digits rather than failing.
+    private static string MakeVariant(string baseName, int attempt, string? firstName = null, string? lastName = null)
     {
         var rnd = Random.Shared;
+        if (attempt >= 4)
+        {
+            var dotted = DottedUsernameBase(firstName, lastName);
+            if (!string.IsNullOrEmpty(dotted))
+            {
+                var n = rnd.Next(2, 5); // 2, 3 or 4 digits
+                var dsuffix = new string(Enumerable.Repeat(0, n).Select(_ => (char)('0' + rnd.Next(0, 10))).ToArray());
+                var dmax = Math.Max(1, 64 - dsuffix.Length);
+                var d = dotted;
+                if (d.Length > dmax)
+                {
+                    // Truncate the LAST part first so the dot + first name survive.
+                    var dotAt = d.IndexOf('.');
+                    var head = d[..(dotAt + 1)];
+                    var tail = d[(dotAt + 1)..];
+                    tail = tail[..Math.Max(1, dmax - head.Length)];
+                    d = head + tail;
+                }
+                return d + dsuffix;
+            }
+        }
         string suffix = attempt switch
         {
             1 => rnd.Next(0, 100).ToString("D2"),
@@ -613,6 +898,19 @@ public sealed class CdpBrowserService
         var b = clean.Length > maxBase ? clean.Substring(0, maxBase) : clean;
         if (string.IsNullOrEmpty(b)) b = "user";
         return b + suffix;
+    }
+
+    // Dotted retry base (v0.15, Task 10 — mirrors fill-engine.js
+    // dottedUsernameBase and BrowserWindow.DottedUsernameBase):
+    // "firstname.lastname", both parts letters/digits only,
+    // lowercased. "" when either name is missing.
+    private static string DottedUsernameBase(string? firstName, string? lastName)
+    {
+        var f = new string((firstName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        var l = new string((lastName ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        if (string.IsNullOrEmpty(f) || string.IsNullOrEmpty(l)) return "";
+        if (!char.IsLetter(f[0])) f = "user" + f;
+        return f + "." + l;
     }
 
     // Thin per-tick driver — MUST stay identical to

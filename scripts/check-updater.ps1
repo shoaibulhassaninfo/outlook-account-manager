@@ -32,9 +32,28 @@
 #     UpdateService.cs and used on BOTH exception paths in
 #     UpdateWindow.xaml.cs (popup status + log) — a proxy password must
 #     never reach the popup or the logs.
+# 10. (v0.15, Task 11 — check used the SYSTEM proxy) CheckForUpdateAsync
+#     takes the app's proxy (same args as the download) and builds its
+#     client via CreateApiClient — direct (UseProxy = false) when no
+#     proxy is configured, the user's proxy otherwise; the old static
+#     HttpClient with the DEFAULT handler (system proxy) must be gone.
+#     A proxy failure (407 / refused / timeout) falls back to direct,
+#     exactly like the download. MainWindow passes ResolveProxyArg(null)
+#     into the check.
+# 11. (v0.15, Task 11 — timeout misreported as user-cancel) An HttpClient
+#     timeout throws TaskCanceledException (OperationCanceledException,
+#     NOT HttpRequestException): the proxy attempt catches it (when the
+#     user's token is NOT cancelled) and falls through to the direct
+#     retry, and the direct attempt maps it to Upd_NetworkFailed — never
+#     to Upd_Cancelled. A real user cancel (token cancelled) still
+#     propagates as cancel (UpdateWindow's OperationCanceledException
+#     catch + Upd_Cancelled stay).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old (v0.09) pattern — a direct File.OpenRead inside DownloadUpdateAsync —
-# and on the old (v0.11) pattern — no proxy Credentials, no sanitizer.
+# and on the old (v0.11) pattern — no proxy Credentials, no sanitizer —
+# and on the old (v0.14) patterns — a parameterless CheckForUpdateAsync
+# (system-proxy check, no fallback) and no timeout catch (hanging proxy
+# kills the update and is misreported as "cancelled").
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -61,6 +80,13 @@ if ($Negative) {
     'public static string SanitizeProxyMessage_REMOVED('
   $uw = $uw -replace 'Upd_FailedFmt", safe\)', 'Upd_FailedFmt", ex.Message)'
   $uw = $uw -replace '": " \+ safe\)', '": " + ex.Message)'
+  # Simulate the v0.14 bugs: the check takes no proxy (static default
+  # HttpClient = system proxy, no direct fallback) and the download has
+  # no timeout catch — Rules 10 and 11 must then fail.
+  $upd = $upd -replace 'public async Task<UpdateInfo> CheckForUpdateAsync\(string\? proxyArg = null, string\? proxyUser = null, string\? proxyPass = null\)',
+    'public async Task<UpdateInfo> CheckForUpdateAsync()'
+  $upd = $upd -replace 'catch \(OperationCanceledException\) when \(!ct\.IsCancellationRequested\)',
+    '// timeout catch removed (v0.14 bug)'
 }
 
 # 1. File.OpenRead exactly once, inside the retry helper only.
@@ -104,9 +130,29 @@ if ($upd -notmatch 'public static string SanitizeProxyMessage\(') { $errors += "
 if ($uw -notmatch 'UpdateService\.SanitizeProxyMessage\(ex\.Message\)') { $errors += "UpdateWindow: exception message is not passed through SanitizeProxyMessage" }
 $rawUses = ([regex]::Matches($uw, 'ex\.Message')).Count
 if ($rawUses -ne 1) { $errors += "UpdateWindow: ex.Message must appear exactly once (inside SanitizeProxyMessage) — found $rawUses, expected 1" }
+# 10. Check uses the app proxy, never the system proxy (v0.15 Task 11).
+if ($upd -notmatch 'public async Task<UpdateInfo> CheckForUpdateAsync\(string\? proxyArg') { $errors += "UpdateService: CheckForUpdateAsync takes no proxy args — the check falls back to the system proxy (v0.14 bug)" }
+if ($upd -notmatch 'CreateApiClient\(') { $errors += "UpdateService: CreateApiClient missing — the check has no proxy-aware client factory" }
+if ($upd -match 'private static readonly HttpClient Http = new\(\)') { $errors += "UpdateService: static default-handler HttpClient still present — the check would use the SYSTEM proxy again" }
+$checkStart = $upd.IndexOf('public async Task<UpdateInfo> CheckForUpdateAsync')
+$downloadStart = $upd.IndexOf('public async Task<string> DownloadUpdateAsync')
+if ($checkStart -lt 0 -or $downloadStart -lt 0 -or $downloadStart -le $checkStart) { $errors += "UpdateService: CheckForUpdateAsync / DownloadUpdateAsync methods not found in expected order" }
+else {
+  $checkBody = $upd.Substring($checkStart, $downloadStart - $checkStart)
+  if ($checkBody -notmatch 'CreateApiClient\(null\)') { $errors += "UpdateService: check has no direct client (CreateApiClient(null)) — a proxy failure has no direct fallback" }
+  if ($checkBody -notmatch 'catch \(HttpRequestException\)') { $errors += "UpdateService: check does not catch a proxy HttpRequestException — no direct retry after a proxy failure" }
+  if ($checkBody -notmatch 'catch \(OperationCanceledException\)') { $errors += "UpdateService: check does not catch a proxy timeout (OperationCanceledException) — a hanging proxy blocks the check" }
+}
+if ($main -notmatch 'CheckForUpdateAsync\(proxy\.Arg, proxy\.User, proxy\.Pass\)') { $errors += "MainWindow: CheckForUpdateAsync is not passed the resolved app proxy (proxy.Arg, proxy.User, proxy.Pass)" }
+# 11. HttpClient timeout is a network failure, never "cancelled" (v0.15 Task 11).
+$timeoutCatches = ([regex]::Matches($upd, 'catch \(OperationCanceledException\) when \(!ct\.IsCancellationRequested\)')).Count
+if ($timeoutCatches -lt 2) { $errors += "UpdateService: timeout catch (OperationCanceledException when !ct.IsCancellationRequested) appears $timeoutCatches x — expected 2 (proxy fall-through to direct + direct mapping to Upd_NetworkFailed)" }
+if ($upd -notmatch '(?s)catch \(OperationCanceledException\) when \(!ct\.IsCancellationRequested\)\s*\{[^}]*Upd_NetworkFailed') { $errors += "UpdateService: direct-attempt timeout is not mapped to Upd_NetworkFailed — a stalled download would surface as 'cancelled'" }
+if ($uw -notmatch 'catch \(OperationCanceledException\)') { $errors += "UpdateWindow: user-cancel catch missing — a real user cancel must still show Upd_Cancelled" }
+if ($uw -notmatch 'Upd_Cancelled') { $errors += "UpdateWindow: Upd_Cancelled missing — a real user cancel must still be reported as cancelled" }
 
 if ($errors.Count -gt 0) {
   Write-Host "check-updater FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths)."
+Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths; check uses the app proxy with direct fallback, never the system proxy; timeout is a network failure, never 'cancelled')."

@@ -25,7 +25,9 @@ Firefox is supported since 0.06 (MV3 port, `.xpi` ships inside the installer; a 
 3. **Use it:** open a signup/login page from the app (Browser Options →
    external browser). The extension attaches automatically and fills the
    current step, clicks Next, and moves on. If a username is already taken,
-   it tries up to 5 variants automatically (e.g. `olivertaylor247` — firstname+lastname+digits, no separator) and
+   it tries up to 8 variants automatically — retries 1-3 plain
+   (e.g. `olivertaylor247` — firstname+lastname+digits, no separator),
+   retries 4-8 dotted (e.g. `oliver.taylor47`) — and
    reports the accepted one back to the app.
 
 ## Status popup (v0.05)

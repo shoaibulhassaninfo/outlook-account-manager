@@ -90,6 +90,21 @@ public partial class UpdateWindow : Window
             _downloadCts = new CancellationTokenSource();
             try
             {
+                // v0.15 (Task 6) — THREADING: Progress<T> captures the UI
+                // SynchronizationContext HERE (this click handler runs on
+                // the UI thread), so its handler below always runs on the
+                // UI thread even though DownloadUpdateAsync calls
+                // progress.Report from a thread-pool thread (every await
+                // in it is ConfigureAwait(false)). The bar / % / size /
+                // speed touches are therefore safe — this was NOT the
+                // crash. The crash was the log callback: DownloadUpdateAsync
+                // also invokes log from that pool thread, and the delegate
+                // below forwards to LogService.Log, which marshals its
+                // ObservableCollection mutation to the Dispatcher (see
+                // LogService.MarshalToUi). Do NOT replace this Progress<T>
+                // with a raw Action<IProgress> callback — a raw callback
+                // would run on the pool thread and touching DownloadBar
+                // from it would crash the same way the logs did in v0.14.
                 var progress = new Progress<DownloadProgress>(p =>
                 {
                     DownloadBar.Value = p.Percent;
@@ -122,6 +137,17 @@ public partial class UpdateWindow : Window
             catch (Exception ex)
             {
                 ResetDownloadUi();
+                // v0.15 (Task 6): this catch runs on the UI thread — the
+                // await above has no ConfigureAwait, so it resumes on the
+                // captured UI context even though the download itself ran
+                // on a pool thread. SetStatus + _log are therefore safe
+                // here (and _log is Dispatcher-marshalled inside
+                // LogService anyway). That is also why the v0.14 Logs
+                // entry ("Update: download failed for v0.14 —
+                // NotSupportedException: ...") EXISTS at all: the crash
+                // happened earlier, inside the download, on a
+                // background-thread log call — this UI-thread log of the
+                // failure is the messenger, not the crash site.
                 // v0.12: belt-and-braces — the service already throws
                 // sanitized messages, but NO exception text is shown or
                 // logged here without stripping proxy credentials first

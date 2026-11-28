@@ -20,10 +20,11 @@
 #     fill, WebView2 Profiles incl. -px variants) — plus {app} and the
 #     Temp leftovers (updater downloads, helper .bat, log fallbacks,
 #     Temp database fallback dir).
-#  5. No UninstallDelete entry touches user data or a broad/shared path:
-#     no Documents\Outlook Accounts (the user's EXPORTED files — their
-#     data, not install files), no bare {localappdata}, no {pf}, no
-#     {win}, no {userdocs} on its own.
+#  5. No UninstallDelete entry touches a broad/shared path: no bare
+#     {localappdata}, no {pf}, no {win}, no bare {userdocs}. (v0.15:
+#     {userdocs}\Outlook Accounts IS deleted now — the user's explicit
+#     order 2026-11-28, "koi bhi folder nahi bachna chahiye" — so it
+#     is no longer forbidden here; see Rule 8.)
 #  6. Registry cleanup: CurUninstallStepChanged(usUninstall) removes the
 #     runtime-written ExtensionInstallForcelist values — only OUR entry
 #     (value "1" starting with our extension ID), never another
@@ -35,11 +36,17 @@
 #     RegDeleteKeyIncludingSubkeys. Every Reg* call in the .iss is
 #     checked against the documented Inno Setup function list, so a
 #     typo'd or invented identifier fails the gate instead of CI.
+#  8. (v0.15, Shoaib 2026-11-28) [UninstallDelete] deletes
+#     {userdocs}\Outlook Accounts too — his explicit order: no folder
+#     of the app is left behind on uninstall, "koi bhi folder nahi
+#     bachna chahiye". The exported files in Documents are deleted
+#     with it — that is his decision.
 # NOTE: ISCC itself cannot run on this Linux machine — the CI build is
 # the real proof that the .iss compiles. This script is the structural
 # audit that runs in the local-first gate.
 # Negative test: run with -Negative to verify the script FAILS on the
-# old (v0.09) pattern — no AppMutex and no InitializeUninstall.
+# old (v0.09) pattern — no AppMutex and no InitializeUninstall — and on
+# the pre-v0.15 pattern (no Documents folder in [UninstallDelete]).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -59,6 +66,9 @@ if ($Negative) {
   # invented identifier RegDeleteKey in place of the real
   # RegDeleteKeyIncludingSubkeys — rule 7 must catch it.
   $iss = $iss -replace 'RegDeleteKeyIncludingSubkeys', 'RegDeleteKey'
+  # Simulate the pre-v0.15 pattern: no Documents folder in
+  # [UninstallDelete] — rule 8 must catch it.
+  $iss = $iss -replace '(?m)^Type: filesandordirs; Name: "\{userdocs\}\\Outlook Accounts"\r?$', ''
 }
 
 # 1. AppMutex matches the app's single-instance Mutex name exactly.
@@ -80,12 +90,12 @@ if ($iss -notmatch '(?s)\[UninstallDelete\].*?Type: filesandordirs; Name: "\{app
 if ($iss -notmatch '(?s)\[UninstallDelete\].*?OutlookAccountManager-Setup-\*\.exe') { $errors += ".iss: [UninstallDelete] does not delete the Temp updater downloads" }
 if ($iss -notmatch '(?s)\[UninstallDelete\].*?OAM-Update-\*\.bat') { $errors += ".iss: [UninstallDelete] does not delete the Temp updater helper .bat files" }
 if ($iss -notmatch '(?s)\[UninstallDelete\].*?\{tmp\}\\OutlookAccountManager"') { $errors += ".iss: [UninstallDelete] does not delete the Temp database fallback dir" }
-# 5. No broad path / no user exports in [UninstallDelete]. Only real
-# entries count (Type: lines) — the section's own comment explains
-# that Documents\Outlook Accounts is deliberately NOT deleted.
+# 5. No broad path in [UninstallDelete]. Only real entries count
+# (Type: lines). (v0.15: {userdocs}\Outlook Accounts is deleted on
+# purpose now — the user's explicit order — so it is NOT forbidden
+# here; Rule 8 requires it.)
 $udSection = ''
 if ($iss -match '(?s)\[UninstallDelete\](.*?)(?:\r?\n\[|\z)') { $udSection = $Matches[1] }
-if ($udSection -match '(?m)^\s*Type:.*Outlook Accounts') { $errors += ".iss: [UninstallDelete] touches Documents\Outlook Accounts (user exports — never delete on uninstall)" }
 if ($udSection -match 'Name: "\{localappdata\}"') { $errors += ".iss: [UninstallDelete] deletes bare {localappdata} (too broad)" }
 if ($udSection -match 'Name: "\{(pf|win|userdocs|commonappdata)\}"') { $errors += ".iss: [UninstallDelete] deletes a broad/shared path ($($Matches[1]))" }
 # 6. Registry cleanup for the runtime-written forcelist values.
@@ -102,9 +112,11 @@ $usedReg = [regex]::Matches($codeOnly, '\b(Reg[A-Za-z0-9_]+)\s*\(') | ForEach-Ob
 foreach ($fn in $usedReg) {
   if ($regAllow -notcontains $fn) { $errors += ".iss: unknown Pascal Script registry identifier '$fn' (ISCC aborts on unknown identifiers — e.g. RegDeleteKey does not exist; use RegDeleteKeyIncludingSubkeys to delete a key)" }
 }
+# 8. (v0.15) [UninstallDelete] deletes the Documents exports folder too.
+if ($iss -notmatch '(?s)\[UninstallDelete\].*?Type: filesandordirs; Name: "\{userdocs\}\\Outlook Accounts"') { $errors += ".iss: [UninstallDelete] does not delete {userdocs}\Outlook Accounts (v0.15: no folder left behind on uninstall)" }
 
 if ($errors.Count -gt 0) {
   Write-Host "check-installer FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-installer OK (AppMutex matches single-instance Mutex, uninstall closes the app, full cleanup incl. LocalAppData + Temp, exports kept, forcelist values removed only when ours, all Reg* identifiers are real Inno Setup functions)."
+Write-Host "check-installer OK (AppMutex matches single-instance Mutex, uninstall closes the app, full cleanup incl. LocalAppData + Temp + Documents\Outlook Accounts (v0.15: no folder left behind), forcelist values removed only when ours, all Reg* identifiers are real Inno Setup functions)."

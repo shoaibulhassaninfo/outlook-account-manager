@@ -29,11 +29,17 @@
 #     to the Create status text.
 #  6. Engine: findSkipRecoveryControl exists (skip / not now /
 #     "I'll do this later" / do this later / maybe later, text or
-#     aria-label); the recovery branch checks data.skipRecovery BEFORE
-#     any findAddEmailButton call, so skip-ON can never click
-#     "Add email" or fill a recovery address; no-control pauses with
-#     needRecoverySkipManual; skip OFF keeps the old behaviour
-#     (findAddEmailButton + needRecoveryEmail still present).
+#     aria-label; v0.15 Task 13 adds "Remind me later" / "I'll add it
+#     later" / "Continue without adding" / "No thanks" / "Add later" /
+#     "Set up later" / "Not right now" + a bare X (Close/Dismiss), and
+#     a "Skip to main content" nav link is never a skip control); the
+#     recovery page is detected under all its headings, and the heading
+#     fallback checks recovery BEFORE email; the recovery branch checks
+#     data.skipRecovery BEFORE any findAddEmailButton call, so skip-ON
+#     can never click "Add email" or fill a recovery address;
+#     no-control pauses with needRecoverySkipManual; skip OFF keeps the
+#     old behaviour (findAddEmailButton + needRecoveryEmail still
+#     present); skip clicks per page: 3.
 #  7. Extension driver: content.js has the skip-manual pause
 #     (pausedForRecoverySkip + recoverySkipTitle in all 4 packs) and
 #     reports recoverySkipped.
@@ -109,8 +115,25 @@ if ($bw -notmatch '(?s)if \(recoverySkipped && !_recoverySkippedReported\).*?Fil
 if ($mw -notmatch '(?s)window\.FillRecoverySkipped \+= .*?CreateStatusText\.Text = L\.T\("Bw_RecoverySkipped"\)') { $errors += 'MainWindow: FillRecoverySkipped is not hooked to the Create status text' }
 
 # 6. Engine: skip control + branch order (skip BEFORE any Add-email touch).
+#    v0.15 (Task 13): the skip pattern also covers "Remind me later" /
+#    "I'll add it later" / "Continue without adding" / "No thanks" /
+#    "Add later" / "Set up later" / "Not right now" + a bare X
+#    (Close/Dismiss, last resort); a "Skip to main content" nav link
+#    is explicitly NOT a skip control. The recovery page is detected
+#    under all its headings ("Add a recovery email", "Help us secure
+#    your account", "Keep your account secure" — not just "Help
+#    protect your account"), and the heading fallback checks recovery
+#    BEFORE email so the username is never filled into the recovery
+#    field. Skip clicks per page: 3 (was 2).
 if ($engine -notmatch 'function findSkipRecoveryControl\(\)') { $errors += 'fill-engine: findSkipRecoveryControl missing' }
-if ($engine -notmatch 'SKIP_RECOVERY_RE = /skip|not now|i''?ll do this later|do this later|maybe later/i') { $errors += 'fill-engine: skip pattern does not cover skip / not now / I''ll do this later / maybe later' }
+if (-not $engine.Contains("i'?ll (do|add) (this|it) later")) { $errors += 'fill-engine: skip pattern does not cover I''ll do/add this/it later' }
+foreach ($variant in 'remind me later', 'continue without', 'no thanks', 'set up later', 'not right now') {
+  if (-not $engine.Contains($variant)) { $errors += "fill-engine: skip pattern does not cover '$variant'" }
+}
+if (-not $engine.Contains('skip to (main )?content')) { $errors += 'fill-engine: "Skip to main content" nav-link guard missing (it would be clicked as a skip control)' }
+if (-not $engine.Contains('add (a |an )?recovery')) { $errors += 'fill-engine: recovery detection does not cover the "Add a recovery email" heading' }
+if (-not $engine.Contains('secure your account')) { $errors += 'fill-engine: recovery detection does not cover the "Help us secure your account" / "Keep your account secure" headings' }
+if (-not $engine.Contains('recoverySkipClicks >= 3')) { $errors += 'fill-engine: skip-click cap is not 3 (slow redirect after the click false-pauses)' }
 # The skip check must sit INSIDE the recovery branch, BEFORE the
 # skip-OFF section's "Add email" call. (IndexOf('findAddEmailButton()')
 # alone would hit the function DEFINITION above the branch, so the
@@ -168,4 +191,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-skip-recovery OK (setting default ON + General tab + single/bulk/dashboard parity + bridge + built-in + engine skip-before-Add-email + extension pause + 6 i18n keys x4 + AddRecovery editable; Task 1 + Task 3 untouched).'
+Write-Host 'check-skip-recovery OK (setting default ON + General tab + single/bulk/dashboard parity + bridge + built-in + engine skip-before-Add-email + extension pause + 6 i18n keys x4 + AddRecovery editable; v0.15 Task 13: recovery headings + skip variants + skip-to-content guard + 3-click cap; Task 1 + Task 3 untouched).'
