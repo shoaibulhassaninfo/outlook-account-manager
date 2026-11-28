@@ -21,7 +21,7 @@ public partial class UpdateWindow : Window
     private readonly Action _onLater;
     private readonly Action<string>? _onFailed;
     private readonly Action<string>? _log;
-    private readonly string? _proxyArg;
+    private readonly ResolvedProxy? _proxy;
     private string? _downloadedPath;
     private DispatcherTimer? _countdown;
     private int _secondsLeft;
@@ -29,7 +29,7 @@ public partial class UpdateWindow : Window
     private bool _laterHandled;
     private bool _launched;
 
-    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater, string? proxyArg = null,
+    public UpdateWindow(UpdateInfo info, UpdateService updates, Action onLater, ResolvedProxy? proxy = null,
         Action<string>? onFailed = null, Action<string>? log = null)
     {
         _info = info;
@@ -37,7 +37,7 @@ public partial class UpdateWindow : Window
         _onLater = onLater;
         _onFailed = onFailed;
         _log = log;
-        _proxyArg = proxyArg;
+        _proxy = proxy;
         InitializeComponent();
         BodyText.Text = L.T("Upd_BodyFmt", info.LatestVersion, AppVersion.Current);
         NotesText.Text = string.IsNullOrWhiteSpace(info.Notes) ? "" : info.Notes;
@@ -102,8 +102,8 @@ public partial class UpdateWindow : Window
                             : FormatSpeed(p.SpeedBytesPerSec))
                         : "";
                 });
-                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress, _proxyArg, _downloadCts.Token,
-                    msg => _log?.Invoke(msg));
+                _downloadedPath = await _updates.DownloadUpdateAsync(_info, progress, _proxy?.Arg, _downloadCts.Token,
+                    msg => _log?.Invoke(msg), _proxy?.User, _proxy?.Pass);
                 DownloadBar.Value = 100;
                 PercentText.Text = "100%";
                 CancelBtn.Visibility = Visibility.Collapsed;
@@ -122,8 +122,13 @@ public partial class UpdateWindow : Window
             catch (Exception ex)
             {
                 ResetDownloadUi();
-                SetStatus(L.T("Upd_FailedFmt", ex.Message));
-                _log?.Invoke("Update: download failed for v" + _info.LatestVersion + " — " + ex.GetType().Name + ": " + ex.Message);
+                // v0.12: belt-and-braces — the service already throws
+                // sanitized messages, but NO exception text is shown or
+                // logged here without stripping proxy credentials first
+                // (a proxy URL with user:pass must never reach the popup).
+                var safe = UpdateService.SanitizeProxyMessage(ex.Message);
+                SetStatus(L.T("Upd_FailedFmt", safe));
+                _log?.Invoke("Update: download failed for v" + _info.LatestVersion + " — " + ex.GetType().Name + ": " + safe);
                 // v0.10 (Task 1): a failed version is not re-prompted
                 // again in this session.
                 try { _onFailed?.Invoke(_info.LatestVersion); } catch { }

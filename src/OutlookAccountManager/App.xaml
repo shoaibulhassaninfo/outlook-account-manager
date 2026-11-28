@@ -125,7 +125,7 @@
         <Setter Property="Background" Value="{StaticResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="CornerRadius" Value="12"/>
         <Setter Property="Padding" Value="16"/>
       </Style>
 
@@ -319,14 +319,14 @@
         <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="10"/>
+        <Setter Property="Padding" Value="10,14"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="11" Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
               </Border>
             </ControlTemplate>
@@ -646,7 +646,7 @@
       <!-- Design .pill: 12.5px weight 600; .p-green bg #E6F7EC colour #137333;
            .p-blue bg #E6F0FE colour #0B57D0; .p-red bg #FDECEC colour #B3261E -->
       <DataTemplate x:Key="StatusPillTemplate">
-        <Border CornerRadius="10" Padding="9,3" HorizontalAlignment="Left">
+        <Border CornerRadius="999" Padding="9,4" HorizontalAlignment="Left">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="Background" Value="#F1F5F9"/>
@@ -778,7 +778,17 @@
                 <Trigger Property="IsSelected" Value="True">
                   <Setter TargetName="Bd" Property="Background" Value="{StaticResource AmberBrush}"/>
                   <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AmberBrush}"/>
-                  <Setter Property="Foreground" Value="#FFFFFF"/>
+                  <!-- v0.11 (Task 3 root cause): the old setter put Foreground
+                       #FFFFFF on the TabItem ITSELF, and Foreground inherits
+                       into the tab CONTENT — every content element without
+                       an explicit Foreground rendered white-on-white (the
+                       Settings Data card title + values were invisible in
+                       Shoaib's 0.10 screenshot; same for the About tab).
+                       Scope the white to the header pill only: the header
+                       ContentPresenter lives inside Bd, so TextElement
+                       .Foreground on Bd whitens the header text and the
+                       content keeps the dark TextBrush. -->
+                  <Setter TargetName="Bd" Property="TextElement.Foreground" Value="#FFFFFF"/>
                 </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>

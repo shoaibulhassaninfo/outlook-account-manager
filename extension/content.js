@@ -138,6 +138,7 @@
           pausedKind = '';
           pausedForRecovery = false;
           usernameAttempts = 0; // Resume adopts whatever is in the field now.
+          if (fillData) fillData.retryFill = false;
           waitingForTakenCheck = false;
           startPolling();
         });
@@ -166,10 +167,11 @@
   function tryUsernameVariant(emailEl) {
     // Returns true if a variant was filled + Next clicked.
     // Variants come from the shared engine (v0.07 format:
-    // firstname+lastname + digits only, no separator). v0.10 (Task 6):
-    // the variant is filled as the FULL email (username@outlook.com),
-    // same as every other email fill — a bare username errors on the
-    // signup page.
+    // firstname+lastname + digits only, no separator).
+    // v0.12 (Shoaib 05:53 EST): the retry fills the BARE username
+    // only (base + new digits) — NO @outlook.com, NO .com. The
+    // domain was already set by the first FULL fill; refilling the
+    // full address confuses the field/domain. First fill stays FULL.
     try {
       var E = engine();
       if (!E) return false;
@@ -178,7 +180,8 @@
       var variant = E.makeVariant(usernameBase, usernameAttempts);
       log('username taken — trying variant', usernameAttempts, variant);
       E.setNativeValue(emailEl, '');
-      E.fillField(emailEl, E.emailValueForStep({ username: variant }));
+      fillData.retryFill = true; // engine: bare value + leave the domain alone
+      E.fillField(emailEl, E.usernameValueForRetry({ username: variant }));
       fillData.username = variant;
       E.clickNext();
       waitingForTakenCheck = true;
@@ -253,6 +256,7 @@
             try { chrome.runtime.sendMessage({ type: 'usernameAccepted', originalEmail: fillData.originalEmail || fillData.email || '', username: accepted }); } catch (e) {}
           }
           usernameAttempts = 0;
+          fillData.retryFill = false; // retry over — later fills are normal again
         }
       }
 
@@ -369,6 +373,7 @@
       if (!E) { log('fill engine (fill-engine.js) not loaded — fill disabled'); return; }
       if (E.HOSTS.indexOf(window.location.hostname) === -1) return;
       fillData = data;
+      fillData.retryFill = false; // fresh session — first fill is FULL
       lang = (data.lang && STRINGS[data.lang]) ? data.lang : 'en';
       usernameAttempts = 0;
       usernameBase = E.sanitizeUsername(data.username || data.email || '');

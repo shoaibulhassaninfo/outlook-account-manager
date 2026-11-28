@@ -736,6 +736,19 @@
     } catch (e) { return ''; }
   }
 
+  function usernameValueForRetry(data) {
+    // v0.12 (Shoaib 05:53 EST): a taken-username RETRY fills the BARE
+    // username only (base + new digits) — NO @outlook.com, NO .com.
+    // The domain was already set by the first (FULL) fill; refilling
+    // the full address confuses the field/domain. First fill stays
+    // FULL (emailValueForStep above) — this is ONLY for retries.
+    try {
+      if (data.username) return data.username.split('@')[0];
+      if (data.email) return data.email.split('@')[0];
+      return '';
+    } catch (e) { return ''; }
+  }
+
   function fillDobFields(data) {
     // Returns {filled: bool, waiting: bool} — fills month/day/year from
     // native controls or custom dropdowns, whichever the page uses.
@@ -819,7 +832,10 @@
         }
         var emailEl = findEmail();
         if (!emailEl) return res;
-        var val = emailValueForStep(data);
+        // v0.12: on a taken-retry fill (data.retryFill) use the BARE
+        // username only — the domain was already set by the first FULL
+        // fill. First fill stays FULL (emailValueForStep).
+        var val = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
         if (val && !emailEl.value) fillField(emailEl, val);
         if (!emailEl.value) return res;
         // v0.10 (Task 6): the FULL address is filled above; Microsoft
@@ -827,7 +843,9 @@
         // visible next to the field, confirm it says @outlook.com
         // (set it when it does not). No selector at all ('none') is
         // fine — Microsoft handled the domain itself.
-        if (window.location.hostname === 'signup.live.com') {
+        // v0.12: on a retry fill the domain is already set — do NOT
+        // touch the domain selector at all.
+        if (window.location.hostname === 'signup.live.com' && !data.retryFill) {
           var dom = ensureDomainOutlook();
           if (dom === 'waiting') { res.waiting = true; res.domain = 'waiting'; return res; }
           res.domain = dom; // 'done' | 'failed' | 'none'
@@ -979,7 +997,8 @@
     fillStep: fillStep,
     allStepFieldsFilled: allStepFieldsFilled,
     resetDropdownState: resetDropdownState,
-    emailValueForStep: emailValueForStep
+    emailValueForStep: emailValueForStep,
+    usernameValueForRetry: usernameValueForRetry
   };
 
   try {

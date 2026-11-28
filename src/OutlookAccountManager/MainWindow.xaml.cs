@@ -1617,15 +1617,16 @@ public partial class MainWindow : Window
         return window;
     }
 
-    // Effective proxy for one browser open. overrideMode: per-account value
+    // Effective proxy for the updater download. overrideMode: per-account value
     // ("Global"/"" = global setting; "System"/"Custom"/"Free" = override).
-    // Returns the --proxy-server value, or null for System IP (no proxy).
-    // Free mode without a fetched working proxy falls back to System IP
-    // (the Free panel tells the user to find one first).
-    // SYNC version — used ONLY by the updater download (HttpClient, which
-    // accepts credentials in the URI). Browser opens use the async version
-    // below, which tests the proxy first and never embeds credentials.
-    private string? ResolveProxyArg(string? overrideMode)
+    // Returns a ResolvedProxy: Arg is the CLEAN "http://host:port" (never
+    // with credentials — .NET ignores URI userinfo for proxy auth, see
+    // UpdateService.CreateDownloadClient), User/Pass travel separately and
+    // are sent only via WebProxy.Credentials. Free mode without a fetched
+    // working proxy falls back to System IP (null Arg).
+    // SYNC version — used ONLY by the updater download. Browser opens use
+    // the async version below, which tests the proxy first.
+    private ResolvedProxy ResolveProxyArg(string? overrideMode)
     {
         var mode = string.IsNullOrEmpty(overrideMode) || overrideMode == ProxyModes.Global
             ? _settings.Current.IpMode : overrideMode;
@@ -1633,20 +1634,21 @@ public partial class MainWindow : Window
         {
             var host = _settings.Current.ProxyHost.Trim();
             var port = _settings.Current.ProxyPort;
-            if (string.IsNullOrEmpty(host) || port <= 0) return null;
-            if (ProxyService.NormalizeProxyArg(host + ":" + port) == null) return null;
+            if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, null);
+            var arg = ProxyService.NormalizeProxyArg(host + ":" + port);
+            if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
             var user = _settings.Current.ProxyUsername.Trim();
             string? pass = null;
             if (!string.IsNullOrEmpty(user))
             {
                 try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
             }
-            return ProxyService.BuildHttpClientProxyArg(host, port, user, pass);
+            return new ResolvedProxy(arg, string.IsNullOrEmpty(user) ? null : user, pass, null, null);
         }
         if (mode == ProxyModes.Free)
         {
             var last = _settings.Current.LastFreeProxy.Trim();
-            if (string.IsNullOrEmpty(last)) return null;
+            if (string.IsNullOrEmpty(last)) return new ResolvedProxy(null, null, null, null, null);
             // A poisoned cache (bad format from an old version) is cleared
             // instead of being passed on. The normalized "http://host:port"
             // is a valid WebProxy URI as-is (Free proxies have no login).
@@ -1655,11 +1657,11 @@ public partial class MainWindow : Window
             {
                 _settings.Current.LastFreeProxy = "";
                 try { _settings.Save(); } catch { }
-                return null;
+                return new ResolvedProxy(null, null, null, null, null);
             }
-            return normalized;
+            return new ResolvedProxy(normalized, null, null, null, null);
         }
-        return null;
+        return new ResolvedProxy(null, null, null, null, null);
     }
 
     // Async proxy resolution (v0.05, hardened v0.09): Free mode TESTS the

@@ -1,10 +1,12 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -56,7 +58,20 @@ public sealed class UpdateService
     // in the app (passed in as proxyArg). Redirects are followed by default.
     private static readonly HttpClient DownloadHttp = CreateDownloadClient(null);
 
-    private static HttpClient CreateDownloadClient(string? proxyArg)
+    /// <summary>
+    /// Strips proxy credentials (userinfo) from any message or URI — a
+    /// proxy password must NEVER reach the popup, the logs, or an error
+    /// message. "http://user:pass@host:port" becomes "http://host:port".
+    /// Used on every exception message the updater shows or logs, and on
+    /// any proxy URI before it is handed to WebProxy.
+    /// </summary>
+    public static string SanitizeProxyMessage(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return message ?? "";
+        return Regex.Replace(message, @"://[^/\s@]+@", "://");
+    }
+
+    private static HttpClient CreateDownloadClient(string? proxyArg, string? proxyUser = null, string? proxyPass = null)
     {
         HttpClient client;
         if (string.IsNullOrWhiteSpace(proxyArg))
@@ -68,10 +83,25 @@ public sealed class UpdateService
         }
         else
         {
+            // v0.12 (407 fix — ROOT CAUSE of the 0.11 download failure):
+            // .NET IGNORES userinfo in a proxy URI. HttpClientHandler only
+            // answers a 407 (Proxy Authentication Required) from
+            // WebProxy.Credentials — with Credentials null, EVERY download
+            // through an authenticated proxy failed with 407, even with
+            // the right login in the URL. So the URI is stripped to a
+            // clean host:port and the login travels via Credentials.
+            // (Same pattern as ProxyService.TestProxyAsync /
+            // GetVisibleIpAsync — the updater never got it.)
+            var cleanArg = SanitizeProxyMessage(proxyArg.Contains("://", StringComparison.Ordinal)
+                ? proxyArg.Trim()
+                : "http://" + proxyArg.Trim());
+            var proxy = new WebProxy(cleanArg);
+            if (!string.IsNullOrEmpty(proxyUser))
+                proxy.Credentials = new NetworkCredential(proxyUser, proxyPass ?? "");
             client = new HttpClient(new HttpClientHandler
             {
                 UseProxy = true,
-                Proxy = new System.Net.WebProxy(proxyArg)
+                Proxy = proxy
             })
             {
                 Timeout = TimeSpan.FromMinutes(15)
@@ -144,15 +174,24 @@ public sealed class UpdateService
     /// dedicated client with a 15-minute timeout, a 128 KB buffer, and
     /// throttled progress (max ~5 reports/sec, or every 512 KB) with a
     /// smoothed speed + ETA. SHA256 is still verified afterwards.
-    /// proxyArg: the app's configured proxy ("host:port" or with
-    /// credentials) — null means direct, no proxy. Never throws for a
+    /// proxyArg: the app's configured proxy, clean "http://host:port" —
+    /// null means direct, no proxy. proxyUser/proxyPass: the proxy login,
+    /// sent ONLY via WebProxy.Credentials (never in the URI — .NET ignores
+    /// URI userinfo for proxy auth, see CreateDownloadClient).
+    /// v0.12: a proxy attempt that fails with HttpRequestException (e.g.
+    /// 407) is retried ONCE direct — GitHub is reachable directly, so a
+    /// dead or wrongly-logged-in proxy must never block the update. A 407
+    /// gets Upd_ProxyAuthFailed (Roman Urdu + Settings hint); a direct
+    /// network failure gets Upd_NetworkFailed. Never throws for a
     /// cancelled download: OperationCanceledException propagates.
     /// </summary>
     public async Task<string> DownloadUpdateAsync(UpdateInfo info,
         IProgress<DownloadProgress>? progress = null,
         string? proxyArg = null,
         CancellationToken ct = default,
-        Action<string>? log = null)
+        Action<string>? log = null,
+        string? proxyUser = null,
+        string? proxyPass = null)
     {
         if (string.IsNullOrEmpty(info.DownloadUrl) || string.IsNullOrEmpty(info.FileName))
             throw new InvalidOperationException("No installer download link in the latest release.");
@@ -175,14 +214,9 @@ public sealed class UpdateService
             }
         }
         catch { }
-        HttpClient client = DownloadHttp;
-        bool ownClient = false;
-        if (!string.IsNullOrWhiteSpace(proxyArg))
-        {
-            client = CreateDownloadClient(proxyArg);
-            ownClient = true;
-        }
-        try
+        // One download attempt on the given client (streaming write +
+        // size + SHA256 verify). Called at most twice: proxy, then direct.
+        async Task<string> AttemptAsync(HttpClient client)
         {
             using var response = await client.GetAsync(info.DownloadUrl,
                 HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
@@ -275,9 +309,38 @@ public sealed class UpdateService
             }
             return dest;
         }
-        finally
+
+        // v0.12: proxy first (credentials via WebProxy.Credentials), then
+        // ONE direct retry — GitHub is reachable directly, so a dead or
+        // wrongly-logged-in proxy must never block the update.
+        bool proxyAuthFailed = false;
+        if (!string.IsNullOrWhiteSpace(proxyArg))
         {
-            if (ownClient) client.Dispose();
+            using var proxyClient = CreateDownloadClient(proxyArg, proxyUser, proxyPass);
+            try
+            {
+                return await AttemptAsync(proxyClient).ConfigureAwait(false);
+            }
+            catch (HttpRequestException ex)
+            {
+                // Transport-level proxy failure (407 tunnel, refused,
+                // timeout). Hash/size/cancel problems throw other types
+                // and are NOT retried direct.
+                var safe = SanitizeProxyMessage(ex.Message);
+                proxyAuthFailed = safe.Contains("407", StringComparison.Ordinal)
+                    || safe.Contains("Proxy Authentication Required", StringComparison.OrdinalIgnoreCase)
+                    || ex.StatusCode == HttpStatusCode.ProxyAuthenticationRequired;
+                log?.Invoke("Update: proxy se download nahi hua (" + safe + ") — direct try kar raha hun.");
+            }
+        }
+        try
+        {
+            return await AttemptAsync(DownloadHttp).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex) when (!ct.IsCancellationRequested)
+        {
+            if (proxyAuthFailed) throw new InvalidOperationException(L.T("Upd_ProxyAuthFailed"), ex);
+            throw new InvalidOperationException(L.T("Upd_NetworkFailed"), ex);
         }
     }
 

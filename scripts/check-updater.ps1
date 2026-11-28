@@ -19,8 +19,20 @@
 #     onFailed, and the already-installed check (lv <= cv) is present.
 #  6. UpdateWindow X-close counts as Later (Closed handler calls
 #     MarkLaterHandled) so the timer cannot re-prompt the same version.
+#  7. (v0.12, 407 fix) CreateDownloadClient sets WebProxy.Credentials
+#     (new NetworkCredential) when a proxy user is supplied — .NET ignores
+#     userinfo in a proxy URI, so without Credentials EVERY download
+#     through an authenticated proxy fails with 407.
+#  8. (v0.12) A proxy HttpRequestException is retried ONCE direct
+#     (AttemptAsync(DownloadHttp)) and the friendly keys
+#     Upd_ProxyAuthFailed / Upd_NetworkFailed are used.
+#  9. (v0.12, password leak) SanitizeProxyMessage is defined in
+#     UpdateService.cs and used on BOTH exception paths in
+#     UpdateWindow.xaml.cs (popup status + log) — a proxy password must
+#     never reach the popup or the logs.
 # Negative test: run with -Negative to verify the script FAILS on the
-# old (v0.09) pattern — a direct File.OpenRead inside DownloadUpdateAsync.
+# old (v0.09) pattern — a direct File.OpenRead inside DownloadUpdateAsync —
+# and on the old (v0.11) pattern — no proxy Credentials, no sanitizer.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -38,6 +50,15 @@ if ($Negative) {
   # download path and expect the checks below to fail.
   $upd = $upd -replace 'await using var f = await OpenForHashWithRetryAsync\(dest, log, ct\)',
     'await using var f = File.OpenRead(dest)'
+  # Simulate the v0.11 bugs: strip the proxy Credentials assignment and
+  # the sanitizer (definition + display-site uses) — Rules 7 and 9 must
+  # then fail.
+  $upd = $upd -replace 'proxy\.Credentials = new NetworkCredential\(proxyUser, proxyPass \?\? ""\);',
+    '// credentials removed (v0.11 bug)'
+  $upd = $upd -replace 'public static string SanitizeProxyMessage\(',
+    'public static string SanitizeProxyMessage_REMOVED('
+  $uw = $uw -replace 'Upd_FailedFmt", safe\)', 'Upd_FailedFmt", ex.Message)'
+  $uw = $uw -replace '": " \+ safe\)', '": " + ex.Message)'
 }
 
 # 1. File.OpenRead exactly once, inside the retry helper only.
@@ -65,9 +86,25 @@ if ($uw -notmatch 'onFailed') { $errors += "UpdateWindow: onFailed callback miss
 # 6. X-close counts as Later.
 if ($uw -notmatch 'Closed \+=') { $errors += "UpdateWindow: no Closed handler (X-close must count as Later)" }
 if ($uw -notmatch 'MarkLaterHandled\(\)') { $errors += "UpdateWindow: MarkLaterHandled missing" }
+# 7. Proxy credentials via WebProxy.Credentials (v0.12 407 fix).
+if ($upd -notmatch 'proxy\.Credentials\s*=\s*new NetworkCredential') { $errors += "UpdateService: CreateDownloadClient never sets WebProxy.Credentials — authenticated-proxy downloads will 407" }
+if ($upd -notmatch 'CreateDownloadClient\(string\? proxyArg, string\? proxyUser') { $errors += "UpdateService: CreateDownloadClient does not take proxyUser/proxyPass" }
+# 8. Direct fallback after a proxy failure (v0.12).
+if ($upd -notmatch 'catch \(HttpRequestException') { $errors += "UpdateService: no HttpRequestException catch around the proxy attempt (no direct fallback)" }
+if ($upd -notmatch 'AttemptAsync\(DownloadHttp\)') { $errors += "UpdateService: no direct retry (AttemptAsync(DownloadHttp)) after a proxy failure" }
+if ($upd -notmatch 'Upd_ProxyAuthFailed') { $errors += "UpdateService: Upd_ProxyAuthFailed message not used" }
+if ($upd -notmatch 'Upd_NetworkFailed') { $errors += "UpdateService: Upd_NetworkFailed message not used" }
+# 9. Credential sanitizer on every shown/logged updater error (v0.12).
+# The exception is sanitized ONCE into `safe` and both the popup status
+# and the log line use `safe` — so ex.Message must appear exactly once
+# in UpdateWindow.xaml.cs (inside the SanitizeProxyMessage call).
+if ($upd -notmatch 'public static string SanitizeProxyMessage\(') { $errors += "UpdateService: SanitizeProxyMessage helper missing" }
+if ($uw -notmatch 'UpdateService\.SanitizeProxyMessage\(ex\.Message\)') { $errors += "UpdateWindow: exception message is not passed through SanitizeProxyMessage" }
+$rawUses = ([regex]::Matches($uw, 'ex\.Message')).Count
+if ($rawUses -ne 1) { $errors += "UpdateWindow: ex.Message must appear exactly once (inside SanitizeProxyMessage) — found $rawUses, expected 1" }
 
 if ($errors.Count -gt 0) {
   Write-Host "check-updater FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present)."
+Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths)."

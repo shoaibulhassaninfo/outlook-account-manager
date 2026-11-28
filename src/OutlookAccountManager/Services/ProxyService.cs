@@ -141,21 +141,15 @@ public static class ProxyService
     // proxy-auth prompt (BrowserWindow handles BasicAuthenticationRequested
     // with the stored credentials) — the flag itself carries host and port
     // only. (HttpClient-based code — updater downloads, IP checks — takes
-    // credentials separately and is unaffected.)
+    // credentials separately via WebProxy.Credentials and is unaffected.
+    // v0.12: the old BuildHttpClientProxyArg helper (which embedded
+    // user:pass@ in a URI) is DELETED — .NET ignores URI userinfo for
+    // proxy auth, so that helper was the direct cause of the updater's
+    // 407 failure: credentials were in the URL and never sent.)
     public static string BuildProxyArg(string host, int port)
     {
         host = (host ?? "").Trim();
         return host + ":" + port;
-    }
-
-    // Credentialed proxy URI for HttpClient/WebProxy ONLY (updater
-    // downloads, IP checks) — never for a browser flag. HttpClient
-    // accepts user:pass@ in the URI; Chromium does not.
-    public static string BuildHttpClientProxyArg(string host, int port, string? user = null, string? password = null)
-    {
-        host = (host ?? "").Trim();
-        if (string.IsNullOrEmpty(user)) return "http://" + host + ":" + port;
-        return "http://" + Uri.EscapeDataString(user) + ":" + Uri.EscapeDataString(password ?? "") + "@" + host + ":" + port;
     }
 
     // Fetch free HTTP(S) proxies for one country code ("US"/"GB"/"BD"/"IN").

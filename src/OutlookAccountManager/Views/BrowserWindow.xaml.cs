@@ -717,6 +717,7 @@ public partial class BrowserWindow : Window
                 country = _fill.Country ?? "",
                 recoveryEmail = _fill.RecoveryEmail ?? "",
                 forceEmail = _forceEmail ?? "",
+                retryFill = _takenAttempts > 0,
                 watch = _challengePaused
             };
             var script = FillDriverScript.Replace("__FILL_JSON__", JsonSerializer.Serialize(data));
@@ -896,11 +897,14 @@ public partial class BrowserWindow : Window
         var variant = MakeVariant(_baseUsername, _takenAttempts);
         _currentUsername = variant;
         if (_fill != null) { _fill.Username = variant; _fill.Email = variant + "@outlook.com"; }
-        // v0.10 (Task 6): the forced value is the FULL email — the
-        // engine fills username@outlook.com, and the driver clears the
-        // field when its value differs from _forceEmail, so a bare
-        // variant here would clear the full address every tick.
-        _forceEmail = variant + "@outlook.com";
+        // v0.12 (Shoaib 05:53 EST): the forced value is the BARE
+        // username only (base + new digits) — NO @outlook.com, NO
+        // .com. The domain was already set by the first FULL fill;
+        // refilling the full address confuses the field/domain.
+        // The driver clears the field when its value differs from
+        // _forceEmail, and the engine fills the bare variant
+        // (data.retryFill = _takenAttempts > 0).
+        _forceEmail = variant;
         SetStatus(L.T("Bw_TakenFmt", variant, _takenAttempts));
     }
 
@@ -964,9 +968,10 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 // report only, never fill. C# resumes by itself when the challenge
 // disappears or the user types the recovery email on the page.
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;}return JSON.stringify(R);}
-// Taken-retry variant: C# sets d.forceEmail — clear the old username
-// first (the engine never clobbers a filled field on its own), then
-// the engine fills the variant.
+// Taken-retry variant: C# sets d.forceEmail (bare username on retry,
+// v0.12 — NO @outlook.com) — clear the old username first (the engine
+// never clobbers a filled field on its own), then the engine fills the
+// variant (d.retryFill picks the bare value + leaves the domain alone).
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
 R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.filled=res.fields||[];
