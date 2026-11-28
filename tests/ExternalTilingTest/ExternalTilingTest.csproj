@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ExternalTilingTest</AssemblyName>
+    <Description>External-browser tiling test (v0.16 Task 7). Links the REAL TilingMath.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on plain .NET 8 (no WPF, no Win32): LayoutForCount, tile-rect math and the one-window-per-tile claim picking are pure. The Win32 half (EnumWindows wait+retry, SW_RESTORE, SetWindowPos, Toolhelp32 descendants) cannot run on Linux and is covered by scripts/check-external-tiling.ps1 instead.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\TilingMath.cs" Link="TilingMath.cs" />
+  </ItemGroup>
+</Project>

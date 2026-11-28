@@ -114,26 +114,21 @@ foreach ($file in 'MainWindow.xaml', 'Views/BrowserWindow.xaml', 'Views/UpdateWi
   }
 }
 
-# --- Rule 5 (v0.11 Task 3): TabItem IsSelected trigger must not set an
-#     unscoped Foreground (it leaks white into the tab content). ---
+# --- Rule 5 (v0.16 Task 2, R9): the dead TabItem pill style is GONE.
+#     The old v0.11 rule (IsSelected trigger must not set an unscoped
+#     Foreground) is moot — the whole style was removed in v0.16, and
+#     it must stay removed: no TabItem style, no pill-styled tabs. ---
 $appRaw = Get-Content -Raw (Join-Path $src 'App.xaml')
 $tiStart = $appRaw.IndexOf('<Style TargetType="TabItem">')
 if ($tiStart -ge 0) {
-  $tiEnd = $appRaw.IndexOf('</Style>', $tiStart)
-  $tiStyle = $appRaw.Substring($tiStart, $tiEnd - $tiStart)
-  foreach ($m in [regex]::Matches($tiStyle, '<Trigger Property="IsSelected"[^>]*>([\s\S]*?)</Trigger>')) {
-    if ($m.Groups[1].Value -match '<Setter Property="Foreground"') {
-      $errors += "App.xaml : TabItem IsSelected trigger sets Foreground on the TabItem — it leaks white into tab content (v0.11 Task 3); scope it to the header (TargetName=Bd, TextElement.Foreground)"
-    }
-  }
-} else {
-  $errors += "App.xaml : TabItem style not found"
+  $errors += "App.xaml : dead TabItem pill style is back — it was removed in v0.16 Task 2 (R9); the app uses SettingsTabButton, not TabItem tabs"
 }
 
 # --- Rule 6 (v0.15 Tasks 3+4): ListBox item templates — Grid.Column
 #     coverage + item stretch (see header). Plain string lists
-#     (QueueList, DashLogsList, EmulatorList, InstanceList) have no
-#     ItemTemplate and are skipped. ---
+#     (DashLogsList, EmulatorList, InstanceList) have no ItemTemplate
+#     and are skipped. QueueList gained a templated pill list in
+#     v0.16 Task 2, so it is checked like the others now. ---
 $mwRaw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 if ($Negative) {
   # Simulate the pre-0.15 patterns: LogsList Time TextBlock back in

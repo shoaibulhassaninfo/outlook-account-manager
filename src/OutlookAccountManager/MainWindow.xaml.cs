@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using OutlookAccountManager.Models;
 using OutlookAccountManager.Services;
@@ -37,6 +38,12 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<Account> _accounts = new();
     private readonly List<Process> _browserProcesses = new();
     private readonly List<BrowserWindow> _builtInWindows = new();
+    // v0.16 (Task 8): built-in windows closed BY the Edge fallback
+    // itself (the blocked window is shut once the Edge attempt is
+    // running). Their Closed hook must NOT run OnBulkWindowClosed —
+    // that would mark the entry Failed while its Edge retry is still
+    // Creating. Membership is removed by the hook itself.
+    private readonly HashSet<BrowserWindow> _bulkFallbackClosing = new();
     // v0.14 (Task 2): live CDP sessions (external browsers driven
     // directly over their debugging port). Stopped on app close.
     private readonly List<CdpBrowserService> _cdpSessions = new();
@@ -97,6 +104,12 @@ public partial class MainWindow : Window
             // Manager (external browsers have no FillFinished event).
             try { PollCompletedCreation(); }
             catch (Exception ex) { CrashLog.Write("Completed-creation poll", ex); }
+            // Extension challenge marker (v0.16 Task 3, F5): the content
+            // script pauses for a challenge in an installed browser —
+            // without this the pill never leaves Ready on the Extension
+            // fill method (there is no FillChallenge event there).
+            try { PollChallenge(); }
+            catch (Exception ex) { CrashLog.Write("Challenge poll", ex); }
         };
         _resourceTimer.Start();
         // v0.14 (Task 2): stop any live CDP sessions when the app
@@ -137,7 +150,6 @@ public partial class MainWindow : Window
             if (BulkDob.SelectedDate == null) BulkDob.SelectedDate = RandomDob18Plus();
             if (DashCrDob.SelectedDate == null) DashCrDob.SelectedDate = RandomDob18Plus();
         });
-        SettingsBadge.Text = L.T("Set_ThemeLight") + " • " + AppVersion.Display;
         if (_startupProblems.Count > 0)
         {
             var msg = L.T("Msg_StartupProblems", string.Join("\n- ", _startupProblems), CrashLog.LogPath);
@@ -360,7 +372,9 @@ public partial class MainWindow : Window
     {
         // Compared by SelectedIndex, never by text: the combo items are
         // translated now, so their text differs per language.
-        // Filter: 0=All, 1=Online, 2=Ready, 3=Login Required, 4=Not Ready.
+        // Filter: 0=All, 1=Online, 2=Login Required, 3=Not Ready.
+        // (v0.16 Task 2: the "Ready" option is gone — no Ready state
+        // exists in the enum, it filtered exactly like Online.)
         // Sort: 0=Name A-Z, 1=Last Login, 2=Status, 3=Date Added.
         // Browser: 0=All, 1=Chrome, 2=Edge, 3=Firefox, 4=Built-in, 5=Emulator.
         if (!_initialized) return;
@@ -370,9 +384,9 @@ public partial class MainWindow : Window
             list = list.Where(a => (a.ClientName + " " + a.AccountName + " " + a.Email).ToLowerInvariant().Contains(q));
         list = FilterCombo.SelectedIndex switch
         {
-            1 or 2 => list.Where(a => a.Status == LoginStatus.Active),
-            3 => list.Where(a => a.Status == LoginStatus.LoginRequired),
-            4 => list.Where(a => a.Status == LoginStatus.PendingVerification),
+            1 => list.Where(a => a.Status == LoginStatus.Active),
+            2 => list.Where(a => a.Status == LoginStatus.LoginRequired),
+            3 => list.Where(a => a.Status == LoginStatus.PendingVerification),
             _ => list
         };
         list = ManagerBrowserCombo.SelectedIndex switch
@@ -526,6 +540,8 @@ public partial class MainWindow : Window
         _editingId = null;
         AddClientName.Text = AddAccountName.Text = AddEmail.Text = AddNotes.Text = AddRecovery.Text = ""; SetAddPassword("");
         ResetPasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
+        // v0.16 (Task 5): a cleared form is a NEW account — no 2FA section.
+        RefreshAddTwoFactor("");
     }
 
     private void EditBtn_Click(object s, RoutedEventArgs e)
@@ -536,7 +552,65 @@ public partial class MainWindow : Window
         AddClientName.Text = a.ClientName; AddAccountName.Text = a.AccountName; AddEmail.Text = a.Email;
         AddProfile.Text = a.BrowserProfile; AddNotes.Text = a.Notes; AddRecovery.Text = a.RecoveryEmail;
         foreach (ComboBoxItem i in AddBrowserCombo.Items) if ((string)i.Content == a.Browser) AddBrowserCombo.SelectedItem = i;
+        // v0.16 (Task 5): the 2FA section shows this account's saved
+        // key + recovery code (from Credential Manager, never the DB).
+        RefreshAddTwoFactor(a.Email);
         ShowPage("AddAccount");
+    }
+
+    // v0.16 (Task 5): fills the Add/Edit form's 2FA section for one
+    // account. The KEY is shown in full with a Copy button — this is
+    // the only place it can be recovered (Microsoft shows it once,
+    // during setup, and never again). The recovery code is shown in
+    // its own field. Both are read-only here: the key is never typed
+    // in by hand, it only arrives from the wizard. When the form is
+    // for a NEW account (no email yet) the section stays hidden.
+    private void RefreshAddTwoFactor(string email)
+    {
+        if (AddTwoFactorSection == null) return;
+        if (string.IsNullOrWhiteSpace(email) || !_editingId.HasValue)
+        {
+            AddTwoFactorSection.Visibility = Visibility.Collapsed;
+            AddTwoFactorKey.Text = ""; AddRecoveryCode.Text = "";
+            return;
+        }
+        AddTwoFactorSection.Visibility = Visibility.Visible;
+        string? key = null;
+        string? recCode = null;
+        try { key = CredentialService.ReadTwoFactorKey(email); } catch { key = null; }
+        try { recCode = CredentialService.ReadRecoveryCode(email); } catch { recCode = null; }
+        AddTwoFactorKey.Text = key ?? "";
+        AddRecoveryCode.Text = recCode ?? "";
+        var enabled = !string.IsNullOrEmpty(key);
+        AddTwoFactorStatus.Text = L.T(enabled ? "TwoFa_Enabled" : "TwoFa_NotEnabled");
+        CopyTwoFactorKeyBtn.IsEnabled = enabled;
+    }
+
+    private void CopyTwoFactorKeyBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(AddTwoFactorKey.Text)) return;
+        try
+        {
+            Clipboard.SetText(AddTwoFactorKey.Text);
+            DialogService.Toast(L.T("TwoFa_KeyCopied"));
+        }
+        catch (Exception ex) { DialogService.Show(L.T("Msg_CopyFailed", ex.Message), L.T("Title_TwoFactor"), MessageBoxButton.OK, MessageBoxImage.Error); }
+    }
+
+    // "Set up 2FA" on the Add/Edit form — opens the wizard for THIS
+    // account (an existing account that was created before 2FA, or
+    // whose setup was skipped). The form itself is not saved first:
+    // the wizard keys off the email shown in the form.
+    private void AddSetupTwoFactorBtn_Click(object s, RoutedEventArgs e)
+    {
+        var email = AddEmail.Text.Trim();
+        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+        {
+            DialogService.Show(L.T("Msg_TwoFactorNeedEmail"), L.T("Title_TwoFactor"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        QueueTwoFactorSetup(email);
+        DialogService.Toast(L.T("TwoFa_QueuedFmt", email));
     }
 
     private void RemoveBtn_Click(object s, RoutedEventArgs e)
@@ -549,7 +623,19 @@ public partial class MainWindow : Window
         {
             _db.DeleteAccount(a.Id);
             try { CredentialService.Delete(a.Email); } catch { }
+            // v0.16 (Task 5): the account's 2FA secrets go with it —
+            // the key + recovery code must not outlive the account in
+            // Credential Manager (the app never deletes the real
+            // Microsoft account — that stays the user's job, on
+            // Microsoft's site).
+            try { CredentialService.DeleteTwoFactorKey(a.Email); } catch { }
+            try { CredentialService.DeleteRecoveryCode(a.Email); } catch { }
             _logs.Log("Account Added", $"Account removed from app (Microsoft account untouched): {a.Email}");
+            // v0.16 (Task 3, F2): a deleted account cannot be verified
+            // anymore — the pill/banner must not keep naming it. Forced:
+            // even a Test Login pause for this account ends here, the
+            // account itself is gone.
+            ClearVerificationFor(a.Email, force: true);
         }
         LoadAccounts();
     }
@@ -592,7 +678,7 @@ public partial class MainWindow : Window
     // to hook, so StartSignupAsync registers a pending-external record
     // for the completed-creation marker poll instead.
     // ipModeOverride: per-account IP mode ("Global"/null = global setting).
-    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true)
+    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool twoFactorSetup = false)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
         // Login auto-fill: when the caller did not supply fill data
@@ -626,14 +712,26 @@ public partial class MainWindow : Window
             if (proxy.FailedMode != null && warnOnFreeFailure)
                 DialogService.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        if (a.Browser == "BuiltIn")
+        // v0.16 (Task 5): a 2FA setup window is ALWAYS built-in — only
+        // there can C# generate the TOTP code inline and read the key.
+        // The creation browser may differ; the built-in window shares
+        // the account's profile dir, so a built-in creation stays
+        // signed in, while an external-browser creation signs in here
+        // first (the wizard pauses with guidance, never auto-filled).
+        if (a.Browser == "BuiltIn" || twoFactorSetup)
         {
-            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill, proxy);
+            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill, proxy, twoFactorSetup);
             _builtInWindows.Add(w);
-            w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
+            // v0.16 (Task 3, F2): a closed window cannot be verified
+            // anymore — its pause leaves with it (the Test Login pause
+            // is the exception: AskTestLoginResult owns that one, so
+            // ClearVerificationFor never clears a security pause).
+            w.Closed += (_, _) => { _builtInWindows.Remove(w); ClearVerificationFor(a.Email); RefreshDashboard(); };
             w.Show();
             a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
-            _logs.Log("Browser Opened", $"Built-in browser opened for {a.Email}");
+            // v0.16 (Task 8): the desktop Edge UA version in effect, so
+            // the log shows what Microsoft actually saw.
+            _logs.Log("Browser Opened", $"Built-in browser opened for {a.Email} (desktop Edge UA {BrowserWindow.EffectiveEdgeVersion})");
             RefreshDashboard();
             return (w, null);
         }
@@ -675,7 +773,10 @@ public partial class MainWindow : Window
                 if (launched)
                 {
                     _cdpSessions.Add(session);
-                    session.Exited += (_, _) => _cdpSessions.Remove(session);
+                    // v0.16 (Task 3, F2): a CDP session that exits
+                    // mid-pause takes its pause with it, like a closed
+                    // built-in window.
+                    session.Exited += (_, _) => { _cdpSessions.Remove(session); ClearVerificationFor(a.Email); };
                     if (session.Process != null) _browserProcesses.Add(session.Process);
                     a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
                     // v0.15 (Task 9): the session may run on a suffixed
@@ -734,16 +835,24 @@ public partial class MainWindow : Window
         var a = SelectedAccounts().FirstOrDefault();
         if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var (win, _) = await OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
-        _verification.Require(VerificationState.WaitingSecurityConfirmation, a.Email);
-        UpdateVerificationUi();
+        RequireVerification(VerificationState.WaitingSecurityConfirmation, a.Email);
         _logs.Log("Verification Required", $"Waiting for security confirmation for {a.Email}");
         if (win != null)
             win.Closed += (_, _) => AskTestLoginResult(a);
+        else
+            // v0.16 (Task 3, F6): an external browser has no window to
+            // hook — closing it fires no dialog. Resume is the only exit
+            // there (it asks the result, and Cancel now offers a real
+            // dismiss instead of looping forever).
+            _logs.Log("Verification Required", $"Test login opened in an external browser for {a.Email} — press Resume to answer, or dismiss from there.");
     }
 
     // Asks the Test Login result once, and only once, for the account that
     // is waiting for security confirmation. Yes = Active, No = Failed,
-    // Cancel = leave it paused (the user can answer later via Resume).
+    // Cancel = dismiss or leave paused (v0.16 Task 3, F6): the old code
+    // left Cancel paused with NO exit except Resume -> Cancel in a loop.
+    // Cancel now asks once whether to dismiss — dismiss clears the pill
+    // WITHOUT marking the account (status stays exactly as it was).
     private void AskTestLoginResult(Account a)
     {
         if (_verification.State != VerificationState.WaitingSecurityConfirmation) return;
@@ -751,6 +860,12 @@ public partial class MainWindow : Window
         var result = DialogService.Show(L.T("Msg_TestLoginAsk"), L.T("Title_TestLogin"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (result == MessageBoxResult.Yes) { a.Status = LoginStatus.Active; _verification.MarkLogin(true, a.Email); _logs.Log("Login Successful", $"Login successful for {a.Email}"); }
         else if (result == MessageBoxResult.No) { a.Status = LoginStatus.Failed; _verification.MarkLogin(false, a.Email); _logs.Log("Login Failed", $"Login failed for {a.Email}"); }
+        else if (DialogService.Show(L.T("Msg_TestLoginDismiss"), L.T("Title_TestLogin"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            _verification.ClearFor(a.Email); UpdateVerificationUi();
+            _logs.Log("Verification Required", $"Test login dismissed for {a.Email} — account status unchanged.");
+            return;
+        }
         else { _logs.Log("Verification Required", $"Test login result not answered yet for {a.Email}"); }
         _db.UpdateAccount(a); LoadAccounts(); UpdateVerificationUi();
     }
@@ -786,13 +901,21 @@ public partial class MainWindow : Window
         max = Math.Clamp(max, 1, 12);
         var toOpen = targets.Take(count).ToList();
         var queued = targets.Skip(count).ToList();
-        QueueList.ItemsSource = queued.Select(a => a.Email + " - " + L.T("Multi_QueuedSuffix")).ToList();
+        // v0.16 (Task 2, R5): the badge finally shows the REAL waiting
+        // count — the old badge was hardcoded "Queue: 0 waiting" and
+        // nothing ever updated it. Rows carry pills now (Task 2 §17):
+        // opened = Running, beyond the count = Queued.
+        UpdateMultiBadge(targets.Count);
+        QueueList.ItemsSource = queued.Select(a => new MultiQueueRow { Email = a.Email, Status = "Queued" }).ToList();
         int opened = 0;
         foreach (var a in toOpen)
         {
             if (opened >= max)
             {
-                QueueList.ItemsSource = toOpen.Skip(opened).Concat(queued).Select(x => x.Email + " - " + L.T("Multi_QueuedMaxSuffix")).ToList();
+                // Max concurrent sessions reached: the rest wait for a
+                // slot (Waiting, grey) and the beyond-count queue stays
+                // Queued (blue).
+                UpdateMultiBadge(targets.Count - opened);
                 DialogService.Toast(L.T("Msg_QueueMax", opened, max));
                 break;
             }
@@ -800,6 +923,12 @@ public partial class MainWindow : Window
             await OpenAccountAsync(copy, BrowserService.OutlookLoginUrl);
             opened++;
         }
+        // Opened windows show as Running (green) above the not-yet-
+        // opened ones (Waiting, grey) and the beyond-count queue (blue).
+        QueueList.ItemsSource = toOpen.Take(opened).Select(x => new MultiQueueRow { Email = x.Email, Status = "Running" })
+            .Concat(toOpen.Skip(opened).Select(x => new MultiQueueRow { Email = x.Email, Status = "Waiting" }))
+            .Concat(queued.Select(x => new MultiQueueRow { Email = x.Email, Status = "Queued" })).ToList();
+        UpdateMultiBadge(targets.Count - opened);
         _logs.Log("Browser Opened", $"Launched {opened} browser window(s); {queued.Count} queued.");
         TileOpenWindows();
         LoadAccounts();
@@ -838,16 +967,23 @@ public partial class MainWindow : Window
     // tile JUST that batch in mini windows (same WindowTilingService as
     // Multi-Window: LayoutForCount gives 2 → 1x2, 3 → 1x3, 4 → 2x2,
     // 5 → 2x3; same spacing/margin/screen settings; work-area aware).
-    // Installed browsers move via Win32 MoveWindow on their process
-    // handle (no --window-size/--window-position flags needed — and
-    // Firefox has no such flags anyway); built-in BrowserWindows move
-    // via their WPF handles. Single create stays full-window: one
-    // window fills the work area by definition (same as Multi-Window
-    // 1x1). A slow cold-starting browser may have no handle yet — the
-    // service retries once after 600ms, and a failed batch is retried
-    // once more after 4s; already-tiled windows just move to the same
-    // rect again, so the retry is harmless.
-    private void TileCreationBatch(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows)
+    // Installed browsers move via Win32 on their REAL window handle
+    // (v0.16, Task 7: FindExternalWindow — MainWindowHandle, then
+    // EnumWindows by PID, then the launcher's child processes, then
+    // any NEW window of the same exe via the knownBefore snapshot —
+    // because Edge/Chrome/Firefox launchers exit after handing off,
+    // no --window-size/--window-position flags needed, and Firefox
+    // has no such flags anyway); a maximized window is restored
+    // first (SW_RESTORE), then SetWindowPos puts it on its tile
+    // rect. Built-in BrowserWindows move via their WPF handles.
+    // Single create stays full-window: one window fills the work
+    // area by definition (same as Multi-Window 1x1). A slow
+    // cold-starting browser may have no handle yet — the finder waits
+    // up to 5 s per window, and a failed batch is retried once more
+    // after 4 s; already-tiled windows just move to the same rect
+    // again, so the retry is harmless. Tiling is best-effort: a
+    // failure is logged, creation never stops for it.
+    private void TileCreationBatch(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore = null)
     {
         try
         {
@@ -856,7 +992,7 @@ public partial class MainWindow : Window
             var s = _settings.Current;
             var layout = WindowTilingService.LayoutForCount(total);
             var handles = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
-            var (ok, fail) = _tiling.TileMixed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex);
+            var (ok, fail) = _tiling.TileMixed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
             if (ok > 0) _logs.Log("Window Layout Applied", $"Creation batch tiled: {ok} window(s) in a {layout.Rows}x{layout.Cols} layout.");
             if (fail > 0)
             {
@@ -866,9 +1002,13 @@ public partial class MainWindow : Window
                     {
                         try
                         {
-                            var live = procs.Where(p => !p.HasExited).ToList();
+                            // v0.16 (Task 7): same as above — no
+                            // !p.HasExited filter; an exited launcher
+                            // is still the launch record the finder
+                            // uses to find the real window.
+                            var retryProcs = procs.ToList();
                             var h2 = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
-                            _tiling.TileMixed(live, h2, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex);
+                            _tiling.TileMixed(retryProcs, h2, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
                         }
                         catch { }
                     }));
@@ -885,6 +1025,10 @@ public partial class MainWindow : Window
         _browserProcesses.Clear();
         foreach (var w in _builtInWindows.ToList()) { try { w.Close(); stopped++; } catch { } }
         _builtInWindows.Clear();
+        // v0.16 (Task 3, F2): every browser is dead — no verification
+        // can be pending anymore. The pill must go Ready, not keep
+        // pointing at a browser that no longer exists.
+        _verification.Clear(); UpdateVerificationUi();
         _logs.Log("Browser Opened", $"Stopped {stopped} browser window(s).");
         RefreshDashboard();
     }
@@ -912,6 +1056,30 @@ public partial class MainWindow : Window
         }
         catch { }
         return "BuiltIn";
+    }
+
+    // v0.16 (Task 8): the built-in browser was blocked — is there an
+    // installed Edge to fall back to? (Edge CDP / extension creation
+    // is proven on his PC; Firefox/Chrome are NOT the fallback — the
+    // recommendation order stays Firefox-first for a FRESH create,
+    // this fallback is only the proven-Edge second line for a
+    // built-in block.)
+    private bool IsEdgeInstalled()
+    {
+        try { return _browsers.DetectInstalled().Any(b => b.Kind.Equals("Edge", StringComparison.OrdinalIgnoreCase)); }
+        catch { return false; }
+    }
+
+    // v0.16 (Task 8): honest block reporting — the blocked log line
+    // names the exact setup Microsoft saw (browser + UA version for
+    // built-in + IP mode), so a block can be told apart from a bad
+    // proxy or a stale UA instead of guessing afterwards.
+    private static string BlockedContext(string browser, string? ipMode)
+    {
+        var ip = string.IsNullOrEmpty(ipMode) ? "global" : ipMode;
+        if (string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase))
+            return " [BuiltIn, desktop Edge UA " + BrowserWindow.EffectiveEdgeVersion + ", IP: " + ip + "]";
+        return " [" + browser + ", IP: " + ip + "]";
     }
 
     private void ApplyRecommendedCreateBrowser()
@@ -947,11 +1115,14 @@ public partial class MainWindow : Window
         if (BrowserBadge != null) BrowserBadge.Text = L.T("Br_BadgeFmt", detected.Count);
         var rows = new List<BrowserRow>
         {
-            // The built-in browser is always available.
-            new() { Icon = "🗔", Name = "Built-in Browser", Path = L.T("Br_AlwaysReady"), Status = L.T("Br_AlwaysReady"), AlwaysReady = true }
+            // The built-in browser is always available. Its Path is a
+            // hint, not a second "Always Ready" — the pill already says
+            // that (v0.16 Task 2: the old code wrote the same text in
+            // both columns).
+            new() { Icon = "Desktop", Name = "Built-in Browser", Path = L.T("Br_BuiltinHint"), Status = L.T("Br_AlwaysReady"), AlwaysReady = true }
         };
         foreach (var b in detected)
-            rows.Add(new BrowserRow { Icon = "🌐", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
+            rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
         DetectedBrowsersList.ItemsSource = rows;
     }
     private void RefreshBrowsersBtn_Click(object s, RoutedEventArgs e) { RefreshBrowsers(); _logs.Log("Browser Opened", "Browser detection refreshed."); }
@@ -972,14 +1143,27 @@ public partial class MainWindow : Window
     }
 
     // Extension host (Native Messaging) status + in-app registration.
+    // v0.16 (Task 2): the pill is 3-state now. The old pill only knew
+    // the HOST (registered / not) while the four rows below it listed
+    // Edge / Chrome / Firefox / Host separately — Chrome on + Edge off
+    // showed the same pill as everything on. All four registered =
+    // green "Registered"; none = orange "Not registered"; anything in
+    // between = blue "Partially registered".
     private void UpdateExtensionStatus()
     {
         var (chrome, edge, firefox) = NativeHostBridge.HostRegistration();
+        var host = NativeHostBridge.IsHostRegistered();
         ExtChromeStatusText.Text = chrome ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtEdgeStatusText.Text = edge ? L.T("Br_Registered") : L.T("Br_NotRegistered");
         ExtFirefoxStatusText.Text = firefox ? L.T("Br_Registered") : L.T("Br_NotRegistered");
-        ExtHostStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
-        ExtStatusText.Text = NativeHostBridge.IsHostRegistered() ? L.T("Br_Registered") : L.T("Br_NotRegistered");
+        ExtHostStatusText.Text = host ? L.T("Br_Registered") : L.T("Br_NotRegistered");
+        int registeredCount = (chrome ? 1 : 0) + (edge ? 1 : 0) + (firefox ? 1 : 0) + (host ? 1 : 0);
+        ExtStatusText.Text = registeredCount == 4 ? L.T("Br_Registered")
+            : registeredCount == 0 ? L.T("Br_NotRegistered") : L.T("Br_Partial");
+        ExtStatusPill.Background = registeredCount == 4 ? PillBrushes.GreenBg
+            : registeredCount == 0 ? PillBrushes.OrangeBg : PillBrushes.BlueBg;
+        ExtStatusText.Foreground = registeredCount == 4 ? PillBrushes.GreenFg
+            : registeredCount == 0 ? PillBrushes.OrangeFg : PillBrushes.BlueFg;
         // v0.07 (Task 2): installed extension version vs the version this
         // app ships — a stale install (e.g. 0.05) is visible at a glance.
         try
@@ -990,7 +1174,7 @@ public partial class MainWindow : Window
             if (!File.Exists(manifestPath))
             {
                 ExtVersionText.Text = L.T("Br_ExtVersionMissing");
-                ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09));
+                ExtVersionText.Foreground = PillBrushes.OrangeFg;
             }
             else
             {
@@ -999,12 +1183,12 @@ public partial class MainWindow : Window
                 if (installed == expected)
                 {
                     ExtVersionText.Text = L.T("Br_ExtVersionOkFmt", installed);
-                    ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D));
+                    ExtVersionText.Foreground = PillBrushes.GreenFg;
                 }
                 else
                 {
                     ExtVersionText.Text = L.T("Br_ExtVersionMismatchFmt", installed, expected);
-                    ExtVersionText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09));
+                    ExtVersionText.Foreground = PillBrushes.OrangeFg;
                 }
             }
         }
@@ -1018,12 +1202,6 @@ public partial class MainWindow : Window
             (true, false) => L.T("Br_ExtPolicyPartialFmt", "Chrome"),
             (false, true) => L.T("Br_ExtPolicyPartialFmt", "Edge")
         };
-        ExtStatusPill.Background = NativeHostBridge.IsHostRegistered()
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
-        ExtStatusText.Foreground = NativeHostBridge.IsHostRegistered()
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09));
     }
 
     private void ExtRegisterBtn_Click(object s, RoutedEventArgs e)
@@ -1435,9 +1613,17 @@ public partial class MainWindow : Window
     private void SetCrPassword(string p) { CrPassword.Password = p; CrPasswordVisible.Text = p; }
     private string GetDashCrPassword() => DashCrPasswordVisible.Visibility == Visibility.Visible ? DashCrPasswordVisible.Text : DashCrPassword.Password;
     private void SetDashCrPassword(string p) { DashCrPassword.Password = p; DashCrPasswordVisible.Text = p; }
+    // v0.16 Task 1 — eye buttons hold two drawn Paths (GeoEye /
+    // GeoEyeSlash); toggle swaps their Visibility, never a font glyph.
+    private void SetEyeState(Button eye, bool passwordVisible)
+    {
+        if (eye.Content is not Grid grid || grid.Children.Count < 2) return;
+        grid.Children[0].Visibility = passwordVisible ? Visibility.Collapsed : Visibility.Visible;
+        grid.Children[1].Visibility = passwordVisible ? Visibility.Visible : Visibility.Collapsed;
+    }
     private void ResetPasswordVisibility(PasswordBox pb, TextBox tb, Button eye)
     {
-        tb.Visibility = Visibility.Collapsed; pb.Visibility = Visibility.Visible; eye.Content = "\uE9A8";
+        tb.Visibility = Visibility.Collapsed; pb.Visibility = Visibility.Visible; SetEyeState(eye, false);
     }
     private void TogglePasswordVisibility(PasswordBox pb, TextBox tb, Button eye)
     {
@@ -1445,13 +1631,13 @@ public partial class MainWindow : Window
         {
             pb.Password = tb.Text;
             tb.Visibility = Visibility.Collapsed; pb.Visibility = Visibility.Visible;
-            eye.Content = "\uE9A8"; pb.Focus();
+            SetEyeState(eye, false); pb.Focus();
         }
         else
         {
             tb.Text = pb.Password;
             pb.Visibility = Visibility.Collapsed; tb.Visibility = Visibility.Visible;
-            eye.Content = "\uE9A9"; tb.Focus();
+            SetEyeState(eye, true); tb.Focus();
         }
     }
     private void AddEyeBtn_Click(object s, RoutedEventArgs e) => TogglePasswordVisibility(AddPassword, AddPasswordVisible, AddEyeBtn);
@@ -1710,17 +1896,14 @@ public partial class MainWindow : Window
         if (window != null)
         {
             // The fill engine reports a REAL challenge only (never set
-            // immediately — that was the 0.03 bug).
+            // immediately — that was the 0.03 bug). Kind mapping is
+            // VerificationService.StateForKind (v0.16 Task 3, F3):
+            // "recovery"/"presshold"/"taken" are their own states now,
+            // not all "CAPTCHA". Tracked per email (F7), so a second
+            // window's pause does not erase this one.
             window.FillChallenge += (_, ev) =>
             {
-                var state = ev.Kind switch
-                {
-                    "phone" => VerificationState.WaitingPhone,
-                    "otp" => VerificationState.WaitingOtp,
-                    _ => VerificationState.WaitingCaptcha
-                };
-                _verification.Require(state, ev.Email);
-                UpdateVerificationUi();
+                RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
@@ -1730,11 +1913,19 @@ public partial class MainWindow : Window
                 ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
             };
             // Microsoft refused this signup (v0.08): record the outcome
-            // (created / blocked + page error) — never a bypass.
+            // (created / blocked + page error) — never a bypass. The
+            // flow is dead, so its pause leaves with it (v0.16 Task 3,
+            // F2 — the old handler left the pill Paused forever).
+            // v0.16 (Task 8): a built-in block ALSO falls back to
+            // installed Edge (single creates only — bulk rows have
+            // their own fallback in StartBulkEntry, so this must not
+            // run for isBulk or the entry would fall back twice).
             window.FillBlocked += (_, ev) =>
             {
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
-                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text + BlockedContext(browser, ipModeOverride));
+                ClearVerificationFor(ev.Email);
+                if (!isBulk) _ = FallbackBuiltInBlockToEdgeSingleAsync(window, ev, fill, displayName, browser, ipModeOverride, resolvedProxy, proxyResolved, warnOnFreeFailure);
             };
             // v0.14 (Task 4): the recovery step was skipped — show it on
             // the Create page status text (the BrowserWindow status shows
@@ -1751,9 +1942,18 @@ public partial class MainWindow : Window
             window.FillFinished += (_, _) =>
             {
                 CreateStatusText.Text = L.T("Bw_StepDone");
+                // v0.16 (Task 3, F1): the verification is OVER — the
+                // pill must go Ready, not keep demanding a CAPTCHA the
+                // user already finished. Both emails: the original and
+                // the effective one (a taken retry may have renamed it).
+                ClearVerificationFor(email);
+                ClearVerificationFor(effectiveEmail);
                 if (isBulk) return;
                 AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
+                // v0.16 (Task 5): creation done — queue the two-step-
+                // verification setup (built-in browser, one at a time).
+                if (fill.SetupTwoFactor) QueueTwoFactorSetup(effectiveEmail);
             };
         }
         else if (cdp != null)
@@ -1765,14 +1965,7 @@ public partial class MainWindow : Window
             // external record: the session reports completion itself.
             cdp.FillChallenge += (_, ev) =>
             {
-                var state = ev.Kind switch
-                {
-                    "phone" => VerificationState.WaitingPhone,
-                    "otp" => VerificationState.WaitingOtp,
-                    _ => VerificationState.WaitingCaptcha
-                };
-                _verification.Require(state, ev.Email);
-                UpdateVerificationUi();
+                RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
             };
             cdp.FillUsernameAccepted += (_, ev) =>
             {
@@ -1782,7 +1975,8 @@ public partial class MainWindow : Window
             cdp.FillBlocked += (_, ev) =>
             {
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
-                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text + BlockedContext(browser, ipModeOverride));
+                ClearVerificationFor(ev.Email);
             };
             cdp.FillRecoverySkipped += (_, _) =>
             {
@@ -1791,9 +1985,15 @@ public partial class MainWindow : Window
             cdp.FillFinished += (_, _) =>
             {
                 CreateStatusText.Text = L.T("Bw_StepDone");
+                // v0.16 (Task 3, F1): same as the built-in window above.
+                ClearVerificationFor(email);
+                ClearVerificationFor(effectiveEmail);
                 if (isBulk) return;
                 AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
+                // v0.16 (Task 5): creation done — queue the two-step-
+                // verification setup (built-in browser, one at a time).
+                if (fill.SetupTwoFactor) QueueTwoFactorSetup(effectiveEmail);
             };
         }
         else
@@ -1806,12 +2006,53 @@ public partial class MainWindow : Window
                 Entry = bulkEntry, Email = email, DisplayName = displayName,
                 Browser = browser, IpMode = ipModeOverride ?? "",
                 Password = fill.Password ?? "", RecoveryEmail = fill.RecoveryEmail ?? "",
-                FirstName = fill.FirstName ?? "", LastName = fill.LastName ?? ""
+                FirstName = fill.FirstName ?? "", LastName = fill.LastName ?? "",
+                SetupTwoFactor = fill.SetupTwoFactor
             };
         }
         CreateStatusText.Text = L.T("Cr_StatusFmt", email, browser == "BuiltIn" ? L.T("Cr_OpenedAuto") : cdp != null ? L.T("Cr_OpenedCdp") : L.T("Cr_OpenedManual"));
         _logs.Log("Account Creation Started", "Account creation started on the official Microsoft signup page for " + email + ".");
         return (window, cdp);
+    }
+
+    // v0.16 (Task 8): BUILT-IN BLOCKED -> INSTALLED EDGE FALLBACK
+    // (single creates). His experience: installed Edge creates fine,
+    // built-in got blocked twice. So when the built-in window reports
+    // a Microsoft block, the SAME creation (same fill data, same IP
+    // mode — re-resolved fresh from the mode, so a Free-IP attempt
+    // gets a fresh working proxy) runs again in installed Edge (CDP
+    // or Extension, whichever the fill-method setting picks — the
+    // normal OpenAccountAsync path, nothing special). The user is
+    // told plainly with the exact block text, and the dead built-in
+    // window closes once the Edge attempt is running. ONE fallback
+    // per blocked window: FillBlocked fires once per window
+    // (BrowserWindow._blockedReported), and the Edge attempt has no
+    // built-in window, so this cannot loop. No Edge installed = no
+    // fallback, just the block report (logged). Never a bypass — the
+    // Edge window still fills the same official signup page, and the
+    // user still does any CAPTCHA/phone/OTP by hand.
+    private async Task FallbackBuiltInBlockToEdgeSingleAsync(BrowserWindow blockedWindow, FillBlockedEventArgs ev,
+        BrowserFillData fill, string displayName, string browser, string? ipModeOverride,
+        ResolvedProxy? resolvedProxy, bool proxyResolved, bool warnOnFreeFailure)
+    {
+        try
+        {
+            if (!string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase)) return;
+            if (!IsEdgeInstalled())
+            {
+                _logs.Log("Account Creation Blocked", "Built-in browser blocked " + ev.Email + " but no installed Edge was found, so there is no fallback — the creation stays blocked.");
+                return;
+            }
+            _logs.Log("Account Creation Blocked", "Built-in browser blocked " + ev.Email + " (" + ev.Text + ") — falling back to installed Edge.");
+            CreateStatusText.Text = L.T("Msg_BuiltinBlockFallbackFmt", ev.Text);
+            DialogService.Show(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+            await StartSignupAsync(fill, displayName, "Edge", ipModeOverride, resolvedProxy, proxyResolved, warnOnFreeFailure);
+            try { blockedWindow.Close(); } catch { }
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "Built-in to Edge fallback failed for " + ev.Email + ": " + ex.Message);
+        }
     }
 
     // v0.14: auto-save for a completed SINGLE signup (built-in
@@ -1853,6 +2094,155 @@ public partial class MainWindow : Window
             _logs.Log("Error Occurred", "Auto-save failed for " + email + ": " + ex.Message);
             DialogService.Show(L.T("Msg_SaveFailed", ex.Message), L.T("Title_DatabaseError"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    // ---------- Two-step verification setup (v0.16, Task 5) ----------
+    // After a creation finishes, the 2FA wizard opens in the built-in
+    // browser (account.microsoft.com/security). Setups run ONE AT A
+    // TIME through this queue — a bulk batch that saved 5 accounts
+    // must not open 5 wizard windows at once; each account's wizard
+    // pauses for ITS identity step while the others wait their turn.
+    // The queue advances when a wizard completes OR its window closes
+    // (a closed window is a skipped setup, never a stuck queue).
+    private readonly Queue<string> _twoFactorQueue = new();
+    private bool _twoFactorRunning;
+    // Which email's wizard owns the running slot — a window closing
+    // must only free the slot when IT is the running one (an already
+    // completed wizard's window closing later must not free the next
+    // wizard's slot and let two wizards run at once).
+    private string _twoFactorRunningEmail = "";
+
+    private void QueueTwoFactorSetup(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        if (_twoFactorQueue.Any(e => string.Equals(e, email, StringComparison.OrdinalIgnoreCase))) return;
+        _twoFactorQueue.Enqueue(email);
+        PumpTwoFactorQueue();
+    }
+
+    private void PumpTwoFactorQueue()
+    {
+        if (_twoFactorRunning) return;
+        if (!_twoFactorQueue.TryDequeue(out var email)) return;
+        _twoFactorRunning = true;
+        _twoFactorRunningEmail = email;
+        _ = StartTwoFactorSetupAsync(email);
+    }
+
+    private async Task StartTwoFactorSetupAsync(string email)
+    {
+        try
+        {
+            var existing = _accounts.FirstOrDefault(x =>
+                string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+            var temp = new Account
+            {
+                Email = email, BrowserProfile = "Default", Browser = "BuiltIn",
+                AccountName = existing?.AccountName ?? email,
+                ClientName = existing?.ClientName ?? email,
+                IpMode = existing?.IpMode ?? ""
+            };
+            _logs.Log("2FA Setup", "Two-step verification setup opening for " + email + " (built-in browser).");
+            var (win, _) = await OpenAccountAsync(temp, BrowserService.TwoFactorSecurityUrl,
+                new BrowserFillData { Email = email, SetupTwoFactor = true },
+                suppressAutoFill: true, twoFactorSetup: true);
+            if (win == null)
+            {
+                _logs.Log("Error Occurred", "2FA setup window did not open for " + email + ".");
+                FreeTwoFactorSlot(email);
+                return;
+            }
+            // The wizard's identity-verify step pauses for the user
+            // (recovery email / phone code) — the pill shows it via
+            // StateForKind("twofactor-identity" / "twofactor-help").
+            win.FillChallenge += (_, ev) =>
+            {
+                RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+            };
+            win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
+            win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
+            win.Closed += (_, _) =>
+            {
+                // Window closed (done, skipped, or abandoned) — the
+                // pause leaves with it and the next queued setup opens.
+                ClearVerificationFor(email);
+                FreeTwoFactorSlot(email);
+            };
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "2FA setup failed to start for " + email + ": " + ex.Message);
+            FreeTwoFactorSlot(email);
+        }
+    }
+
+    // Frees the running slot ONLY when this email owns it, then pumps
+    // the next queued setup. A stale close (an already-completed
+    // wizard's window closing after the next one started) frees
+    // nothing — otherwise two wizards could run at once.
+    private void FreeTwoFactorSlot(string email)
+    {
+        if (!string.Equals(_twoFactorRunningEmail, email, StringComparison.OrdinalIgnoreCase)) return;
+        _twoFactorRunning = false;
+        _twoFactorRunningEmail = "";
+        PumpTwoFactorQueue();
+    }
+
+    // The wizard showed the manual secret KEY — save it NOW (it is
+    // shown once only; Microsoft never shows it again). The key VALUE
+    // never reaches a log line — only the fact that it was saved.
+    private void OnTwoFactorKeyFound(string email, string key)
+    {
+        if (!TotpService.LooksLikeSecret(key))
+        {
+            _logs.Log("2FA Setup", "2FA key for " + email + " did not look like a TOTP secret — not saved (wizard may have shown a partial value).");
+            return;
+        }
+        try
+        {
+            CredentialService.SaveTwoFactorKey(email, key);
+            _logs.Log("2FA Setup", "2FA authenticator key saved for " + email + " (Windows Credential Manager).");
+            RefreshAddTwoFactor(email);
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "Could not save 2FA key for " + email + ": " + ex.Message);
+            DialogService.Show(L.T("Msg_TwoFactorKeySaveFailed", ex.Message), L.T("Title_TwoFactor"), MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    // Two-step verification is ON. The recovery code (when Microsoft
+    // showed one) is a DIFFERENT secret from the TOTP key — saved
+    // under its own Credential Manager target, never mixed with the key.
+    private void OnTwoFactorCompleted(string email, string? recoveryCode)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(recoveryCode))
+            {
+                CredentialService.SaveRecoveryCode(email, recoveryCode);
+                _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logs.Log("Error Occurred", "Could not save recovery code for " + email + ": " + ex.Message);
+        }
+        var a = _accounts.FirstOrDefault(x =>
+            string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (a != null)
+        {
+            a.HasTwoFactor = true;
+            try { _db.UpdateAccount(a); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not mark 2FA enabled for " + email + ": " + ex.Message); }
+            LoadAccounts();
+        }
+        ClearVerificationFor(email);
+        RefreshAddTwoFactor(email);
+        _logs.Log("2FA Setup", "Two-step verification is ON for " + email + (string.IsNullOrEmpty(recoveryCode) ? " (no recovery code shown)." : " (recovery code saved)."));
+        DialogService.Toast(L.T("TwoFa_DoneFmt", email));
+        // The wizard is done — the next queued setup opens now (the
+        // window itself stays open for the user to look at).
+        FreeTwoFactorSlot(email);
     }
 
     // Effective proxy for the updater download. overrideMode: per-account value
@@ -2002,6 +2392,7 @@ public partial class MainWindow : Window
             Country = ComboText(CrCountryCombo),
             RecoveryEmail = CrRecovery.Text.Trim(),
             SkipRecoveryEmail = CrSkipRecovery.IsChecked == true,
+            SetupTwoFactor = CrSetupTwoFactor.IsChecked == true,
             Password = GetCrPassword()
         };
         await StartSignupAsync(fill, CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(), ComboText(CrBrowserCombo), ComboText(CrIpModeCombo));
@@ -2083,8 +2474,28 @@ public partial class MainWindow : Window
         // No per-row edit UI exists for bulk entries, so the flag is
         // fixed at add time; the form default follows Settings.
         public bool SkipRecoveryEmail { get; set; } = true;
+        // Per-entry 2FA setup (0.16, Task 5): same pattern — set from
+        // the bulk form's checkbox at add time; the form default
+        // follows Settings. After the entry is saved, its 2FA setup is
+        // queued (one window at a time, see QueueTwoFactorSetup).
+        public bool SetupTwoFactor { get; set; } = true;
         public string Password { get; set; } = "";
-        public string Browser { get; set; } = "BuiltIn";
+        // Full property (v0.16, Task 8): the Edge fallback changes an
+        // entry's browser mid-queue (BuiltIn -> Edge) and the row must
+        // show it at once — an auto-property raises no change, so the
+        // row would keep showing "Built-in Browser" for an Edge retry.
+        private string _browser = "BuiltIn";
+        public string Browser
+        {
+            get => _browser;
+            set
+            {
+                if (_browser == value) return;
+                _browser = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Browser)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(BrowserDisplay)));
+            }
+        }
         // Per-entry IP mode override (0.04): "Global" = use the global IP Mode.
         public string IpMode { get; set; } = "Global";
         public string IpModeDisplay
@@ -2198,8 +2609,30 @@ public partial class MainWindow : Window
                 _status = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Display)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFailed)));
             }
         }
+        // v0.16 (Task 6): why this entry failed (FillBlocked page
+        // error, browser window closed, save error, skipped by the
+        // user...). It is NOT shown in the queue row — it is the audit
+        // trail: the log line written at failure time keeps it, and
+        // Retry logs it again before clearing it. Status clears on
+        // retry, history does not.
+        private string _failureReason = "";
+        public string FailureReason
+        {
+            get => _failureReason;
+            set
+            {
+                if (_failureReason == value) return;
+                _failureReason = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FailureReason)));
+            }
+        }
+        // Retry is a Failed-rows-only action (the XAML button is
+        // visible only on Failed rows; the code-behind guard uses
+        // this too). A live or finished entry can never be retried.
+        public bool IsFailed => Status == "Failed";
         public string Display => $"{Email} — {FirstName} {LastName} ({Country}) — {Status}";
     }
     private readonly ObservableCollection<BulkEntry> _bulkQueue = new();
@@ -2225,6 +2658,9 @@ public partial class MainWindow : Window
         public string RecoveryEmail { get; set; } = "";
         public string FirstName { get; set; } = "";
         public string LastName { get; set; } = "";
+        // v0.16 (Task 5): 2FA setup after creation (from the fill data —
+        // single form checkbox, bulk per-entry flag, or dashboard box).
+        public bool SetupTwoFactor { get; set; } = true;
     }
     private readonly Dictionary<string, PendingExternalCreation> _pendingExternalCreations = new(StringComparer.OrdinalIgnoreCase);
 
@@ -2277,7 +2713,7 @@ public partial class MainWindow : Window
             return;
         }
         if (DialogService.Show(L.T("Bulk_DeleteConfirm", deletable.Count), L.T("Bulk_DeleteTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        foreach (var entry in deletable) _bulkQueue.Remove(entry);
+        foreach (var entry in deletable) { _bulkQueue.Remove(entry); ClearVerificationFor(entry.Email); }
         UpdateBulkCount();
         BulkStatusText.Text = L.T("Bulk_DeletedFmt", deletable.Count)
             + (skipped > 0 ? " " + L.T("Bulk_DeleteSkippedFmt", skipped) : "");
@@ -2396,6 +2832,7 @@ public partial class MainWindow : Window
             Username = username, DisplayName = first + " " + last,
             Dob = BulkDob.SelectedDate, RecoveryEmail = BulkRecovery.Text.Trim(),
             SkipRecoveryEmail = BulkSkipRecovery.IsChecked == true,
+            SetupTwoFactor = BulkSetupTwoFactor.IsChecked == true,
             Password = pwd, Browser = browser, IpMode = ipMode
         });
         UpdateBulkCount();
@@ -2469,9 +2906,20 @@ public partial class MainWindow : Window
         }
         // Creation tiling (v0.08): snapshot the windows that already
         // exist, so only THIS batch gets tiled afterwards — the user's
-        // other windows are never re-arranged.
-        var beforeProcs = _browserProcesses.Where(p => !p.HasExited).ToList();
+        // other windows are never re-arranged. v0.16 (Task 7): the
+        // snapshot takes EVERY process object present (no !HasExited
+        // filter) — a pre-existing process that exits mid-batch must
+        // still count as "before", or it would be mistaken for a
+        // batch process below.
+        var beforeProcs = _browserProcesses.ToList();
         var beforeWins = _builtInWindows.ToList();
+        // v0.16 (Task 7): snapshot the browser WINDOWS that already
+        // exist too (handles, not processes) — Firefox -new-window
+        // into a running instance opens its window under a PID this
+        // launch never owned, so the pre-batch handle set is what
+        // tells a NEW batch window apart from one the user already
+        // had open.
+        var beforeHandles = WindowTilingService.SnapshotBrowserWindows(batch.Select(e => e.Browser).Distinct().ToList());
         foreach (var entry in batch)
         {
             if (!proxies.ContainsKey(entry))
@@ -2488,22 +2936,91 @@ public partial class MainWindow : Window
         }
         // Tile just this batch in mini windows (same mechanism as
         // Multi-Window) — 2 → 1x2, 3 → 1x3, 4 → 2x2, 5 → 2x3.
-        var batchProcs = _browserProcesses.Where(p => !p.HasExited && !beforeProcs.Contains(p)).ToList();
+        // v0.16 (Task 7): NO !p.HasExited filter here — Edge/Chrome/
+        // Firefox launchers EXIT after handing off (their
+        // MainWindowHandle is dead), but the Process object is still
+        // the launch record (Id + exe name) the tiler uses to find
+        // the real window. Filtering exited processes out is exactly
+        // why external bulk windows were never tiled.
+        var batchProcs = _browserProcesses.Where(p => !beforeProcs.Contains(p)).ToList();
         var batchWins = _builtInWindows.Except(beforeWins).ToList();
-        TileCreationBatch(batchProcs, batchWins);
+        TileCreationBatch(batchProcs, batchWins, beforeHandles);
         if (failedModes.Count > 0)
             DialogService.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        UpdateBulkProgress();
+    }
+
+    // v0.16 (Task 6): ONE place that marks a bulk entry Failed — it
+    // records WHY (FailureReason, kept for the retry log line) as
+    // well as the status. Failure sites must not set
+    // Status = "Failed" directly, or the reason is lost.
+    private void FailBulkEntry(BulkEntry entry, string reason)
+    {
+        entry.FailureReason = reason;
+        entry.Status = "Failed";
+    }
+
+    // v0.16 (Task 6): Retry for ONE failed bulk entry — same details,
+    // nothing re-typed. The entry's saved fields (name, username,
+    // password, DOB, IP mode, recovery email, SkipRecoveryEmail,
+    // SetupTwoFactor) flow into StartBulkEntry exactly like a fresh
+    // batch entry, so the post-creation 2FA setup (Task 5) runs the
+    // same way through the same flow. This is a WHOLE-ENTRY
+    // re-attempt — NOT the username-taken variant retry INSIDE one
+    // attempt (0.12/0.15 rules: bare username + fresh digits, then
+    // dotted) — the two must never be mixed.
+    private async void BulkRetryBtn_Click(object s, RoutedEventArgs e)
+    {
+        if ((s as Button)?.Tag is not BulkEntry entry) return;
+        await RetryBulkEntryAsync(entry);
+    }
+
+    private async Task RetryBulkEntryAsync(BulkEntry entry)
+    {
+        // Guard: only a Failed row can retry. The button is only
+        // visible on Failed rows, but a stale click must not restart
+        // a live (Creating / Waiting) or finished (Done) entry.
+        if (entry.Status != "Failed") return;
+        // The failure reason stays in the LOG (this line) — the
+        // status clears, the history does not. Read BEFORE clearing.
+        var previousFailure = string.IsNullOrEmpty(entry.FailureReason) ? "unknown reason" : entry.FailureReason;
+        _logs.Log("Account Creation Started", "Bulk queue: retrying " + entry.Email + " with the same details (previous failure: " + previousFailure + ").");
+        entry.FailureReason = "";
+        entry.Status = "Pending";
+        UpdateBulkProgress();
+        if (_bulkRunning)
+        {
+            // A batch is still running — the entry waits in the queue
+            // for the next Start press (batch model: no refill
+            // mid-batch, the retry is just another Pending entry).
+            BulkStatusText.Text = L.T("Bulk_RetryQueuedFmt", entry.Email);
+            return;
+        }
+        // No batch running — retry right now, in its own window,
+        // through the SAME StartBulkEntry flow as a fresh batch entry
+        // (proxy resolved fresh from the entry's own IP mode, like
+        // BulkStartBtn_Click does per entry). No separate creation
+        // path exists for retry.
+        _bulkRunning = true;
+        BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
+        BulkStatusText.Text = L.T("Bulk_RetryingFmt", entry.Email);
+        var resolved = await ResolveProxyArgAsync(entry.IpMode);
+        if (resolved.FailedMode != null)
+            DialogService.Show(L.T(resolved.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        await StartBulkEntry(entry, resolved, true);
         UpdateBulkProgress();
     }
 
     private async Task StartBulkEntry(BulkEntry entry, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false)
     {
         entry.Status = "Creating";
-        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, Password = entry.Password };
+        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, SetupTwoFactor = entry.SetupTwoFactor, Password = entry.Password };
         var (window, cdp) = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry);
         if (window != null)
         {
-            window.Closed += (_, _) => OnBulkWindowClosed(entry);
+            // v0.16 (Task 8): a window closed BY the Edge fallback is
+            // not a failed entry — its Edge retry is still Creating.
+            window.Closed += (_, _) => { if (_bulkFallbackClosing.Remove(window)) return; OnBulkWindowClosed(entry); };
             // The fill engine reached the mailbox for THIS entry: save it
             // as Done (per-window precision — not the oldest-active guess).
             window.FillFinished += (_, _) =>
@@ -2512,20 +3029,49 @@ public partial class MainWindow : Window
                 try { SaveBulkEntry(entry); entry.Status = "Done"; }
                 catch (Exception ex)
                 {
-                    entry.Status = "Failed";
+                    FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
                     _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
                     DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+                // v0.16 (Task 3, F1): this entry's verification is over.
+                ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
+                // v0.16 (Task 5): saved — queue this entry's 2FA setup
+                // (one window at a time; a Failed entry never queues).
+                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
             // Microsoft refused this signup (v0.08): mark Failed + record
             // the page error so the user sees the real creation rate.
+            // v0.16 (Task 8): EXCEPT when the built-in browser was the
+            // one blocked — then this entry falls back to installed
+            // Edge ONCE (same details, IP re-resolved fresh from the
+            // entry's own IP mode), the row visibly becomes Edge, and
+            // the dead built-in window closes. FillBlocked fires once
+            // per window, and the Edge attempt has no built-in window,
+            // so this cannot loop — the Edge attempt's own block (CDP
+            // handler below, or the extension marker poll) marks
+            // Failed normally. No Edge installed = Failed as before.
             window.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
-                entry.Status = "Failed";
-                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text);
+                if (entry.Browser == "BuiltIn" && IsEdgeInstalled())
+                {
+                    _logs.Log("Account Creation Blocked", "Built-in browser blocked " + entry.Email + " (" + ev.Text + ") — falling back to installed Edge.");
+                    BulkStatusText.Text = L.T("Bulk_BlockedEdgeFallbackFmt", entry.Email);
+                    DialogService.Show(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    entry.Browser = "Edge";
+                    _bulkFallbackClosing.Add(window);
+                    ClearVerificationFor(entry.Email);
+                    UpdateBulkProgress();
+                    _ = StartBulkEntry(entry, null, false);
+                    try { window.Close(); } catch { }
+                    return;
+                }
+                FailBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text + BlockedContext("BuiltIn", entry.IpMode));
+                // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
+                ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
@@ -2541,18 +3087,25 @@ public partial class MainWindow : Window
                 try { SaveBulkEntry(entry); entry.Status = "Done"; }
                 catch (Exception ex)
                 {
-                    entry.Status = "Failed";
+                    FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
                     _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
                     DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+                // v0.16 (Task 3, F1): this entry's verification is over.
+                ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
+                // v0.16 (Task 5): saved — queue this entry's 2FA setup
+                // (one window at a time; a Failed entry never queues).
+                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
             cdp.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
-                entry.Status = "Failed";
-                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text);
+                FailBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text + BlockedContext(entry.Browser, entry.IpMode));
+                // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
+                ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
@@ -2569,8 +3122,10 @@ public partial class MainWindow : Window
     {
         if (!_bulkRunning) return;
         if (entry.Status != "Creating" && entry.Status != "Waiting verification") return;
-        entry.Status = "Failed";
+        FailBulkEntry(entry, "Browser window closed before completion");
         _logs.Log("Account Creation Started", "Bulk queue: browser window closed before completion for " + entry.Email + ".");
+        // v0.16 (Task 3, F2): the window is gone, its pause goes too.
+        ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
         if (ActiveBulkCount() == 0) FinishBulk();
     }
@@ -2583,10 +3138,13 @@ public partial class MainWindow : Window
         try { SaveBulkEntry(entry); entry.Status = "Done"; }
         catch (Exception ex)
         {
-            entry.Status = "Failed";
+            FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
             _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
             DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        // v0.16 (Task 3, F1): the user marked this entry done — its
+        // verification is over, whatever the window was waiting on.
+        ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
         if (ActiveBulkCount() == 0) FinishBulk();
     }
@@ -2596,8 +3154,10 @@ public partial class MainWindow : Window
         if (!_bulkRunning) return;
         var entry = OldestActiveBulkEntry();
         if (entry == null) return;
-        entry.Status = "Failed";
+        FailBulkEntry(entry, "Skipped by the user");
         _logs.Log("Account Creation Started", "Bulk queue: skipped " + entry.Email + ".");
+        // v0.16 (Task 3, F2): a skipped entry is not verified anymore.
+        ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
         if (ActiveBulkCount() == 0) FinishBulk();
     }
@@ -2611,7 +3171,10 @@ public partial class MainWindow : Window
         var msg = L.T("Bulk_CompleteFmt", done, _bulkQueue.Count);
         if (pending > 0) msg += " " + L.T("Bulk_CompletePendingFmt", pending);
         BulkStatusText.Text = msg;
-        _verification.Resume(); UpdateVerificationUi();
+        // v0.16 (Task 3, F1/F7): the batch drained — every BULK pause
+        // is over. Only bulk emails are cleared (a concurrent single
+        // create / Test Login pause survives, it is not this batch's).
+        foreach (var b in _bulkQueue.ToList()) ClearVerificationFor(b.Email);
         LoadAccounts();
         DialogService.Show(msg, L.T("Title_BulkCreation"), MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -2619,6 +3182,8 @@ public partial class MainWindow : Window
     private void BulkClearBtn_Click(object s, RoutedEventArgs e)
     {
         if (_bulkRunning) { DialogService.Show(L.T("Msg_BulkRunning"), L.T("Title_BulkRunning"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        // v0.16 (Task 3, F2): the queue is gone — no queued pause survives it.
+        foreach (var b in _bulkQueue.ToList()) ClearVerificationFor(b.Email);
         _bulkQueue.Clear();
         UpdateBulkCount();
         BulkStatusText.Text = L.T("Bulk_Cleared");
@@ -2676,11 +3241,18 @@ public partial class MainWindow : Window
         var blocked = NativeHostBridge.TryTakeBlockedCreation();
         if (blocked == null) return;
         var email = blocked.Value.OriginalEmail;
-        _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + email + ": " + blocked.Value.Text);
+        // v0.16 (Task 8): the pending record knows which browser + IP
+        // mode this external attempt ran on — the log names them.
+        var pendingCtx = _pendingExternalCreations.TryGetValue(email, out var pending)
+            ? BlockedContext(pending.Browser, pending.IpMode) : "";
+        _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + email + ": " + blocked.Value.Text + pendingCtx);
         var entry = _bulkQueue.FirstOrDefault(b => string.Equals(b.Email, email, StringComparison.OrdinalIgnoreCase));
         if (entry != null && (entry.Status == "Creating" || entry.Status == "Waiting verification"))
         {
-            entry.Status = "Failed";
+            FailBulkEntry(entry, string.IsNullOrEmpty(blocked.Value.Text) ? "Microsoft blocked account creation" : blocked.Value.Text);
+            // v0.16 (Task 3, F2): blocked is terminal for this entry —
+            // its pause goes even while the batch keeps running.
+            ClearVerificationFor(email);
             UpdateBulkProgress();
             if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
         }
@@ -2691,6 +3263,8 @@ public partial class MainWindow : Window
             // built-in FillBlocked handler updated the status text).
             CreateStatusText.Text = L.T("Bw_BlockedFmt", blocked.Value.Text);
             _pendingExternalCreations.Remove(email);
+            // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
+            ClearVerificationFor(email);
         }
     }
 
@@ -2716,6 +3290,12 @@ public partial class MainWindow : Window
             if (pend.Entry != null) { CompleteBulkEntry(pend.Entry); return; }
             AutoSaveSingleCreated(pend.Email, pend.DisplayName, pend.Browser, pend.IpMode,
                 pend.FirstName, pend.LastName, pend.RecoveryEmail, pend.Password);
+            // v0.16 (Task 5): external creation done — queue 2FA setup.
+            if (pend.SetupTwoFactor) QueueTwoFactorSetup(pend.Email);
+            // v0.16 (Task 3, F1): the external fill finished — its pause
+            // is over (both the original and the possibly-renamed email).
+            ClearVerificationFor(originalEmail);
+            ClearVerificationFor(pend.Email);
             return;
         }
         // 2. Bulk row by current email (a rename was already applied to
@@ -2729,6 +3309,10 @@ public partial class MainWindow : Window
             AutoSaveSingleCreated(originalEmail, CrFirstName.Text.Trim() + " " + CrLastName.Text.Trim(),
                 ComboText(CrBrowserCombo), ComboText(CrIpModeCombo),
                 CrFirstName.Text.Trim(), CrLastName.Text.Trim(), CrRecovery.Text.Trim(), GetCrPassword());
+            // v0.16 (Task 5): external creation done — queue 2FA setup.
+            if (CrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
+            // v0.16 (Task 3, F1): external fill finished — pause over.
+            ClearVerificationFor(originalEmail);
             return;
         }
         // 4. Single create form, dashboard quick-create.
@@ -2738,6 +3322,10 @@ public partial class MainWindow : Window
             AutoSaveSingleCreated(originalEmail, DashCrDisplayName.Text.Trim(),
                 _settings.Current.DefaultBrowser, null,
                 "", "", DashCrRecovery.Text.Trim(), GetDashCrPassword());
+            // v0.16 (Task 5): external creation done — queue 2FA setup.
+            if (DashCrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
+            // v0.16 (Task 3, F1): external fill finished — pause over.
+            ClearVerificationFor(originalEmail);
             return;
         }
         // No match (app restarted since the signup started, or the form /
@@ -2756,16 +3344,24 @@ public partial class MainWindow : Window
         try { SaveBulkEntry(entry); entry.Status = "Done"; }
         catch (Exception ex)
         {
-            entry.Status = "Failed";
+            FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
             _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
             DialogService.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        // v0.16 (Task 3, F1): this entry's external fill finished.
+        ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
+        // v0.16 (Task 5): saved — queue this entry's 2FA setup.
+        if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
         if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
     }
 
     private void ApplyAcceptedUsername(string originalEmail, string username)
     {
+        // v0.16 (Task 3, F7): a taken retry renamed the account — the
+        // pause follows the new email, or a later ClearFor(new email)
+        // would miss the pause still keyed on the old one.
+        _verification.RekeyEmail(originalEmail, username + "@outlook.com");
         // v0.14: keep the pending-external record keyed on the real
         // email, so the completed-creation marker still matches after
         // a taken username was retried with a free variant.
@@ -2807,7 +3403,68 @@ public partial class MainWindow : Window
             ? L.T("Verify_NoAccount") : L.T("Verify_AccountFmt", _verification.AccountEmail);
         ResumeBtn.IsEnabled = _verification.IsPaused;
         StatusPill.Text = _verification.IsPaused ? L.T("Pill_Paused") : L.T("Pill_Ready");
+        // v0.16 Task 1 — header pill dot is a drawn Path (GeoDot); its Fill
+        // follows the state (Ready green / Paused amber), like the HTML pill.
+        if (StatusPillDot != null)
+            StatusPillDot.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                _verification.IsPaused ? "#E67E00" : "#16A34A"));
+        // v0.16 Task 2 — Paused is visibly different from Ready AND the
+        // pill stops jumping width: the text is just "Paused" now (the
+        // detail lives in the banner + this tooltip), and the Paused
+        // background is translucent amber instead of translucent white.
+        if (StatusPillBorder != null)
+        {
+            StatusPillBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                _verification.IsPaused ? "#33FEF3E2" : "#33FFFFFF"));
+            StatusPillBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(
+                _verification.IsPaused ? "#66F5D48B" : "#66FFFFFF"));
+            StatusPillBorder.ToolTip = _verification.IsPaused
+                ? L.T("Verify_AccountFmt", _verification.AccountEmail) + " — " + _verification.StatusText
+                : null;
+        }
         VerifyBanner.Visibility = _verification.IsPaused ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // v0.16 (Task 3): the two choke points for the verification pill.
+    // RequireVerification records the pause per email (F7) and repaints;
+    // ClearVerificationFor clears ONE email's pause and repaints (F1/F2).
+    // A Test Login (security-confirmation) pause is NEVER cleared by an
+    // exit path — AskTestLoginResult owns it (Yes/No/dismiss) — unless
+    // the caller passes force (account deleted: nothing to ask about).
+    private void RequireVerification(VerificationState state, string email)
+    {
+        _verification.Require(state, email);
+        UpdateVerificationUi();
+    }
+
+    private void ClearVerificationFor(string email, bool force = false)
+    {
+        if (string.IsNullOrEmpty(email)) return;
+        if (!force && _verification.IsPausedFor(email)
+            && _verification.State == VerificationState.WaitingSecurityConfirmation
+            && string.Equals(_verification.AccountEmail, email, StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!_verification.IsPausedFor(email)) return;
+        _verification.ClearFor(email);
+        UpdateVerificationUi();
+    }
+
+    // v0.16 (Task 3, F5): the extension's challenge marker, polled on
+    // the 2-second resource timer like the accepted/completed/blocked
+    // markers. A paused Extension-method signup finally shows Paused.
+    private void PollChallenge()
+    {
+        var challenge = NativeHostBridge.TryTakeChallenge();
+        if (challenge == null) return;
+        RequireVerification(VerificationService.StateForKind(challenge.Value.Kind), challenge.Value.OriginalEmail);
+        _logs.Log("Verification Required", $"Extension paused for {challenge.Value.Kind} for {challenge.Value.OriginalEmail}");
+    }
+
+    // v0.16 (Task 2, R5): the multi-window badge shows the live waiting
+    // count (0 = hidden-ish, still rendered with "0 waiting").
+    private void UpdateMultiBadge(int waiting)
+    {
+        MultiBadge.Text = L.T("Multi_BadgeFmt", waiting);
     }
     private void ResumeBtn_Click(object s, RoutedEventArgs e)
     {
@@ -2823,9 +3480,15 @@ public partial class MainWindow : Window
         // Resume the latest visible built-in window's fill flow, if any.
         var latest = _builtInWindows.LastOrDefault(w => w.IsVisible);
         latest?.ResumeAutoFill();
+        // v0.16 (Task 3, F8): log BEFORE Resume() — the old code logged
+        // after it, so the log always said "Verification completed."
+        // and the kind that was actually resumed was lost. Resume()
+        // clears only the DISPLAYED pause (F7); another window's pause
+        // takes over the pill instead of everything going Ready.
+        var resumedText = _verification.StatusText;
         _verification.Resume();
         UpdateVerificationUi();
-        _logs.Log("Verification Required", "Verification resumed by user: " + _verification.StatusText);
+        _logs.Log("Verification Required", "Verification resumed by user: " + resumedText);
         DialogService.Toast(L.T("Msg_Resumed"));
     }
 
@@ -2855,8 +3518,8 @@ public partial class MainWindow : Window
         if (accounts.Count == 0) { DialogService.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(accounts);
     }
-    private void DoExport(List<Account> accounts) => DoExport(accounts, ExportFormatText.IsChecked == true, ExportFolderBox.Text.Trim());
-    private void DoExport(List<Account> accounts, bool exportText, string folderOverride)
+    private void DoExport(List<Account> accounts) => DoExport(accounts, ExportFormatText.IsChecked == true, ExportFolderBox.Text.Trim(), ExportIncludePasswordsCheck.IsChecked == true, ExportIncludeTwoFactorCheck.IsChecked == true);
+    private void DoExport(List<Account> accounts, bool exportText, string folderOverride, bool includePasswords, bool includeTwoFactor = false)
     {
         var folder = string.IsNullOrWhiteSpace(folderOverride) ? ExportService.DefaultFolder : folderOverride;
         var free = ResourceMonitorService.FreeDiskMb(folder);
@@ -2865,27 +3528,79 @@ public partial class MainWindow : Window
         var name = string.IsNullOrWhiteSpace(ExportFileName.Text) ? "Outlook Accounts" : ExportFileName.Text.Trim();
         // "Add date to file name" (index 0 = Yes) appends yyyy-MM-dd.
         if (ExportDateCombo.SelectedIndex == 0) name += " " + DateTime.Now.ToString("yyyy-MM-dd");
+        // v0.16 (Task 4 + Task 5): plain-text secrets need a fresh Yes
+        // every time — one confirm here covers all three entry points
+        // (Export page / Dashboard / Account Manager). The confirm text
+        // names every secret the file will hold (password + 2FA key +
+        // recovery code). No = no file.
+        if ((includePasswords || includeTwoFactor) && DialogService.Show(L.T("Msg_ExportPlainPasswordConfirm"), L.T("Title_PlainPasswordExport"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
         try
         {
+            // v0.16 (Task 4): passwords are read ONCE here, at export
+            // time, from Windows Credential Manager — never from the
+            // DB (no password column exists there). The .enc flow
+            // needs them too, so read whenever either flow wants them
+            // and reuse the same list (no second read). A missing
+            // password is an empty cell/line, never a skipped row and
+            // never an invented value; the count (never the value) is
+            // reported in the status text + log.
+            var encRequested = ExportEncryptedCheck.IsChecked == true || _settings.Current.AlwaysEncryptedExport;
+            var rows = new List<ExportService.ExportRow>(accounts.Count);
+            var missingCount = 0;
+            var missingTwoFactorCount = 0;
+            foreach (var a in accounts)
+            {
+                string? pwd = null;
+                if (includePasswords || encRequested)
+                {
+                    try { pwd = CredentialService.Read(a.Email); }
+                    catch { pwd = null; }
+                    if (includePasswords && string.IsNullOrEmpty(pwd)) missingCount++;
+                }
+                // v0.16 (Task 5): the 2FA KEY (TOTP secret) and the
+                // RECOVERY CODE are read at export time from their own
+                // Credential Manager targets — never from the DB (no
+                // such columns exist there). A missing key / code is an
+                // empty cell/line, never a skipped row and never an
+                // invented value; the count (never the value) is
+                // reported in the status text + log. The 6-digit TOTP
+                // code is never exported (it expires in 30 seconds).
+                string? twoFa = null;
+                string? recCode = null;
+                if (includeTwoFactor)
+                {
+                    try { twoFa = CredentialService.ReadTwoFactorKey(a.Email); }
+                    catch { twoFa = null; }
+                    try { recCode = CredentialService.ReadRecoveryCode(a.Email); }
+                    catch { recCode = null; }
+                    if (string.IsNullOrEmpty(twoFa)) missingTwoFactorCount++;
+                }
+                rows.Add(new ExportService.ExportRow { Account = a, Password = pwd, TwoFactorKey = twoFa, RecoveryCode = recCode });
+            }
+            var missingNote = missingCount > 0 ? L.T("Exp_MissingPasswordsFmt", missingCount) : "";
+            var missingTwoFactorNote = missingTwoFactorCount > 0 ? L.T("Exp_MissingTwoFactorFmt", missingTwoFactorCount) : "";
             string path = exportText
-                ? ExportService.ExportTxt(accounts, folder, name)
-                : ExportService.ExportXlsx(accounts, folder, name);
+                ? ExportService.ExportTxt(rows, folder, name, includePasswords, includeTwoFactor)
+                : ExportService.ExportXlsx(rows, folder, name, includePasswords, includeTwoFactor);
             var extra = "";
             // The "include passwords" checkbox maps to the encrypted .enc
-            // flow ONLY — passwords are NEVER exported in plain text.
-            if (ExportEncryptedCheck.IsChecked == true || _settings.Current.AlwaysEncryptedExport)
+            // flow ONLY — plain-text passwords come from the NEW
+            // ExportIncludePasswordsCheck / DashIncludePasswordsCheck
+            // (includePasswords parameter), never from this checkbox.
+            if (encRequested)
             {
                 if (DialogService.Show(L.T("Msg_ExportEncryptedConfirm"), L.T("Title_EncryptedCredentialExport"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                 {
-                    var creds = accounts.Select(a => (a.Email, CredentialService.Read(a.Email) ?? "")).Where(c => !string.IsNullOrEmpty(c.Item2)).ToList();
+                    var creds = rows.Where(r => !string.IsNullOrEmpty(r.Password)).Select(r => (r.Account.Email, r.Password!)).ToList();
                     extra = L.T("Exp_EncryptedFmt", ExportService.ExportEncryptedCredentials(creds, folder, name + " - Credentials"));
                 }
             }
             _lastExportAt = DateTime.Now;
             ExportBadge.Text = L.T("Exp_BadgeFmt", _lastExportAt.Value.ToString("HH:mm"));
-            ExportStatusText.Text = L.T("Exp_DoneFmt", accounts.Count, path, extra);
-            _logs.Log("Export Completed", $"Exported {accounts.Count} account(s) to {path}");
-            DialogService.Toast(L.T("Msg_ExportDone", path, extra));
+            ExportStatusText.Text = L.T("Exp_DoneFmt", accounts.Count, path, extra) + missingNote + missingTwoFactorNote;
+            _logs.Log("Export Completed", $"Exported {accounts.Count} account(s) to {path}" + (missingCount > 0 ? $" ({missingCount} without a saved password)" : "") + (missingTwoFactorCount > 0 ? $" ({missingTwoFactorCount} without a saved 2FA key)" : ""));
+            DialogService.Toast(L.T(includePasswords ? "Msg_ExportDoneWithPasswords" : includeTwoFactor ? "Msg_ExportDoneWithTwoFactor" : "Msg_ExportDone", path, extra));
             RefreshRecentExports();
         }
         catch (UnauthorizedAccessException)
@@ -2915,7 +3630,7 @@ public partial class MainWindow : Window
                 {
                     rows.Add(new RecentExportRow
                     {
-                        Icon = file.Extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? "📊" : "📄",
+                        Icon = file.Extension.Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? "Excel" : "Text",
                         Name = file.Name,
                         Hint = (file.Length / 1024) + " KB • " + file.LastWriteTime.ToString("yyyy-MM-dd HH:mm"),
                         FullPath = file.FullName
@@ -3049,11 +3764,17 @@ public partial class MainWindow : Window
         SetExportFolder.Text = s.ExportFolder;
         SetLowResource.IsChecked = s.LowResourceMode;
         SetSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        SetSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
         // Create-form defaults follow the setting (0.14, Task 4) — the
         // user can still uncheck per form / per bulk entry.
         CrSkipRecovery.IsChecked = s.SkipRecoveryEmail;
         BulkSkipRecovery.IsChecked = s.SkipRecoveryEmail;
         DashCrSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        // v0.16 (Task 5): same mirror for the 2FA-after-creation
+        // default — Settings is the one source of truth.
+        CrSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
+        BulkSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
+        DashCrSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
         SetSecureStorage.IsChecked = s.SecureCredentialStorage;
         SetStartup.IsChecked = s.StartWithWindows;
         SetLayoutRows.Text = s.LayoutRows.ToString();
@@ -3141,6 +3862,7 @@ public partial class MainWindow : Window
         st.ExportFolder = SetExportFolder.Text.Trim();
         st.LowResourceMode = SetLowResource.IsChecked == true;
         st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
+        st.SetupTwoFactorAfterCreation = SetSetupTwoFactor.IsChecked == true;
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
         st.CheckForUpdatesOnStartup = SetCheckUpdates.IsChecked == true;
@@ -3171,6 +3893,9 @@ public partial class MainWindow : Window
             CrSkipRecovery.IsChecked = st.SkipRecoveryEmail;
             BulkSkipRecovery.IsChecked = st.SkipRecoveryEmail;
             DashCrSkipRecovery.IsChecked = st.SkipRecoveryEmail;
+            CrSetupTwoFactor.IsChecked = st.SetupTwoFactorAfterCreation;
+            BulkSetupTwoFactor.IsChecked = st.SetupTwoFactorAfterCreation;
+            DashCrSetupTwoFactor.IsChecked = st.SetupTwoFactorAfterCreation;
             ApplyUpdateTimerInterval();
             // Language applies live (DynamicResource reload) — no restart
             // needed. Sync the Browser Options page too.
@@ -3259,6 +3984,7 @@ public partial class MainWindow : Window
             Country = "USA",
             RecoveryEmail = DashCrRecovery.Text.Trim(),
             SkipRecoveryEmail = DashCrSkipRecovery.IsChecked == true,
+            SetupTwoFactor = DashCrSetupTwoFactor.IsChecked == true,
             Password = GetDashCrPassword()
         };
         await StartSignupAsync(fill, display, _settings.Current.DefaultBrowser);
@@ -3271,7 +3997,7 @@ public partial class MainWindow : Window
     private void DashExportBtn_Click(object s, RoutedEventArgs e)
     {
         if (_accounts.Count == 0) { DialogService.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        DoExport(_accounts.ToList(), DashExportText.IsChecked == true, DashExportFolder.Text.Trim());
+        DoExport(_accounts.ToList(), DashExportText.IsChecked == true, DashExportFolder.Text.Trim(), DashIncludePasswordsCheck.IsChecked == true, DashIncludeTwoFactorCheck.IsChecked == true);
     }
 
     // ---------- Auto-update ----------

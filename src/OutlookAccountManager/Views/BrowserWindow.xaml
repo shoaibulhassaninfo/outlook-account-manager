@@ -15,8 +15,7 @@
     <Style x:Key="TitleBarButton" TargetType="Button">
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="40"/>
-      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-      <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="14"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -73,19 +72,19 @@
       </Border>
       <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal">
-        <!-- v0.06: glyphs are explicit TextBlocks (FontFamily set on the
-             TextBlock itself, not inherited through the Button) so they
-             can never render blank if a style is missed. -->
-        <Button x:Name="MinButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click" ToolTip="Minimize"><TextBlock Text="&#xE921;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
-        <Button x:Name="MaxButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click" ToolTip="Maximize"><TextBlock Text="&#xE922;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
-        <Button x:Name="CloseButton" Style="{StaticResource TitleBarCloseButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click" ToolTip="Close"><TextBlock Text="&#xE8BB;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White"/></Button>
+        <!-- v0.16: title-bar buttons are drawn Paths (GeoMinimize /
+             GeoMaximize / GeoClose) — the old MDL2 TextBlocks rendered
+             blank on PCs without that font. -->
+        <Button x:Name="MinButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click" ToolTip="Minimize"><Path Data="{StaticResource GeoMinimize}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
+        <Button x:Name="MaxButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click" ToolTip="Maximize"><Path Data="{StaticResource GeoMaximize}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
+        <Button x:Name="CloseButton" Style="{StaticResource TitleBarCloseButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click" ToolTip="Close"><Path Data="{StaticResource GeoClose}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
       </StackPanel>
     </Grid>
 
     <!-- Tab strip (HTML .btabs): chips + the + button right after the last tab -->
     <Grid Grid.Row="1" Background="#D8E7F8">
       <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
-        <Button x:Name="NewTabButton" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"><TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="17" Foreground="#0B57D0"/></Button>
+        <Button x:Name="NewTabButton" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"><Path Data="{StaticResource GeoPlus}" Fill="#0B57D0" Width="14" Height="14" Stretch="Uniform"/></Button>
       </StackPanel>
     </Grid>
 
@@ -105,22 +104,25 @@
              four defaulted to column 0 and piled on top of each other
              (Home over Refresh over Forward over Back). Each button now
              has its own column; the address pill stays in column 4. -->
-        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><TextBlock Text="&#xE72B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
-        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><TextBlock Text="&#xE72A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
-        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
-        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{StaticResource BlueBrush}"/></Button>
+        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="#0F6CBD" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="#0F6CBD" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="#0F6CBD" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="#0F6CBD" Width="16" Height="16" Stretch="Uniform"/></Button>
         <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="17" Background="#F0F5FC" BorderBrush="#D8E4F2" BorderThickness="1">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="🔒" FontFamily="Segoe UI Emoji" FontSize="14" VerticalAlignment="Center" Margin="14,0,0,0"/>
+            <Path Data="{StaticResource GeoLock}" Fill="#33465E" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="14,0,0,0"/>
             <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
-        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="999" Padding="9,4" VerticalAlignment="Center" Background="#DCFCE7" Margin="0,0,8,0">
-          <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="#15803D"/>
+        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="999" Padding="9,4" VerticalAlignment="Center" Background="{StaticResource PillGreenBgBrush}" Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{StaticResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PillGreenFgBrush}"/>
+          </StackPanel>
         </Border>
         <Button x:Name="FillPauseBtn" Grid.Column="6" Content="{DynamicResource Bw_Pause}" Width="86" Height="36" Style="{StaticResource SecondaryButton}" Click="FillPauseBtn_Click"/>
       </Grid>
@@ -137,7 +139,7 @@
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <TextBlock Text="🛡" FontFamily="Segoe UI Emoji" FontSize="18" VerticalAlignment="Center"/>
+        <Path Data="{StaticResource GeoShield}" Fill="#B45309" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
         <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.8" Foreground="#6B4E00" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
         <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" Width="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
       </Grid>

@@ -206,6 +206,14 @@
           if (port) {
             try { port.postMessage({ type: 'creationBlocked', originalEmail: msg.originalEmail || '', text: msg.text || '' }); } catch (e) {}
           }
+        } else if (msg.type === 'fillChallenge') {
+          // v0.16 (Task 3, F5): a pause for a challenge is REPORTED to
+          // the app so the header pill shows Paused (the Extension fill
+          // method has no FillChallenge event — this marker file is the
+          // channel instead, same as creationBlocked / fillDone).
+          if (port) {
+            try { port.postMessage({ type: 'fillChallenge', originalEmail: msg.originalEmail || '', kind: msg.kind || '' }); } catch (e) {}
+          }
         } else if (msg.type === 'fillDone') {
           try {
             chrome.storage.local.get('pendingFill', function (res) {

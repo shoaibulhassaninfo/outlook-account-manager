@@ -6,6 +6,30 @@ Set-Location $root
 .\scripts\check-xaml.ps1
 .\scripts\check-bindings.ps1
 .\scripts\check-firefox.ps1
+.\scripts\check-webview2.ps1
+.\scripts\check-updater.ps1
+.\scripts\check-updater-reprompt.ps1
+.\scripts\check-updater-threading.ps1
+.\scripts\check-create-proxy.ps1
+.\scripts\check-single-instance.ps1
+.\scripts\check-nav-ink.ps1
+.\scripts\check-env-folder.ps1
+.\scripts\check-installer.ps1
+.\scripts\check-auto-add.ps1
+.\scripts\check-skip-recovery.ps1
+.\scripts\check-cdp.ps1
+.\scripts\check-icons-color.ps1
+.\scripts\check-fillmethod-mirror.ps1
+.\scripts\check-ready-pill-header.ps1
+.\scripts\check-dob-fill.ps1
+.\scripts\check-icons-path.ps1
+.\scripts\check-pills.ps1
+.\scripts\check-paused-pill.ps1
+.\scripts\check-export-password.ps1
+.\scripts\check-two-factor.ps1
+.\scripts\check-bulk-retry.ps1
+.\scripts\check-external-tiling.ps1
+.\scripts\check-builtin-blocking.ps1
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'
 if (-not (Test-Path $exe)) { throw "Build failed: exe not found at $exe" }

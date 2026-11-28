@@ -93,6 +93,28 @@ public sealed class DatabaseService
             mig.ExecuteNonQuery();
         }
         catch { }
+        // v0.16 (Task 2) migration: stored log level. Same defensive
+        // pattern — old databases gain Level TEXT DEFAULT 'Info', so
+        // every pre-0.16 row reads back as Info (never a green Success
+        // by substring accident).
+        try
+        {
+            using var mig = c.CreateCommand();
+            mig.CommandText = "ALTER TABLE Logs ADD COLUMN Level TEXT NOT NULL DEFAULT 'Info';";
+            mig.ExecuteNonQuery();
+        }
+        catch { }
+        // v0.16 (Task 5) migration: two-step-verification flag. FLAG
+        // ONLY — the TOTP secret key and recovery code live in Windows
+        // Credential Manager, never in this table (no 2FA key / recovery
+        // code / TOTP code column may ever be added here).
+        try
+        {
+            using var mig = c.CreateCommand();
+            mig.CommandText = "ALTER TABLE Accounts ADD COLUMN HasTwoFactor INTEGER NOT NULL DEFAULT 0;";
+            mig.ExecuteNonQuery();
+        }
+        catch { }
     }
 
     public List<Account> GetAccounts()
@@ -100,7 +122,7 @@ public sealed class DatabaseService
         var list = new List<Account>();
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword,IpMode FROM Accounts ORDER BY ClientName, AccountName";
+        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword,IpMode,HasTwoFactor FROM Accounts ORDER BY ClientName, AccountName";
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
@@ -114,7 +136,8 @@ public sealed class DatabaseService
                 Status = (LoginStatus)r.GetInt32(10),
                 AssignedEmulator = r.IsDBNull(11) ? null : r.GetString(11),
                 HasStoredPassword = r.GetInt32(12) == 1,
-                IpMode = r.IsDBNull(13) ? "" : r.GetString(13)
+                IpMode = r.IsDBNull(13) ? "" : r.GetString(13),
+                HasTwoFactor = r.GetInt32(14) == 1
             });
         }
         return list;
@@ -139,13 +162,14 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword,IpMode) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp,$ip); SELECT last_insert_rowid();";
+        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword,IpMode,HasTwoFactor) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp,$ip,$tf); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
         cmd.Parameters.AddWithValue("$re", a.RecoveryEmail); cmd.Parameters.AddWithValue("$ca", a.CreatedAt.ToString("o"));
         cmd.Parameters.AddWithValue("$st", (int)a.Status); cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
         cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
+        cmd.Parameters.AddWithValue("$tf", a.HasTwoFactor ? 1 : 0);
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
@@ -153,7 +177,7 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp,IpMode=$ip WHERE Id=$id";
+        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp,IpMode=$ip,HasTwoFactor=$tf WHERE Id=$id";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
@@ -163,6 +187,7 @@ public sealed class DatabaseService
         cmd.Parameters.AddWithValue("$ae", (object?)a.AssignedEmulator ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
         cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
+        cmd.Parameters.AddWithValue("$tf", a.HasTwoFactor ? 1 : 0);
         cmd.Parameters.AddWithValue("$id", a.Id);
         cmd.ExecuteNonQuery();
     }
@@ -182,9 +207,10 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO Logs (Time,Category,Message) VALUES ($t,$c,$m)";
+        cmd.CommandText = "INSERT INTO Logs (Time,Category,Message,Level) VALUES ($t,$c,$m,$l)";
         cmd.Parameters.AddWithValue("$t", e.Time.ToString("o"));
         cmd.Parameters.AddWithValue("$c", e.Category); cmd.Parameters.AddWithValue("$m", e.Message);
+        cmd.Parameters.AddWithValue("$l", e.LevelValue.ToString());
         cmd.ExecuteNonQuery();
     }
 
@@ -193,10 +219,10 @@ public sealed class DatabaseService
         var list = new List<LogEntry>();
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT Id,Time,Category,Message FROM Logs WHERE Time >= $from ORDER BY Id DESC LIMIT 500";
+        cmd.CommandText = "SELECT Id,Time,Category,Message,Level FROM Logs WHERE Time >= $from ORDER BY Id DESC LIMIT 500";
         cmd.Parameters.AddWithValue("$from", DateTime.Now.AddDays(-days).ToString("o"));
         using var r = cmd.ExecuteReader();
-        while (r.Read()) list.Add(new LogEntry { Id = r.GetInt32(0), Time = DateTime.Parse(r.GetString(1)), Category = r.GetString(2), Message = r.GetString(3) });
+        while (r.Read()) list.Add(new LogEntry { Id = r.GetInt32(0), Time = DateTime.Parse(r.GetString(1)), Category = r.GetString(2), Message = r.GetString(3), LevelValue = Enum.TryParse<LogLevel>(r.IsDBNull(4) ? "" : r.GetString(4), out var lv) ? lv : LogLevel.Info });
         return list;
     }
 

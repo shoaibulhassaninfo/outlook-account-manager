@@ -14,6 +14,10 @@ public sealed class BrowserService
     public const string OutlookLoginUrl = "https://outlook.live.com/mail/0/inbox";
     public const string MicrosoftSignupUrl = "https://signup.live.com/signup";
     public const string MicrosoftLoginUrl = "https://login.microsoftonline.com/";
+    // v0.16 (Task 5): two-step-verification setup entry point — the
+    // 2FA wizard (Security tab -> Advanced security options ->
+    // Additional security -> Two-step verification -> Turn on).
+    public const string TwoFactorSecurityUrl = "https://account.microsoft.com/security";
 
     public record InstalledBrowser(string Name, string ExePath, string Kind);
 
@@ -40,8 +44,30 @@ public sealed class BrowserService
         return found;
     }
 
+    // Per-account persistent profile (v0.16, Task 8 — verified, not
+    // new): LocalAppData\OutlookAccountManager\Profiles\<Browser>\
+    // <safe-email>. Same account + same proxy config => SAME folder
+    // every time (cookies/state survive — a real Edge profile behaves
+    // this way, a throwaway empty profile does not). NEVER shared
+    // across accounts: the email segment is the isolation, and the
+    // proxy-suffixed folders (BrowserWindow.EnvProfileDir) only append
+    // "-px<hash>" to THIS account's own folder — never another
+    // account's. A BLANK email (the "open a blank built-in window"
+    // path, no account selected) used to resolve to the bare
+    // ...\Profiles\BuiltIn\ folder itself — the PARENT of every
+    // per-account profile — so two blank windows shared one profile.
+    // A blank window has no account to persist for, so it gets its
+    // own unique session folder that can never collide with an
+    // account's folder or another blank window's.
     public string ProfileDirFor(Account a)
     {
+        if (string.IsNullOrWhiteSpace(a.Email))
+        {
+            var blankDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OutlookAccountManager", "Profiles", a.Browser, "_blank-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(blankDir);
+            return blankDir;
+        }
         var safe = string.Concat(a.Email.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' ? ch : '_'));
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "Profiles", a.Browser, safe);

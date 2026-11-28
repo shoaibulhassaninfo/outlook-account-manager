@@ -53,9 +53,20 @@ $pillAt = $xaml.IndexOf('x:Name="StatusPill"')
 if ($pillAt -ge 0) {
   # 2. In the header, same StackPanel as Settings/About, before Settings.
   # (Slice on the header's right StackPanel itself — the first </Border>
-  # after the header is the inner logo Border, not the header's end.)
+  # after the header is the inner logo Border, not the header's end.
+  # The slice end is found by DEPTH COUNTING, not the first
+  # </StackPanel>: since v0.16 Task 1 the header pill itself contains
+  # a nested StackPanel (GeoDot + TextBlock), and the naive first-close
+  # truncated the slice before the Settings/About buttons.)
   $hdrStackStart = $xaml.IndexOf('<StackPanel Grid.Column="1" Orientation="Horizontal"')
-  $hdrStackEnd = $xaml.IndexOf('</StackPanel>', $hdrStackStart)
+  $hdrStackEnd = -1
+  if ($hdrStackStart -ge 0) {
+    $depth = 0
+    foreach ($m in [regex]::Matches($xaml.Substring($hdrStackStart), '<StackPanel[\s>]|</StackPanel>')) {
+      if ($m.Value -eq '</StackPanel>') { $depth-- } else { $depth++ }
+      if ($depth -eq 0) { $hdrStackEnd = $hdrStackStart + $m.Index + $m.Length; break }
+    }
+  }
   if ($hdrStackStart -lt 0 -or $pillAt -lt $hdrStackStart -or $pillAt -gt $hdrStackEnd) {
     $errors += "MainWindow.xaml : StatusPill is not inside the top header bar (HeaderGradient Border) — the FINAL location is the main window top header, beside Settings/About; NOT the sidebar, NOT Settings, NOT any page header"
   }

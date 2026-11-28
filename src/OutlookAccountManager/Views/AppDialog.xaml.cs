@@ -22,20 +22,26 @@ public partial class AppDialog : Window
         TitleText.Text = title;
         MessageText.Text = message;
 
-        string glyph, fg, bg;
+        // v0.16 Task 1 — the icon is a drawn Path (no font glyph): warning
+        // = triangle with "!", error = drawn X, question = ring + ASCII
+        // "?" (ASCII renders everywhere), information = drawn info circle.
+        string geoKey, letter, fg, bg;
         switch (image)
         {
             case MessageBoxImage.Warning:
-                glyph = "!"; fg = "#E67E00"; bg = "#FEF3C7"; break;
+                geoKey = "GeoWarning"; letter = ""; fg = "#E67E00"; bg = "#FEF3C7"; break;
             case MessageBoxImage.Error:
-                glyph = "✕"; fg = "#D13438"; bg = "#FEE2E2"; break;
+                geoKey = "GeoClose"; letter = ""; fg = "#D13438"; bg = "#FEE2E2"; break;
             case MessageBoxImage.Question:
-                glyph = "?"; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
+                geoKey = "GeoCircleRing"; letter = "?"; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
             default: // Information / None
-                glyph = "i"; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
+                geoKey = "GeoInfo"; letter = ""; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
         }
-        IconText.Text = glyph;
+        IconPath.Data = (Geometry)FindResource(geoKey);
+        IconPath.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fg));
+        IconText.Text = letter;
         IconText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fg));
+        IconText.Visibility = string.IsNullOrEmpty(letter) ? Visibility.Collapsed : Visibility.Visible;
         IconBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(bg));
 
         switch (button)

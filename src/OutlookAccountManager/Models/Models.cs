@@ -7,8 +7,28 @@ public enum VerificationState
 {
     None, WaitingCaptcha, WaitingPhone, WaitingOtp,
     WaitingRecoveryEmail, WaitingSecurityConfirmation,
+    // v0.16 (Task 3, F3): press-and-hold and username-taken pauses are
+    // their own states now — the old mapping called both "CAPTCHA" and
+    // told the user to do the wrong thing.
+    WaitingPressHold, WaitingUsernameTaken,
+    // v0.16 (Task 5): the two-step-verification wizard asked Microsoft
+    // to prove the user's identity first (code to the recovery email /
+    // phone) — that step is THE USER'S, never the app's. Own state so
+    // the pill/banner guide him to it instead of calling it "CAPTCHA".
+    WaitingTwoFactorIdentity,
+    // v0.16 (Task 5): the wizard needs the user for something else —
+    // sign in first, or it offers no "Other" / different-authenticator
+    // option, so the app stops instead of guessing the Authenticator
+    // path. Same "user's step, never automated" rule, own state so
+    // the guidance names the wizard, not a CAPTCHA.
+    WaitingTwoFactorHelp,
     Completed, LoginSuccessful, LoginFailed
 }
+
+// Stored log level (v0.16 Task 2): the level is decided ONCE, at write
+// time, from the exact category — never derived from the category text
+// by substring matching (that made "Started" a green Success).
+public enum LogLevel { Info, Success, Warning, Error }
 
 public sealed class Account
 {
@@ -25,6 +45,13 @@ public sealed class Account
     public LoginStatus Status { get; set; } = LoginStatus.LoginRequired;
     public string? AssignedEmulator { get; set; }
     public bool HasStoredPassword { get; set; }
+    // v0.16 (Task 5): two-step verification is ON for this account
+    // (the wizard finished). FLAG ONLY — the TOTP secret key and the
+    // recovery code live in Windows Credential Manager, never here
+    // and never in the database (see CredentialService).
+    public bool HasTwoFactor { get; set; }
+    // Manager grid mark — "2FA" when two-step is on, "—" otherwise.
+    public string TwoFactorDisplay => HasTwoFactor ? "2FA" : "—";
     // Per-account IP mode override (0.04): "" = use the global IP Mode setting;
     // "System" / "Custom" / "Free" override it for this account's browser opens.
     public string IpMode { get; set; } = "";
@@ -65,16 +92,25 @@ public sealed class LogEntry
     public string Category { get; set; } = "";
     public string Message { get; set; } = "";
     public string Display => $"{Time:yyyy-MM-dd HH:mm:ss} [{Category}] {Message}";
-    // UI-only level/icon for the Logs page rows (approved HTML design).
-    // Derived from the category — never stored, never a failure verdict.
-    public string Level => Category.Contains("Error", StringComparison.OrdinalIgnoreCase)
-        ? "Error"
-        : Category.Contains("Verification", StringComparison.OrdinalIgnoreCase)
-            || Category.Contains("Warning", StringComparison.OrdinalIgnoreCase) ? "Warning"
-        : Category.Contains("Login Successful", StringComparison.OrdinalIgnoreCase)
-            || Category.Contains("Completed", StringComparison.OrdinalIgnoreCase)
-            || Category.Contains("Started", StringComparison.OrdinalIgnoreCase) ? "Success" : "Info";
-    public string Icon => Level switch { "Success" => "✅", "Warning" => "⚠️", "Error" => "❌", _ => "ℹ️" };
+    // Stored level (v0.16 Task 2): set by LogService.Log from the exact
+    // category and persisted in the Logs.Level column. Rows written
+    // before the column existed read back as Info (the column default).
+    public LogLevel LevelValue { get; set; } = LogLevel.Info;
+    // XAML triggers bind to this string ("Info"/"Success"/"Warning"/"Error").
+    public string Level => LevelValue.ToString();
+    // v0.16 Task 1 — icon KEY, not an emoji: the list template turns
+    // it into a drawn Path via IconBrushConverter (geometry + colour).
+    public string Icon => Level switch { "Success" => "Success", "Warning" => "Warning", "Error" => "Error", _ => "Info" };
+}
+
+// One row of the Multi-Window queue list (v0.16 Task 2): email +
+// status pill (Running / Queued / Waiting) instead of a plain string —
+// the old list was "email - queued" text with no pill at all, so a
+// running window and a waiting one looked identical.
+public sealed class MultiQueueRow
+{
+    public string Email { get; set; } = "";
+    public string Status { get; set; } = "Queued"; // "Running" | "Queued" | "Waiting"
 }
 
 public sealed class BrowserWindowInfo
@@ -111,6 +147,14 @@ public sealed class BrowserFillData
     // Default true (same as AppSettings.SkipRecoveryEmail); every signup
     // call site sets this explicitly from its form checkbox.
     public bool SkipRecoveryEmail { get; set; } = true;
+    // v0.16 (Task 5): after this signup finishes, open the two-step-
+    // verification setup in the built-in browser (account.microsoft.com
+    // /security). Default true (same as
+    // AppSettings.SetupTwoFactorAfterCreation); every signup call site
+    // sets this explicitly from its form checkbox. The wizard's
+    // identity-verify step pauses for the user; only the authenticator
+    // code itself is auto-entered (from the saved key).
+    public bool SetupTwoFactor { get; set; } = true;
 }
 
 public sealed class EmulatorInstance
@@ -168,6 +212,12 @@ public sealed class AppSettings
     // SettingsService uses the parameterless constructor, so the
     // default survives an upgrade.
     public bool SkipRecoveryEmail { get; set; } = true;
+    // v0.16 (Task 5): "Set up 2FA after creation" — default ON. After
+    // a signup finishes, the two-step-verification setup opens in the
+    // built-in browser. Create form + Settings share this one setting
+    // (same mirror pattern as SkipRecoveryEmail); old settings.json
+    // files without this key deserialize to the default (true).
+    public bool SetupTwoFactorAfterCreation { get; set; } = true;
     // Browser Options page fields (0.04).
     public bool BrowserSeparateProfile { get; set; } = true;
     public bool BrowserAutoFill { get; set; } = true;

@@ -222,6 +222,26 @@
     } catch (e) {}
   }
 
+  // v0.16 (Task 3, F5): a pause is also a CHALLENGE for the main app —
+  // the app has no FillChallenge event on the Extension fill method, so
+  // without this the header pill never leaves Ready while the user is
+  // stuck on a CAPTCHA/phone/OTP/recovery/taken step in the browser.
+  // Same dedup idea as reportStatus (once per kind + email), forwarded
+  // by background.js to the native host, which writes challenge.json;
+  // the app polls it on its 2-second timer. The popup status above is
+  // unchanged — reportChallenge always reports 'paused' there too.
+  var lastChallenge = '';
+  function reportChallenge(kind) {
+    reportStatus('paused', kind);
+    try {
+      var email = (fillData && (fillData.originalEmail || fillData.email)) || '';
+      var key = kind + '|' + email;
+      if (key === lastChallenge) return;
+      lastChallenge = key;
+      chrome.runtime.sendMessage({ type: 'fillChallenge', originalEmail: email, kind: kind });
+    } catch (e) {}
+  }
+
   // ---------- main poll ----------
 
   function tick() {
@@ -261,7 +281,7 @@
             // Out of attempts — pause for the user.
             stopPolling();
             setStatus(t('pausedStatus'));
-            reportStatus('paused', 'username taken');
+            reportChallenge('taken');
             showBanner(t('takenTitle'), true);
             return;
           }
@@ -291,7 +311,7 @@
             if (chNow !== pausedKind) {
               pausedKind = chNow;
               setStatus(t('pausedStatus'));
-              reportStatus('paused', chNow);
+              reportChallenge(chNow);
               showBanner(titleForKind(chNow), true);
             }
             return; // still waiting for the user
@@ -335,7 +355,7 @@
         pausedForChallenge = true;
         pausedKind = challengeKind;
         setStatus(t('pausedStatus'));
-        reportStatus('paused', challengeKind);
+        reportChallenge(challengeKind);
         showBanner(titleForKind(challengeKind), true);
         return;
       }
@@ -372,7 +392,7 @@
         // and the watch mode above resumes by itself.
         pausedForRecoverySkip = true;
         setStatus(t('pausedStatus'));
-        reportStatus('paused', 'recovery-skip');
+        reportChallenge('recovery-skip');
         showBanner(t('recoverySkipTitle'), true);
         return;
       }
@@ -382,7 +402,7 @@
         // resumes by itself (Resume is only a fallback).
         pausedForRecovery = true;
         setStatus(t('pausedStatus'));
-        reportStatus('paused', 'recovery-email');
+        reportChallenge('recovery-email');
         showBanner(t('recoveryEmailTitle'), true);
         return;
       }

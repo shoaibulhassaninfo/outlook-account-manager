@@ -40,6 +40,27 @@ public sealed class FillBlockedEventArgs : EventArgs
     public FillBlockedEventArgs(string email, string text) { Email = email; Text = text; }
 }
 
+/// <summary>v0.16 (Task 5): the 2FA wizard showed the manual TOTP
+/// secret KEY. The key is the secret the codes are made from — it is
+/// shown once only, so the main window saves it the moment it arrives.
+/// The 6-digit code is never carried here (it expires in 30 s).</summary>
+public sealed class TwoFactorKeyEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Key { get; }
+    public TwoFactorKeyEventArgs(string email, string key) { Email = email; Key = key; }
+}
+
+/// <summary>v0.16 (Task 5): two-step verification is ON. RecoveryCode
+/// is the wizard's recovery code, or null when Microsoft showed none
+/// (it is a DIFFERENT secret from the TOTP key — saved separately).</summary>
+public sealed class TwoFactorCompletedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string? RecoveryCode { get; }
+    public TwoFactorCompletedEventArgs(string email, string? recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
+}
+
 // Real built-in browser (WebView2). Each window gets its own user-data
 // folder per account, so sessions stay isolated per account.
 //
@@ -48,16 +69,23 @@ public sealed class FillBlockedEventArgs : EventArgs
 // engine" to embed (Google ships no embeddable WebView; CEF would be a
 // second, huge dependency for zero gain).
 //
-// USER-AGENT (v0.13, Task 4): the old code set NO override, trusting
-// WebView2's default UA — but the default is whatever the PC's
-// WebView2 runtime ships (an old major, and its client-hints brand can
-// read as an embedded browser), so Microsoft's pages may still treat
-// the window as embedded. Every tab now pins an explicit standard
-// desktop Edge UA (see DesktopEdgeUserAgent) right after init —
-// standalone + Create mini windows share this path, so both get it.
-// Engine unchanged (0.06 decision). NOTE: setting UserAgent may clear
-// the Sec-CH-UA-* client-hints headers (WebView2 docs) — accepted:
-// the UA string is the signal sites check most.
+// USER-AGENT (v0.13, Task 4; v0.16 Task 8: DYNAMIC, no longer
+// frozen): 0.13 pinned a frozen desktop Edge 158 UA — but a frozen UA
+// + a newer runtime is itself a mismatch tell (the UA claims 158
+// while the engine is newer). The UA is now built from the version
+// actually running on this PC: the WebView2 runtime version first
+// (GetAvailableBrowserVersionString — the Evergreen runtime tracks
+// Edge stable, so this IS the installed Edge's version in practice),
+// installed msedge.exe's file version second, frozen 158 only when
+// neither can be read (Services/DesktopUserAgent.Resolve — pure,
+// tested in tests/BuiltinBlockingTest). ONE source for all three init
+// paths (ApplyDesktopUserAgent below) — standalone + Create mini
+// windows share it, so both get the same UA. Engine unchanged (0.06
+// decision). NOTE: setting UserAgent may clear the Sec-CH-UA-*
+// client-hints headers (WebView2 docs) — accepted: the UA string is
+// the signal sites check most. NO fingerprint spoofing, NO engine
+// swap (WebView2 IS Edge Chromium — there is no other engine to swap
+// to), NO block-rate promise.
 //
 // AUTO-FILL ENGINE (v0.04): Microsoft's signup is a multi-step SPA — the
 // steps change by DOM swap, NOT navigation, so NavigationCompleted alone
@@ -143,6 +171,20 @@ public partial class BrowserWindow : Window
     private string? _forceEmail;
     private (DateTime At, string Value)? _pendingTakenCheck;
 
+    // v0.16 (Task 5): two-step-verification setup mode. The window
+    // opens account.microsoft.com/security and drives the wizard with
+    // the engine's twoFactorStep() instead of the signup driver. The
+    // manual secret KEY is kept here only until the wizard finishes
+    // (the durable copy lives in Credential Manager, saved by the main
+    // window the moment TwoFactorKeyFound fires); the 6-digit code is
+    // generated fresh from it on every verify-code tick and never kept.
+    private readonly bool _twoFactorMode;
+    private string? _twoFactorKey;
+    private bool _twoFactorKeyReported;
+    private bool _twoFactorCompleted;
+    private int _twoFactorCodeAttempts;
+    private DateTime _twoFactorCodeAt = DateTime.MinValue;
+
     private sealed class TabView
     {
         public WebView2 View = null!;
@@ -166,12 +208,27 @@ public partial class BrowserWindow : Window
     /// auto-save still follow. Fired once per window.</summary>
     public event EventHandler? FillRecoverySkipped;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
+    /// <summary>v0.16 (Task 5): the 2FA wizard showed the manual secret
+    /// KEY (once only — Microsoft never shows it again). Fired once per
+    /// window, the moment the key is read; the main window saves it to
+    /// Windows Credential Manager immediately, before the wizard can
+    /// move on or fail.</summary>
+    public event EventHandler<TwoFactorKeyEventArgs>? TwoFactorKeyFound;
+    /// <summary>v0.16 (Task 5): two-step verification is ON (the wizard
+    /// reached its recovery-code screen or its done screen). RecoveryCode
+    /// is null when Microsoft showed no recovery code. Fired once per
+    /// window; the main window saves the recovery code (when present)
+    /// and marks the account 2FA-enabled. FillFinished is NOT raised
+    /// for a 2FA window — the account already exists, there is nothing
+    /// to auto-save.</summary>
+    public event EventHandler<TwoFactorCompletedEventArgs>? TwoFactorCompleted;
     public string AccountEmail => _account.Email;
 
-    public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, ResolvedProxy? proxy = null)
+    public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, ResolvedProxy? proxy = null, bool twoFactorSetup = false)
     {
         InitializeComponent();
         _account = account; _profileDir = profileDir; _fill = fill;
+        _twoFactorMode = twoFactorSetup;
         _proxyArg = proxy?.Arg; _proxyUser = proxy?.User; _proxyPass = proxy?.Pass; _proxyCountry = proxy?.Country;
         _currentUsername = fill?.Username ?? "";
         if (string.IsNullOrEmpty(_currentUsername) && !string.IsNullOrEmpty(fill?.Email))
@@ -222,18 +279,13 @@ public partial class BrowserWindow : Window
     private void UpdateMaximizeGlyph()
     {
         // v0.06: the Max button holds an explicit TextBlock glyph (see
-        // BrowserWindow.xaml) — update ITS text, don't replace the
-        // Content with a bare string.
+        // v0.16 Task 1 — MaxButton content is a drawn Path (see
+        // BrowserWindow.xaml); swap its geometry, never a font glyph.
         try
         {
-            var tb = MaxButton.Content as TextBlock ?? new TextBlock
-            {
-                FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
-                FontSize = 14,
-                Foreground = System.Windows.Media.Brushes.White
-            };
-            tb.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
-            MaxButton.Content = tb;
+            if (MaxButton.Content is not System.Windows.Shapes.Path path) return;
+            path.Data = (System.Windows.Media.Geometry)FindResource(
+                WindowState == WindowState.Maximized ? "GeoRestore" : "GeoMaximize");
         }
         catch { }
     }
@@ -259,14 +311,19 @@ public partial class BrowserWindow : Window
         // Tab chip per the design (.btab): 13px title, inactive #EDF3FC,
         // active white + semibold; close is the MDL2 close glyph.
         var tab = new TabView { View = wv, TitleText = new TextBlock { Text = "Outlook", FontSize = 13, VerticalAlignment = VerticalAlignment.Center } };
+        // v0.16 Task 1 — tab close is a drawn Path (red, like the
+        // HTML .btab .x hover colour), never an MDL2 glyph.
         var closeBtn = new Button
         {
-            Content = "\uE8BB", FontSize = 13, FontFamily = new System.Windows.Media.FontFamily("Segoe MDL2 Assets"),
+            Content = new System.Windows.Shapes.Path
+            {
+                Data = (System.Windows.Media.Geometry)FindResource("GeoClose"),
+                Fill = (System.Windows.Media.Brush)FindResource("RedBrush"),
+                Width = 10, Height = 10, Stretch = System.Windows.Media.Stretch.Uniform,
+                VerticalAlignment = VerticalAlignment.Center
+            },
             Padding = new Thickness(6, 0, 2, 0),
             Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0),
-            // v0.15 (Task 5): tab close is red, like the HTML .btab .x
-            // hover colour — the grey glyph read as a black line icon.
-            Foreground = (System.Windows.Media.Brush)FindResource("RedBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
         closeBtn.Click += (_, _) => CloseTab(tab);
@@ -385,14 +442,47 @@ public partial class BrowserWindow : Window
         }
     }
 
-    // Standard desktop Edge UA (v0.13, Task 4) — pinned 2026-11-28
-    // (Edge 158 stable; frozen ".0.0.0" form, so only the major
-    // matters — bump the major when Edge stable moves on). The string
-    // is exactly what desktop Edge on Windows sends; the WebView2
-    // default was left unset before, so the runtime's version — and
-    // its embedded-browser client-hints brand — leaked through.
-    private const string DesktopEdgeUserAgent =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+    // Standard desktop Edge UA (v0.13, Task 4; v0.16 Task 8: dynamic).
+    // Resolved ONCE per process from the version actually on this PC
+    // (runtime first, installed Edge second, frozen 158 last — see
+    // Services/DesktopUserAgent). Cached: the runtime cannot change
+    // under a running process, and every tab must send the SAME UA.
+    private static string? _resolvedDesktopEdgeUserAgent;
+    private static string _resolvedEdgeVersion = "";
+    private static string _resolvedEdgeUaSource = "";
+
+    // The Edge version the built-in browser claims (e.g. "140.0.3485.66",
+    // or "158.0.0.0" when nothing could be read). The main window logs
+    // it on open + on a block, so the user can see which UA was in
+    // effect — never a guess.
+    public static string EffectiveEdgeVersion
+    {
+        get
+        {
+            ResolveDesktopEdgeUserAgent();
+            return _resolvedEdgeVersion + " (" + _resolvedEdgeUaSource + ")";
+        }
+    }
+
+    private static string ResolveDesktopEdgeUserAgent()
+    {
+        if (_resolvedDesktopEdgeUserAgent != null) return _resolvedDesktopEdgeUserAgent;
+        string? runtime = null, edge = null;
+        try { runtime = Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString(); } catch { }
+        try
+        {
+            var installed = new BrowserService().DetectInstalled()
+                .FirstOrDefault(b => b.Kind.Equals("Edge", StringComparison.OrdinalIgnoreCase));
+            if (installed != null)
+                edge = System.Diagnostics.FileVersionInfo.GetVersionInfo(installed.ExePath).FileVersion;
+        }
+        catch { }
+        var (ua, version, source) = DesktopUserAgent.Resolve(runtime, edge);
+        _resolvedDesktopEdgeUserAgent = ua;
+        _resolvedEdgeVersion = version;
+        _resolvedEdgeUaSource = source;
+        return ua;
+    }
 
     // Pins the desktop Edge UA on an initialized WebView2. No-op when
     // init failed (CoreWebView2 null) and never throws — a UA failure
@@ -404,7 +494,7 @@ public partial class BrowserWindow : Window
         try
         {
             if (wv.CoreWebView2 != null)
-                wv.CoreWebView2.Settings.UserAgent = DesktopEdgeUserAgent;
+                wv.CoreWebView2.Settings.UserAgent = ResolveDesktopEdgeUserAgent();
         }
         catch { }
     }
@@ -628,9 +718,13 @@ public partial class BrowserWindow : Window
     }
 
     // Microsoft hosts only — never inject into any other page.
+    // account.microsoft.com is the two-step-verification wizard host
+    // (v0.16, Task 5) — the 2FA driver only runs there (and on the
+    // sign-in hosts the wizard redirects to).
     private static readonly string[] FillHosts =
     {
-        "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com"
+        "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com",
+        "account.microsoft.com"
     };
 
     // ---------- Fill engine ----------
@@ -649,14 +743,16 @@ public partial class BrowserWindow : Window
             if (autoFillOn)
             {
                 FillStatusLabel.Text = L.T("Bw_FillOn");
-                FillStatusLabel.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D));
-                FillPill.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+                FillStatusLabel.Foreground = PillBrushes.GreenFg;
+                FillPill.Background = PillBrushes.GreenBg;
+                FillPillIcon.Fill = PillBrushes.GreenFg;
             }
             else
             {
                 FillStatusLabel.Text = L.T("Bw_FillOff");
-                FillStatusLabel.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
-                FillPill.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF1, 0xF5, 0xF9));
+                FillStatusLabel.Foreground = PillBrushes.GreyFg;
+                FillPill.Background = PillBrushes.GreyBg;
+                FillPillIcon.Fill = PillBrushes.GreyFg;
             }
             FillPauseBtn.Content = L.T("Bw_Pause");
             return;
@@ -664,12 +760,12 @@ public partial class BrowserWindow : Window
         FillPauseBtn.IsEnabled = true;
         bool paused = _fillPaused || _challengePaused;
         FillStatusLabel.Text = paused ? L.T("Bw_FillPaused") : L.T("Bw_FillOn");
-        FillStatusLabel.Foreground = paused
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x53, 0x09))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x15, 0x80, 0x3D));
-        FillPill.Background = paused
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+        // v0.16 (Task 2): pill colours come from PillBrushes (HTML
+        // palette) — the old code hardcoded Tailwind #DCFCE7/#15803D
+        // here. The lightning icon follows the label colour.
+        FillStatusLabel.Foreground = paused ? PillBrushes.OrangeFg : PillBrushes.GreenFg;
+        FillPill.Background = paused ? PillBrushes.OrangeBg : PillBrushes.GreenBg;
+        FillPillIcon.Fill = paused ? PillBrushes.OrangeFg : PillBrushes.GreenFg;
         FillPauseBtn.Content = paused ? L.T("Bw_Resume") : L.T("Bw_Pause");
     }
 
@@ -735,6 +831,13 @@ public partial class BrowserWindow : Window
             "phone" => L.T("Bw_PhoneBanner"),
             "otp" => L.T("Bw_OtpBanner"),
             "presshold" => L.T("Bw_PressHoldBanner"),
+            // v0.16 (Task 5): the 2FA wizard wants an identity code
+            // first (recovery email/phone) — the user's step.
+            "twofactor-identity" => L.T("Bw_TwoFactorIdentityBanner"),
+            // v0.16 (Task 5): sign-in needed, or the wizard offers no
+            // "Other" / different-authenticator option — the user
+            // decides in the window, the app never guesses a path.
+            "twofactor-help" => L.T("Bw_TwoFactorHelpBanner"),
             _ => L.T("Bw_CaptchaBanner")
         };
         CaptchaBanner.Visibility = Visibility.Visible;
@@ -766,6 +869,11 @@ public partial class BrowserWindow : Window
         CaptchaBanner.Visibility = Visibility.Visible;
         SetFillState();
         SetStatus(L.T("Bw_RecoveryEmailBanner"));
+        // v0.16 (Task 3, F4): the main window must hear about this
+        // pause too — CDP raises FillChallenge for the same step, the
+        // built-in window never did, so its pill stayed Ready while
+        // the user was stuck typing a recovery email.
+        RaiseManualChallenge("recovery");
     }
 
     // v0.14 (Task 4): skip is ON but Microsoft offers no skip control
@@ -780,6 +888,8 @@ public partial class BrowserWindow : Window
         CaptchaBanner.Visibility = Visibility.Visible;
         SetFillState();
         SetStatus(L.T("Bw_RecoverySkipManualBanner"));
+        // v0.16 (Task 3, F4): same as above — kind "recovery".
+        RaiseManualChallenge("recovery");
     }
 
     private void PauseForManualUsername()
@@ -791,6 +901,19 @@ public partial class BrowserWindow : Window
         CaptchaBanner.Visibility = Visibility.Visible;
         SetFillState();
         SetStatus(L.T("Bw_TakenManual"));
+        // v0.16 (Task 3, F4): same as above — kind "taken".
+        RaiseManualChallenge("taken");
+    }
+
+    // Raises FillChallenge for a manual (non-driver) pause, once per
+    // kind: _pausedKind is the guard — these methods are called once
+    // per pause (the tick returns early while _challengePaused), and
+    // the tick's kind-change branch re-raises on a real kind change.
+    private void RaiseManualChallenge(string kind)
+    {
+        if (_pausedKind == kind) return;
+        _pausedKind = kind;
+        try { FillChallenge?.Invoke(this, new FillChallengeEventArgs(kind, _originalEmail)); } catch { }
     }
 
     private void FinishFill()
@@ -800,6 +923,114 @@ public partial class BrowserWindow : Window
         _fillTimer?.Stop();
         SetStatus(L.T("Bw_StepDone"));
         try { FillFinished?.Invoke(this, EventArgs.Empty); } catch { }
+    }
+
+    // v0.16 (Task 5): one tick of the two-step-verification wizard.
+    // The engine reports the page's step; C# owns the decisions:
+    //  - key found -> TwoFactorKeyFound ONCE (the main window saves
+    //    it to Credential Manager immediately — the key is shown once
+    //    only) and keep it here for code generation.
+    //  - verify-code -> a FRESH TOTP from the saved key, only when at
+    //    least 10 s of the 30 s window are left; max 2 attempts, then
+    //    pause for the user. The code is never stored.
+    //  - identity / sign-in / no-Other-option -> PAUSE for the user
+    //    (watch mode: the timer keeps ticking; when the step changes,
+    //    the flow resumes by itself).
+    //  - recovery code / done -> TwoFactorCompleted once, timer stops.
+    //  FillFinished is NEVER raised here — the account already exists,
+    //  there is nothing to auto-save.
+    private async Task RunTwoFactorTickAsync(WebView2 wv)
+    {
+        if (_twoFactorCompleted || _fillPaused) return;
+        if (!await EnsureFillEngineAsync()) return;
+        string raw;
+        try { raw = await wv.CoreWebView2.ExecuteScriptAsync(TwoFactorDriverScript); }
+        catch { return; }
+        string? inner = null;
+        try { inner = JsonSerializer.Deserialize<string>(raw); } catch { }
+        if (inner == null) return;
+        using var doc = JsonDocument.Parse(inner);
+        var root = doc.RootElement;
+        string Step() => root.TryGetProperty("step", out var v) ? v.GetString() ?? "unknown" : "unknown";
+        bool Flag(string n) => root.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+        string Text(string n) => root.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
+        var step = Step();
+        // Watch mode: paused for the user, but the wizard moved on —
+        // resume by itself. 'unknown' is a mid-transition page: stay
+        // paused, do not resume into nothing.
+        if (_challengePaused)
+        {
+            if (step is "identity" or "signin" or "unknown") return;
+            ResumeAutoFill();
+            return;
+        }
+        if (Flag("done")) { CompleteTwoFactor(null); return; }
+        var recoveryCode = Text("recoveryCode");
+        if (!string.IsNullOrEmpty(recoveryCode)) { CompleteTwoFactor(recoveryCode); return; }
+        var key = Text("key");
+        if (!string.IsNullOrEmpty(key) && !_twoFactorKeyReported)
+        {
+            _twoFactorKeyReported = true;
+            _twoFactorKey = key;
+            try { TwoFactorKeyFound?.Invoke(this, new TwoFactorKeyEventArgs(_originalEmail, key)); } catch { }
+            SetStatus(L.T("Bw_TwoFactorKeyFound"));
+            return; // next tick sees the verify-code step
+        }
+        if (Flag("needIdentity")) { PauseForChallenge("twofactor-identity"); return; }
+        if (Flag("needSignIn") || Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
+        if (Flag("needCode"))
+        {
+            // No key, no code — the key step was missed (page reloaded,
+            // wizard restarted). Pause, never invent a key or a code.
+            if (string.IsNullOrEmpty(_twoFactorKey)) { PauseForChallenge("twofactor-help"); return; }
+            // A code that dies in under 10 s may expire mid-submit —
+            // wait for the next window instead of entering a dying code.
+            if (TotpService.SecondsRemaining(DateTimeOffset.UtcNow) < 10) return;
+            if (_twoFactorCodeAttempts >= 2)
+            {
+                PauseForChallenge("twofactor-help");
+                return;
+            }
+            var code = TotpService.GenerateCode(_twoFactorKey);
+            if (string.IsNullOrEmpty(code)) { PauseForChallenge("twofactor-help"); return; }
+            if (await EnterTwoFactorCodeAsync(code))
+            {
+                _twoFactorCodeAttempts++;
+                _twoFactorCodeAt = DateTime.UtcNow;
+                SetStatus(L.T("Bw_TwoFactorCodeEntered"));
+            }
+            return;
+        }
+        // choose-app / qr clicks and mid-transition steps: the engine
+        // already clicked; the next tick sees the new screen.
+        SetStatus(L.T("Bw_TwoFactorStepFmt", step));
+    }
+
+    private void CompleteTwoFactor(string? recoveryCode)
+    {
+        if (_twoFactorCompleted) return;
+        _twoFactorCompleted = true;
+        _fillDone = true;
+        _fillTimer?.Stop();
+        CaptchaBanner.Visibility = Visibility.Collapsed;
+        SetStatus(L.T("Bw_TwoFactorDone"));
+        try { TwoFactorCompleted?.Invoke(this, new TwoFactorCompletedEventArgs(_originalEmail, recoveryCode)); } catch { }
+    }
+
+    private async Task<bool> EnterTwoFactorCodeAsync(string code)
+    {
+        try
+        {
+            var wv = CurrentWebView;
+            if (wv?.CoreWebView2 == null) return false;
+            if (!await EnsureFillEngineAsync()) return false;
+            // The code travels only into the page's own field — never
+            // into a log, never into storage.
+            var script = "try{var E=window.OAMFillEngine;if(!E)false;else E.twoFactorEnterCode('" + code + "');}catch(e){false;}";
+            var raw = await wv.CoreWebView2.ExecuteScriptAsync(script);
+            return raw == "true";
+        }
+        catch { return false; }
     }
 
     private async Task RunFillTickAsync()
@@ -815,6 +1046,10 @@ public partial class BrowserWindow : Window
             if (wv?.CoreWebView2 == null) return;
             var host = new Uri(wv.Source.ToString()).Host.ToLowerInvariant();
             if (!FillHosts.Contains(host)) return;
+
+            // v0.16 (Task 5): 2FA setup window — the wizard driver, not
+            // the signup driver. Same tick, same engine file.
+            if (_twoFactorMode) { await RunTwoFactorTickAsync(wv); return; }
 
             // v0.07: make sure the shared fill engine is injected before
             // the driver runs (once per page). Without it the driver
@@ -865,7 +1100,11 @@ public partial class BrowserWindow : Window
             {
                 if (!string.IsNullOrEmpty(challenge))
                 {
-                    if (challenge != _pausedKind) { _pausedKind = challenge; UpdateChallengeBanner(challenge); }
+                    // v0.16 (Task 3, F4): a kind change mid-pause is a
+                    // NEW challenge for the main window (CDP parity:
+                    // CdpBrowserService re-raises on kind change).
+                    // RaiseManualChallenge sets _pausedKind itself.
+                    if (challenge != _pausedKind) { UpdateChallengeBanner(challenge); RaiseManualChallenge(challenge); }
                     return;
                 }
                 if (_waitingRecoverySkip)
@@ -1176,6 +1415,17 @@ if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-li
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
 return JSON.stringify(R);
 }catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
+
+    // v0.16 (Task 5): thin per-tick driver for the two-step-
+    // verification wizard — one call to E.twoFactorStep(), nothing
+    // else. C# decides what the result means (save the key, generate
+    // the code, pause for the user, finish).
+    private const string TwoFactorDriverScript = @"(function(){try{
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:''};
+if(!E)return JSON.stringify(R);
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+return JSON.stringify(R);
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 
     private async void BackButton_Click(object s, RoutedEventArgs e)
     {

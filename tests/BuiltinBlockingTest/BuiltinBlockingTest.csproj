@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BuiltinBlockingTest</AssemblyName>
+    <Description>Built-in blocking code-path test (v0.16 Task 8). Links the REAL Services/DesktopUserAgent.cs — no copies — so a pass proves the shipped UA logic, not a duplicate of it. Runs on Linux (pure string logic, no WPF / WebView2).</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\DesktopUserAgent.cs" Link="DesktopUserAgent.cs" />
+  </ItemGroup>
+</Project>

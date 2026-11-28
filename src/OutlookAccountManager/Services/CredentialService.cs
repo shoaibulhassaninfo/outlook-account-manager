@@ -5,8 +5,20 @@ using System.Text;
 namespace OutlookAccountManager.Services;
 
 // Passwords live ONLY in Windows Credential Manager (CredWrite /
-// CredRead / CredDelete). They are never written to the database, to
-// logs, or to export files in plain text.
+// CredRead / CredDelete). They are never written to the database or
+// to logs. They reach a plain-text export file ONLY when the user
+// explicitly opts in (v0.16 Task 4 — "Include passwords" checkbox,
+// default CHECKED, plus a Yes/No confirm at export time).
+//
+// v0.16 (Task 5): the SAME store holds the two-step-verification
+// secrets — the TOTP secret KEY and the recovery code — under their
+// own targets, never the database and never the same target as the
+// password:
+//   OutlookAccountManager:2fa:<email>       — TOTP secret key
+//   OutlookAccountManager:recovery:<email>  — wizard recovery code
+// The 6-digit TOTP CODE is never stored anywhere (it changes every
+// 30 seconds — storing it would be useless); only the KEY it is made
+// from is saved, and TotpService generates a fresh code from it.
 public static class CredentialService
 {
     private const string Prefix = "OutlookAccountManager:";
@@ -31,27 +43,39 @@ public static class CredentialService
         public string TargetAlias; public string UserName;
     }
 
-    public static void Save(string email, string password)
+    // Target names (public so tests can assert the shape without
+    // touching Win32 — the actual write/read only runs on Windows).
+    public static string TwoFactorTarget(string email) => Prefix + "2fa:" + email;
+    public static string RecoveryCodeTarget(string email) => Prefix + "recovery:" + email;
+
+    public static void SaveTwoFactorKey(string email, string key) => SaveTarget(TwoFactorTarget(email), email, key);
+    public static string? ReadTwoFactorKey(string email) => ReadTarget(TwoFactorTarget(email));
+    public static void DeleteTwoFactorKey(string email) => DeleteTarget(TwoFactorTarget(email));
+    public static void SaveRecoveryCode(string email, string code) => SaveTarget(RecoveryCodeTarget(email), email, code);
+    public static string? ReadRecoveryCode(string email) => ReadTarget(RecoveryCodeTarget(email));
+    public static void DeleteRecoveryCode(string email) => DeleteTarget(RecoveryCodeTarget(email));
+
+    private static void SaveTarget(string target, string userName, string value)
     {
-        var bytes = Encoding.Unicode.GetBytes(password);
+        var bytes = Encoding.Unicode.GetBytes(value);
         var blob = Marshal.AllocCoTaskMem(bytes.Length);
         Marshal.Copy(bytes, 0, blob, bytes.Length);
         var cred = new CREDENTIAL
         {
-            Type = 1, TargetName = Prefix + email, UserName = email,
+            Type = 1, TargetName = target, UserName = userName,
             CredentialBlobSize = (uint)bytes.Length, CredentialBlob = blob, Persist = 2
         };
         try
         {
             if (!CredWrite(ref cred, 0))
-                throw new InvalidOperationException("Windows Credential Manager could not save the password (error " + Marshal.GetLastWin32Error() + ").");
+                throw new InvalidOperationException("Windows Credential Manager could not save the credential (error " + Marshal.GetLastWin32Error() + ").");
         }
         finally { Marshal.FreeCoTaskMem(blob); Array.Clear(bytes, 0, bytes.Length); }
     }
 
-    public static string? Read(string email)
+    private static string? ReadTarget(string target)
     {
-        if (!CredRead(Prefix + email, 1, 0, out var ptr)) return null;
+        if (!CredRead(target, 1, 0, out var ptr)) return null;
         try
         {
             var cred = Marshal.PtrToStructure<CREDENTIAL>(ptr);
@@ -63,8 +87,11 @@ public static class CredentialService
         finally { CredFree(ptr); }
     }
 
-    public static void Delete(string email)
-    {
-        CredDelete(Prefix + email, 1, 0);
-    }
+    private static void DeleteTarget(string target) => CredDelete(target, 1, 0);
+
+    public static void Save(string email, string password) => SaveTarget(Prefix + email, email, password);
+
+    public static string? Read(string email) => ReadTarget(Prefix + email);
+
+    public static void Delete(string email) => DeleteTarget(Prefix + email);
 }

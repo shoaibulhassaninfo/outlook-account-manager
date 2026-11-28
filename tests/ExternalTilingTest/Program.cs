@@ -1,0 +1,101 @@
+// External-browser tiling test (v0.16 Task 7) — pure parts only.
+//   1. LayoutForCount: the ONE layout — 2 -> 1x2, 3 -> 1x3, 4 -> 2x2,
+//      5 -> 2x3, 6 -> 2x3 (same table the built-in path has used
+//      since 0.08; no second layout system for external browsers).
+//   2. ComputeRects: exact rects for a 1920x1040 work area, 5 rects
+//      inside the area with no overlaps, 1 window = full area minus
+//      margins, count 0 / rows 0 = empty, more windows than cells =
+//      capped at the grid (no rect outside the layout).
+//   3. PickUnclaimed: claimed + pre-batch windows are skipped, the
+//      first free candidate wins, nothing left = IntPtr.Zero, and a
+//      3-window batch with overlapping candidate lists still gets 3
+//      DISTINCT windows (one window per tile, never twice).
+// The Win32 half (EnumWindows wait+retry, SW_RESTORE, SetWindowPos,
+// Toolhelp32 descendants) cannot run on Linux and is covered by
+// scripts/check-external-tiling.ps1 instead. Exit 0 only if every
+// case passes.
+using System.Drawing;
+using OutlookAccountManager.Services;
+
+internal static class Program
+{
+    private static int _failures;
+
+    private static void Check(bool ok, string name)
+    {
+        Console.WriteLine((ok ? "PASS  " : "FAIL  ") + name);
+        if (!ok) _failures++;
+    }
+
+    private static int Main()
+    {
+        // --- 1. LayoutForCount: the one layout table ---
+        Check(TilingMath.LayoutForCount(1) == new TilingMath.Layout(1, 1), "Layout 1 -> 1x1 (single stays full-window)");
+        Check(TilingMath.LayoutForCount(2) == new TilingMath.Layout(1, 2), "Layout 2 -> 1x2");
+        Check(TilingMath.LayoutForCount(3) == new TilingMath.Layout(1, 3), "Layout 3 -> 1x3");
+        Check(TilingMath.LayoutForCount(4) == new TilingMath.Layout(2, 2), "Layout 4 -> 2x2");
+        Check(TilingMath.LayoutForCount(5) == new TilingMath.Layout(2, 3), "Layout 5 -> 2x3");
+        Check(TilingMath.LayoutForCount(6) == new TilingMath.Layout(2, 3), "Layout 6 -> 2x3");
+        Check(TilingMath.LayoutForCount(7) == new TilingMath.Layout(3, 3), "Layout 7 -> 3x3 (grid fallback)");
+        Check(TilingMath.LayoutForCount(12) == new TilingMath.Layout(3, 4), "Layout 12 -> 3x4 (grid fallback)");
+
+        // --- 2. ComputeRects: exact rects on a 1920x1040 work area ---
+        var area = new Rectangle(0, 0, 1920, 1040);
+        var two = TilingMath.ComputeRects(2, 1, 2, 8, 8, 8, area);
+        Check(two.Count == 2, "2 windows -> 2 rects");
+        Check(two[0] == new Rectangle(8, 8, 948, 1024), "2 windows rect 0 = (8,8,948,1024)");
+        Check(two[1] == new Rectangle(964, 8, 948, 1024), "2 windows rect 1 = (964,8,948,1024)");
+
+        var five = TilingMath.ComputeRects(5, 2, 3, 8, 8, 8, area);
+        Check(five.Count == 5, "5 windows -> 5 rects");
+        Check(five[0] == new Rectangle(8, 8, 629, 508), "5 windows rect 0 = (8,8,629,508)");
+        Check(five[4] == new Rectangle(645, 524, 629, 508), "5 windows rect 4 = (645,524,629,508)");
+        var inside = true;
+        foreach (var r in five) if (!area.Contains(r)) inside = false;
+        Check(inside, "5 rects all inside the work area (taskbar-aware, never off-screen)");
+        var overlap = false;
+        for (var i = 0; i < five.Count; i++)
+            for (var j = i + 1; j < five.Count; j++)
+                if (five[i].IntersectsWith(five[j])) overlap = true;
+        Check(!overlap, "5 rects never overlap (one tile per window)");
+
+        var one = TilingMath.ComputeRects(1, 1, 1, 8, 8, 8, area);
+        Check(one.Count == 1 && one[0] == new Rectangle(8, 8, 1904, 1024), "1 window = full work area minus margins");
+        Check(TilingMath.ComputeRects(0, 1, 2, 8, 8, 8, area).Count == 0, "count 0 -> no rects");
+        Check(TilingMath.ComputeRects(3, 0, 3, 8, 8, 8, area).Count == 0, "rows 0 -> no rects");
+        var capped = TilingMath.ComputeRects(7, 2, 3, 8, 8, 8, area);
+        Check(capped.Count == 6, "7 windows in a 2x3 grid -> capped at 6 rects (no rect outside the layout)");
+
+        // --- 3. PickUnclaimed: one window per tile, never twice ---
+        var a = new IntPtr(0xA);
+        var b = new IntPtr(0xB);
+        var c = new IntPtr(0xC);
+        var claimed = new HashSet<IntPtr> { a };
+        var knownBefore = new HashSet<IntPtr> { b };
+        Check(TilingMath.PickUnclaimed(new[] { a, b, c }, claimed, knownBefore) == c, "Pick skips claimed + pre-batch, takes first free");
+        Check(TilingMath.PickUnclaimed(new[] { a, c }, claimed, null) == c, "Pick with no snapshot skips claimed only");
+        Check(TilingMath.PickUnclaimed(new[] { a, b }, claimed, knownBefore) == IntPtr.Zero, "Pick returns Zero when nothing is left");
+        Check(TilingMath.PickUnclaimed(Array.Empty<IntPtr>(), claimed, knownBefore) == IntPtr.Zero, "Pick on empty candidates = Zero");
+        Check(TilingMath.PickUnclaimed(new[] { IntPtr.Zero, c }, claimed, knownBefore) == c, "Pick skips a Zero handle");
+        Check(TilingMath.PickUnclaimed(new[] { b, c }, new HashSet<IntPtr>(), knownBefore) == c, "Pick skips a pre-batch window even when unclaimed");
+
+        // Batch simulation: 3 launches, overlapping candidate lists
+        // (two launches share one process, e.g. Firefox remoting) —
+        // each still gets its OWN distinct window.
+        var w1 = new IntPtr(0x101);
+        var w2 = new IntPtr(0x102);
+        var w3 = new IntPtr(0x103);
+        var batchClaimed = new HashSet<IntPtr>();
+        var p1 = TilingMath.PickUnclaimed(new[] { w1, w2 }, batchClaimed, null);
+        batchClaimed.Add(p1);
+        var p2 = TilingMath.PickUnclaimed(new[] { w1, w2, w3 }, batchClaimed, null);
+        batchClaimed.Add(p2);
+        var p3 = TilingMath.PickUnclaimed(new[] { w1, w2, w3 }, batchClaimed, null);
+        batchClaimed.Add(p3);
+        Check(p1 == w1 && p2 == w2 && p3 == w3, "Batch of 3 with overlapping candidates -> 3 distinct windows");
+        Check(batchClaimed.Count == 3, "Batch claimed set holds 3 distinct handles");
+
+        Console.WriteLine(_failures == 0 ? "ExternalTilingTest: ALL PASS" : $"ExternalTilingTest: {_failures} FAILURE(S)");
+        return _failures == 0 ? 0 : 1;
+    }
+}

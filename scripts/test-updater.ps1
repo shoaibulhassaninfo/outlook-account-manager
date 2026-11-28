@@ -1,7 +1,7 @@
 # Updater end-to-end smoke test (v0.15 Task 11, local-first gate).
 # Runs the REAL UpdateService code (linked into tests/UpdaterSmoke)
 # against the LIVE GitHub release — no WPF app, so it runs on Linux:
-#   1. check, direct, live GitHub API (latest 0.14, no update for 0.15)
+#   1. check, direct, live GitHub API (latest 0.15, no update for 0.16)
 #   2. check via the environment egress proxy (auth REQUIRED — a proxy
 #      without WebProxy.Credentials would 407)
 #   3. check via a DEAD proxy (127.0.0.1:9) — must fall back direct

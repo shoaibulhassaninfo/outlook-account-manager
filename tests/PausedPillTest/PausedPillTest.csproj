@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PausedPillTest</AssemblyName>
+    <Description>Paused-pill state-machine test (v0.16 Task 3). Links the REAL VerificationService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. The real L needs WPF (Application.Current), so a stub L in namespace OutlookAccountManager.Services returns the key — StatusText assertions check the KEY, i.e. that the service asks for the right string.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\VerificationService.cs" Link="VerificationService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Models\Models.cs" Link="Models.cs" />
+  </ItemGroup>
+</Project>

@@ -14,7 +14,7 @@
           <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
         <Border x:Name="IconBorder" Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Margin="0,2,0,0">
-          <TextBlock x:Name="IconText" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          <Grid HorizontalAlignment="Center" VerticalAlignment="Center"><Path x:Name="IconPath" Width="24" Height="24" Stretch="Uniform"/><TextBlock x:Name="IconText" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/></Grid>
         </Border>
         <StackPanel Grid.Column="1" Margin="12,0,0,0">
           <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap"/>

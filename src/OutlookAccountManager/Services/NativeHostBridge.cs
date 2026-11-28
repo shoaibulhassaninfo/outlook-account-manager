@@ -63,6 +63,12 @@ public static class NativeHostBridge
     // auto-saves the matching single / bulk account into the Manager.
     public static string CompletedPath => Path.Combine(PendingDir, "completed-creation.json");
 
+    // v0.16 (Task 3, F5): the extension reports a PAUSE for a challenge
+    // here (same pattern as blocked/completed). The native host writes
+    // it on "fillChallenge"; the app polls it on the 2-second resource
+    // timer and shows Paused for that kind (StateForKind mapping).
+    public static string ChallengePath => Path.Combine(PendingDir, "challenge.json");
+
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
         Path.Combine(AppContext.BaseDirectory, "extension");
@@ -171,6 +177,30 @@ public static class NativeHostBridge
             string text = GetString(doc.RootElement, "text");
             if (string.IsNullOrWhiteSpace(text)) return null;
             return (originalEmail, text);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // If the extension reported a pause for a challenge, returns it (and
+    // deletes the file so it is only consumed once). Else null. The kind
+    // is the fill-engine kind ("captcha"/"phone"/"otp"/"recovery"/
+    // "presshold"/"taken") — the caller maps it via
+    // VerificationService.StateForKind.
+    public static (string OriginalEmail, string Kind)? TryTakeChallenge()
+    {
+        try
+        {
+            if (!File.Exists(ChallengePath)) return null;
+            string json = File.ReadAllText(ChallengePath);
+            try { File.Delete(ChallengePath); } catch { /* best effort */ }
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            string kind = GetString(doc.RootElement, "kind");
+            if (string.IsNullOrWhiteSpace(originalEmail)) return null;
+            return (originalEmail, kind);
         }
         catch
         {

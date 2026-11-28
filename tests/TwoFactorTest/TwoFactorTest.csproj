@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TwoFactorTest</AssemblyName>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <Description>Two-factor setup test (v0.16 Task 5). Links the REAL TotpService.cs + CredentialService.cs + VerificationService.cs + ExportService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on Linux: TOTP vectors, target names, pause states and the export writers are pure. The Credential Manager round-trip runs only on Windows (advapi32); on Linux it reports SKIP. The WPF entry points and the live Microsoft wizard stay PC-only and are covered by scripts/check-two-factor.ps1 instead.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\TotpService.cs" Link="TotpService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Services\CredentialService.cs" Link="CredentialService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Services\VerificationService.cs" Link="VerificationService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Services\ExportService.cs" Link="ExportService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Models\Models.cs" Link="Models.cs" />
+  </ItemGroup>
+</Project>

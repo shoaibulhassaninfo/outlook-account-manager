@@ -1,0 +1,221 @@
+'use strict';
+// Node test for the 2FA wizard functions in extension/fill-engine.js
+// (v0.16 Task 5). Same DOM-stub pattern as scripts/test-dob-fill.js:
+// the engine is loaded in Node with a hand-rolled fake DOM, then the
+// 2FA functions are driven against fake Microsoft wizard screens.
+// Run: node scripts/test-two-factor-engine.js   (exit 0 = all pass)
+const path = require('path');
+
+let pass = 0, fail = 0;
+function check(cond, label) {
+  if (cond) { pass++; console.log('PASS ' + label); }
+  else { fail++; console.log('FAIL ' + label); }
+}
+
+// ---------- fake DOM ----------
+const ALL = [];
+let BODY_TEXT = '';
+function matchOne(el, sel) {
+  if (!el || typeof sel !== 'string') return false;
+  let s = sel.trim().replace(/\s+/g, ' ');
+  if (s === '*') return true;
+  // Leading tag name (span, div, code, input, button, h1, ...).
+  const tagM = s.match(/^([a-zA-Z][a-zA-Z0-9]*)/);
+  if (tagM) {
+    if (el.tagName !== tagM[1].toUpperCase()) return false;
+    s = s.slice(tagM[1].length);
+  }
+  if (!s) return true;
+  if (s.startsWith('#')) return el.id === s.slice(1);
+  if (s.startsWith('.')) return (el.className || '').split(' ').includes(s.slice(1));
+  const attrRe = /^\[([^\]=\*\s]+)(?:(\*?=)"?([^"\]]*)"?)?\s*(i)?\]$/;
+  const m = s.match(attrRe);
+  if (m) {
+    const attr = m[1];
+    if (m[2] === undefined) return el.getAttribute(attr) != null;
+    const val = (el.getAttribute(attr) || '').toString();
+    const want = m[4] ? m[3].toLowerCase() : m[3];
+    const got = m[4] ? val.toLowerCase() : val;
+    return m[2] === '=' ? got === want : got.includes(want);
+  }
+  return false;
+}
+function matchAll(sel) {
+  const parts = sel.split(',').map((x) => x.trim());
+  return ALL.filter((el) => parts.some((p) => matchOne(el, p)));
+}
+function makeEl(tag, text, attrs) {
+  const el = {
+    tagName: tag.toUpperCase(),
+    textContent: text || '',
+    innerText: text || '',
+    value: (attrs && attrs.value) || '',
+    disabled: false,
+    clicked: false,
+    children: [],
+    parentElement: null,
+    getBoundingClientRect() { return { width: 120, height: 24 }; },
+    getAttribute(name) { return this._attrs[name] || null; },
+    setAttribute(name, v) { this._attrs[name] = v; },
+    focus() {},
+    click() { this.clicked = true; },
+    dispatchEvent() { return true; },
+    closest() { return null; },
+    querySelectorAll(sel) { return matchAll(sel).filter((x) => x !== this); },
+    appendChild(child) { this.children.push(child); child.parentElement = this; return child; },
+    _attrs: {},
+  };
+  if (attrs) {
+    for (const k of Object.keys(attrs)) {
+      if (k === 'value') continue;
+      el._attrs[k] = attrs[k];
+      if (k === 'id') el.id = attrs[k];
+      if (k === 'class') el.className = attrs[k];
+    }
+  }
+  ALL.push(el);
+  return el;
+}
+function resetDom(hostname) {
+  ALL.length = 0;
+  BODY_TEXT = '';
+  global.window.location = { hostname: hostname || 'account.microsoft.com', pathname: '/security' };
+  global.document.body.innerText = '';
+}
+global.window = {
+  location: { hostname: 'account.microsoft.com', pathname: '/security' },
+  getComputedStyle() { return { display: 'block', visibility: 'visible' }; },
+  HTMLInputElement: { prototype: {} },
+  HTMLTextAreaElement: { prototype: {} },
+  HTMLSelectElement: { prototype: {} },
+};
+global.document = {
+  querySelectorAll(sel) { return matchAll(sel); },
+  querySelector(sel) { const r = matchAll(sel); return r[0] || null; },
+  body: {
+    get innerText() { return BODY_TEXT; },
+    set innerText(v) { BODY_TEXT = v; },
+  },
+};
+global.Event = class Event { constructor(type, opts) { this.type = type; this.bubbles = !!(opts && opts.bubbles); } };
+global.window.window = global.window;
+global.window.document = global.document;
+
+const E = require(path.join(__dirname, '..', 'extension', 'fill-engine.js'));
+
+function heading(text) { makeEl('h1', text); }
+function bodyText(t) { BODY_TEXT = t; }
+function btn(text, attrs) { return makeEl('button', text, attrs); }
+function link(text, attrs) { return makeEl('a', text, attrs); }
+function div(text, attrs) { return makeEl('div', text, attrs); }
+function input(attrs) { return makeEl('input', '', attrs); }
+
+// ---------- cases ----------
+
+// 1. Choose-app step: "Other" is clicked.
+resetDom(); heading('How can Microsoft verify your identity');
+bodyText('How can Microsoft verify your identity');
+btn('An app'); const other = btn('Other');
+let r = E.twoFactorStep();
+check(r.step === 'choose-app' && r.action === 'clickedOther' && other.clicked, 'choose-app: "Other" clicked');
+
+// 2. Choose-app step: new wizard variant "I want to use a different authenticator app".
+resetDom(); heading('Set up an authenticator app');
+bodyText('How can Microsoft verify your identity');
+const diff = btn('I want to use a different authenticator app');
+r = E.twoFactorStep();
+check(r.step === 'choose-app' && r.action === 'clickedOther' && diff.clicked, 'choose-app: "different authenticator app" clicked');
+
+// 3. Choose-app step WITHOUT "Other": pause, never click Authenticator.
+resetDom(); heading('How can Microsoft verify your identity');
+bodyText('How can Microsoft verify your identity');
+btn('An app'); btn('Android'); btn('iPhone'); const getIt = btn('Get it now');
+r = E.twoFactorStep();
+check(r.step === 'choose-app' && r.needOther === true && !getIt.clicked && ALL.every((e) => !e.clicked),
+  'choose-app without Other: needOther, nothing clicked (no Get it now)');
+
+// 4. QR step: "Can't scan the QR code?" clicked.
+resetDom(); heading('Scan the QR code');
+bodyText('Scan the QR code with your authenticator app');
+const cant = link("Can't scan the QR code?");
+r = E.twoFactorStep();
+check(r.step === 'qr' && r.action === 'clickedCantScan' && cant.clicked, 'qr: "Can\'t scan the QR code?" clicked');
+
+// 5. QR step variant: "I can't scan the code".
+resetDom(); heading('Scan the QR code'); bodyText('Scan the QR code');
+const cant2 = link("I can't scan the code");
+r = E.twoFactorStep();
+check(r.step === 'qr' && cant2.clicked, 'qr: "I can\'t scan the code" clicked');
+
+// 6. QR step variant: "I do not see a key".
+resetDom(); heading('Scan the QR code'); bodyText('Scan the QR code');
+const cant3 = link('I do not see a key');
+r = E.twoFactorStep();
+check(r.step === 'qr' && cant3.clicked, 'qr: "I do not see a key" clicked');
+
+// 7. Key reveal: spaced secret read, normalised.
+resetDom(); heading('Set up your authenticator app');
+bodyText('Enter the secret key manually if you cannot scan the code');
+div('ABCD EFGH IJKL MNOP');
+check(E.twoFactorReadKey() === 'ABCDEFGHIJKLMNOP', 'key: spaced secret read as ABCDEFGHIJKLMNOP');
+r = E.twoFactorStep();
+check(r.step === 'key' && r.key === 'ABCDEFGHIJKLMNOP', 'key: step key with key returned');
+
+// 8. Key reveal: dashed spelling normalised the same way.
+resetDom(); heading('Set up your authenticator app');
+bodyText('Enter the secret key manually');
+div('ABCD-EFGH-IJKL-MNOP');
+check(E.twoFactorReadKey() === 'ABCDEFGHIJKLMNOP', 'key: dashed secret normalised');
+
+// 9. Key guard: a long text blob is NOT taken as the key.
+resetDom(); heading('Set up your authenticator app');
+bodyText('Enter the secret key manually');
+div('Some long help text that happens to mention ABCD EFGH IJKL MNOP inside a paragraph of more than eighty characters of filler words and more filler here.');
+check(E.twoFactorReadKey() === '', 'key: long blob ignored (short-element guard)');
+
+// 10. Verify-code step: code filled, Next clicked.
+resetDom(); heading('Enter the code');
+bodyText('Enter the code from your authenticator app');
+const codeIn = input({ name: 'verificationCode', inputmode: 'numeric' });
+const next = btn('Next');
+r = E.twoFactorStep();
+check(r.step === 'verify-code' && r.needCode === true, 'verify-code: step detected, needCode');
+const ok = E.twoFactorEnterCode('123456');
+check(ok === true && codeIn.value === '123456' && next.clicked, 'verify-code: 123456 filled and Next clicked');
+
+// 11. Verify-code: wrong format refused.
+resetDom(); heading('Enter the code'); bodyText('Enter the code from your authenticator app');
+const codeIn2 = input({ name: 'verificationCode', inputmode: 'numeric' });
+check(E.twoFactorEnterCode('123') === false && codeIn2.value === '', 'verify-code: 3-digit code refused, field untouched');
+check(E.twoFactorEnterCode('abcdef') === false, 'verify-code: non-digit code refused');
+
+// 12. Recovery code step: dashed code read.
+resetDom(); heading('Save your recovery code');
+bodyText('Save your recovery code somewhere safe');
+div('ABCDE-FGHIJ-KLMNO-PQRST-UVWXY');
+check(E.twoFactorReadRecoveryCode() === 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY', 'recovery: dashed code read');
+r = E.twoFactorStep();
+check(r.step === 'recovery' && r.recoveryCode === 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY', 'recovery: step recovery with code');
+
+// 13. Done step.
+resetDom(); heading('Two-step verification is on');
+bodyText('Two-step verification is on for your account');
+r = E.twoFactorStep();
+check(r.step === 'done' && r.done === true, 'done: wizard complete detected');
+
+// 14. Identity-verify step: pause, never auto-filled.
+resetDom(); heading('Verify your identity');
+bodyText('We sent a code to your email');
+input({ name: 'code', inputmode: 'numeric' });
+r = E.twoFactorStep();
+check(r.step === 'identity' && r.needIdentity === true, 'identity: step detected, needIdentity (pause)');
+
+// 15. Sign-in step (built-in window not signed in): pause for sign-in.
+resetDom('login.live.com'); heading('Sign in');
+bodyText('Sign in to continue');
+input({ type: 'password', name: 'passwd' });
+r = E.twoFactorStep();
+check(r.step === 'signin' && r.needSignIn === true, 'signin: login.live.com reports needSignIn');
+
+console.log(`\nTwoFactorEngineTest: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

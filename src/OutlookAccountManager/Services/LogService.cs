@@ -102,9 +102,22 @@ public sealed class LogService
         return s;
     }
 
+    // v0.16 (Task 2): the level is decided HERE, once, from the EXACT
+    // category — never by substring matching on the category text.
+    // The old derivation ("Started" contains... -> Success) painted
+    // plain progress green. Only the categories below are verdicts;
+    // everything else is Info, including every "... Started" line.
+    public static LogLevel ClassifyLevel(string category) => category switch
+    {
+        "Error Occurred" or "Login Failed" or "Account Creation Blocked" => LogLevel.Error,
+        "Login Successful" or "Account Creation Completed" or "Export Completed" => LogLevel.Success,
+        "Verification Required" => LogLevel.Warning,
+        _ => LogLevel.Info
+    };
+
     public void Log(string category, string message)
     {
-        var entry = new LogEntry { Time = DateTime.Now, Category = category, Message = Scrub(message) };
+        var entry = new LogEntry { Time = DateTime.Now, Category = category, Message = Scrub(message), LevelValue = ClassifyLevel(category) };
         // v0.15 (Task 6): the ONLY Entries mutation in Log — marshalled
         // to the UI thread. Background callers (updater download /
         // proxy fallback / hash lines, all on a thread-pool thread after

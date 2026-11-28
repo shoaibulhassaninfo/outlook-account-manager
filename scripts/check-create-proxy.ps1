@@ -51,7 +51,7 @@ if ($Negative) {
 # 1. Create plumbing passes the proxy end to end.
 if ($mw -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, entry\.IpMode, resolvedProxy, proxyResolved, false(, isBulk: true, bulkEntry: entry)?\)') { $errors += "MainWindow: StartBulkEntry does not forward the pre-resolved proxy (resolvedProxy/proxyResolved) to StartSignupAsync" }
 if ($mw -notmatch '(?s)StartSignupAsync\(BrowserFillData fill.*?OpenAccountAsync\(temp, BrowserService\.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure\)') { $errors += "MainWindow: StartSignupAsync does not forward resolvedProxy/proxyResolved to OpenAccountAsync" }
-if ($mw -notmatch 'new BrowserWindow\(a, _browsers\.ProfileDirFor\(a\), url, fill, proxy\)') { $errors += "MainWindow: OpenAccountAsync BuiltIn branch does not pass the resolved proxy to BrowserWindow" }
+if ($mw -notmatch 'new BrowserWindow\(a, _browsers\.ProfileDirFor\(a\), url, fill, proxy(, twoFactorSetup)?\)') { $errors += "MainWindow: OpenAccountAsync BuiltIn branch does not pass the resolved proxy to BrowserWindow" }
 if ($mw -notmatch 'GetWorkingFreeProxiesAsync\(country, freeEntries\.Count\)') { $errors += "MainWindow: bulk batch does not pre-resolve one working free proxy per Free entry" }
 if ($mw -notmatch '(?s)foreach \(var entry in batch\).*?ResolveProxyArgAsync\(entry\.IpMode\)') { $errors += "MainWindow: bulk batch does not resolve a proxy per non-Free entry (per-account override)" }
 

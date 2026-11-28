@@ -15,8 +15,10 @@
 //   for real, including the dead-proxy -> direct fallback.
 // NOTE (by design, not a bug): the check fetches SHA256SUMS only when
 // an update IS available (Available=true). On this box AppVersion is
-// 0.15 and the latest release is 0.14, so no hash is fetched — the
+// 0.16 and the latest release is 0.15, so no hash is fetched — the
 // download tests then use the verified 0.14 fallback hash below.
+// (Per-release note: the "latest is ..." expectations below pin the
+// LIVE latest release — bump them every version, like VERSION.)
 // Exit code 0 = every test passed (skips do not fail), 1 = any failure.
 using System;
 using System.Collections.Generic;
@@ -98,9 +100,9 @@ if (hasEnvProxy)
     {
         checkInfo = await svc.CheckForUpdateAsync(envProxyArg, envProxyUser, envProxyPass);
         envCheckOk = true;
-        Check(checkInfo.LatestVersion == "0.14", "check/env-proxy: latest is 0.14", "got " + checkInfo.LatestVersion);
-        Check(!checkInfo.Available, "check/env-proxy: no update for 0.15", "Available=" + checkInfo.Available);
-        Check(checkInfo.DownloadUrl != null && checkInfo.DownloadUrl.EndsWith("OutlookAccountManager-Setup-0.14.exe", StringComparison.OrdinalIgnoreCase),
+        Check(checkInfo.LatestVersion == "0.15", "check/env-proxy: latest is 0.15", "got " + checkInfo.LatestVersion);
+        Check(!checkInfo.Available, "check/env-proxy: no update for 0.16", "Available=" + checkInfo.Available);
+        Check(checkInfo.DownloadUrl != null && checkInfo.DownloadUrl.EndsWith("OutlookAccountManager-Setup-0.15.exe", StringComparison.OrdinalIgnoreCase),
             "check/env-proxy: installer URL found", checkInfo.DownloadUrl ?? "null");
         // Hash is fetched only when an update is available (by design):
         // here Available=false, so no hash is expected.
@@ -121,9 +123,9 @@ if (directBlocked) Console.WriteLine("NOTE: direct egress is blocked here (probe
 try
 {
     checkInfo = await svc.CheckForUpdateAsync();
-    Check(checkInfo.LatestVersion == "0.14", "check/direct: latest is 0.14", "got " + checkInfo.LatestVersion);
-    Check(!checkInfo.Available, "check/direct: no update for 0.15", "Available=" + checkInfo.Available);
-    Check(checkInfo.DownloadUrl != null && checkInfo.DownloadUrl.EndsWith("OutlookAccountManager-Setup-0.14.exe", StringComparison.OrdinalIgnoreCase),
+    Check(checkInfo.LatestVersion == "0.15", "check/direct: latest is 0.15", "got " + checkInfo.LatestVersion);
+    Check(!checkInfo.Available, "check/direct: no update for 0.16", "Available=" + checkInfo.Available);
+    Check(checkInfo.DownloadUrl != null && checkInfo.DownloadUrl.EndsWith("OutlookAccountManager-Setup-0.15.exe", StringComparison.OrdinalIgnoreCase),
         "check/direct: installer URL found", checkInfo.DownloadUrl ?? "null");
     Check(!checkInfo.Available ? checkInfo.Sha256 == null : (checkInfo.Sha256?.Length == 64),
         "check/direct: hash fetched only when an update is available", "Available=" + checkInfo.Available + " Sha256=" + (checkInfo.Sha256 ?? "null"));
@@ -150,7 +152,7 @@ else if (checkInfo != null)
 try
 {
     var info = await svc.CheckForUpdateAsync("http://127.0.0.1:9");
-    Check(info.LatestVersion == "0.14", "check/dead-proxy: falls back direct", "got " + info.LatestVersion);
+    Check(info.LatestVersion == "0.15", "check/dead-proxy: falls back direct", "got " + info.LatestVersion);
 }
 catch (Exception ex)
 {

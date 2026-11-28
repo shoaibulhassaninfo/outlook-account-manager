@@ -99,6 +99,14 @@
 // returns a safe default. It has no dependencies and no DOM access at
 // load time, so it can also be loaded in Node for unit tests
 // (makeVariant / dottedUsernameBase / sanitizeUsername / countryDisplay are pure).
+// v0.16 (Task 5): two-step-verification setup — the wizard on
+// account.microsoft.com/security is driven by the new twoFactor*
+// functions (page-detected, "Other" / "different authenticator app"
+// branch only; Microsoft Authenticator branch never clicked; the
+// manual secret KEY is read once and saved in Credential Manager;
+// the 6-digit code is generated in C# and auto-entered; identity
+// steps pause for the user). See Services/TotpService.cs.
+//
 (function () {
   'use strict';
 
@@ -1187,6 +1195,250 @@
     return false;
   }
 
+  // ---------- two-step verification setup (v0.16, Task 5) ----------
+  // Drives Microsoft's two-step-verification wizard on
+  // account.microsoft.com/security — page-detected at every step,
+  // never a fixed order (Microsoft reorders/renames these screens).
+  //
+  // THE PATH: "An app" -> "Other" / "I want to use a different
+  // authenticator app" — the generic-TOTP branch that shows a QR +
+  // a manual secret key. The Microsoft Authenticator branch
+  // (Windows Phone / Android / iPhone / "Get it now") is NEVER
+  // clicked: no function below looks for those labels at all, and
+  // when the "Other" option is missing the driver reports
+  // needOtherMissing and stops instead of guessing.
+  //
+  // KEY, NOT CODE: the manual key is read ONCE from the page (it is
+  // shown only during setup, never again) and handed to C#, which
+  // saves it in Windows Credential Manager. The 6-digit code is
+  // generated in C# (TotpService, pure C# RFC 6238) and entered here
+  // by twoFactorEnterCode — this file never generates or stores a
+  // code. Identity-verify steps (code to recovery email/phone) are
+  // THE USER'S: the driver reports needIdentity and waits.
+  var TWOFACTOR_OTHER_RE = /i want to use a different authenticator app|set up a different authenticator app|different authenticator app/i;
+  var TWOFACTOR_OTHER_EXACT = /^other$/i;
+  var TWOFACTOR_CANTSCAN_RE = /can.?t scan (the )?(qr )?code|i can.?t scan|enter (the )?code manually|enter the secret key manually|i do not see a key/i;
+  var TWOFACTOR_KEY_RE = /[A-Z2-7]{4}(?:[ \-]?[A-Z2-7]{4}){3,}/;
+  var TWOFACTOR_RECOVERY_RE = /[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,}/;
+
+  function twoFactorOptionText(el) {
+    try {
+      var t = ((el.textContent || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || '')).trim();
+      return t.replace(/\s+/g, ' ');
+    } catch (e) { return ''; }
+  }
+
+  // The "Other" / "different authenticator app" choice on the
+  // "how can Microsoft verify your identity" step. A bare "Other"
+  // only counts on that step (heading names the verify method) —
+  // anywhere else it could be any list's "Other".
+  function findTwoFactorOtherOption() {
+    try {
+      var h = pageHeading();
+      var onChoiceStep = /how (can|should|do you want)|verify your identity|choose (a|how)|ways to (verify|sign in)/i.test(h)
+        || /how can microsoft verify your identity/i.test(document.body ? (document.body.innerText || '') : '');
+      var els = document.querySelectorAll('button, [role="button"], [role="radio"], [role="option"], label, a');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = twoFactorOptionText(el);
+        if (!t || t.length > 120) continue;
+        if (TWOFACTOR_OTHER_RE.test(t)) return el;
+        if (onChoiceStep && TWOFACTOR_OTHER_EXACT.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // The link under the QR that reveals the manual secret key.
+  // All wording variants Microsoft has used (see two-factor-plan.md
+  // §J) — the option is clicked, the KEY text is read after.
+  function findTwoFactorCantScan() {
+    try {
+      var els = document.querySelectorAll('a, button, [role="button"], [role="link"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = twoFactorOptionText(el);
+        if (!t || t.length > 120) continue;
+        if (TWOFACTOR_CANTSCAN_RE.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // The 6-digit authenticator-code input on the verify step.
+  function findTwoFactorCodeInput() {
+    try {
+      return firstVisible([
+        'input[name*="verification" i]', 'input[name*="otp" i]',
+        'input[name*="code" i]', 'input[inputmode="numeric"]',
+        'input[autocomplete="one-time-code"]', 'input[maxlength="6"]'
+      ]);
+    } catch (e) { return null; }
+  }
+
+  // Reads the manual secret key from the page (after the "Can't scan"
+  // option was clicked). Only short elements are scanned, so a long
+  // page blob can never match; the page must also mention the key
+  // ("secret"/"manual"/"key") so a random Base32-looking token on an
+  // unrelated page is never taken for the secret. Returns '' when the
+  // key is not visible (yet).
+  function twoFactorReadKey() {
+    try {
+      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      if (!/secret|manual setup|enter (the )?code/i.test(bodyText)) return '';
+      var els = document.querySelectorAll('div, span, p, td, code, strong, b, li');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '').trim();
+        if (!t || t.length > 80) continue;
+        var m = t.match(TWOFACTOR_KEY_RE);
+        if (m) return m[0].replace(/[\- ]/g, '');
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  // Reads the wizard's recovery code from the final screen (a
+  // dash-grouped code, e.g. XXXXX-XXXXX-XXXXX). '' when not shown.
+  function twoFactorReadRecoveryCode() {
+    try {
+      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      if (!/recovery code/i.test(bodyText)) return '';
+      var els = document.querySelectorAll('div, span, p, td, code, strong, b');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '').trim();
+        if (!t || t.length > 120) continue;
+        var m = t.match(TWOFACTOR_RECOVERY_RE);
+        if (m) return m[0];
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  // Enters the C#-generated 6-digit code and clicks Next / Verify.
+  // The code arrives as an argument — this file never makes one.
+  function twoFactorEnterCode(code) {
+    try {
+      if (!code || !/^\d{6}$/.test(String(code))) return false;
+      var input = findTwoFactorCodeInput();
+      if (!input) return false;
+      if (!input.value) fillField(input, String(code));
+      if (!input.value) return false;
+      var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
+      if (btn && !btn.disabled) { btn.click(); return true; }
+      var buttons = document.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) {
+        var b = buttons[i];
+        if (isVisible(b) && !b.disabled && /^(next|verify|continue)$/i.test((b.textContent || '').trim())) { b.click(); return true; }
+      }
+      return true; // filled; no Next button visible (yet) — next tick retries the click
+    } catch (e) { return false; }
+  }
+
+  // Is this the "how can Microsoft verify your identity" screen
+  // (pick an app / pick a method)? Used by detectTwoFactorStep so a
+  // choice screen without the "Other" option still reports
+  // 'choose-app' ( -> needOther) instead of 'identity'. The identity-
+  // verify screen ALSO says "verify your identity" — it is told apart
+  // by its code input / "code sent" text, which a choice screen
+  // never has.
+  function isTwoFactorChoiceStep() {
+    try {
+      var h = pageHeading();
+      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      var choiceHeading = /how (can|should|do you want)|choose (a|how)|ways to (verify|sign in)/i.test(h)
+        || /how can microsoft verify your identity/i.test(bodyText);
+      if (!choiceHeading) return false;
+      if (findTwoFactorCodeInput()) return false;
+      if (/code (was )?sent|we sent a code|enter the code/i.test(h + ' ' + bodyText)) return false;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // Which 2FA wizard screen is showing — detected from the PAGE.
+  // Steps: signin | identity | choose-app | qr | key | verify-code |
+  // recovery | done | unknown. 'done' is conservative: only a page
+  // that actually says two-step verification is ON counts.
+  function detectTwoFactorStep() {
+    try {
+      var host = window.location.hostname || '';
+      var h = pageHeading();
+      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      if (/two-step verification (is on|turned on|is turned on|enabled)|your account is more secure/i.test(h)
+        || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText)) return 'done';
+      if (/recovery code/i.test(h) || (/recovery code/i.test(bodyText) && /save|write (it |this )down|print/i.test(bodyText))) return 'recovery';
+      if (twoFactorReadKey()) return 'key';
+      var codeInput = findTwoFactorCodeInput();
+      if (codeInput && /authenticator|verification code|enter (the )?code|six-digit/i.test(h + ' ' + bodyText)) return 'verify-code';
+      if (findTwoFactorCantScan()) return 'qr';
+      // The app-choice step itself — even when the "Other" option is
+      // MISSING. twoFactorStep() then reports needOther (stop, do not
+      // guess the Authenticator path) instead of falling through to
+      // 'identity', which would show the wrong guidance (no identity
+      // code is involved on this screen at all).
+      if (findTwoFactorOtherOption() || isTwoFactorChoiceStep()) return 'choose-app';
+      if (/verify your identity/i.test(h) || (/verify your identity/i.test(bodyText) && codeInput)) return 'identity';
+      if (/enter the code|code (was )?sent|we sent a code|check your (email|phone)/i.test(h + ' ' + bodyText) && codeInput) return 'identity';
+      if (host === 'login.live.com' || host === 'login.microsoftonline.com' || findPassword()) return 'signin';
+      return 'unknown';
+    } catch (e) { return 'unknown'; }
+  }
+
+  // One driver step for the 2FA wizard. Returns an object the C#
+  // driver acts on:
+  //   {step, needIdentity} — wizard wants an identity code first
+  //     (recovery email/phone): THE USER'S step, wait for him.
+  //   {step, needSignIn} — not signed in yet: user signs in, watch.
+  //   {step, action:'clickedOther'|'clickedCantScan', waiting:true}
+  //     — clicked, next tick sees the new screen.
+  //   {step, needOther:true} — no "Other"/different-authenticator
+  //     option on this page: STOP, do not guess the Authenticator path.
+  //   {step, key} — the manual secret key (save it NOW: Microsoft
+  //     shows it only once).
+  //   {step, needCode:true} — C# generates the TOTP code from the
+  //     saved key and calls twoFactorEnterCode.
+  //   {step, recoveryCode} — the wizard's recovery code (save it).
+  //   {step, done:true} — two-step verification is ON.
+  //   {step:'unknown'} — mid-transition or unfamiliar layout: wait.
+  function twoFactorStep() {
+    var out = { step: 'unknown' };
+    try {
+      out.step = detectTwoFactorStep();
+      if (out.step === 'identity') { out.needIdentity = true; return out; }
+      if (out.step === 'signin') { out.needSignIn = true; return out; }
+      if (out.step === 'done') { out.done = true; return out; }
+      if (out.step === 'recovery') {
+        var rc = twoFactorReadRecoveryCode();
+        if (rc) { out.recoveryCode = rc; return out; }
+        return out; // recovery heading, code not readable yet — wait
+      }
+      if (out.step === 'key') {
+        var key = twoFactorReadKey();
+        if (key) { out.key = key; return out; }
+        return out;
+      }
+      if (out.step === 'verify-code') { out.needCode = true; return out; }
+      if (out.step === 'choose-app') {
+        var other = findTwoFactorOtherOption();
+        if (!other) { out.needOther = true; return out; }
+        other.click();
+        out.action = 'clickedOther'; out.waiting = true; return out;
+      }
+      if (out.step === 'qr') {
+        var cant = findTwoFactorCantScan();
+        if (!cant) { out.needOther = true; return out; }
+        cant.click();
+        out.action = 'clickedCantScan'; out.waiting = true; return out;
+      }
+    } catch (e) {}
+    return out;
+  }
+
   var api = {
     HOSTS: HOSTS,
     MAX_USERNAME_ATTEMPTS: MAX_USERNAME_ATTEMPTS,
@@ -1227,7 +1479,15 @@
     allStepFieldsFilled: allStepFieldsFilled,
     resetDropdownState: resetDropdownState,
     emailValueForStep: emailValueForStep,
-    usernameValueForRetry: usernameValueForRetry
+    usernameValueForRetry: usernameValueForRetry,
+    // v0.16 (Task 5): two-step-verification wizard driver.
+    detectTwoFactorStep: detectTwoFactorStep,
+    twoFactorStep: twoFactorStep,
+    findTwoFactorOtherOption: findTwoFactorOtherOption,
+    findTwoFactorCantScan: findTwoFactorCantScan,
+    twoFactorReadKey: twoFactorReadKey,
+    twoFactorReadRecoveryCode: twoFactorReadRecoveryCode,
+    twoFactorEnterCode: twoFactorEnterCode
   };
 
   try {

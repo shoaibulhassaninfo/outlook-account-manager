@@ -1,6 +1,7 @@
 <Application x:Class="OutlookAccountManager.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svc="clr-namespace:OutlookAccountManager.Services"
              StartupUri="MainWindow.xaml">
   <Application.Resources>
     <ResourceDictionary>
@@ -89,6 +90,100 @@
       <SolidColorBrush x:Key="NoteBlueBgBrush" Color="#EAF3FF"/>
       <SolidColorBrush x:Key="NoteBlueBorderBrush" Color="#B9D6F5"/>
 
+      <!-- ============ Pill design system (v0.16 Task 2) ============
+           ONE place for every pill colour: the HTML palette ONLY.
+           The old Tailwind pill colours (#DCFCE7/#15803D, #DBEAFE/
+           #1D4ED8, #FEE2E2/#B91C1C, #F1F5F9/#64748B, #FEF3C7) are
+           banned from pills — XAML uses these brushes, code-behind
+           uses Services/PillBrushes (same values, reads these
+           resources). The old GreenTint/AmberTint/RedTint/OrangeTint
+           colour keys stay: they feed stat discs / buttons, not pills. -->
+      <Color x:Key="PillGreenBg">#E6F7EC</Color>
+      <Color x:Key="PillGreenFg">#137333</Color>
+      <Color x:Key="PillBlueBg">#E6F0FE</Color>
+      <Color x:Key="PillBlueFg">#0B57D0</Color>
+      <Color x:Key="PillOrangeBg">#FEF3E2</Color>
+      <Color x:Key="PillOrangeFg">#B45309</Color>
+      <Color x:Key="PillGreyBg">#EEF1F5</Color>
+      <Color x:Key="PillGreyFg">#5F6368</Color>
+      <Color x:Key="PillRedBg">#FDECEC</Color>
+      <Color x:Key="PillRedFg">#B3261E</Color>
+      <Color x:Key="PillPurpleBg">#F1EAFE</Color>
+      <Color x:Key="PillPurpleFg">#6D28D9</Color>
+      <SolidColorBrush x:Key="PillGreenBgBrush" Color="{StaticResource PillGreenBg}"/>
+      <SolidColorBrush x:Key="PillGreenFgBrush" Color="{StaticResource PillGreenFg}"/>
+      <SolidColorBrush x:Key="PillBlueBgBrush" Color="{StaticResource PillBlueBg}"/>
+      <SolidColorBrush x:Key="PillBlueFgBrush" Color="{StaticResource PillBlueFg}"/>
+      <SolidColorBrush x:Key="PillOrangeBgBrush" Color="{StaticResource PillOrangeBg}"/>
+      <SolidColorBrush x:Key="PillOrangeFgBrush" Color="{StaticResource PillOrangeFg}"/>
+      <SolidColorBrush x:Key="PillGreyBgBrush" Color="{StaticResource PillGreyBg}"/>
+      <SolidColorBrush x:Key="PillGreyFgBrush" Color="{StaticResource PillGreyFg}"/>
+      <SolidColorBrush x:Key="PillRedBgBrush" Color="{StaticResource PillRedBg}"/>
+      <SolidColorBrush x:Key="PillRedFgBrush" Color="{StaticResource PillRedFg}"/>
+      <SolidColorBrush x:Key="PillPurpleBgBrush" Color="{StaticResource PillPurpleBg}"/>
+      <SolidColorBrush x:Key="PillPurpleFgBrush" Color="{StaticResource PillPurpleFg}"/>
+
+      <!-- ============ Icon geometry library (v0.16 Task 1) ============
+           Every in-page icon is a drawn vector shape (24x24 viewBox
+           convention, like the sidebar nav icons) — NO font glyph, NO
+           emoji, NO MDL2 font anywhere in-page. Each usage is
+           <Path Data="{StaticResource GeoX}" Fill="<HTML colour>" .../>;
+           FillRule is set on the geometry: EvenOdd only where a subpath
+           is a HOLE (ring / slot / dots / window), Nonzero where subpaths
+           ADD (globe landmass, eye pupil, info "i", doc lines). -->
+      <PathGeometry x:Key="GeoCheck" Figures="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPlus" Figures="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoClose" Figures="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoChevronDown" Figures="M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoChevronRight" Figures="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoArrowLeft" Figures="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoArrowRight" Figures="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoDownload" Figures="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoSearch" Figures="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoRefresh" Figures="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoRefreshCCW" Figures="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoHome" Figures="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoLock" Figures="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoShield" Figures="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoEye" Figures="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoEyeSlash" Figures="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.77.29-4.05.78l1.8 1.8C10.36 7.22 11.15 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoMinimize" Figures="M5 11h14v2H5z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoMaximize" Figures="M4 4h16v16H4V4zm2 2v12h12V6H6z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoRestore" Figures="M4 8h14v12H4V8zm2 2v8h10v-8H6zM7 3h13v2H9v5H7V3z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoPerson" Figures="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPeople" Figures="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h9v-2.5c0-.85.33-1.62.85-2.2C6.4 14.11 5.3 13.5 4.6 13c-.44.32-.6.5-.6.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoGlobe" Figures="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoDesktop" Figures="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPhone" Figures="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-1.99-2zM17 19H7V5h10v14z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoMinWindow" Figures="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 9h6v-1.5H8V16z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoGear" Figures="M7.27 8.32A3.68 3.68 0 1 0 7.27 15.68A3.68 3.68 0 0 0 7.27 8.32ZM15.55 12A8.28 8.28 0 0 1 15.46 13.38L17.3 14.85L15.46 17.98L13.25 17.06A8.28 8.28 0 0 1 10.86 18.44L10.49 21.2L6.81 21.2L6.44 18.44A8.28 8.28 0 0 1 4.05 17.06L1.84 17.98L0 14.85L1.84 13.38A8.28 8.28 0 0 1 1.75 12C1.75 11.54 1.75 11.08 1.84 10.62L0 9.15L1.84 6.02L4.05 6.94A8.28 8.28 0 0 1 6.44 5.56L6.81 2.8L10.49 2.8L10.86 5.56A8.28 8.28 0 0 1 13.25 6.94L15.46 6.02L17.3 9.15L15.46 10.62C15.55 11.08 15.55 11.54 15.55 12Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoEnvelope" Figures="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoPencil" Figures="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoFolder" Figures="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoTrash" Figures="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoSave" Figures="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoLightning" Figures="M7 2v11h3v9l7-12h-4l4-8z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoStar4" Figures="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoCake" Figures="M12 6c1.11 0 2-.89 2-2 0-.73-.41-1.35-1-1.69V1.5h-2v.81c-.59.34-1 .96-1 1.69 0 1.11.89 2 2 2zm4.5 3c-.75 0-1.4.25-1.96.61C13.9 9.24 13 8.5 12 8.5s-1.9.74-2.54 1.11C8.9 9.25 8.25 9 7.5 9 5.57 9 4 10.57 4 12.5V17h16v-4.5c0-1.93-1.57-3.5-3.5-3.5z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoClock9" Figures="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16ZM11 6.5h2V12H6.5v2H13V6.5Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoPending" Figures="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16ZM12 12V4.5A7.5 7.5 0 0 1 19.5 12H12Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoGridToday" Figures="M3 3h18v18H3V3z M13 5h6v14h-6z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoMenu" Figures="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoTileGrid" Figures="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPlay" Figures="M8 5v14l11-7z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoStop" Figures="M6 6h12v12H6z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPause" Figures="M6 19h4V5H6v14zm8-14v14h4V5h-4z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoDot" Figures="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoRocket" Figures="M12 2c2.9 2 4.3 5.3 4.3 9.3l-2.3 1.7-2 1.3-2-1.3L7.7 11.3C7.7 7.3 9.1 4 12 2ZM12 8.5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6ZM9.2 14.6l2.8 1.9 2.8-1.9-.9 3.4-1.9 1.4-1.9-1.4-.9-3.4ZM11 20.8h2l.9 2.2h-3.8l.9-2.2Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoDice" Figures="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8.5 7.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm7 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8ZM12 10.6a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8ZM8.5 14.1a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Zm7 0a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoPuzzle" Figures="M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoFox" Figures="M12 4.5 18.5 3 20 9.5 17.5 15 12 20.5 6.5 15 4 9.5 5.5 3Z M9 9.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Zm6 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2ZM12 15.4a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2Z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoBarChart" Figures="M5 9h3v11H5zM11 5h3v15h-3zM17 12h3v8h-3z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoPage" Figures="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" FillRule="Nonzero"/>
+      <PathGeometry x:Key="GeoInfo" Figures="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoWarning" Figures="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoCircleRing" Figures="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Z" FillRule="EvenOdd"/>
+      <svc:IconBrushConverter x:Key="IconBrushConverter"/>
       <!-- ============ Text styles ============
            Design export values (v0.05): body 13.5px, page title (h2) 22px
            Bold #0B2A5B, card title (h3) 16px Bold #102A52, field label 13px
@@ -267,8 +362,10 @@
         </Style.Triggers>
       </Style>
       <!-- Small Show/Hide eye toggle next to a password field.
-           Design .eye-toggle: min-width 46, font 16, MDL2 eye glyph
-           (E9A8 show / E9A9 hide) set in code-behind. -->
+           Design .eye-toggle: min-width 46. Content is two drawn Paths
+           (GeoEye / GeoEyeSlash, v0.16) — the old MDL2 eye glyph rendered
+           as a hollow box on PCs without that font. Visibility swaps in
+           TogglePasswordVisibility (MainWindow.xaml.cs). -->
       <Style x:Key="EyeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Height" Value="40"/>
         <Setter Property="Width" Value="46"/>
@@ -277,22 +374,20 @@
         <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
         <Setter Property="Foreground" Value="{StaticResource BlueBrush}"/>
         <Setter Property="FontSize" Value="16"/>
-        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-        <Setter Property="FontWeight" Value="Normal"/>
+                <Setter Property="FontWeight" Value="Normal"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
       <!-- Circular nav button (Built-in Browser toolbar, design .bnav):
-           34x34 circle, MDL2 glyph 16px #33465E, hover #EAF2FB, disabled .35 -->
+           34x34 circle, drawn Path icon 16px #0F6CBD, hover #EAF2FB, disabled .35 (v0.16: MDL2 glyphs removed). -->
       <Style x:Key="CircleNavButton" TargetType="Button">
         <Setter Property="Width" Value="34"/>
         <Setter Property="Height" Value="34"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="FontSize" Value="16"/>
-        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-        <Setter Property="FontWeight" Value="Normal"/>
+                <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="Foreground" Value="{StaticResource LabelTextBrush}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -312,14 +407,13 @@
         </Style.Triggers>
       </Style>
       <!-- New-tab (+) button in the tab strip (design .bnew):
-           30x30, MDL2 glyph 17px #0B57D0, hover rgba(255,255,255,.75) -->
+           30x30, drawn GeoPlus Path 17px #0B57D0, hover rgba(255,255,255,.75) (v0.16: MDL2 glyph removed). -->
       <Style x:Key="TabNewButton" TargetType="Button">
         <Setter Property="Width" Value="30"/>
         <Setter Property="Height" Value="30"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="FontSize" Value="17"/>
-        <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-        <Setter Property="FontWeight" Value="Normal"/>
+                <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="Foreground" Value="#0B57D0"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
@@ -667,31 +761,42 @@
       </Style>
 
       <!-- ============ Status pill (DataGrid Login Status column) ============ -->
-      <!-- Design .pill: 12.5px weight 600; .p-green bg #E6F7EC colour #137333;
-           .p-blue bg #E6F0FE colour #0B57D0; .p-red bg #FDECEC colour #B3261E -->
+      <!-- Design .pill: 12.5px weight 600; HTML palette ONLY (v0.16
+           Task 2 — the old template used OrangeTint #FEF3C7 and grey
+           #F1F5F9/#64748B, which are not HTML colours). Prefix glyph
+           (✓ / ! / • / ✕) is a plain Segoe UI text character, like the
+           HTML pill — NOT an MDL2 glyph, NOT an emoji. There is NO
+           "Ready" blue state: the LoginStatus enum has no Ready, and
+           the Manager filter's dead "Ready" option was removed with it
+           (audit §3) — Active maps straight to "Online" (green). -->
       <DataTemplate x:Key="StatusPillTemplate">
         <Border CornerRadius="999" Padding="9,4" HorizontalAlignment="Left">
           <Border.Style>
             <Style TargetType="Border">
-              <Setter Property="Background" Value="#F1F5F9"/>
+              <Setter Property="Background" Value="{StaticResource PillGreyBgBrush}"/>
               <Style.Triggers>
-                <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Background" Value="#E6F7EC"/></DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Background" Value="#FEF3C7"/></DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Background" Value="#F1F5F9"/></DataTrigger>
-                <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Background" Value="#FDECEC"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Background" Value="{StaticResource PillGreenBgBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Background" Value="{StaticResource PillOrangeBgBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Background" Value="{StaticResource PillGreyBgBrush}"/></DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Background" Value="{StaticResource PillRedBgBrush}"/></DataTrigger>
               </Style.Triggers>
             </Style>
           </Border.Style>
+          <!-- v0.16 Task 2 — NO prefix glyph here: the check-mark /
+               multiplication-X glyphs tried first are Dingbats-block
+               characters, the exact font-dependent class Task 1 removed
+               and check-icons-path bans. Colour + text already
+               distinguish the states. -->
           <TextBlock FontSize="12.5" FontWeight="SemiBold">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
                 <Setter Property="Text" Value="{Binding Status}"/>
                 <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
                 <Style.Triggers>
-                  <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Foreground" Value="#137333"/><Setter Property="Text" Value="Online"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Foreground" Value="#B45309"/><Setter Property="Text" Value="Login Required"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Foreground" Value="#64748B"/><Setter Property="Text" Value="Not Ready"/></DataTrigger>
-                  <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="#B3261E"/><Setter Property="Text" Value="Failed"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="Active"><Setter Property="Foreground" Value="{StaticResource PillGreenFgBrush}"/><Setter Property="Text" Value="Online"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="LoginRequired"><Setter Property="Foreground" Value="{StaticResource PillOrangeFgBrush}"/><Setter Property="Text" Value="Login Required"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="PendingVerification"><Setter Property="Foreground" Value="{StaticResource PillGreyFgBrush}"/><Setter Property="Text" Value="Not Ready"/></DataTrigger>
+                  <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="{StaticResource PillRedFgBrush}"/><Setter Property="Text" Value="Failed"/></DataTrigger>
                 </Style.Triggers>
               </Style>
             </TextBlock.Style>
@@ -769,51 +874,6 @@
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="Stroke" Value="#94A3B8"/></Trigger>
                 <Trigger Property="IsChecked" Value="True"><Setter TargetName="Dot" Property="Visibility" Value="Visible"/><Setter TargetName="Outer" Property="Stroke" Value="{StaticResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
-              </ControlTemplate.Triggers>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
-      </Style>
-
-      <!-- ============ Tabs (pill sub-tabs, like the approved HTML design) ============ -->
-      <Style TargetType="TabControl">
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding" Value="0"/>
-      </Style>
-      <Style TargetType="TabItem">
-        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-        <Setter Property="FontSize" Value="13.5"/>
-        <Setter Property="FontFamily" Value="Segoe UI"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Padding" Value="14,8"/>
-        <Setter Property="Margin" Value="0,0,6,0"/>
-        <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="TabItem">
-              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="1" CornerRadius="19" Padding="{TemplateBinding Padding}">
-                <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-              <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/></Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                  <Setter TargetName="Bd" Property="Background" Value="{StaticResource AmberBrush}"/>
-                  <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AmberBrush}"/>
-                  <!-- v0.11 (Task 3 root cause): the old setter put Foreground
-                       #FFFFFF on the TabItem ITSELF, and Foreground inherits
-                       into the tab CONTENT — every content element without
-                       an explicit Foreground rendered white-on-white (the
-                       Settings Data card title + values were invisible in
-                       Shoaib's 0.10 screenshot; same for the About tab).
-                       Scope the white to the header pill only: the header
-                       ContentPresenter lives inside Bd, so TextElement
-                       .Foreground on Bd whitens the header text and the
-                       content keeps the dark TextBrush. -->
-                  <Setter TargetName="Bd" Property="TextElement.Foreground" Value="#FFFFFF"/>
-                </Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </Setter.Value>

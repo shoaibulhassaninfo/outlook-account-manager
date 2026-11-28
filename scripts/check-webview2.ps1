@@ -64,7 +64,7 @@ $callPattern = '\.(Reload|GoBack|GoForward)\(\)|ExecuteScriptAsync\s*\(|EnsureCo
 foreach ($m in $methods) {
   $body = ($m.Body -join "`n")
   if ($body -match $callPattern) {
-    $guarded = $body -match 'EnsureBrowserReadyAsync' -or $body -match 'CoreWebView2\s*==\s*null' -or $body -match 'CreateSharedEnvAsync'
+    $guarded = $body -match 'EnsureBrowserReadyAsync' -or $body -match 'CoreWebView2\s*==\s*null' -or $body -match 'CreateSharedEnvAsync' -or $body -match 'EnsureFillEngineAsync'
     if (-not $guarded) {
       $errors += "UNGUARDED WebView2 call in method starting line $($m.Start + 1): $($m.Name)"
     }
@@ -98,10 +98,17 @@ if ($joined -notmatch 'NormalizeProxyArg') {
   $errors += 'ProxyService.NormalizeProxyArg is not referenced anywhere.'
 }
 
-# Rule 4: desktop Edge UA pinned on every WebView2 init path.
-if ($text -notmatch 'DesktopEdgeUserAgent') { $errors += 'No DesktopEdgeUserAgent constant in BrowserWindow.xaml.cs (UA left to the runtime default).' }
-if ($text -notmatch 'Mozilla/5\.0 \(Windows NT 10\.0; Win64; x64\).*Chrome/\d+\.0\.0\.0 Safari/537\.36 Edg/\d+\.0\.0\.0') { $errors += 'DesktopEdgeUserAgent is not a standard desktop Edge UA (frozen .0.0.0 form).' }
-if ($text -notmatch 'Settings\.UserAgent = DesktopEdgeUserAgent') { $errors += 'BrowserWindow never assigns the desktop UA to CoreWebView2.Settings.UserAgent.' }
+# Rule 4: desktop Edge UA on every WebView2 init path.
+# v0.16 (Task 8): the UA is DYNAMIC now, not a frozen constant in
+# BrowserWindow — Services/DesktopUserAgent.cs picks the version
+# (WebView2 runtime, then installed Edge, then frozen 158.0.0.0) and
+# builds the standard desktop Edge UA; BrowserWindow assigns it via
+# ResolveDesktopEdgeUserAgent() inside ApplyDesktopUserAgent.
+$dua = Get-Content -Raw (Join-Path $src 'Services/DesktopUserAgent.cs')
+if ($dua -notmatch 'FrozenVersion = "158\.0\.0\.0"') { $errors += 'DesktopUserAgent has no frozen 158.0.0.0 fallback version.' }
+if ($dua -notmatch 'Mozilla/5\.0 \(Windows NT 10\.0; Win64; x64\) AppleWebKit/537\.36 \(KHTML, like Gecko\) Chrome/"') { $errors += 'DesktopUserAgent.BuildUserAgent is not the standard desktop Edge UA form.' }
+if ($dua -notmatch 'Safari/537\.36 Edg/" \+ v') { $errors += 'DesktopUserAgent.BuildUserAgent does not end with the matching Edg/<version> part.' }
+if ($text -notmatch 'Settings\.UserAgent = ResolveDesktopEdgeUserAgent\(\)') { $errors += 'BrowserWindow never assigns the desktop UA to CoreWebView2.Settings.UserAgent.' }
 $uaCalls = ([regex]::Matches($text, 'ApplyDesktopUserAgent\(wv\)')).Count
 if ($uaCalls -lt 3) { $errors += "ApplyDesktopUserAgent called only $uaCalls time(s) — expected 3 (new tab, proxy-fallback recreate, lazy init)." }
 
@@ -114,5 +121,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  ERROR: $_" }
   exit 1
 }
-Write-Host 'check-webview2 OK: all WebView2 call sites guarded; proxy flag clean; desktop Edge UA pinned.'
+Write-Host 'check-webview2 OK: all WebView2 call sites guarded; proxy flag clean; desktop Edge UA dynamic (runtime/Edge/frozen).'
 exit 0

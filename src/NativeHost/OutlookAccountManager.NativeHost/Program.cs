@@ -11,6 +11,7 @@
 //   {"type":"usernameAccepted","originalEmail":..,"username":..} -> writes accepted-username.json, {"type":"ok"}
 //   {"type":"fillDone","originalEmail":..}               -> writes completed-creation.json, then deletes
 //                                                           pending-fill.json if it matches, {"type":"ok"}
+//   {"type":"fillChallenge","originalEmail":..,"kind":..} -> writes challenge.json, {"type":"ok"}
 //   anything else                                        -> {"type":"error","message":"unknown type"}
 //
 // Files live under %LocalAppData%\OutlookAccountManager\:
@@ -19,6 +20,8 @@
 //   native-host\accepted-username.json               written here when the extension reports an accepted variant
 //   native-host\completed-creation.json              written here on "fillDone" (v0.14) — the app polls it
 //                                                    and auto-saves the completed account into the Manager
+//   native-host\challenge.json                       written here on "fillChallenge" (v0.16 Task 3, F5) —
+//                                                    the app polls it and shows Paused for the challenge
 //
 // The extension ID is STABLE (v0.05): manifest.json carries a "key"
 // (RSA public key); Chrome derives the ID from it, so the ID is known
@@ -78,6 +81,15 @@ internal static class Program
     // matching account into the Manager.
     private static string CompletedPath =>
         Path.Combine(PendingDir, "completed-creation.json");
+
+    // v0.16 (Task 3, F5): the extension reports a PAUSE for a challenge
+    // here (same pattern as blocked/completed). External browsers have
+    // no FillChallenge event either — without this marker the pill
+    // never leaves Ready on the Extension fill method, even while the
+    // user is stuck on a CAPTCHA in the browser. The app polls it on
+    // the 2-second resource timer and shows Paused for that kind.
+    private static string ChallengePath =>
+        Path.Combine(PendingDir, "challenge.json");
 
     private static int Main(string[] args)
     {
@@ -335,6 +347,27 @@ internal static class Program
                     catch (Exception ex)
                     {
                         Console.Error.WriteLine("[NativeHost] blocked-creation write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "fillChallenge":
+                {
+                    string originalEmail = GetString(root, "originalEmail");
+                    string kind = GetString(root, "kind");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["kind"] = kind,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(ChallengePath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] challenge write failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
                 }
