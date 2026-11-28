@@ -61,6 +61,13 @@ internal static class Program
     private static string AcceptedPath =>
         Path.Combine(PendingDir, "accepted-username.json");
 
+    // v0.08: the extension reports a Microsoft creation block here; the
+    // app polls it (same pattern as accepted-username) and records the
+    // outcome — created / blocked + page error — so the user sees the
+    // real creation rate. Reporting only, never a bypass.
+    private static string BlockedPath =>
+        Path.Combine(PendingDir, "blocked-creation.json");
+
     private static int Main(string[] args)
     {
         try
@@ -296,6 +303,27 @@ internal static class Program
                     catch (Exception ex)
                     {
                         Console.Error.WriteLine("[NativeHost] accepted-username write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "creationBlocked":
+                {
+                    string originalEmail = GetString(root, "originalEmail");
+                    string text = GetString(root, "text");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["text"] = text,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(BlockedPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] blocked-creation write failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
                 }

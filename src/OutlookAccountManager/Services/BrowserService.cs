@@ -80,6 +80,32 @@ public sealed class BrowserService
         return proc;
     }
 
+    // Opens one installed browser to a URL in its own default profile
+    // dir (no account attached) — used when there is no account to open,
+    // e.g. "Open browser with extension" for Firefox, which has no
+    // --load-extension flag. Chromium gets --user-data-dir; Firefox gets
+    // -profile. A proxy cannot be applied to Firefox from here (no
+    // --proxy-server CLI flag) — it opens on System IP.
+    public Process? OpenBrowserToUrl(string kind, string url)
+    {
+        var installed = DetectInstalled();
+        var browser = installed.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
+                      ?? installed.FirstOrDefault();
+        if (browser == null)
+            throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
+        var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "OutlookAccountManager", "Profiles", browser.Kind, "Default");
+        Directory.CreateDirectory(profile);
+        var args = browser.Kind switch
+        {
+            "Firefox" => $"-profile \"{profile}\" -new-window \"{url}\"",
+            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\""
+        };
+        var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
+        try { return Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
+        catch (Exception ex) { throw new InvalidOperationException("Browser launch failed: " + ex.Message, ex); }
+    }
+
     // Opens Edge/Chrome once with the extension loaded from the app's
     // extension folder (--load-extension, session-only). The browser
     // must NOT already be running with the default profile, or the new

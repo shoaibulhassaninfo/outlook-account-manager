@@ -35,6 +35,7 @@
   <system:String x:Key="Br_ExtAutoRemoveOk">Política de instalación automática eliminada.</system:String>
   <system:String x:Key="Br_ExtAutoTitle">Instalación automática (Edge / Chrome)</system:String>
   <system:String x:Key="Br_ExtDesc">Instalar la extensión activa el autocompletado también en Edge y Chrome: la herramienta envía los datos de la cuenta a la extensión y la extensión rellena sola la página de registro / inicio de sesión. Primero hay que registrar el host para que el navegador pueda comunicarse con la herramienta.</system:String>
+  <system:String x:Key="Br_ExtFirefoxNote">Firefox no puede cargar una extensión desde la línea de comandos, así que la extensión no está precargada en esta ventana. Instalación temporal: abre about:debugging, This Firefox, Load Temporary Add-on... y elige este archivo: {0}. La instalación permanente necesita firma de Mozilla (AMO).</system:String>
   <system:String x:Key="Br_ExtHost">Host de la extensión</system:String>
   <system:String x:Key="Br_ExtManifestMissing">Nota: el archivo de actualización (.crx + manifiesto) aún no está en la versión de GitHub; la política solo surtirá efecto cuando la versión los incluya.</system:String>
   <system:String x:Key="Br_ExtNote">La extensión autocompletará las páginas de registro e inicio de sesión en Edge / Chrome, pero el CAPTCHA, la verificación por teléfono y el OTP siempre quedan en manual: la extensión le espera ahí.</system:String>
@@ -110,6 +111,7 @@
   <system:String x:Key="Bw_AddressTip">Dirección: pegue aquí un enlace de inicio de sesión / registro de Microsoft</system:String>
   <system:String x:Key="Bw_Back">←</system:String>
   <system:String x:Key="Bw_BadAddress">No se pudo abrir esa dirección. Compruebe la dirección e inténtelo de nuevo.</system:String>
+  <system:String x:Key="Bw_BlockedFmt">Microsoft bloqueó la creación de esta cuenta: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete el CAPTCHA y pulse Resume; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_FillOff">Autocompletado: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Autocompletado: desactivado</system:String>
@@ -152,11 +154,13 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Cr_Badge">Nuevo @outlook.com</system:String>
   <system:String x:Key="Cr_Browser">Navegador: ¿en cuál crearla?</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Para crear cuentas se recomienda Firefox primero: en tu propia prueba, Microsoft bloqueó menos en Firefox (sin garantía). Edge / Chrome instalados + extensión también funcionan. El integrado también es Edge (Chromium), pero es integrado.</system:String>
   <system:String x:Key="Cr_Country">País: el nombre seguirá este estilo</system:String>
   <system:String x:Key="Cr_DobHint">Use una fecha de 18 años o más; Microsoft necesita una cuenta de adulto.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generar una nueva fecha de nacimiento aleatoria (18+)</system:String>
   <system:String x:Key="Cr_FlowIntro">El autocompletado funciona en el Built-in Browser y en la Browser Extension (Edge / Chrome); todo el flujo se ejecuta solo:</system:String>
   <system:String x:Key="Cr_FlowTitle">⚡ ¿Dónde y cómo funciona el autocompletado?</system:String>
+  <system:String x:Key="Cr_FreeIpWarn">Advertencia de IP gratuita: los proxies gratuitos suelen AUMENTAR el bloqueo de Microsoft. Para crear cuentas, mejor IP del sistema o tu propio proxy.</system:String>
   <system:String x:Key="Cr_GenName">🎲 Generar un nombre al estilo del país</system:String>
   <system:String x:Key="Cr_GenPass">↻ Generar automáticamente</system:String>
   <system:String x:Key="Cr_GenUser">🎲 Crear un nombre de usuario a partir del nombre</system:String>
@@ -307,6 +311,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">Aleatorio</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="Ip_CreateNote">Para crear cuentas, la IP del sistema o tu propio proxy funcionan mejor: los proxies gratuitos suelen aumentar el bloqueo de Microsoft.</system:String>
   <system:String x:Key="Ip_Custom">Mi proxy</system:String>
   <system:String x:Key="Ip_CustomSub">Indique los datos de su servidor proxy.</system:String>
   <system:String x:Key="Ip_FindFree">Buscar proxy en funcionamiento</system:String>

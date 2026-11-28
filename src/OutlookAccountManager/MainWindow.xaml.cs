@@ -70,6 +70,10 @@ public partial class MainWindow : Window
         });
         SafeStartupStep("BulkNotes", () => { UpdateBulkCount(); UpdateBulkLowResNote(); });
         SafeStartupStep("BrowserOptions", () => LoadBrowserOptions());
+        // v0.08 (Task 4a/4d): creation defaults to the recommended
+        // installed browser, and the Free-IP warning reflects the
+        // current IP mode choice.
+        SafeStartupStep("RecommendedBrowser", () => { ApplyRecommendedCreateBrowser(); UpdateFreeIpWarnings(); });
         _resourceTimer.Tick += (_, _) =>
         {
             try { RefreshResources(); }
@@ -78,6 +82,10 @@ public partial class MainWindow : Window
             // a taken username is retried with a free variant.
             try { PollAcceptedUsername(); }
             catch (Exception ex) { CrashLog.Write("Accepted-username poll", ex); }
+            // Extension blocked-creation (v0.08): Microsoft refused the
+            // signup in an installed browser — record the outcome.
+            try { PollBlockedCreation(); }
+            catch (Exception ex) { CrashLog.Write("Blocked-creation poll", ex); }
         };
         _resourceTimer.Start();
         SafeStartupStep("RefreshResources", RefreshResources);
@@ -201,41 +209,68 @@ public partial class MainWindow : Window
     // limit in the wheel's direction, the wheel is forwarded to the
     // outer ScrollViewer and marked handled. When it CAN scroll, the
     // event is left alone and the inner viewer scrolls normally.
+    // v0.08 (Task 1) — SAFE tree-walk. The 0.07 chaining handler called
+    // VisualTreeHelper.GetParent on e.OriginalSource — but when the mouse
+    // is over text in a DataGrid cell, OriginalSource is a
+    // System.Windows.Documents.Run, which is a DependencyObject but NOT a
+    // Visual, so GetParent throws InvalidOperationException ("'Run' is not
+    // a Visual or Visual3D") and the app crashed on every wheel tick over
+    // text. Rule: only call VisualTreeHelper on Visuals; for anything
+    // else (Run, etc.) climb the LOGICAL tree (a Run's logical parent is
+    // its TextBlock). Never throws.
+    private static System.Windows.DependencyObject? ParentOf(System.Windows.DependencyObject? obj)
+    {
+        if (obj == null) return null;
+        if (obj is System.Windows.Media.Visual)
+            return System.Windows.Media.VisualTreeHelper.GetParent(obj);
+        return System.Windows.LogicalTreeHelper.GetParent(obj);
+    }
+
     private static System.Windows.Controls.ScrollViewer? FindNestedScrollViewer(System.Windows.DependencyObject? start, System.Windows.Controls.ScrollViewer outer)
     {
         var current = start;
         while (current != null)
         {
             if (current is System.Windows.Controls.ScrollViewer sv && !ReferenceEquals(sv, outer)) return sv;
-            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+            current = ParentOf(current);
         }
         return null;
     }
 
     private void MainScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e)
     {
-        if (e.Handled) return;
-        var nested = FindNestedScrollViewer(e.OriginalSource as System.Windows.DependencyObject, MainScrollViewer);
-        if (nested == null) return;
-        bool atTop = nested.VerticalOffset <= 0;
-        bool atBottom = nested.VerticalOffset >= nested.ScrollableHeight - 0.5;
-        if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+        // Safety net (v0.08): a scroll handler must NEVER crash the app —
+        // any unexpected failure is swallowed, the wheel just does nothing.
+        try
         {
-            MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
-            e.Handled = true;
+            if (e.Handled) return;
+            var nested = FindNestedScrollViewer(e.OriginalSource as System.Windows.DependencyObject, MainScrollViewer);
+            if (nested == null) return;
+            bool atTop = nested.VerticalOffset <= 0;
+            bool atBottom = nested.VerticalOffset >= nested.ScrollableHeight - 0.5;
+            if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+            {
+                MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
+                e.Handled = true;
+            }
         }
+        catch { /* scrolling must never crash the app */ }
     }
 
     private void NavScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e)
     {
-        if (e.Handled) return;
-        bool atTop = NavScrollViewer.VerticalOffset <= 0;
-        bool atBottom = NavScrollViewer.VerticalOffset >= NavScrollViewer.ScrollableHeight - 0.5;
-        if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+        try
         {
-            MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
-            e.Handled = true;
+            if (e.Handled) return;
+            bool atTop = NavScrollViewer.VerticalOffset <= 0;
+            bool atBottom = NavScrollViewer.VerticalOffset >= NavScrollViewer.ScrollableHeight - 0.5;
+            if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
+            {
+                MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
+                e.Handled = true;
+            }
         }
+        catch { /* scrolling must never crash the app */ }
     }
 
     // ---------- Accounts ----------
@@ -543,11 +578,14 @@ public partial class MainWindow : Window
         }
         try
         {
-            // Extension (Edge / Chrome): hand the fill data to the native
-            // host so the content script auto-fills the page when it loads
-            // (auto-attach). The extension reads the pending fill from the
-            // host; without this the external browser is open-only.
-            if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome"))
+            // Extension (Edge / Chrome / Firefox): hand the fill data to
+            // the native host so the content script auto-fills the page
+            // when it loads (auto-attach). The extension reads the
+            // pending fill from the host; without this the external
+            // browser is open-only. Firefox shares the SAME host +
+            // pending-fill file (same background.js / fill-engine.js),
+            // so it gets the fill exactly like Edge/Chrome.
+            if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox"))
             {
                 try { NativeHostBridge.WritePendingFill(fill, a.Email, LanguageService.CurrentCode); }
                 catch (Exception ex) { _logs.Log("Error Occurred", "Could not write pending fill for the extension: " + ex.Message); }
@@ -677,6 +715,49 @@ public partial class MainWindow : Window
     }
 
     private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); System.Windows.MessageBox.Show(L.T("Msg_LayoutApplied"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information); }
+
+    // Creation tiling (v0.08): a bulk batch opens N browsers at once —
+    // tile JUST that batch in mini windows (same WindowTilingService as
+    // Multi-Window: LayoutForCount gives 2 → 1x2, 3 → 1x3, 4 → 2x2,
+    // 5 → 2x3; same spacing/margin/screen settings; work-area aware).
+    // Installed browsers move via Win32 MoveWindow on their process
+    // handle (no --window-size/--window-position flags needed — and
+    // Firefox has no such flags anyway); built-in BrowserWindows move
+    // via their WPF handles. Single create stays full-window: one
+    // window fills the work area by definition (same as Multi-Window
+    // 1x1). A slow cold-starting browser may have no handle yet — the
+    // service retries once after 600ms, and a failed batch is retried
+    // once more after 4s; already-tiled windows just move to the same
+    // rect again, so the retry is harmless.
+    private void TileCreationBatch(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows)
+    {
+        try
+        {
+            var total = procs.Count + windows.Count;
+            if (total < 2) return;
+            var s = _settings.Current;
+            var layout = WindowTilingService.LayoutForCount(total);
+            var handles = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
+            var (ok, fail) = _tiling.TileMixed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex);
+            if (ok > 0) _logs.Log("Window Layout Applied", $"Creation batch tiled: {ok} window(s) in a {layout.Rows}x{layout.Cols} layout.");
+            if (fail > 0)
+            {
+                _logs.Log("Error Occurred", $"Window positioning failed for {fail} creation window(s) — retrying once in 4s (slow browser start).");
+                _ = System.Threading.Tasks.Task.Delay(4000).ContinueWith(_ =>
+                    Dispatcher.Invoke(() =>
+                    {
+                        try
+                        {
+                            var live = procs.Where(p => !p.HasExited).ToList();
+                            var h2 = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
+                            _tiling.TileMixed(live, h2, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex);
+                        }
+                        catch { }
+                    }));
+            }
+        }
+        catch { }
+    }
     private void StopAllBrowsersBtn_Click(object s, RoutedEventArgs e) => StopSelectedTasks();
 
     private void StopSelectedTasks()
@@ -691,6 +772,55 @@ public partial class MainWindow : Window
     }
 
     // ---------- Browser options ----------
+    // v0.08 (Task 4a, Firefox-first update): creation ke liye installed
+    // browser (Firefox / Edge / Chrome + extension) recommended hai —
+    // real browser ko Microsoft embedded browser ki tarah flag karna
+    // mushkil hai. BuiltIn (WebView2) engine to Edge (Chromium) hi hai,
+    // lekin embedded hone ki wajah se Microsoft kabhi-kabhi block kar
+    // deta hai. Default: Firefox agar installed hai (Shoaib ke apne
+    // test mein Firefox par blocking ratio kam tha — usne Firefox mein
+    // account banaya, ban gaya, koi block nahi aaya; ye uska tajurba
+    // hai, koi guarantee ya 90% ka waada nahi), warna Edge, warna
+    // Chrome, warna BuiltIn. No 90% promise — blocking Microsoft-side
+    // signals par depend karta hai.
+    private string RecommendedCreateBrowser()
+    {
+        try
+        {
+            var kinds = _browsers.DetectInstalled().Select(b => b.Kind).ToList();
+            if (kinds.Contains("Firefox")) return "Firefox";
+            if (kinds.Contains("Edge")) return "Edge";
+            if (kinds.Contains("Chrome")) return "Chrome";
+        }
+        catch { }
+        return "BuiltIn";
+    }
+
+    private void ApplyRecommendedCreateBrowser()
+    {
+        var rec = RecommendedCreateBrowser();
+        SetComboByContent(CrBrowserCombo, rec);
+        SetComboByContent(BulkBrowserCombo, rec);
+    }
+
+    // v0.08 (Task 4d): Free IP par warning — free proxies aksar Microsoft
+    // blocking BARHATE hain; creation ke liye System IP ya apni proxy
+    // behtar hai. "Global" means the global IP Mode setting.
+    private void IpModeCombo_Changed(object s, SelectionChangedEventArgs e) => UpdateFreeIpWarnings();
+
+    private void UpdateFreeIpWarnings()
+    {
+        try
+        {
+            CrFreeIpWarn.Visibility = IsFreeIpMode(ComboText(CrIpModeCombo)) ? Visibility.Visible : Visibility.Collapsed;
+            BulkFreeIpWarn.Visibility = IsFreeIpMode(ComboText(BulkIpModeCombo)) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch { }
+    }
+
+    private bool IsFreeIpMode(string mode) =>
+        mode == ProxyModes.Free || (mode == ProxyModes.Global && _settings.Current.IpMode == ProxyModes.Free);
+
     private void RefreshBrowsers()
     {
         var detected = _browsers.DetectInstalled();
@@ -835,10 +965,25 @@ public partial class MainWindow : Window
         // One-click fallback: open Edge/Chrome once with the extension
         // loaded (--load-extension, session-only). The browser must not
         // already be running, or the flags are ignored.
+        // Firefox CANNOT load an extension from the command line (no
+        // --load-extension), so it must NOT silently fall back to Edge:
+        // open Firefox to the signup page and tell the user how to load
+        // the .xpi temporarily (about:debugging). Firefox is the
+        // recommended creation browser, so this branch matters.
         try
         {
             var kind = _settings.Current.DefaultBrowser;
-            new BrowserService().OpenBrowserWithExtension(kind == "Firefox" ? "Edge" : kind);
+            if (kind == "Firefox")
+            {
+                new BrowserService().OpenBrowserToUrl("Firefox", BrowserService.MicrosoftSignupUrl);
+                var xpi = Path.Combine(NativeHostBridge.InstalledExtensionDir,
+                    "OutlookAccountManager-Firefox-" + AppVersion.Current + ".xpi");
+                _logs.Log("Application Started", "Firefox opened to signup (extension needs temporary .xpi install).");
+                System.Windows.MessageBox.Show(L.T("Br_ExtFirefoxNote", xpi),
+                    L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            new BrowserService().OpenBrowserWithExtension(kind);
             _logs.Log("Application Started", "Browser opened with extension loaded (" + kind + ").");
         }
         catch (Exception ex)
@@ -1419,6 +1564,13 @@ public partial class MainWindow : Window
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
             window.FillUsernameAccepted += (_, ev) => ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+            // Microsoft refused this signup (v0.08): record the outcome
+            // (created / blocked + page error) — never a bypass.
+            window.FillBlocked += (_, ev) =>
+            {
+                CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text);
+            };
             window.FillFinished += (_, _) => { CreateStatusText.Text = L.T("Bw_StepDone"); };
         }
         CreateStatusText.Text = L.T("Cr_StatusFmt", email, browser == "BuiltIn" ? L.T("Cr_OpenedAuto") : L.T("Cr_OpenedManual"));
@@ -1891,12 +2043,13 @@ public partial class MainWindow : Window
         _logs.Log("Account Creation Started", $"Bulk queue: added {username}@outlook.com ({_bulkQueue.Count}/5).");
     }
 
-    // NOTE (bulk + Edge/Chrome): the extension shares ONE pending-fill
+    // NOTE (bulk + Edge/Chrome/Firefox): the extension shares ONE pending-fill
     // file with the native host, so two external windows launched at the
     // same instant would both fetch the LAST written fill. The batch
     // therefore staggers external launches by 4s — enough for the just
     // launched browser's extension to connect and fetch its fill before
-    // the next one is written. Built-in windows need no stagger (each
+    // the next one is written. Firefox shares the same host + file, so
+    // it staggers too. Built-in windows need no stagger (each
     // carries its own fill data). Residual risk, stated honestly: if a
     // browser takes longer than ~4s to start, its window may pick up
     // another entry's fill (or none) — check the filled email before
@@ -1940,6 +2093,11 @@ public partial class MainWindow : Window
                 try { _settings.Save(); } catch { }
             }
         }
+        // Creation tiling (v0.08): snapshot the windows that already
+        // exist, so only THIS batch gets tiled afterwards — the user's
+        // other windows are never re-arranged.
+        var beforeProcs = _browserProcesses.Where(p => !p.HasExited).ToList();
+        var beforeWins = _builtInWindows.ToList();
         foreach (var entry in batch)
         {
             if (!proxies.ContainsKey(entry))
@@ -1948,18 +2106,23 @@ public partial class MainWindow : Window
                 proxies[entry] = arg;
                 if (failed) anyFreeFailed = true;
             }
-            StartBulkEntry(entry, proxies[entry], true);
-            if (entry.Browser is "Edge" or "Chrome")
+            await StartBulkEntry(entry, proxies[entry], true);
+            if (entry.Browser is "Edge" or "Chrome" or "Firefox")
             {
                 try { await Task.Delay(4000); } catch { }
             }
         }
+        // Tile just this batch in mini windows (same mechanism as
+        // Multi-Window) — 2 → 1x2, 3 → 1x3, 4 → 2x2, 5 → 2x3.
+        var batchProcs = _browserProcesses.Where(p => !p.HasExited && !beforeProcs.Contains(p)).ToList();
+        var batchWins = _builtInWindows.Except(beforeWins).ToList();
+        TileCreationBatch(batchProcs, batchWins);
         if (anyFreeFailed)
             System.Windows.MessageBox.Show(L.T("Ip_FreeFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         UpdateBulkProgress();
     }
 
-    private async void StartBulkEntry(BulkEntry entry, string? resolvedProxyArg = null, bool proxyResolved = false)
+    private async Task StartBulkEntry(BulkEntry entry, string? resolvedProxyArg = null, bool proxyResolved = false)
     {
         entry.Status = "Creating";
         var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, Password = entry.Password };
@@ -1979,6 +2142,16 @@ public partial class MainWindow : Window
                     _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
                     System.Windows.MessageBox.Show(L.T("Msg_BulkSaveFailed", entry.Email, ex.Message), L.T("Title_SaveFailed"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
+                UpdateBulkProgress();
+                if (ActiveBulkCount() == 0) FinishBulk();
+            };
+            // Microsoft refused this signup (v0.08): mark Failed + record
+            // the page error so the user sees the real creation rate.
+            window.FillBlocked += (_, ev) =>
+            {
+                if (entry.Status == "Done") return;
+                entry.Status = "Failed";
+                _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text);
                 UpdateBulkProgress();
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
@@ -2083,6 +2256,25 @@ public partial class MainWindow : Window
         var taken = NativeHostBridge.TryTakeAcceptedUsername();
         if (taken == null) return;
         ApplyAcceptedUsername(taken.Value.OriginalEmail, taken.Value.Username);
+    }
+
+    // v0.08 (Task 4e): the extension reports a Microsoft creation block
+    // (blocked-creation.json) for installed browsers. Record the outcome
+    // (created / blocked + page error) and mark the matching bulk entry
+    // Failed so the user sees the real creation rate. Reporting only.
+    private void PollBlockedCreation()
+    {
+        var blocked = NativeHostBridge.TryTakeBlockedCreation();
+        if (blocked == null) return;
+        var email = blocked.Value.OriginalEmail;
+        _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + email + ": " + blocked.Value.Text);
+        var entry = _bulkQueue.FirstOrDefault(b => string.Equals(b.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (entry != null && (entry.Status == "Creating" || entry.Status == "Waiting verification"))
+        {
+            entry.Status = "Failed";
+            UpdateBulkProgress();
+            if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
+        }
     }
 
     private void ApplyAcceptedUsername(string originalEmail, string username)

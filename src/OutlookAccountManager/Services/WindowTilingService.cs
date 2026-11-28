@@ -63,24 +63,57 @@ public sealed class WindowTilingService
         int ok = 0, fail = 0;
         for (int i = 0; i < procs.Count && i < rects.Count; i++)
         {
+            if (TryMoveProcess(procs[i], rects[i])) ok++; else fail++;
+        }
+        return (ok, fail);
+    }
+
+    // Tiles a MIXED batch (external processes + in-app WPF windows) on ONE
+    // shared layout — processes first, then window handles. (TileProcesses
+    // and TileWindowHandles each compute their own rects, so calling them
+    // separately would overlap when both lists are non-empty.) Used by
+    // bulk creation: one batch = one layout (2 → 1x2, 3 → 1x3, 4 → 2x2,
+    // 5 → 2x3 via LayoutForCount), so every creation window is a mini
+    // tiled window, visible at the same time like Multi-Window.
+    public (int Applied, int Failed) TileMixed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex)
+    {
+        int total = procs.Count + handles.Count;
+        var rects = ComputeRects(total, rows, cols, hSpace, vSpace, margin, screenIndex);
+        int ok = 0, fail = 0;
+        for (int i = 0; i < procs.Count && i < rects.Count; i++)
+        {
+            if (TryMoveProcess(procs[i], rects[i])) ok++; else fail++;
+        }
+        for (int j = 0; j < handles.Count && procs.Count + j < rects.Count; j++)
+        {
             try
             {
-                var p = procs[i];
-                if (p.HasExited) { fail++; continue; }
-                p.Refresh();
-                IntPtr h = p.MainWindowHandle;
-                if (h == IntPtr.Zero)
-                {
-                    // Give the window a moment to appear, then retry once.
-                    System.Threading.Thread.Sleep(600); p.Refresh(); h = p.MainWindowHandle;
-                }
-                if (h == IntPtr.Zero) { fail++; continue; }
-                var r = rects[i];
-                if (MoveWindow(h, r.X, r.Y, r.Width, r.Height, true)) ok++; else fail++;
+                if (MoveWindow(handles[j], rects[procs.Count + j].X, rects[procs.Count + j].Y, rects[procs.Count + j].Width, rects[procs.Count + j].Height, true)) ok++; else fail++;
             }
             catch { fail++; }
         }
         return (ok, fail);
+    }
+
+    // Moves one external process window to its rect. Returns false when
+    // the process exited or has no window handle yet (slow cold start) —
+    // the caller may retry later.
+    private static bool TryMoveProcess(Process p, System.Drawing.Rectangle r)
+    {
+        try
+        {
+            if (p.HasExited) return false;
+            p.Refresh();
+            IntPtr h = p.MainWindowHandle;
+            if (h == IntPtr.Zero)
+            {
+                // Give the window a moment to appear, then retry once.
+                System.Threading.Thread.Sleep(600); p.Refresh(); h = p.MainWindowHandle;
+            }
+            if (h == IntPtr.Zero) return false;
+            return MoveWindow(h, r.X, r.Y, r.Width, r.Height, true);
+        }
+        catch { return false; }
     }
 
     public (int Applied, int Failed) TileWindowHandles(IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex)

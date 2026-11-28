@@ -35,6 +35,7 @@
   <system:String x:Key="Br_ExtAutoRemoveOk">স্বয়ংক্রিয় ইনস্টল নীতি সরানো হয়েছে।</system:String>
   <system:String x:Key="Br_ExtAutoTitle">স্বয়ংক্রিয় ইনস্টল (Edge / Chrome)</system:String>
   <system:String x:Key="Br_ExtDesc">এক্সটেনশন ইনস্টল করলে Edge এবং Chrome-এও অটো-ফিল চালু হবে — টুল অ্যাকাউন্টের বিবরণ এক্সটেনশনে পাঠায় এবং এক্সটেনশন নিজেই সাইনআপ / লগইন পেজটি পূরণ করে। প্রথমে হোস্ট রেজিস্টার করতে হবে যাতে ব্রাউজার টুলের সঙ্গে কথা বলতে পারে।</system:String>
+  <system:String x:Key="Br_ExtFirefoxNote">Firefox কমান্ড লাইন থেকে এক্সটেনশন লোড করতে পারে না, তাই এই উইন্ডোতে এক্সটেনশন আগে থেকে লোড হয়নি। Temporary install: about:debugging খুলুন, This Firefox, Load Temporary Add-on... এবং এই ফাইলটি বেছে নিন: {0}। স্থায়ী ইনস্টলের জন্য Mozilla (AMO) স্বাক্ষর প্রয়োজন।</system:String>
   <system:String x:Key="Br_ExtHost">Extension Host</system:String>
   <system:String x:Key="Br_ExtManifestMissing">নোট: আপডেট ফাইল (.crx + আপডেট ম্যানিফেস্ট) এখনও GitHub রিলিজে নেই — রিলিজে ফাইলগুলো থাকলেই নীতিটি কার্যকর হবে।</system:String>
   <system:String x:Key="Br_ExtNote">এক্সটেনশনটি Edge / Chrome-এ সাইনআপ এবং লগইন পেজ অটো-ফিল করবে, তবে CAPTCHA, ফোন যাচাইকরণ এবং OTP সবসময় ম্যানুয়াল থাকবে — সেখানে এক্সটেনশন আপনার জন্য অপেক্ষা করবে।</system:String>
@@ -110,6 +111,7 @@
   <system:String x:Key="Bw_AddressTip">ঠিকানা — এখানে Microsoft লগইন / সাইনআপ লিঙ্ক পেস্ট করুন</system:String>
   <system:String x:Key="Bw_Back">←</system:String>
   <system:String x:Key="Bw_BadAddress">এই ঠিকানাটি খোলা যায়নি। ঠিকানাটি পরীক্ষা করে আবার চেষ্টা করুন।</system:String>
+  <system:String x:Key="Bw_BlockedFmt">Microsoft এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA সম্পূর্ণ করুন, তারপর Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: বন্ধ</system:String>
@@ -152,11 +154,13 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Cr_Badge">নতুন @outlook.com</system:String>
   <system:String x:Key="Cr_Browser">ব্রাউজার — কোনটিতে তৈরি করবেন?</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">তৈরির জন্য Firefox প্রথমে সুপারিশ করা হয় — আপনার নিজের পরীক্ষায় Firefox-এ Microsoft কম ব্লক করেছে (গ্যারান্টি নয়)। ইনস্টল করা Edge / Chrome + এক্সটেনশনও চলে। Built-in-ও Edge (Chromium), তবে এমবেডেড।</system:String>
   <system:String x:Key="Cr_Country">দেশ — নাম এই ধরনে হবে</system:String>
   <system:String x:Key="Cr_DobHint">18+ তারিখ ব্যবহার করুন — Microsoft-এর প্রাপ্তবয়স্ক অ্যাকাউন্ট প্রয়োজন।</system:String>
   <system:String x:Key="Cr_DobRegenTip">নতুন র‍্যান্ডম জন্ম তারিখ (১৮+) জেনারেট করুন</system:String>
   <system:String x:Key="Cr_FlowIntro">অটো-ফিল Built-in Browser এবং Browser Extension (Edge / Chrome)-এ কাজ করে — পুরো প্রক্রিয়াটি নিজে থেকেই চলে:</system:String>
   <system:String x:Key="Cr_FlowTitle">⚡ অটো-ফিল কোথায় এবং কীভাবে কাজ করে?</system:String>
+  <system:String x:Key="Cr_FreeIpWarn">Free IP সতর্কতা: ফ্রি প্রক্সিতে Microsoft ব্লকিং প্রায়ই বেড়ে যায়। তৈরির জন্য System IP বা নিজের প্রক্সি ভালো।</system:String>
   <system:String x:Key="Cr_GenName">🎲 দেশের ধরনে একটি নাম তৈরি করুন</system:String>
   <system:String x:Key="Cr_GenPass">↻ Auto Generate</system:String>
   <system:String x:Key="Cr_GenUser">🎲 নাম থেকে একটি username তৈরি করুন</system:String>
@@ -307,6 +311,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">এলোমেলো</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="Ip_CreateNote">অ্যাকাউন্ট তৈরির জন্য System IP বা নিজের প্রক্সি সবচেয়ে ভালো — ফ্রি প্রক্সিতে Microsoft ব্লক বেশি করে।</system:String>
   <system:String x:Key="Ip_Custom">নিজের Proxy</system:String>
   <system:String x:Key="Ip_CustomSub">আপনার প্রক্সি সার্ভারের বিবরণ দিন।</system:String>
   <system:String x:Key="Ip_FindFree">কার্যকর Proxy খুঁজুন</system:String>

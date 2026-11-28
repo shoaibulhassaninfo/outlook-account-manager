@@ -39,80 +39,90 @@
                stays pinned in the bottom row and never covers a tab. -->
           <ScrollViewer x:Name="NavScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="NavScrollViewer_PreviewMouseWheel">
             <StackPanel>
+            <!-- Nav buttons — ONE template for all 11 (v0.08): every button
+                 is the same Grid (28px icon column + 11px gap + text) and
+                 every glyph sits in an identical fixed 28x28 box
+                 (FontSize 18), so icon + text start at exactly the same
+                 x in every row. What was wrong before: the icon column was
+                 24px with a FontSize-20 glyph and no fixed box — MDL2
+                 glyphs have different advance widths, so the ink of each
+                 icon landed at a slightly different x and the rows looked
+                 "aage-peeche". Never give one nav button its own margins,
+                 column widths or font sizes — change this template. -->
             <Button x:Name="NavDashboard" Tag="Dashboard" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Dashboard}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAccounts" Tag="AccountManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE716;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Manager}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavAdd" Tag="AddAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Add}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavCreate" Tag="CreateAccount" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE8FA;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Create}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavMulti" Tag="MultiWindow" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE7C4;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Multi}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBrowser" Tag="BrowserOptions" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Browser}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavBuiltin" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="NavBuiltin_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE78B;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Builtin}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Emulator}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Export}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavLogs" Tag="Logs" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE77C;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Logs}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
             <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="20" TextAlignment="Center" VerticalAlignment="Center"/>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="28"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" TextAlignment="Center" VerticalAlignment="Center" Width="28" Height="28"/>
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Settings}" FontSize="14.5" VerticalAlignment="Center"/>
               </Grid>
             </Button>
@@ -583,7 +593,10 @@
                       </Grid>
                       <TextBlock Text="{DynamicResource Cr_PassHint}" Foreground="{StaticResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                       <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
-                      <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
+                      <!-- v0.08 (Task 4a): installed browser recommended for creation. -->
+                      <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
+                      <TextBlock x:Name="CrFreeIpWarn" Text="{DynamicResource Cr_FreeIpWarn}" FontSize="12.5" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                       <TextBlock Text="{DynamicResource Ip_OverrideNote}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </StackPanel>
                   </Border>
@@ -652,10 +665,13 @@
                       <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="BulkRecovery"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="7,0,0,0">
-                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/></ComboBox>
+                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      <!-- v0.08: Firefox added (parity with single Create); installed browser recommended for creation. -->
+                      <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
                     </StackPanel>
                   </Grid>
-                  <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkIpModeCombo" Margin="0,0,0,12"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
+                  <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkIpModeCombo" Margin="0,0,0,12" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
+                  <TextBlock x:Name="BulkFreeIpWarn" Text="{DynamicResource Cr_FreeIpWarn}" FontSize="12.5" Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                   <TextBlock Text="{DynamicResource F_Password}" Style="{StaticResource FieldLabel}"/>
                   <Grid Margin="0,0,0,14">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -967,6 +983,10 @@
                   </Border>
                   <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12">
                     <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_LimitNote}"/></TextBlock>
+                  </Border>
+                  <!-- v0.08 (Task 4d): creation-specific IP guidance. -->
+                  <Border CornerRadius="10" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12" Margin="0,8,0,0">
+                    <TextBlock TextWrapping="Wrap" FontSize="13.5"><Run Text="⚠ "/><Run Text="{DynamicResource Ip_CreateNote}"/></TextBlock>
                   </Border>
                 </StackPanel>
               </Border>

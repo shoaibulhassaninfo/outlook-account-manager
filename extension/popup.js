@@ -11,6 +11,7 @@
     country: 'Step 4/5 — Country / region',
     dob: 'Step 5/5 — Date of birth',
     done: 'Done — mailbox reached',
+    blocked: 'Blocked — Microsoft refused this signup',
     paused: 'Paused',
     unknown: 'Waiting for a step…'
   };

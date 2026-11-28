@@ -45,7 +45,7 @@ Click the extension icon in the browser toolbar to see the live status:
 If the page was already open when the extension was installed, **reload
 the Microsoft page once** — content scripts only attach on navigation.
 
-## Auto-install (Edge / Chrome, v0.07)
+## Auto-install (Edge / Chrome, v0.08)
 
 Three ways to get the extension into the browser — the manual route
 still works, and the popup now shows its own version (from the
@@ -105,8 +105,8 @@ repo owner adds the private key as a GitHub Actions secret named
 `EXTENSION_PRIVATE_KEY_PEM` and the workflow passes it to `build.ps1`
 (the key never appears in logs — it is only read by the signing step);
 (b) after the release is created, upload the locally built `.crx` +
-`extension-update.xml` by hand (`gh release upload 0.07
-out/OutlookAccountManager-Extension-0.07.crx out/extension-update.xml`).
+`extension-update.xml` by hand (`gh release upload 0.08
+out/OutlookAccountManager-Extension-0.08.crx out/extension-update.xml`).
 
 ## Uninstall
 
@@ -122,7 +122,7 @@ out/OutlookAccountManager-Extension-0.07.crx out/extension-update.xml`).
   connecting, so the popup/badge show a real handshake, not a guess.
   The host protocol is Chrome native messaging framing: every message is
   a 4-byte little-endian length prefix + UTF-8 JSON, both directions.
-- `fill-engine.js` (v0.07) is the SHARED fill engine — the step
+- `fill-engine.js` (v0.08) is the SHARED fill engine — the step
   definitions, selectors, custom-dropdown handling and the taken-username
   retry live in ONE place, and both hosts use it: the extension loads it
   before `content.js`, and the built-in browser injects the same file.
@@ -131,7 +131,7 @@ out/OutlookAccountManager-Extension-0.07.crx out/extension-update.xml`).
   while a fill session is active, asks the engine for the current step,
   fills only that step, and clicks Next. A step advancing is never
   treated as a failure — only an error message shown by the page counts.
-  Steps (v0.07): 1/5 email/username → 2/5 password → 3/5 first/last name
+  Steps (v0.08): 1/5 email/username → 2/5 password → 3/5 first/last name
   → 4/5 country/region → 5/5 date of birth. Microsoft's DOB fields are
   often custom dropdowns (div/button), not native `<select>` — the engine
   opens the dropdown and picks the option. On `signup.live.com` the engine

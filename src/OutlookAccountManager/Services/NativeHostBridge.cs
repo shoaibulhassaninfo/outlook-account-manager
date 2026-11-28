@@ -50,6 +50,12 @@ public static class NativeHostBridge
 
     public static string AcceptedPath => Path.Combine(PendingDir, "accepted-username.json");
 
+    // v0.08: the extension reports a Microsoft creation block here (same
+    // pattern as accepted-username). The app polls it and records the
+    // outcome — created / blocked + page error — so the user sees the
+    // real creation rate. Reporting only, never a bypass.
+    public static string BlockedPath => Path.Combine(PendingDir, "blocked-creation.json");
+
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
         Path.Combine(AppContext.BaseDirectory, "extension");
@@ -114,6 +120,27 @@ public static class NativeHostBridge
             string username = GetString(doc.RootElement, "username");
             if (string.IsNullOrWhiteSpace(username)) return null;
             return (originalEmail, username);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // If the extension reported a Microsoft creation block, returns it
+    // (and deletes the file so it is only consumed once). Else null.
+    public static (string OriginalEmail, string Text)? TryTakeBlockedCreation()
+    {
+        try
+        {
+            if (!File.Exists(BlockedPath)) return null;
+            string json = File.ReadAllText(BlockedPath);
+            try { File.Delete(BlockedPath); } catch { /* best effort */ }
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            string text = GetString(doc.RootElement, "text");
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            return (originalEmail, text);
         }
         catch
         {

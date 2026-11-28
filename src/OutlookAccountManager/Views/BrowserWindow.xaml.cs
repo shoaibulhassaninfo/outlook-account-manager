@@ -31,6 +31,15 @@ public sealed class UsernameAcceptedEventArgs : EventArgs
     { OriginalEmail = originalEmail; Username = username; }
 }
 
+/// <summary>Microsoft refused this signup outright (v0.08) — reported,
+/// never bypassed. Text is the page's own error wording.</summary>
+public sealed class FillBlockedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Text { get; }
+    public FillBlockedEventArgs(string email, string text) { Email = email; Text = text; }
+}
+
 // Real built-in browser (WebView2). Each window gets its own user-data
 // folder per account, so sessions stay isolated per account.
 //
@@ -77,6 +86,7 @@ public partial class BrowserWindow : Window
     private string _currentUsername;
     private int _takenAttempts;
     private bool _takenReported;
+    private bool _blockedReported;
     private string? _forceEmail;
     private (DateTime At, string Value)? _pendingTakenCheck;
 
@@ -97,6 +107,7 @@ public partial class BrowserWindow : Window
 
     public event EventHandler<FillChallengeEventArgs>? FillChallenge;
     public event EventHandler? FillFinished;
+    public event EventHandler<FillBlockedEventArgs>? FillBlocked;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     public string AccountEmail => _account.Email;
 
@@ -440,6 +451,7 @@ public partial class BrowserWindow : Window
             string Text(string n) => root.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
             var step = Step();
             var challenge = Text("challenge");
+            var blocked = Text("blocked");
             var done = Flag("done");
             var takenError = Flag("takenError");
             var clickedNext = Flag("clickedNext");
@@ -448,6 +460,18 @@ public partial class BrowserWindow : Window
 
             if (done) { FinishFill(); return; }
             if (!string.IsNullOrEmpty(challenge)) { PauseForChallenge(challenge); return; }
+            // v0.08: Microsoft refused this signup — stop, record the
+            // outcome (created / blocked + page error) and tell the user.
+            // Never a bypass; the user may retry later or in another
+            // browser. Reported once per window.
+            if (!string.IsNullOrEmpty(blocked) && !_blockedReported)
+            {
+                _blockedReported = true;
+                _fillTimer?.Stop();
+                SetStatus(L.T("Bw_BlockedFmt", blocked));
+                try { FillBlocked?.Invoke(this, new FillBlockedEventArgs(_originalEmail, blocked)); } catch { }
+                return;
+            }
 
             // Manual-username resume: adopt whatever username the user
             // typed into the page field.
@@ -608,12 +632,14 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:'',newEmailClicked:false,waiting:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
 if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
+// v0.08: Microsoft refused the signup — report it and stop filling.
+var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
 var step=E.detectStep();R.step=step;
 if(step==='done'){R.done=true;return JSON.stringify(R);}
 if(step==='unknown')return JSON.stringify(R);
@@ -629,7 +655,7 @@ if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pa
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
 
     private void BackButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoBack();
     private void ForwardButton_Click(object s, RoutedEventArgs e) => CurrentWebView?.GoForward();

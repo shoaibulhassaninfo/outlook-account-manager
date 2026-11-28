@@ -200,6 +200,12 @@
           if (port) {
             try { port.postMessage({ type: 'usernameAccepted', originalEmail: msg.originalEmail || '', username: msg.username || '' }); } catch (e) {}
           }
+        } else if (msg.type === 'creationBlocked') {
+          // v0.08: a Microsoft creation block is REPORTED to the app (the
+          // app records created / blocked + page error), never bypassed.
+          if (port) {
+            try { port.postMessage({ type: 'creationBlocked', originalEmail: msg.originalEmail || '', text: msg.text || '' }); } catch (e) {}
+          }
         } else if (msg.type === 'fillDone') {
           try {
             chrome.storage.local.get('pendingFill', function (res) {

@@ -10,7 +10,7 @@ supports (`nativeMessaging`, `storage`, `action`, `tabs`,
 
 The `.xpi` is built by `scripts/build.ps1` from the `extension/` folder
 (Firefox manifest swapped in as `manifest.json`) and ships inside the
-installer at `{app}\extension\OutlookAccountManager-Firefox-0.06.xpi`.
+installer at `{app}\extension\OutlookAccountManager-Firefox-0.08.xpi`.
 
 ## Install — honest limit
 

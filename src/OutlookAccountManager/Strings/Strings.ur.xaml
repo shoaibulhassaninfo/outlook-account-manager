@@ -35,6 +35,7 @@
   <system:String x:Key="Br_ExtAutoRemoveOk">Auto-install policy hata di gayi.</system:String>
   <system:String x:Key="Br_ExtAutoTitle">Auto-install (Edge / Chrome)</system:String>
   <system:String x:Key="Br_ExtDesc">Extension install karne se Edge aur Chrome mein bhi auto-fill chalne lagega — tool account details extension ko bhejta hai aur extension signup / login page khud bhar deta hai. Pehle host register karna zaroori hai taake browser tool se baat kar sake.</system:String>
+  <system:String x:Key="Br_ExtFirefoxNote">Firefox command line se extension load nahi kar sakta, is liye is window mein extension pehle se load nahi hai. Temporary install: about:debugging kholo, This Firefox, Load Temporary Add-on... aur ye file chuno: {0}. Permanent install ke liye Mozilla (AMO) signing chahiye.</system:String>
   <system:String x:Key="Br_ExtHost">Extension Host</system:String>
   <system:String x:Key="Br_ExtManifestMissing">Note: update file (.crx + update manifest) GitHub release mein abhi nahi hai — policy tabhi kaam karegi jab release mein ye files hon.</system:String>
   <system:String x:Key="Br_ExtNote">Extension Edge / Chrome mein signup aur login pages auto-fill karegi, lekin CAPTCHA, phone verification aur OTP hamesha manual rahenge — wahan extension aapka intezar karegi.</system:String>
@@ -110,6 +111,7 @@
   <system:String x:Key="Bw_AddressTip">Address — yahan Microsoft login / signup link paste karein</system:String>
   <system:String x:Key="Bw_Back">←</system:String>
   <system:String x:Key="Bw_BadAddress">Ye address khul nahi saka. Address check karke dobara try karein.</system:String>
+  <system:String x:Key="Bw_BlockedFmt">Microsoft ne account creation rok diya: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA complete karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: band</system:String>
@@ -152,11 +154,13 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Cr_Badge">Naya @outlook.com</system:String>
   <system:String x:Key="Cr_Browser">Browser — kis mein create karein?</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Creation ke liye Firefox pehle recommended hai — tumhare apne test mein Firefox par Microsoft ne kam block kiya (guarantee nahi). Installed Edge / Chrome + extension bhi chalte hain. Built-in bhi Edge (Chromium) hi hai, lekin embedded hai.</system:String>
   <system:String x:Key="Cr_Country">Country — naam isi style mein hoga</system:String>
   <system:String x:Key="Cr_DobHint">18+ date use karein — Microsoft ko adult account chahiye.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Nayi random date of birth (18+) generate karein</system:String>
   <system:String x:Key="Cr_FlowIntro">Auto-fill Built-in Browser aur Browser Extension (Edge / Chrome) mein kaam karta hai — poora flow khud chalta hai:</system:String>
   <system:String x:Key="Cr_FlowTitle">⚡ Auto-fill kahan aur kaise kaam karta hai?</system:String>
+  <system:String x:Key="Cr_FreeIpWarn">Free IP warning: free proxy se Microsoft blocking aksar BARH jata hai. Creation ke liye System IP ya apni proxy behtar hai.</system:String>
   <system:String x:Key="Cr_GenName">🎲 Country ke style mein naam generate karein</system:String>
   <system:String x:Key="Cr_GenPass">↻ Auto Generate</system:String>
   <system:String x:Key="Cr_GenUser">🎲 Naam se username banayein</system:String>
@@ -307,6 +311,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">Koi bhi</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="Ip_CreateNote">Account creation ke liye System IP ya apni proxy behtar hai — free proxy se Microsoft block zyada karta hai.</system:String>
   <system:String x:Key="Ip_Custom">Apni Proxy</system:String>
   <system:String x:Key="Ip_CustomSub">Apni proxy server details dein.</system:String>
   <system:String x:Key="Ip_FindFree">Working Proxy dhoondein</system:String>

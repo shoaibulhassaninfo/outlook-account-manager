@@ -35,6 +35,7 @@
   <system:String x:Key="Br_ExtAutoRemoveOk">Auto-install policy removed.</system:String>
   <system:String x:Key="Br_ExtAutoTitle">Auto-install (Edge / Chrome)</system:String>
   <system:String x:Key="Br_ExtDesc">Installing the extension enables auto-fill in Edge and Chrome too — the tool sends the account details to the extension and the extension fills the signup / login page itself. First the host must be registered so the browser can talk to the tool.</system:String>
+  <system:String x:Key="Br_ExtFirefoxNote">Firefox can't load an extension from the command line, so the extension is not pre-loaded in this window. Temporary install: open about:debugging, This Firefox, Load Temporary Add-on... and pick this file: {0}. A permanent install needs Mozilla (AMO) signing.</system:String>
   <system:String x:Key="Br_ExtHost">Extension Host</system:String>
   <system:String x:Key="Br_ExtManifestMissing">Note: the update file (.crx + update manifest) is not in the GitHub release yet — the policy only takes effect once the release includes them.</system:String>
   <system:String x:Key="Br_ExtNote">The extension will auto-fill signup and login pages in Edge / Chrome, but CAPTCHA, phone verification and OTP always stay manual — the extension waits for you there.</system:String>
@@ -110,6 +111,7 @@
   <system:String x:Key="Bw_AddressTip">Address — paste a Microsoft login / signup link here</system:String>
   <system:String x:Key="Bw_Back">←</system:String>
   <system:String x:Key="Bw_BadAddress">That address could not be opened. Check the address and try again.</system:String>
+  <system:String x:Key="Bw_BlockedFmt">Microsoft blocked this account creation: {0}</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete the CAPTCHA, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_FillOff">Auto-fill: OFF</system:String>
   <system:String x:Key="Bw_FillOffStatus">Auto-fill: off</system:String>
@@ -152,11 +154,13 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Cr_Badge">New @outlook.com</system:String>
   <system:String x:Key="Cr_Browser">Browser — create in which one?</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Firefox is recommended first for creation — in your own test, Microsoft blocked signups less often on Firefox (not a guarantee). Installed Edge / Chrome + extension also work. Built-in is Edge (Chromium) too, but embedded.</system:String>
   <system:String x:Key="Cr_Country">Country — the name will follow this style</system:String>
   <system:String x:Key="Cr_DobHint">Use an 18+ date — Microsoft needs an adult account.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generate a new random date of birth (18+)</system:String>
   <system:String x:Key="Cr_FlowIntro">Auto-fill works in the Built-in Browser and the Browser Extension (Edge / Chrome) — the whole flow runs itself:</system:String>
   <system:String x:Key="Cr_FlowTitle">⚡ Where and how does auto-fill work?</system:String>
+  <system:String x:Key="Cr_FreeIpWarn">Free IP warning: free proxies often INCREASE Microsoft blocking. For creation, System IP or your own proxy is better.</system:String>
   <system:String x:Key="Cr_GenName">🎲 Generate a name in the country's style</system:String>
   <system:String x:Key="Cr_GenPass">↻ Auto Generate</system:String>
   <system:String x:Key="Cr_GenUser">🎲 Make a username from the name</system:String>
@@ -307,6 +311,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">Random</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="Ip_CreateNote">For account creation, System IP or your own proxy works best — free proxies often increase Microsoft blocking.</system:String>
   <system:String x:Key="Ip_Custom">Apni Proxy</system:String>
   <system:String x:Key="Ip_CustomSub">Apni proxy server details dein.</system:String>
   <system:String x:Key="Ip_FindFree">Find Working Proxy</system:String>

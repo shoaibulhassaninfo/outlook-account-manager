@@ -29,24 +29,28 @@
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
+      blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       pausedStatus: 'Auto-fill paused'
     },
     ur: {
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — khud naya username likh kar Resume dabao.',
+      blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       pausedStatus: 'Auto-fill paused'
     },
     bn: {
       bannerTitle: 'CAPTCHA / যাচাইকরণ সম্পূর্ণ করুন, তারপর Resume চাপুন',
       resumeBtn: 'Resume',
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — নিজে নতুন নাম লিখে Resume চাপুন।',
+      blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
       pausedStatus: 'অটো-ফিল থেমে আছে'
     },
     es: {
       bannerTitle: 'Completa el CAPTCHA / verificación y pulsa Reanudar',
       resumeBtn: 'Reanudar',
       takenTitle: 'Ese nombre de usuario ya está en uso; escribe uno nuevo y pulsa Reanudar.',
+      blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       pausedStatus: 'Autocompletado en pausa'
     }
   };
@@ -213,6 +217,19 @@
         setStatus(t('pausedStatus'));
         reportStatus('paused', challengeKind);
         showBanner(t('bannerTitle'), true);
+        return;
+      }
+
+      // Creation blocked by Microsoft (v0.08): report it and STOP — never
+      // bypass. The app records the outcome (created / blocked + page
+      // error) so the user sees the real rate.
+      var blocked = E.findBlockError();
+      if (blocked) {
+        stopPolling();
+        setStatus('blocked: ' + blocked);
+        reportStatus('blocked', blocked);
+        showBanner(t('blockedTitle') + ' — ' + blocked, false);
+        try { chrome.runtime.sendMessage({ type: 'creationBlocked', originalEmail: fillData.originalEmail || fillData.email || '', text: blocked }); } catch (e) {}
         return;
       }
 

@@ -1,9 +1,15 @@
-// Outlook Account Manager — SHARED auto-fill engine (v0.07).
+// Outlook Account Manager — SHARED auto-fill engine (v0.08).
 // ONE canonical implementation of Microsoft's signup/login steps, used by
 // BOTH hosts: the extension content script (content.js) AND the built-in
 // browser (WebView2 injects this file and calls the same functions).
 // Any future host (e.g. the emulator, when the user says "live karo")
 // injects this same file — there is never a third copy of the logic.
+//
+// v0.08: human-like pacing — every real field write starts a short random
+// pause (0.9–2.5 s) before Next may be clicked (noteWrite/paceReady), so
+// filling never looks instant/bot-like. And findBlockError() REPORTS a
+// Microsoft creation block ("can't create your account", "try again
+// later") instead of looping forever — it never bypasses anything.
 //
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
@@ -127,6 +133,21 @@
     return out;
   }
 
+  // ---------- human-like pacing (v0.08) ----------
+  // Microsoft flags instant, bot-like filling. Every real field write
+  // starts a short random pause (0.9–2.5 s) before the engine may click
+  // Next — the drivers (extension 2 s poll, WPF 2 s timer) simply call
+  // clickNext() again on the next tick, so the delay costs at most one
+  // extra tick and needs no async code in either driver.
+  var lastWriteAt = 0;
+  var paceMs = 0;
+  function noteWrite() {
+    try { lastWriteAt = Date.now(); paceMs = 900 + Math.floor(Math.random() * 1600); } catch (e) {}
+  }
+  function paceReady() {
+    try { if (!lastWriteAt) return true; return (Date.now() - lastWriteAt) >= paceMs; } catch (e) { return true; }
+  }
+
   function setNativeValue(el, value) {
     try {
       var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype
@@ -136,6 +157,7 @@
       setter.call(el, value);
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
+      noteWrite();
       return true;
     } catch (e) { return false; }
   }
@@ -150,6 +172,7 @@
         el.value = value;
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
+        noteWrite();
       }
       return el.value === value || el.value !== '';
     } catch (e) { return false; }
@@ -163,6 +186,7 @@
           || (monthName && opts[i].text.trim().toLowerCase().indexOf(monthName.toLowerCase()) === 0)) {
           el.selectedIndex = i;
           el.dispatchEvent(new Event('change', { bubbles: true }));
+          noteWrite();
           return true;
         }
       }
@@ -303,16 +327,16 @@
         if (!isVisible(o)) continue;
         var t = (o.textContent || '').trim().toLowerCase();
         if (!t) continue;
-        if (t === want) { o.click(); return true; }
-        if (kind === 'month' && monthNum >= 1 && monthNum <= 12 && (t === monthNames[monthNum - 1] || t.indexOf(monthNames[monthNum - 1]) === 0)) { o.click(); return true; }
-        if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) { o.click(); return true; }
+        if (t === want) { o.click(); noteWrite(); return true; }
+        if (kind === 'month' && monthNum >= 1 && monthNum <= 12 && (t === monthNames[monthNum - 1] || t.indexOf(monthNames[monthNum - 1]) === 0)) { o.click(); noteWrite(); return true; }
+        if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) { o.click(); noteWrite(); return true; }
       }
       // Loose match: option text starts with the wanted text (e.g. "United States (US)").
       for (var j = 0; j < opts.length; j++) {
         var o2 = opts[j];
         if (!isVisible(o2)) continue;
         var t2 = (o2.textContent || '').trim().toLowerCase();
-        if (t2 && t2.indexOf(want) === 0) { o2.click(); return true; }
+        if (t2 && t2.indexOf(want) === 0) { o2.click(); noteWrite(); return true; }
       }
     } catch (e) {}
     return false;
@@ -469,6 +493,33 @@
     return null;
   }
 
+  // ---------- creation-block detection (v0.08) ----------
+  // Microsoft sometimes refuses the signup outright ("can't create your
+  // account", "try again later", "unusual activity"). This only REPORTS
+  // the outcome — it never bypasses anything. Guarded against false
+  // positives two ways: the text must be short (an alert/heading, not a
+  // whole page container) and NO fillable field may be visible — a block
+  // page shows an error INSTEAD of a form, so a step that still has a
+  // field can never report a block.
+  var BLOCK_RE = /can.?t create your account|try again later|unusual activity|too many (attempts|sign.?ups)|account.{0,20}blocked|sign.?up is (temporarily )?unavailable|we.?ve blocked|creation failed/i;
+  function findBlockError() {
+    try {
+      var hasField = findEmail() || findPassword() || findFirst() || findLast()
+        || findCountry() || findMonth() || findDay() || findYear() || findDateInput();
+      if (hasField) return '';
+      var els = document.querySelectorAll('h1, h2, [role="alert"], [aria-live="assertive"], [class*="error" i], [id*="error" i]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '').trim();
+        if (t.length > 0 && t.length <= 200 && BLOCK_RE.test(t)) return t.substring(0, 120);
+      }
+      var h = pageHeading();
+      if (h && h.length <= 200 && BLOCK_RE.test(h)) return h.trim().substring(0, 120);
+    } catch (e) {}
+    return '';
+  }
+
   // ---------- Next button ----------
 
   function clickNext() {
@@ -480,6 +531,10 @@
       var stepNow = '';
       try { stepNow = detectStep(); } catch (e) {}
       if (window.__oamNextAt && window.__oamNextStep === stepNow && (now - window.__oamNextAt) < 4000) return false;
+      // Human-like pacing (v0.08): never click Next in the same instant a
+      // field was written — wait out the short random pause first. The
+      // driver calls clickNext() again on the next tick.
+      if (!paceReady()) return false;
       var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
       if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
       var buttons = document.querySelectorAll('button');
@@ -695,6 +750,9 @@
     detectStep: detectStep,
     challengePresent: challengePresent,
     findTakenError: findTakenError,
+    findBlockError: findBlockError,
+    noteWrite: noteWrite,
+    paceReady: paceReady,
     clickNext: clickNext,
     fillField: fillField,
     setNativeValue: setNativeValue,
