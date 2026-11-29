@@ -5,6 +5,6 @@ namespace OutlookAccountManager;
 // this constant, the .csproj <Version> or the installer disagree with it.
 public static class AppVersion
 {
-    public const string Current = "0.23";
-    public const string Display = "v0.23";
+    public const string Current = "0.24";
+    public const string Display = "v0.24";
 }

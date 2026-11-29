@@ -1,5 +1,6 @@
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using OutlookAccountManager.Services;
 
@@ -29,6 +30,7 @@ public partial class ActivationWindow : Window
         if (!string.IsNullOrEmpty(initialReason) && initialReason is not ("not_activated" or "offline_expired" or "ok"))
             StatusText.Text = ReasonText(initialReason, 0, 0);
         Loaded += (_, _) => KeyBox.Focus();
+        UpdateKeyPreview();
     }
 
     private async void ActivateBtn_Click(object sender, RoutedEventArgs e) => await ActivateAsync();
@@ -36,6 +38,22 @@ public partial class ActivationWindow : Window
     private async void KeyBox_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter) await ActivateAsync();
+    }
+
+    // v0.24: live preview of the key exactly as it will be sent
+    // (NormalizeKey = trim + upper-case — the same value ActivateAsync
+    // sends). A plain TextBlock: the same mechanism as the prompt
+    // text, which renders at full size on his machine — so he can
+    // compare it character-by-character with the dashboard BEFORE
+    // activating, and see at once if he pasted a masked or wrong key.
+    // Window-only screen text, never logged.
+    private void KeyBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateKeyPreview();
+
+    private void UpdateKeyPreview()
+    {
+        KeyPreviewText.Text = string.IsNullOrWhiteSpace(KeyBox.Text)
+            ? ""
+            : L.T("Lic_KeyPreview") + " " + LicenseService.NormalizeKey(KeyBox.Text);
     }
 
     // Key (v0.23): ONE plain-text TextBox, always visible — no masked

@@ -34,11 +34,10 @@
 #     is exactly 7 days (TimeSpan.FromDays(7) + IsCacheFresh).
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
-#  8. i18n: all 32 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (737 each for v0.23 — same total as
-#     v0.22: Lic_ShowKey/Lic_HideKey removed with the eye toggle,
-#     Lic_InvalidHelp/Lic_AttemptedKey added for the invalid-key
-#     guidance).
+#  8. i18n: all 34 Lic_* keys exist in all 4 languages; key counts
+#     equal across en/ur/bn/es (739 each for v0.24 — same total as
+#     v0.23 plus Lic_KeyFormatHint + Lic_KeyPreview for the rebuilt
+#     key field + live sent-key preview).
 #  9. tests/LicenseTest runs green (dotnet run --project).
 # 10. Activation key field: ALWAYS plain text (v0.23 — Shoaib's 0.22
 #     live test: the 0.22 eye toggle ran but his screenshot STILL
@@ -92,6 +91,14 @@
 #     result.Detail / the logs (the key lives only in Credential
 #     Manager). ShowsInvalidHelp pins the trigger.
 #
+# 14. Key field rebuild + live sent-key preview (v0.24 — his 0.23
+#     live test: the key rendered ~7 rows tall, caret a tiny line).
+#     KeyBox pins FontSize 18 + SemiBold + Height 48 + Padding 12,10
+#     + explicit local Style (bare PART_ContentHost template) + all
+#     explicit brushes; no hover tip anywhere in the window; format
+#     hint + live preview (KeyPreviewText, updated on every keystroke
+#     via KeyBox_TextChanged, NormalizeKey exactly as sent).
+#
 # Negative test: run with -Negative. It mutates in-memory copies (the
 # AnonKey line removed, a service_role string injected, the English
 # Lic_Title key removed, a PasswordBox injected into the activation
@@ -107,7 +114,7 @@ $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'src/OutlookAccountManager'
 
 $licKeys = @('Lic_Title', 'Lic_Prompt', 'Lic_Activate', 'Lic_Invalid',
-  'Lic_InvalidHelp', 'Lic_AttemptedKey',
+  'Lic_InvalidHelp', 'Lic_AttemptedKey', 'Lic_KeyFormatHint', 'Lic_KeyPreview',
   'Lic_Revoked', 'Lic_Expired', 'Lic_LimitReached', 'Lic_Offline',
   'Lic_NotBound', 'Lic_Activating', 'Lic_StatusLabel', 'Lic_StatusActive',
   'Lic_StatusInactive', 'Lic_ChangeKey', 'Lic_CloseNote',
@@ -202,26 +209,45 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 737) { $errors += "i18n en count is $($counts['en']), expected 737 (703 + 32 Lic_* keys + 2 Bw_Setup* keys)" }
+  if ($counts['en'] -ne 739) { $errors += "i18n en count is $($counts['en']), expected 739 (703 + 34 Lic_* keys + 2 Bw_Setup* keys)" }
 
-  # 10. Activation key field: ALWAYS plain text (v0.23 — Shoaib's
-  # 0.22 live test: the 0.22 eye toggle ran but his screenshot STILL
-  # showed dots — the toggle itself was the confusion). A license key
-  # is not a password: NO PasswordBox and NO eye toggle anywhere in
-  # the activation window — one TextBox (KeyBox), always visible,
-  # with explicit brushes (Foreground #0B2A5B, Segoe UI, SelectionBrush
-  # #0F6CBD, SelectionTextBrush White, CaretBrush #0B2A5B — selected
-  # text white-on-blue, text + caret dark navy) and NO SelectAll
-  # anywhere (paste leaves the caret at the end, no selection).
-  # ActivateAsync reads KeyBox.Text directly (no GetKey swap, no
-  # ToggleKeyVisibility, no masked box anywhere).
+  # 10. Activation key field: ALWAYS plain text, REBUILT (v0.24 —
+  # Shoaib's 0.23 live test, pixel-measured from his screenshot: the
+  # key text rendered ~7 rows tall while the prompt (13.5pt) in the
+  # SAME window measured ~16 rows — the field's effective font was
+  # ~40% of its declared 15pt, caret equally short. No transform or
+  # scale exists in the window, so the cause sits in the inherited
+  # global TextBox style/template chain — the field inherits NOTHING:
+  # an explicit local Style (minimal template = bare PART_ContentHost)
+  # detaches it from App.xaml, every text property is an explicit
+  # local value (FontSize 18, SemiBold, Height 48, Padding 12,10,
+  # Segoe UI, Foreground #0B2A5B, SelectionBrush #0F6CBD,
+  # SelectionTextBrush White, CaretBrush #0B2A5B), the rounded border
+  # is an explicit wrapping Border, and there is NO hover tip (the old
+  # one overlapped the Activate button). A license key is not a
+  # password: NO PasswordBox and NO eye toggle anywhere in the
+  # activation window, and NO SelectAll anywhere (paste leaves the
+  # caret at the end, no selection). ActivateAsync reads KeyBox.Text
+  # directly (no GetKey swap, no ToggleKeyVisibility, no masked box
+  # anywhere).
   if ($actXaml -match 'PasswordBox') { $errors += "ActivationWindow.xaml : PasswordBox must never appear — the key is always plain text (v0.23, masked mode removed)" }
   if ($actXaml -match 'KeyEyeBtn|GeoEye|KeyPassBox') { $errors += "ActivationWindow.xaml : eye toggle must never appear (KeyEyeBtn / GeoEye / KeyPassBox) — the key is always plain text (v0.23)" }
-  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*Foreground="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground #0B2A5B (readable text, no inherited default)" }
-  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*FontFamily="Segoe UI"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily Segoe UI" }
-  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*SelectionBrush="#0F6CBD"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
-  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*SelectionTextBrush="White"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionTextBrush White" }
-  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*CaretBrush="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin CaretBrush #0B2A5B" }
+  if ($actXaml -match 'ToolTip') { $errors += "ActivationWindow.xaml : no hover tip anywhere in the window (v0.24 — the old tip overlapped the Activate button)" }
+  $keyBlock = [regex]::Match($actXaml, 'x:Name="KeyBox"[\s\S]*?</TextBox>').Value
+  if ([string]::IsNullOrEmpty($keyBlock)) { $errors += "ActivationWindow.xaml : KeyBox block not found" }
+  else {
+    if ($keyBlock -notmatch 'FontSize" Value="18"') { $errors += "ActivationWindow.xaml : KeyBox FontSize must be 18 (v0.24 rebuild — the field inherits nothing)" }
+    if ($keyBlock -notmatch 'FontWeight" Value="SemiBold"') { $errors += "ActivationWindow.xaml : KeyBox FontWeight must be SemiBold (v0.24 rebuild)" }
+    if ($keyBlock -notmatch 'FontFamily" Value="Segoe UI"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily Segoe UI" }
+    if ($keyBlock -notmatch 'Foreground" Value="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground #0B2A5B (readable text, no inherited default)" }
+    if ($keyBlock -notmatch 'SelectionBrush" Value="#0F6CBD"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
+    if ($keyBlock -notmatch 'SelectionTextBrush" Value="White"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionTextBrush White" }
+    if ($keyBlock -notmatch 'CaretBrush" Value="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin CaretBrush #0B2A5B" }
+    if ($keyBlock -notmatch '<ControlTemplate TargetType="TextBox">') { $errors += "ActivationWindow.xaml : KeyBox must carry an explicit local template (v0.24 — detaches it from the App.xaml TextBox template)" }
+    if ($keyBlock -notmatch 'PART_ContentHost') { $errors += "ActivationWindow.xaml : KeyBox template must host PART_ContentHost (the text surface)" }
+  }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*Height="48"') { $errors += "ActivationWindow.xaml : KeyBox Height must be 48 (v0.24 rebuild)" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*Padding="12,10"') { $errors += "ActivationWindow.xaml : KeyBox Padding must be 12,10 (v0.24 rebuild)" }
   if ($actXaml -match 'x:Name="KeyBox"[^>]*Visibility="Collapsed"') {
     $errors += "ActivationWindow.xaml : KeyBox must be VISIBLE (the pasted key must be readable)"
   }
@@ -365,6 +391,22 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   # LicenseService.cs at all.
   if ($svc -match 'AttemptedKey') { $errors += "LicenseService.cs : the attempted key must never pass through the service (logs stay key-free — window only)" }
 
+  # 14. Key field rebuild + live sent-key preview (v0.24 — his 0.23
+  # live test: the key rendered ~7 rows tall and the caret was a tiny
+  # line, so he could not read what he pasted and could not tell WHY
+  # activation said Invalid key). Under the field: a format hint
+  # (Lic_KeyFormatHint) + a live preview (KeyPreviewText) of the key
+  # exactly as it will be sent (NormalizeKey — trim + upper-case),
+  # updated on every keystroke (KeyBox_TextChanged), so he can compare
+  # it character-by-character with the dashboard BEFORE activating.
+  # The preview is window-only screen text — it never reaches the
+  # service or the logs (same standing rule as the attempted key).
+  if ($actXaml -notmatch 'x:Name="KeyPreviewText"') { $errors += "ActivationWindow.xaml : KeyPreviewText missing (live preview of the key exactly as it will be sent)" }
+  if ($actXaml -notmatch 'Lic_KeyFormatHint') { $errors += "ActivationWindow.xaml : format hint missing (Lic_KeyFormatHint under the field)" }
+  if ($actCs -notmatch 'KeyBox_TextChanged') { $errors += "ActivationWindow.xaml.cs : KeyBox_TextChanged missing (preview must update on every keystroke)" }
+  if ($actCs -notmatch 'Lic_KeyPreview') { $errors += "ActivationWindow.xaml.cs : preview must show Lic_KeyPreview (label for the key exactly as it will be sent)" }
+  if ($actCs -notmatch 'NormalizeKey\(KeyBox\.Text\)') { $errors += "ActivationWindow.xaml.cs : preview must be LicenseService.NormalizeKey(KeyBox.Text) (exactly as sent)" }
+
   return $errors
 }
 
@@ -398,6 +440,9 @@ if ($Negative) {
   # v0.23: a PasswordBox injected into the activation window (masked
   # mode is gone — the key is always plain text).
   $negActXaml = $actXaml + "`n<PasswordBox x:Name=`"KeyPassBox`" Visibility=`"Collapsed`" />"
+  # v0.24: the KeyBox font shrunk back to 15 (the 0.23 failure — the
+  # field must pin FontSize 18 in its own local Style).
+  $negActXaml = $negActXaml -replace 'FontSize" Value="18"', 'FontSize" Value="15"'
   $negSvc = $negSvc -replace 'UseProxy = true', 'UseProxy = false'
   # v0.22: a real SelectAll call injected into the activation
   # code-behind (the Loaded focus line) + the fallback route builder
@@ -413,12 +458,13 @@ if ($Negative) {
   if ($negErrors -match "UseProxy = false") { $caught++ }
   if ($negErrors -match "SelectAll") { $caught++ }
   if ($negErrors -match "BuildRouteHandlersAsync") { $caught++ }
-  if ($caught -ne 7) {
-    Write-Host "check-license NEGATIVE FAILED: only $caught/7 mutations caught"
+  if ($negErrors -match "KeyBox FontSize") { $caught++ }
+  if ($caught -ne 8) {
+    Write-Host "check-license NEGATIVE FAILED: only $caught/8 mutations caught"
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 7 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename)"
+  Write-Host "check-license NEGATIVE OK: all 8 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename, KeyBox FontSize shrunk to 15)"
   exit 0
 }
 
@@ -434,4 +480,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 737x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 739x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
