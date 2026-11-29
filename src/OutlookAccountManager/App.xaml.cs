@@ -32,10 +32,15 @@ public partial class App : System.Windows.Application
         Exit += (_, _) => SingleInstanceService.Release();
         // Language (v0.04): apply the saved language before the main window
         // shows. Falls back to English if the setting or dictionary is missing.
+        // Appearance (v0.18 Item 8): apply the saved theme + fonts the same
+        // way, before the main window shows, so the first paint is already
+        // themed (brush mutation + DynamicResource fonts need no restart).
         try
         {
             var settings = new SettingsService();
             LanguageService.Apply(LanguageService.CodeForDisplay(settings.Current.Language));
+            ThemeService.Apply(settings.Current.Theme);
+            FontService.Apply(settings.Current.FontFamily, settings.Current.FontSize);
         }
         catch { LanguageService.Apply("en"); }
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>

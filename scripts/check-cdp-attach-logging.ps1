@@ -47,6 +47,14 @@
 #     Firefox discovery, port/profile reservation, one relaunch retry
 #     and the Firefox Extension fallback itself (check-cdp.ps1 owns
 #     those rules) are still present.
+# 10. v0.18 (Item 1): pre-launch profile-lock probe. A bare
+#     File.Exists(parent.lock) is NOT proof of a live holder — a
+#     killed process leaves the lock behind, and the 0.17 hint
+#     blamed "already in use" on a stale file. The launch must
+#     probe the lock (Windows: delete probe; Unix: exclusive open),
+#     clear a STALE lock and launch, send a LIVE lock to a fresh
+#     suffixed dir, capture stderr, and hint only what the probe
+#     proved in the ProcessExited detail.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no TCP port wait, no /json tolerance, no stage on the
 # exception, no once-per-session guard, no staged dialog text.
@@ -70,6 +78,11 @@ if ($Negative) {
   $cdp = $cdp.Replace('FirstRunStall', 'FirstRunStallOff')
   $cdp = $cdp.Replace('DescribeFailure', 'DescribeFailureOff')
   $cdp = $cdp.Replace('ConnectAndNavigateAsync', 'ConnectAndNavigateOff')
+  # v0.18 (Item 1): simulate the pre-0.18 launch that guessed
+  # "already in use" from a bare parent.lock file.
+  $cdp = $cdp.Replace('ResolveLaunchProfileDirLocked', 'ReserveProfileDirLocked')
+  $cdp = $cdp.Replace('IsProfileLockLive', 'IsProfileLockLiveOff')
+  $cdp = $cdp.Replace('TryClearStaleProfileLock', 'TryClearStaleProfileLockOff')
   $mw = $mw.Replace('_firefoxCdpFallbackShown', '_firefoxCdpFallbackShownOff')
   $mw = $mw.Replace('Cdp_FirefoxFallbackFmt', 'Cdp_FirefoxFallbackFmtOff')
 }
@@ -142,6 +155,21 @@ if ($cdp -notmatch '-no-remote -profile') { $errors += 'CdpBrowserService: Firef
 if ($cdp -notmatch 'FirefoxDiscoveryTimeout = TimeSpan\.FromSeconds\(60\)') { $errors += 'CdpBrowserService: Firefox discovery is not 60 s (Task 8 regression)' }
 if ($cdp -notmatch 'MaxLaunchAttempts = 2') { $errors += 'CdpBrowserService: relaunch retry is not 2 attempts (Task 9 regression)' }
 if ($mw -notmatch 'catch \(Exception cdpEx\) when \(a\.Browser == "Firefox"\)') { $errors += 'MainWindow: Firefox CDP failure is not caught separately for the Extension fallback (Task 8 regression)' }
+
+# 10. v0.18 (Item 1): pre-launch profile-lock probe.
+if ($cdp -notmatch 'public static bool IsProfileLockLive\(string profileDir, out string lockFile\)') { $errors += 'CdpBrowserService: IsProfileLockLive is not public static (test must drive the real prober)' }
+if ($cdp -notmatch 'public static bool TryClearStaleProfileLock\(string profileDir\)') { $errors += 'CdpBrowserService: TryClearStaleProfileLock is not public static' }
+if ($cdp -notmatch 'private static string ResolveLaunchProfileDirLocked\(string profileDir, out bool liveLocked, out bool staleCleared\)') { $errors += 'CdpBrowserService: ResolveLaunchProfileDirLocked missing (launch must resolve the dir with a real lock probe)' }
+if ($cdp -notmatch '"parent\.lock", "\.parentlock"') { $errors += 'CdpBrowserService: prober does not check BOTH lock names (Windows parent.lock + Unix .parentlock)' }
+if ($cdp -match 'private static string ReserveProfileDirLocked') { $errors += 'CdpBrowserService: old ReserveProfileDirLocked still present (it reserved without probing — replaced by the resolver)' }
+if ($cdp -notmatch 'attemptDir = ResolveLaunchProfileDirLocked\(profileDir') { $errors += 'CdpBrowserService: LaunchAttemptAsync does not resolve the dir through the prober' }
+if ($cdp -match 'File\.Exists\(Path\.Combine\(_profileDir, "parent\.lock"\)\)') { $errors += 'CdpBrowserService: ProcessExited hint still guesses from a bare parent.lock existence check (that was the 0.17 false guess — use the probe outcome)' }
+if ($cdp -notmatch '_profileDirWasLiveLocked') { $errors += 'CdpBrowserService: ProcessExited hint does not use the proven live-lock outcome' }
+if ($cdp -notmatch '_profileDirStaleCleared') { $errors += 'CdpBrowserService: ProcessExited hint does not use the proven stale-clear outcome' }
+if ($cdp -notmatch 'RedirectStandardError = true') { $errors += 'CdpBrowserService: browser stderr is not redirected (early-exit reason is lost)' }
+if ($cdp -notmatch 'ErrorDataReceived') { $errors += 'CdpBrowserService: stderr is not drained (ErrorDataReceived missing)' }
+if ($cdp -notmatch 'BeginErrorReadLine\(\)') { $errors += 'CdpBrowserService: stderr drain is not started (BeginErrorReadLine missing)' }
+if ($cdp -notmatch 'Browser stderr: ') { $errors += 'CdpBrowserService: ProcessExited detail does not include the captured stderr' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp-attach-logging NEGATIVE TEST FAILED: script passed on the old (generic-failure) pattern'; exit 1 }

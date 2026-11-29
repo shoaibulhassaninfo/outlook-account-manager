@@ -12,8 +12,8 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <Border Width="26" Height="26" CornerRadius="13" Background="#DCFCE7" VerticalAlignment="Top">
-        <Path Data="{StaticResource GeoCheck}" Fill="#16A34A" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource TintGreenBrush}" VerticalAlignment="Top">
+        <Path Data="{StaticResource GeoCheck}" Fill="{StaticResource GreenLightBrush}" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <StackPanel Grid.Column="1" Margin="10,0,0,0">
         <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>

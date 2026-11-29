@@ -51,7 +51,27 @@ public sealed record ProxyEndpoint(string Host, int Port, string Country);
 // ("Free"/"Custom") when the mode wanted a proxy but none worked — the
 // caller then opens on System IP with ONE warning. Arg == null means
 // System IP (no proxy at all).
-public sealed record ResolvedProxy(string? Arg, string? User, string? Pass, string? Country, string? FailedMode);
+// v0.18 (Item 7): a silent fallback is gone — FailedReason names WHY
+// (below) and FailedTarget names the proxy that failed ("host:port",
+// "" when nothing was configured), so the warning + the log can say
+// exactly what did not apply instead of a generic "proxy not working".
+public sealed record ResolvedProxy(string? Arg, string? User, string? Pass, string? Country, string? FailedMode, string? FailedReason = null, string? FailedTarget = null);
+
+// Why a wanted proxy did not apply (v0.18, Item 7). Codes, not text —
+// the dialog localizes them (MainWindow.ProxyFailReasonText).
+public static class ProxyFailReasons
+{
+    // Custom mode is on but no host/port was ever saved.
+    public const string NotConfigured = "not-configured";
+    // The host:port value cannot be normalized into a proxy arg.
+    public const string BadFormat = "bad-format";
+    // The connectivity test found the proxy dead / unanswering.
+    public const string ConnectionTestFailed = "connection-test-failed";
+    // The resolution itself threw (settings read, credential read…).
+    public const string ResolutionError = "resolution-error";
+    // Free mode: no working free proxy could be found or fetched.
+    public const string NoWorkingFreeProxy = "no-working-free-proxy";
+}
 
 public static class ProxyService
 {
@@ -206,9 +226,16 @@ public static class ProxyService
     }
 
     // Connectivity test: can this proxy actually reach the internet?
-    // GET https://api.ipify.org through the proxy with an 8s timeout.
-    // Never throws — false on any failure.
-    public static async Task<bool> TestProxyAsync(ProxyEndpoint endpoint, string? user = null, string? password = null, CancellationToken ct = default)
+    // GET through the proxy with an 8s timeout. Never throws — false
+    // on any failure.
+    // v0.18 (Item 7): the probe TARGET matters — a proxy that reaches
+    // ipify may still be blocked for Microsoft. A Custom proxy is
+    // probed against the ACTUAL signup host (signup.live.com); any
+    // HTTP answer there proves the proxy carries traffic, so any
+    // status counts (except 407 — a proxy demanding auth the user
+    // did not provide is not carrying traffic). The default probe
+    // (ipify, used for Free proxies) still requires 2xx, as before.
+    public static async Task<bool> TestProxyAsync(ProxyEndpoint endpoint, string? user = null, string? password = null, CancellationToken ct = default, string? probeUrl = null)
     {
         try
         {
@@ -217,7 +244,9 @@ public static class ProxyService
                 proxy.Credentials = new NetworkCredential(user, password ?? "");
             using var handler = new HttpClientHandler { Proxy = proxy, UseProxy = true };
             using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
-            using var resp = await http.GetAsync("https://api.ipify.org?format=json", ct);
+            var url = string.IsNullOrEmpty(probeUrl) ? "https://api.ipify.org?format=json" : probeUrl;
+            using var resp = await http.GetAsync(url, ct);
+            if (probeUrl != null) return resp.StatusCode != HttpStatusCode.ProxyAuthenticationRequired;
             return resp.IsSuccessStatusCode;
         }
         catch { return false; }

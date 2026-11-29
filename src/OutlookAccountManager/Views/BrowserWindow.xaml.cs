@@ -40,6 +40,35 @@ public sealed class FillBlockedEventArgs : EventArgs
     public FillBlockedEventArgs(string email, string text) { Email = email; Text = text; }
 }
 
+/// <summary>v0.18 (Item 2): the DOB would not fill — the engine's
+/// dobFailure reason (field + why). Same shape as FillBlockedEventArgs;
+/// the main window logs it (banner + Logs) like the extension's
+/// dobFailed marker. NOT terminal: the user types the DOB on the page
+/// and the flow resumes by itself.</summary>
+public sealed class FillDobFailedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Reason { get; }
+    public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
+}
+
+/// <summary>v0.18 (Item 7): the built-in browser's proxy failed at
+/// runtime (first navigation + retry both failed) and the window
+/// fell back to System IP. ProxyArg is the proxy that failed,
+/// Reason is the WebView2 WebErrorStatus, Url is the page that
+/// failed. The main window logs it — BrowserWindow has no logger
+/// of its own, and the in-window label alone was transient (the
+/// fill tick overwrote the status), so the fallback used to be
+/// silent in the Logs.</summary>
+public sealed class FillProxyFailedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string ProxyArg { get; }
+    public string Reason { get; }
+    public string Url { get; }
+    public FillProxyFailedEventArgs(string email, string proxyArg, string reason, string url) { Email = email; ProxyArg = proxyArg; Reason = reason; Url = url; }
+}
+
 /// <summary>v0.16 (Task 5): the 2FA wizard showed the manual TOTP
 /// secret KEY. The key is the secret the codes are made from — it is
 /// shown once only, so the main window saves it the moment it arrives.
@@ -168,6 +197,14 @@ public partial class BrowserWindow : Window
     private int _takenAttempts;
     private bool _takenReported;
     private bool _blockedReported;
+    // v0.18 (Item 2): DOB failure streak — mirror the extension
+    // (content.js dobFailStreak): 3 straight failure ticks => report
+    // once (banner + FillDobFailed event). _dobBannerShown tracks a
+    // banner this streak raised, so it can be hidden when the DOB
+    // fills or the step moves on.
+    private int _dobFailStreak;
+    private bool _dobFailedReported;
+    private bool _dobBannerShown;
     private string? _forceEmail;
     private (DateTime At, string Value)? _pendingTakenCheck;
 
@@ -203,6 +240,16 @@ public partial class BrowserWindow : Window
     public event EventHandler<FillChallengeEventArgs>? FillChallenge;
     public event EventHandler? FillFinished;
     public event EventHandler<FillBlockedEventArgs>? FillBlocked;
+    /// <summary>v0.18 (Item 2): the DOB would not fill (3 straight
+    /// failure ticks) — the engine's dobFailure reason. Fired once per
+    /// failure episode; the main window logs it like the extension's
+    /// dobFailed marker. NOT terminal.</summary>
+    public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.18 (Item 7): the built-in browser's proxy failed
+    /// at runtime and the window fell back to System IP. Fired once
+    /// per window; the main window logs the proxy arg + the WebView2
+    /// error status + the failed URL.</summary>
+    public event EventHandler<FillProxyFailedEventArgs>? FillProxyFailed;
     /// <summary>v0.14 (Task 4): the recovery-email step was skipped via
     /// the page's own Skip control. The flow keeps going; FillFinished /
     /// auto-save still follow. Fired once per window.</summary>
@@ -334,9 +381,11 @@ public partial class BrowserWindow : Window
         {
             CornerRadius = new CornerRadius(9, 9, 0, 0), Padding = new Thickness(12, 0, 8, 0),
             Margin = new Thickness(0, 0, 6, 0), Height = 34,
-            BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD8, 0xE4, 0xF2)),
+            // v0.18 (Item 8): live theme brushes, not hardcoded literals —
+            // the tab chips follow the theme like the XAML does.
+            BorderBrush = ThemeService.Brush("LineBrush", "#D8E4F2"),
             BorderThickness = new Thickness(1, 1, 1, 0),
-            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xED, 0xF3, 0xFC)),
+            Background = ThemeService.Brush("TabChipBrush", "#EDF3FC"),
             Child = inner
         };
         chip.MouseLeftButtonUp += (_, _) => SelectTab(tab);
@@ -559,6 +608,13 @@ public partial class BrowserWindow : Window
                     _proxyFallbackDone = true;
                     var failedUrl = wv.Source.ToString();
                     SetStatus(L.T("Bw_ProxyFallbackMsg"));
+                    // v0.18 (Item 7): the fallback is no longer silent
+                    // in the Logs — the main window logs the proxy arg
+                    // + the WebView2 error status + the failed URL
+                    // (the label alone was transient: the fill tick
+                    // overwrote the status, so the user only ever saw
+                    // "System IP" with no reason anywhere).
+                    try { FillProxyFailed?.Invoke(this, new FillProxyFailedEventArgs(_originalEmail, _proxyArg ?? "", e.WebErrorStatus.ToString(), failedUrl)); } catch { }
                     await RecreateTabWithoutProxyAsync(tab, failedUrl);
                     return;
                 }
@@ -652,12 +708,12 @@ public partial class BrowserWindow : Window
         {
             t.View.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
             t.Chip.Background = t == tab
-                ? System.Windows.Media.Brushes.White
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xED, 0xF3, 0xFC));
+                ? ThemeService.Brush("CardBrush", "#FFFFFF")
+                : ThemeService.Brush("TabChipBrush", "#EDF3FC");
             t.TitleText.FontWeight = t == tab ? FontWeights.SemiBold : FontWeights.Normal;
             t.TitleText.Foreground = t == tab
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x17, 0x23, 0x3B))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x5B, 0x6B, 0x84));
+                ? ThemeService.Brush("TextBrush", "#17233B")
+                : ThemeService.Brush("MutedBrush", "#5B6B84");
         }
         if (tab.View.Source != null) AddressBox.Text = tab.View.Source.ToString();
     }
@@ -1157,6 +1213,37 @@ public partial class BrowserWindow : Window
                 try { FillBlocked?.Invoke(this, new FillBlockedEventArgs(_originalEmail, blocked)); } catch { }
                 return;
             }
+            // v0.18 (Item 2): the DOB would not fill — mirror the
+            // extension (content.js): 3 straight failure ticks =>
+            // report once (banner + FillDobFailed event), then keep
+            // ticking (watch mode resumes by itself when the user
+            // types the DOB). Before 0.18 the driver dropped
+            // res.dobFailure entirely, so the reason never reached
+            // the Logs and the page just sat there.
+            var dobFailure = Text("dobFailure");
+            if ((step == "dob" || step == "country") && !string.IsNullOrEmpty(dobFailure))
+            {
+                _dobFailStreak++;
+                if (_dobFailStreak >= 3 && !_dobFailedReported)
+                {
+                    _dobFailedReported = true;
+                    _dobBannerShown = true;
+                    CaptchaBannerText.Text = L.T("Bw_DobBannerFmt", dobFailure);
+                    CaptchaBanner.Visibility = Visibility.Visible;
+                    SetStatus(CaptchaBannerText.Text);
+                    try { FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure)); } catch { }
+                }
+            }
+            else
+            {
+                _dobFailStreak = 0;
+                _dobFailedReported = false;
+                if (_dobBannerShown && !_challengePaused)
+                {
+                    _dobBannerShown = false;
+                    CaptchaBanner.Visibility = Visibility.Collapsed;
+                }
+            }
 
             // Manual-username resume: adopt whatever username the user
             // typed into the page field.
@@ -1384,7 +1471,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:''};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1406,7 +1493,7 @@ if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecove
 // variant (d.retryFill picks the bare value + leaves the domain alone).
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

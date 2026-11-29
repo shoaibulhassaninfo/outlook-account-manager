@@ -35,8 +35,13 @@
 #     languages.
 #  9. Logs R7: no Category binding left in the logs list (third
 #     encoding of Level — the Path icon + pill are the two that stay).
-# 10. Dashboard emulator tile carries a real corner .cs-badge pill
-#     (CornerRadius 999 + PillOrangeBgBrush + #F5D48B border).
+# 10. Dashboard emulator tile carries a real .cs-badge pill
+#     (CornerRadius 999 + PillOrangeBgBrush + amber border).
+#     v0.18 Item 3: the badge is IN-FLOW below the subtitle now,
+#     not an absolute corner badge — at 148px tile width the HTML
+#     corner badge overlapped the phone icon. v0.18 Item 8: the
+#     border is the NoteAmberBorderBrush (LightBlue #F5D48B, pinned
+#     by check-appearance Rule 2), not a literal hex.
 # 11. Multi-window ready bar is a neutral blue note (NoteBlueBgBrush),
 #     not a green ready bar.
 # 12. No "Ready" item left in the Manager filter (audit §3 decision:
@@ -208,9 +213,12 @@ if ($mw -match 'Binding Category') {
   $errors += "MainWindow.xaml : Logs list still binds Category — the third encoding of Level was removed in v0.16 Task 2 (R7)"
 }
 
-# 10. Dashboard emulator tile corner .cs-badge pill.
-if ($mw -notmatch 'CornerRadius="999" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="#F5D48B"') {
-  $errors += "MainWindow.xaml : Dashboard emulator tile has no real .cs-badge corner pill (999 + PillOrangeBgBrush + #F5D48B border)"
+# 10. Dashboard emulator tile .cs-badge pill (in-flow below the
+#     subtitle since v0.18 Item 3 — the HTML corner badge overlapped
+#     the phone icon at 148px; border is NoteAmberBorderBrush since
+#     v0.18 Item 8, LightBlue #F5D48B).
+if ($mw -notmatch 'CornerRadius="999" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="(\{StaticResource NoteAmberBorderBrush\}|#F5D48B)"') {
+  $errors += "MainWindow.xaml : Dashboard emulator tile has no real .cs-badge pill (999 + PillOrangeBgBrush + amber border)"
 }
 
 # 11. Multi-window ready bar is a neutral blue note.

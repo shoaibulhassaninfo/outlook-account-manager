@@ -25,24 +25,27 @@ public partial class AppDialog : Window
         // v0.16 Task 1 — the icon is a drawn Path (no font glyph): warning
         // = triangle with "!", error = drawn X, question = ring + ASCII
         // "?" (ASCII renders everywhere), information = drawn info circle.
-        string geoKey, letter, fg, bg;
+        // v0.18 (Item 8): colours come from PillBrushes (live theme
+        // brushes), not hardcoded hex — the dialog icon follows the theme.
+        string geoKey, letter;
+        SolidColorBrush fg, bg;
         switch (image)
         {
             case MessageBoxImage.Warning:
-                geoKey = "GeoWarning"; letter = ""; fg = "#E67E00"; bg = "#FEF3C7"; break;
+                geoKey = "GeoWarning"; letter = ""; fg = PillBrushes.OrangeFg; bg = PillBrushes.OrangeBg; break;
             case MessageBoxImage.Error:
-                geoKey = "GeoClose"; letter = ""; fg = "#D13438"; bg = "#FEE2E2"; break;
+                geoKey = "GeoClose"; letter = ""; fg = PillBrushes.RedFg; bg = PillBrushes.RedBg; break;
             case MessageBoxImage.Question:
-                geoKey = "GeoCircleRing"; letter = "?"; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
+                geoKey = "GeoCircleRing"; letter = "?"; fg = PillBrushes.BlueFg; bg = PillBrushes.BlueBg; break;
             default: // Information / None
-                geoKey = "GeoInfo"; letter = ""; fg = "#0F6CBD"; bg = "#DBEAFE"; break;
+                geoKey = "GeoInfo"; letter = ""; fg = PillBrushes.BlueFg; bg = PillBrushes.BlueBg; break;
         }
         IconPath.Data = (Geometry)FindResource(geoKey);
-        IconPath.Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fg));
+        IconPath.Fill = fg;
         IconText.Text = letter;
-        IconText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(fg));
+        IconText.Foreground = fg;
         IconText.Visibility = string.IsNullOrEmpty(letter) ? Visibility.Collapsed : Visibility.Visible;
-        IconBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(bg));
+        IconBorder.Background = bg;
 
         switch (button)
         {

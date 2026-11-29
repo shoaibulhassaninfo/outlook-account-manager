@@ -13,12 +13,29 @@
 # baked data to pixels and measures left edges on the image (0px, 1px
 # tolerance). NEVER go back to RenderTransform for nav icons.
 #
+# v0.18 (Style 3 Accent, Shoaib picked 2026-11-29 01:02 EST):
+#  RULE 2c REWRITTEN — the old rule required the Export icon to be
+#  STROKE-rendered (line-art, Fill Transparent), because the 0.11 HTML
+#  match said so. Shoaib's Accent pick EXPLICITLY makes Export a FILLED
+#  download (arrow + tray, Fill bound to Foreground, NO Stroke). The old
+#  HTML stroke match is OVERRIDDEN by his explicit pick — do NOT "fix"
+#  rule 2c back to stroke. If he ever picks a different style, the rule
+#  changes with the pick, and the change is recorded here, not silently.
+#  New accent rules (7-11): inactive icon+text #BFD3EC (NavButton
+#  default Foreground — this also recolours the inactive TEXT, intended:
+#  the icon Fill binds to Button Foreground); active icon+text #F5A623,
+#  light amber tint #33F5A623, 3px amber left bar driven by the
+#  NavAccent.IsActive attached DP + template trigger; NavBuiltin has no
+#  Tag and is not in the ShowPage loop (window, not a page).
+#
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. All 11 nav buttons exist, share the same Grid template
 #     (20px icon column + 11px gap + text) and Height 44.
 #  2. NO RenderTransform anywhere in the nav (comments excluded —
 #     the history comment above the nav mentions it in prose).
 #  2b. Every nav Viewbox has HorizontalAlignment="Left" (11 total).
+#  2c. Export icon is a FILLED download: Fill bound to Foreground,
+#      NO Stroke anywhere in the nav (all 11 icons are filled paths).
 #  3. No MDL2 glyph in the nav (only the XAML comment may mention MDL2).
 #  4. The NavButton style never changes layout in any trigger
 #     (no Padding/Margin/FontSize/Height setter inside a trigger —
@@ -26,71 +43,195 @@
 #  5. The nav tooling exists: measure-nav-ink.py (geometry check),
 #     render-nav-icons.py (visual pixel check), bake-nav-ink.py (re-bake
 #     after any path change). Run measure + render after ANY nav change.
-#  6. Export icon is stroke-rendered (StrokeThickness 1.8, Fill Transparent).
+#  7. NavButton default Foreground is #BFD3EC (inactive icon+text).
+#  8. The NavButton template carries the amber left bar: a 3px
+#     AccentBar Rectangle (Fill #F5A623, Collapsed by default) at the
+#     template Border's left edge, shown only by a trigger on
+#     local:NavAccent.IsActive; the ContentPresenter stays Left and the
+#     template root Grid never moves the content.
+#  9. The ShowPage loop sets the accent state: active Foreground
+#     #F5A623, inactive Foreground #BFD3EC, active Background tint
+#     #33F5A623 (never the old solid blue #0F6CBD), NavAccent.SetIsActive,
+#     SemiBold + DropShadowEffect kept on the active tab.
+#  10. The NavAccent attached DP exists in MainWindow.xaml.cs
+#      (RegisterAttached "IsActive" + Get/Set).
+#  11. NavBuiltin has NO Tag and is NOT in the ShowPage loop.
+#
+# Negative test: run with -Negative. It mutates in-memory copies of the
+# three sources (stroke Export back in, old #DCE8FA inactive colour,
+# AccentBar removed, old blue tint, SetIsActive dropped, a
+# RenderTransform reintroduced) and expects the gate to catch every one
+# (>= 6 errors). If the mutated copy passes, the gate is blind and the
+# negative test itself FAILS (exit 1).
 param(
-  [string]$Root = (Split-Path -Parent $PSScriptRoot)
+  [string]$Root = (Split-Path -Parent $PSScriptRoot),
+  [switch]$Negative
 )
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'src/OutlookAccountManager'
-$errors = @()
+
+function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
+  $errors = @()
+
+  # 1. All 11 buttons, one template.
+  $names = 'NavDashboard','NavAccounts','NavAdd','NavCreate','NavMulti','NavBrowser','NavBuiltin','NavEmulator','NavExport','NavLogs','NavSettings'
+  foreach ($n in $names) {
+    if ($xaml -notmatch [regex]::Escape("x:Name=`"$n`"")) { $errors += "MainWindow: nav button $n missing" }
+  }
+  $grids = [regex]::Matches($xaml, '<Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="\*"/></Grid.ColumnDefinitions>')
+  if ($grids.Count -ne 11) { $errors += "MainWindow: expected 11 identical nav Grids (20/11/*), found $($grids.Count)" }
+
+  # Nav section (comments stripped — the history comment mentions
+  # RenderTransform/MDL2 in prose, which is allowed).
+  $navStart = $xaml.IndexOf('x:Name="NavDashboard"')
+  $navEnd = $xaml.IndexOf('</Button>', $xaml.IndexOf('x:Name="NavSettings"')) + '</Button>'.Length
+  $nav = $xaml.Substring($navStart, $navEnd - $navStart)
+  $navNoComments = [regex]::Replace($nav, '<!--[\s\S]*?-->', '')
+
+  # 2. No RenderTransform in the nav — translations live in the path data.
+  if ($navNoComments -match 'RenderTransform') { $errors += "MainWindow: RenderTransform remains in the nav — bake it into the path data (scripts/bake-nav-ink.py); transforms are banned for nav icons" }
+
+  # 2b. Every nav Viewbox is explicitly left-aligned.
+  $leftBoxes = [regex]::Matches($navNoComments, '<Viewbox[^>]*HorizontalAlignment="Left"[^>]*>').Count
+  if ($leftBoxes -ne 11) { $errors += "MainWindow: expected 11 nav Viewboxes with HorizontalAlignment=`"Left`", found $leftBoxes" }
+
+  # 2c. Export icon must be a FILLED download (v0.18 Accent pick — the
+  # old stroke rule is overridden by Shoaib's explicit pick, see header).
+  $expStart = $xaml.IndexOf('x:Name="NavExport"')
+  $expEnd = $xaml.IndexOf('</Button>', $expStart)
+  $expSeg = $xaml.Substring($expStart, $expEnd - $expStart)
+  if ($expSeg -notmatch 'Fill="\{Binding Foreground') {
+    $errors += "NavExport: icon must be FILLED (Fill bound to Foreground) — v0.18 Accent pick, the old stroke rule was rewritten"
+  }
+  if ($expSeg -match 'Stroke') {
+    $errors += "NavExport: icon must NOT be stroke-rendered (no Stroke/StrokeThickness) — v0.18 Accent pick"
+  }
+  if ($navNoComments -match 'Stroke') {
+    $errors += "MainWindow: a Stroke attribute remains in the nav — all 11 Accent icons are filled paths"
+  }
+
+  # 3. No MDL2 glyph rendered in the nav (comment mentions are fine).
+  if ($navNoComments -match 'MDL2') { $errors += "MainWindow: an MDL2 reference remains in the nav (outside comments)" }
+
+  # NavButton style block.
+  $styleStart = $app.IndexOf('x:Key="NavButton"')
+  $styleEnd = $app.IndexOf('</Style>', $styleStart)
+  $style = $app.Substring($styleStart, $styleEnd - $styleStart)
+
+  # 4. NavButton triggers never change layout.
+  $trigStart = $style.IndexOf('<Style.Triggers>')
+  if ($trigStart -ge 0) {
+    $trigs = $style.Substring($trigStart)
+    foreach ($p in 'Padding','Margin','FontSize','Height','Width') {
+      if ($trigs -match "Property=`"$p`"") { $errors += "NavButton: trigger changes $p — selected/hover state must never change layout" }
+    }
+  }
+
+  # 7. Inactive icon+text colour is #BFD3EC (style default Foreground).
+  if ($style -notmatch 'Foreground" Value="#BFD3EC"') {
+    $errors += "NavButton: default Foreground must be #BFD3EC (inactive icon+text, v0.18 Accent)"
+  }
+
+  # 8. Amber left bar in the template (3px, amber, hidden by default,
+  # shown only by the NavAccent.IsActive trigger; content stays Left).
+  if ($style -notmatch 'x:Name="AccentBar"') { $errors += "NavButton: AccentBar Rectangle missing from the template" }
+  if ($style -notmatch 'x:Name="AccentBar"[^>]*Width="3"') { $errors += "NavButton: AccentBar must be 3px wide" }
+  if ($style -notmatch 'x:Name="AccentBar"[\s\S]{0,200}?Fill="#F5A623"') { $errors += "NavButton: AccentBar Fill must be #F5A623 (amber)" }
+  if ($style -notmatch 'x:Name="AccentBar"[\s\S]{0,200}?Visibility="Collapsed"') { $errors += "NavButton: AccentBar must be Collapsed by default (shown only when active)" }
+  if ($style -notmatch 'local:NavAccent\.IsActive') { $errors += "NavButton: template has no trigger on local:NavAccent.IsActive" }
+  if ($style -notmatch 'TargetName="AccentBar" Property="Visibility" Value="Visible"') { $errors += "NavButton: no trigger sets AccentBar Visibility to Visible when active" }
+  if ($style -notmatch '<ControlTemplate TargetType="Button">\s*<Grid>') { $errors += "NavButton: template root must be a Grid wrapping the Border (bar sits on the Border edge, content unmoved)" }
+  if ($style -notmatch '<ContentPresenter HorizontalAlignment="Left"') { $errors += "NavButton: ContentPresenter must stay HorizontalAlignment=`"Left`"" }
+
+  # ShowPage loop region (the active-state mechanism lives here).
+  $loopStart = $cs.IndexOf('private void ShowPage(')
+  $loopEnd = $cs.IndexOf('private void Nav_Click', $loopStart)
+  $loop = if ($loopStart -ge 0 -and $loopEnd -gt $loopStart) { $cs.Substring($loopStart, $loopEnd - $loopStart) } else { '' }
+
+  # 9. Accent state in the ShowPage loop.
+  if ($loop -eq '') { $errors += "MainWindow.xaml.cs: ShowPage loop not found" }
+  else {
+    if ($loop -notmatch 'FromRgb\(0xF5, 0xA6, 0x23\)') { $errors += "ShowPage: active Foreground must be #F5A623 (amber)" }
+    if ($loop -notmatch 'FromRgb\(0xBF, 0xD3, 0xEC\)') { $errors += "ShowPage: inactive Foreground must be #BFD3EC" }
+    if ($loop -notmatch 'FromArgb\(0x33, 0xF5, 0xA6, 0x23\)') { $errors += "ShowPage: active Background must be the light amber tint #33F5A623" }
+    if ($loop -match 'FromRgb\(0x0F, 0x6C, 0xBD\)') { $errors += "ShowPage: old solid-blue active Background #0F6CBD is gone — v0.18 Accent uses the amber tint" }
+    if ($loop -notmatch 'NavAccent\.SetIsActive\(b, active\)') { $errors += "ShowPage: loop must set NavAccent.SetIsActive(b, active)" }
+    if ($loop -notmatch 'FontWeights\.SemiBold') { $errors += "ShowPage: active tab must stay SemiBold" }
+    if ($loop -notmatch 'DropShadowEffect') { $errors += "ShowPage: active tab must keep the soft DropShadowEffect" }
+    # The button ARRAY only (not the prose comment above it, which names
+    # NavBuiltin to explain why it is excluded).
+    $arrStart = $loop.IndexOf('new[] {')
+    $arrEnd = $loop.IndexOf('}', $arrStart)
+    $arr = if ($arrStart -ge 0 -and $arrEnd -gt $arrStart) { $loop.Substring($arrStart, $arrEnd - $arrStart) } else { '' }
+    if ($arr -match 'NavBuiltin') { $errors += "ShowPage: NavBuiltin must NOT be in the active loop (it opens a window, not a page)" }
+  }
+
+  # 10. The NavAccent attached DP exists.
+  if ($cs -notmatch 'RegisterAttached\("IsActive"') { $errors += "MainWindow.xaml.cs: NavAccent.IsActive attached DP missing (RegisterAttached `"IsActive`")" }
+  if ($cs -notmatch 'GetIsActive' -or $cs -notmatch 'SetIsActive') { $errors += "MainWindow.xaml.cs: NavAccent GetIsActive/SetIsActive accessors missing" }
+
+  # 11. NavBuiltin has NO Tag (it opens a window, not a page).
+  $biStart = $xaml.IndexOf('x:Name="NavBuiltin"')
+  $biTagEnd = $xaml.IndexOf('>', $biStart)
+  $biOpen = $xaml.Substring($xaml.LastIndexOf('<Button', $biStart), $biTagEnd - $xaml.LastIndexOf('<Button', $biStart))
+  if ($biOpen -match 'Tag=') { $errors += "NavBuiltin: must have NO Tag (it opens a window, not a page)" }
+
+  # 5. The nav tooling exists.
+  foreach ($s in 'measure-nav-ink.py','render-nav-icons.py','bake-nav-ink.py') {
+    if (-not (Test-Path (Join-Path $Root "scripts/$s"))) {
+      $errors += "scripts/$s missing — nav tooling must stay in the repo"
+    }
+  }
+
+  return $errors
+}
 
 $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 $app = Get-Content -Raw (Join-Path $src 'App.xaml')
+$cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 
-# 1. All 11 buttons, one template.
-$names = 'NavDashboard','NavAccounts','NavAdd','NavCreate','NavMulti','NavBrowser','NavBuiltin','NavEmulator','NavExport','NavLogs','NavSettings'
-foreach ($n in $names) {
-  if ($xaml -notmatch [regex]::Escape("x:Name=`"$n`"")) { $errors += "MainWindow: nav button $n missing" }
-}
-$grids = [regex]::Matches($xaml, '<Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="\*"/></Grid.ColumnDefinitions>')
-if ($grids.Count -ne 11) { $errors += "MainWindow: expected 11 identical nav Grids (20/11/*), found $($grids.Count)" }
+if ($Negative) {
+  # Mutate in-memory copies with the old/broken patterns; the gate must
+  # catch every one. (Same checks as the real run, run on bad input.)
+  $xamlNeg = $xaml; $appNeg = $app; $csNeg = $cs
+  # (a) Stroke Export back in (old pre-0.18 rule).
+  $expStart = $xamlNeg.IndexOf('x:Name="NavExport"')
+  $expEnd = $xamlNeg.IndexOf('</Button>', $expStart)
+  $expSeg = $xamlNeg.Substring($expStart, $expEnd - $expStart)
+  $expSegNeg = $expSeg -replace 'Fill="\{Binding Foreground, RelativeSource=\{RelativeSource AncestorType=\{x:Type Button\}\}\}"',
+    'Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.8"'
+  $xamlNeg = $xamlNeg.Substring(0, $expStart) + $expSegNeg + $xamlNeg.Substring($expEnd)
+  # (b) Old inactive colour #DCE8FA back in the NavButton default.
+  $nb = $appNeg.IndexOf('x:Key="NavButton"')
+  $appNeg = $appNeg.Substring(0, $nb) + ($appNeg.Substring($nb) -replace 'Foreground" Value="#BFD3EC"', 'Foreground" Value="#DCE8FA"')
+  # (c) AccentBar removed from the template.
+  $appNeg = [regex]::Replace($appNeg, '<Rectangle x:Name="AccentBar"[\s\S]*?/>', '')
+  # (d) Old solid-blue active background back in the ShowPage loop.
+  $csNeg = $csNeg -replace 'FromArgb\(0x33, 0xF5, 0xA6, 0x23\)', 'FromRgb(0x0F, 0x6C, 0xBD)'
+  # (e) SetIsActive call dropped.
+  $csNeg = $csNeg -replace 'NavAccent\.SetIsActive\(b, active\);', ''
+  # (f) A RenderTransform reintroduced on the Dashboard icon.
+  $dash = $xamlNeg.IndexOf('x:Name="NavDashboard"')
+  $dashEnd = $xamlNeg.IndexOf('</Button>', $dash)
+  $dashSeg = $xamlNeg.Substring($dash, $dashEnd - $dash)
+  $dashSegNeg = $dashSeg -replace '(<Path Data="[^"]+" Fill="[^"]+")/>',
+    '$1><Path.RenderTransform><TranslateTransform X="-3" Y="0"/></Path.RenderTransform></Path>'
+  $xamlNeg = $xamlNeg.Substring(0, $dash) + $dashSegNeg + $xamlNeg.Substring($dashEnd)
 
-# Nav section (comments stripped — the history comment mentions
-# RenderTransform/MDL2 in prose, which is allowed).
-$navStart = $xaml.IndexOf('x:Name="NavDashboard"')
-$navEnd = $xaml.IndexOf('</Button>', $xaml.IndexOf('x:Name="NavSettings"')) + '</Button>'.Length
-$nav = $xaml.Substring($navStart, $navEnd - $navStart)
-$navNoComments = [regex]::Replace($nav, '<!--[\s\S]*?-->', '')
-
-# 2. No RenderTransform in the nav — translations live in the path data.
-if ($navNoComments -match 'RenderTransform') { $errors += "MainWindow: RenderTransform remains in the nav — bake it into the path data (scripts/bake-nav-ink.py); transforms are banned for nav icons" }
-
-# 2b. Every nav Viewbox is explicitly left-aligned.
-$leftBoxes = [regex]::Matches($navNoComments, '<Viewbox[^>]*HorizontalAlignment="Left"[^>]*>').Count
-if ($leftBoxes -ne 11) { $errors += "MainWindow: expected 11 nav Viewboxes with HorizontalAlignment=`"Left`", found $leftBoxes" }
-
-# 2c. Export icon must be stroke-rendered (line-art path; Fill shows a dash).
-$expStart = $xaml.IndexOf('x:Name="NavExport"')
-$expEnd = $xaml.IndexOf('</Button>', $expStart)
-$expSeg = $xaml.Substring($expStart, $expEnd - $expStart)
-if ($expSeg -notmatch 'StrokeThickness="1\.8"' -or $expSeg -notmatch 'Fill="Transparent"') {
-  $errors += "NavExport: icon must be stroke-rendered (StrokeThickness 1.8, Fill Transparent)"
-}
-
-# 3. No MDL2 glyph rendered in the nav (comment mentions are fine).
-if ($navNoComments -match 'MDL2') { $errors += "MainWindow: an MDL2 reference remains in the nav (outside comments)" }
-
-# 4. NavButton triggers never change layout.
-$styleStart = $app.IndexOf('x:Key="NavButton"')
-$styleEnd = $app.IndexOf('</Style>', $styleStart)
-$style = $app.Substring($styleStart, $styleEnd - $styleStart)
-$trigStart = $style.IndexOf('<Style.Triggers>')
-if ($trigStart -ge 0) {
-  $trigs = $style.Substring($trigStart)
-  foreach ($p in 'Padding','Margin','FontSize','Height','Width') {
-    if ($trigs -match "Property=`"$p`"") { $errors += "NavButton: trigger changes $p — selected/hover state must never change layout" }
+  $negErrors = Test-NavInk $xamlNeg $appNeg $csNeg
+  if ($negErrors.Count -ge 6) {
+    Write-Host "check-nav-ink NEGATIVE OK: gate caught $($negErrors.Count) errors on bad input (stroke Export, old #DCE8FA, AccentBar removed, old blue tint, SetIsActive dropped, RenderTransform)."
+    exit 0
   }
+  Write-Host "check-nav-ink NEGATIVE FAILED: gate caught only $($negErrors.Count) errors on bad input (expected >= 6):"
+  $negErrors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
 }
 
-# 5. The nav tooling exists.
-foreach ($s in 'measure-nav-ink.py','render-nav-icons.py','bake-nav-ink.py') {
-  if (-not (Test-Path (Join-Path $Root "scripts/$s"))) {
-    $errors += "scripts/$s missing — nav tooling must stay in the repo"
-  }
-}
+$errors = Test-NavInk $xaml $app $cs
 
 if ($errors.Count -gt 0) {
   Write-Host "check-nav-ink FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-nav-ink OK (11/11 nav icons baked, left edges 0.00, no RenderTransform, Viewboxes left-aligned, Export stroke-rendered, one template, no MDL2 in nav, selected state layout-stable)."
+Write-Host "check-nav-ink OK (11/11 nav icons baked, left edges 0.00, no RenderTransform, Viewboxes left-aligned, Export FILLED download, one template, no MDL2 in nav, selected state layout-stable, inactive #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged)."

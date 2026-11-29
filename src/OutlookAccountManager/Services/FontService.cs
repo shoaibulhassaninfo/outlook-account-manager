@@ -1,0 +1,45 @@
+using System;
+using System.Windows;
+using System.Windows.Media;
+
+namespace OutlookAccountManager.Services;
+
+// Fonts (v0.18 Item 8 — Shoaib, 2026-11-29).
+//
+// The base TextBlock/Button/TextBox/ComboBox styles in App.xaml bind
+// FontFamily/FontSize to the AppFontFamily/AppFontSize resources with
+// DynamicResource (the same live mechanism the i18n strings use), and
+// the three Window roots do the same. Replacing those two resource
+// values here re-resolves every binding the moment the user picks a
+// font — no restart. Elements with an explicit FontSize (titles 22,
+// card titles 16, labels 13, status text 12.5...) keep their designed
+// sizes by design: the size option moves the BASE size only
+// (Normal 13.5 -> Large 15).
+public static class FontService
+{
+    public static readonly string[] Families = { "Segoe UI", "Calibri", "Verdana" };
+
+    public static string NormalizeFamily(string? saved)
+    {
+        if (string.IsNullOrWhiteSpace(saved)) return "Segoe UI";
+        foreach (var f in Families)
+            if (f.Equals(saved.Trim(), StringComparison.OrdinalIgnoreCase)) return f;
+        return "Segoe UI";
+    }
+
+    public static string NormalizeSize(string? saved)
+        => string.Equals(saved?.Trim(), "Large", StringComparison.OrdinalIgnoreCase) ? "Large" : "Normal";
+
+    public static double SizeFor(string? sizeMode)
+        => NormalizeSize(sizeMode) == "Large" ? 15.0 : 13.5;
+
+    // Safe to call before any window exists (Application.Current may be
+    // null in unit tests — then it does nothing).
+    public static void Apply(string? family, string? sizeMode)
+    {
+        var app = Application.Current;
+        if (app == null) return;
+        app.Resources["AppFontFamily"] = new FontFamily(NormalizeFamily(family));
+        app.Resources["AppFontSize"] = SizeFor(sizeMode);
+    }
+}

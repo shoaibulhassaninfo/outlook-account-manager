@@ -14,6 +14,11 @@ this script is the fast geometry check that runs in the gate.
 Exits 1 unless: 11 icons found, no RenderTransform in the nav,
 every x_min is 0.00 (+/-0.05) and every y centre is 12.00 (+/-0.05).
 Re-run after ANY nav icon change (bake first, then measure, then render).
+
+v0.18 (Style 3 Accent): shapes restyled (grid / single user / user-plus /
+sparkle / monitor / FILLED download / list) but the geometry rule is
+unchanged — every icon still fills (Export included: the old stroke
+Export is gone, so no StrokeThickness is read for it any more).
 """
 import math
 import re

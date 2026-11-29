@@ -37,19 +37,21 @@ public sealed class IconBrushConverter : IValueConverter
             if (Application.Current?.TryFindResource(geoKey) is Geometry geo) return geo;
             return null;
         }
-        var hex = key switch
+        // v0.18 (Item 8): colours come from ThemeService (live theme
+        // brushes); the hex is only the LightBlue fallback for when the
+        // app resources are unavailable (unit tests).
+        return key switch
         {
-            "Success" => "#16A34A",
-            "Warning" => "#D97706",
-            "Error" => "#D13438",
-            "Info" => "#0B57D0",
-            "Globe" => "#0F6CBD",
-            "Desktop" => "#0F6CBD",
-            "Excel" => "#16A34A",
-            "Text" => "#5B6B84",
-            _ => "#0F6CBD",
+            "Success" => ThemeService.Brush("GreenLightBrush", "#16A34A"),
+            "Warning" => ThemeService.Brush("OrangeBrush", "#D97706"),
+            "Error" => ThemeService.Brush("RedBrush", "#D13438"),
+            "Info" => ThemeService.Brush("AmberHoverBrush", "#0B57D0"),
+            "Globe" => ThemeService.Brush("AmberBrush", "#0F6CBD"),
+            "Desktop" => ThemeService.Brush("AmberBrush", "#0F6CBD"),
+            "Excel" => ThemeService.Brush("GreenLightBrush", "#16A34A"),
+            "Text" => ThemeService.Brush("MutedBrush", "#5B6B84"),
+            _ => ThemeService.Brush("AmberBrush", "#0F6CBD"),
         };
-        return new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

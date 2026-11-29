@@ -36,8 +36,13 @@
 #     failure ticks.
 #  6. i18n: content.js STRINGS packs (en/ur/bn/es) hold IDENTICAL key
 #     sets, including the new dobFailureTitle.
-#  7. Built-in + CDP drivers untouched (still gate Next on
-#     allStepFieldsFilled, no dobFailure handling added there).
+#  7. v0.18 (Item 2): built-in + CDP drivers forward dobFailure
+#     EXACTLY like the extension — the 0.17 root cause was that only
+#     content.js reported it, so a CDP/built-in DOB failure never
+#     reached the Logs. Driver R carries dobFailure; C# streaks 3
+#     ticks, then reports once (banner in built-in + FillDobFailed
+#     event); MainWindow logs it like PollDobFailed on all four
+#     paths (single window + single CDP + bulk window + bulk CDP).
 #  8. Node tests: test-dob-fill.js (18 cases incl. the screenshot
 #     markup + wrong-name correction + failure reasons) and
 #     test-fill-queue-race.js (real host, FIFO claims + slow starter
@@ -73,6 +78,10 @@ if ($Negative) {
   $nativeHost = $nativeHost.Replace('ClaimOldestFill()', 'ReadPendingFillRaw()')
   $bridge = $bridge.Replace('PendingFillQueueDir', 'PendingDir')
   $mw = $mw.Replace('PollDobFailed();', '')
+  # v0.18 (Item 2): simulate the pre-0.18 drivers that dropped
+  # res.dobFailure — the new rule 7 must catch them.
+  $bw = $bw.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
+  $cdp = $cdp.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
 }
 
 # 1. Per-entry fill channel (queue + atomic claim + reclaim + prune).
@@ -136,11 +145,19 @@ if ($packs.Count -eq 4) {
   if ($packs['en'] -notcontains 'dobFailureTitle') { $errors += "content.js: dobFailureTitle missing from the STRINGS packs" }
 }
 
-# 7. Built-in + CDP drivers untouched (shared gate, no dobFailure there).
+# 7. v0.18 (Item 2): built-in + CDP drivers forward dobFailure
+# exactly like the extension (streak 3, report once, keep ticking).
 foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrowserService'; Text = $cdp })) {
   if (-not $pair.Text.Contains('allStepFieldsFilled(step')) { $errors += "$($pair.Name): driver no longer gates clickNext() on allStepFieldsFilled" }
-  if ($pair.Text.Contains('dobFailure')) { $errors += "$($pair.Name): dobFailure handling leaked into the built-in/CDP driver (extension-only change)" }
+  if (-not $pair.Text.Contains("dobFailure:''")) { $errors += "$($pair.Name): driver R does not carry dobFailure" }
+  if (-not $pair.Text.Contains('R.dobFailure=res.dobFailure')) { $errors += "$($pair.Name): driver does not copy res.dobFailure into R (the 0.17 root cause)" }
+  if (-not $pair.Text.Contains('Text("dobFailure")')) { $errors += "$($pair.Name): tick never reads dobFailure from the driver result" }
+  if (-not $pair.Text.Contains('_dobFailStreak')) { $errors += "$($pair.Name): dobFailure streak missing (transient failures must not report)" }
+  if (-not $pair.Text.Contains('_dobFailStreak >= 3')) { $errors += "$($pair.Name): dobFailure reports before 3 straight failure ticks" }
+  if (-not $pair.Text.Contains('FillDobFailed')) { $errors += "$($pair.Name): FillDobFailed event missing" }
 }
+if (-not $bw.Contains('Bw_DobBannerFmt')) { $errors += 'BrowserWindow: DOB failure banner key Bw_DobBannerFmt missing' }
+if (($mw.Split('FillDobFailed +=') | Measure-Object).Count -lt 5) { $errors += 'MainWindow: FillDobFailed is not wired on all four paths (single window + single CDP + bulk window + bulk CDP)' }
 
 # 8. Node tests (skipped in negative mode — the static replacements
 #    above are in-memory only, the files on disk are unchanged).
@@ -176,4 +193,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-autofill OK (per-entry FIFO queue + claim/reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP untouched; test-dob-fill.js + test-fill-queue-race.js green).'
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + claim/reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; test-dob-fill.js + test-fill-queue-race.js green).'

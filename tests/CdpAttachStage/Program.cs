@@ -28,6 +28,10 @@
 //    "Stage: WebSocket".
 // D. DescribeFailure: finds a "Stage: ..." line in a wrapped
 //    message, "" when there is none.
+// E. Firefox profile-lock prober (v0.18, Item 1): pure file-system
+//    checks, no browser — a stale lock (killed process) must be
+//    cleared so the launch goes ahead; a LIVE lock must send the
+//    launch to a fresh suffixed dir.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -189,8 +193,73 @@ Check(CdpBrowserService.DescribeFailure(new InvalidOperationException("Could not
 Check(CdpBrowserService.DescribeFailure(new InvalidOperationException("plain failure")) == "",
     "D2 DescribeFailure returns empty when there is no stage");
 
+// --- E. Firefox profile-lock prober (v0.18, Item 1) ----------------------
+// Pure file-system checks, no browser: a stale lock (killed process)
+// must be cleared so the launch goes ahead; a LIVE lock must send
+// the launch to a fresh suffixed dir. The live-lock probe is
+// platform-specific (Windows: delete probe; Unix: flock via
+// FileShare.None) — the test first proves the platform enforces
+// FileShare.None before trusting the live case, and SKIPs it when
+// it does not (same pattern as the B/C sandbox skips).
+var tmpRoot = Path.Combine(Path.GetTempPath(), "oam-profile-lock-" + Guid.NewGuid().ToString("N")[..8]);
+Directory.CreateDirectory(tmpRoot);
+try
+{
+    var dirNoLock = Path.Combine(tmpRoot, "nolock");
+    Directory.CreateDirectory(dirNoLock);
+    Check(!CdpBrowserService.IsProfileLockLive(dirNoLock, out var lf1) && lf1 == "", "E1 no lock file -> not live");
+    Check(!CdpBrowserService.TryClearStaleProfileLock(dirNoLock), "E2 no lock file -> nothing to clear");
+
+    var dirStale = Path.Combine(tmpRoot, "stale");
+    Directory.CreateDirectory(dirStale);
+    File.WriteAllText(Path.Combine(dirStale, "parent.lock"), "");
+    Check(CdpBrowserService.TryClearStaleProfileLock(dirStale), "E3 stale parent.lock -> cleared");
+    Check(!File.Exists(Path.Combine(dirStale, "parent.lock")), "E4 stale parent.lock file is gone after clear");
+
+    var dirStaleDot = Path.Combine(tmpRoot, "staledot");
+    Directory.CreateDirectory(dirStaleDot);
+    File.WriteAllText(Path.Combine(dirStaleDot, ".parentlock"), "");
+    Check(CdpBrowserService.TryClearStaleProfileLock(dirStaleDot), "E5 stale .parentlock -> cleared");
+    Check(!File.Exists(Path.Combine(dirStaleDot, ".parentlock")), "E6 stale .parentlock file is gone after clear");
+
+    // Live lock: hold parent.lock open exclusively, then probe.
+    var dirLive = Path.Combine(tmpRoot, "live");
+    Directory.CreateDirectory(dirLive);
+    var livePath = Path.Combine(dirLive, "parent.lock");
+    File.WriteAllText(livePath, "");
+    using (var holder = new FileStream(livePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+    {
+        // Does this platform enforce FileShare.None at all?
+        var enforced = false;
+        try { using var probe = new FileStream(livePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException) { enforced = true; }
+        if (!enforced)
+        {
+            Console.WriteLine("SKIP E7-E11 live lock (this platform does not enforce FileShare.None — the live probe cannot be proven here; Windows CI proves it)");
+            skippedLive = true;
+        }
+        else
+        {
+            Check(CdpBrowserService.IsProfileLockLive(dirLive, out var lf7) && lf7 == livePath, "E7 live parent.lock -> live, names the file");
+            Check(!CdpBrowserService.TryClearStaleProfileLock(dirLive), "E8 live parent.lock -> NOT cleared");
+            Check(File.Exists(livePath), "E9 live parent.lock file still there after a refused clear");
+            // Resolver: live dir -> suffixed dir, liveLocked set.
+            var resolveArgs = new object[] { dirLive, false, false };
+            var resolved = (string)typeof(CdpBrowserService).GetMethod("ResolveLaunchProfileDirLocked", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, resolveArgs)!;
+            Check(resolved == dirLive + "-2", "E10 live dir -> resolver picks suffixed dir (got: " + resolved + ")");
+            Check((bool)resolveArgs[1], "E11 resolver reports liveLocked for a live dir");
+            // Release the reservation the resolver made, so a later
+            // run in this process is not affected.
+            typeof(CdpBrowserService).GetMethod("ReleaseProfileDir", BindingFlags.NonPublic | BindingFlags.Static)!
+                .Invoke(null, new object[] { resolved });
+        }
+    }
+}
+finally { try { Directory.Delete(tmpRoot, true); } catch { } }
+
 Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
-if (skippedLive) Console.WriteLine("SKIPPED live stub-endpoint stages (B/C): this sandbox blocks loopback TCP from .NET processes (other_tcp denied) — the live run must happen on Windows CI / the user's PC.");
+if (skippedLive) Console.WriteLine("SKIPPED live stub-endpoint stages (B/C) and/or live-lock stages (E7-E11): this sandbox blocks loopback TCP from .NET processes (other_tcp denied) or does not enforce FileShare.None — the live run must happen on Windows CI / the user's PC.");
 return failures == 0 ? 0 : 1;
 
 // Minimal stub /json/list server: answers every GET with the fixed

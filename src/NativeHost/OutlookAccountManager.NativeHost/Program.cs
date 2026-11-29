@@ -17,6 +17,7 @@
 //                                                           pending-fill.json) if it matches, {"type":"ok"}
 //   {"type":"fillChallenge","originalEmail":..,"kind":..} -> writes challenge.json, {"type":"ok"}
 //   {"type":"dobFailed","originalEmail":..,"reason":..}  -> writes dob-failed.json, {"type":"ok"}
+//   {"type":"hello","version":..,"browser":..}          -> writes extension-version.json, {"type":"ok"} (v0.18 Item 2)
 //   anything else                                        -> {"type":"error","message":"unknown type"}
 //
 // v0.17 (Task 1): per-entry FIFO fill queue. The old ONE shared
@@ -46,6 +47,8 @@
 //                                                    the app polls it and shows Paused for the challenge
 //   native-host\dob-failed.json                      written here on "dobFailed" (v0.17 Task 1) — the
 //                                                    app polls it and logs WHY the DOB did not fill
+//   native-host\extension-version.json                 written here on "hello" (v0.18 Item 2) — the
+//                                                    app polls it and shows the LIVE extension version
 //
 // The extension ID is STABLE (v0.05): manifest.json carries a "key"
 // (RSA public key); Chrome derives the ID from it, so the ID is known
@@ -152,6 +155,14 @@ internal static class Program
     // timer and logs WHY, so the user is never left guessing.
     private static string DobFailedPath =>
         Path.Combine(PendingDir, "dob-failed.json");
+
+    // v0.18 (Item 2): the LIVE extension identifies itself here
+    // (same pattern as dob-failed) with its version + browser kind
+    // — the app polls it on the 2-second resource timer and shows
+    // the version actually running in the browser, so a stale
+    // manually-installed .xpi is visible instead of silent.
+    private static string ExtensionVersionPath =>
+        Path.Combine(PendingDir, "extension-version.json");
 
     private static int Main(string[] args)
     {
@@ -361,6 +372,33 @@ internal static class Program
                     // this after connecting; a "pong" proves the host is
                     // alive and the manifest/registry are correct.
                     return "{\"type\":\"pong\"}";
+                }
+                case "hello":
+                {
+                    // v0.18 (Item 2): the LIVE extension identifies
+                    // itself (version + browser kind). The app polls
+                    // extension-version.json and shows the version
+                    // actually running in the browser — a stale
+                    // manually-installed .xpi is otherwise invisible.
+                    // Never blocks: a write failure is logged only.
+                    string version = GetString(root, "version");
+                    string browser = GetString(root, "browser");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["version"] = version,
+                            ["browser"] = browser,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(ExtensionVersionPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] extension-version write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
                 }
                 case "getFill":
                 {

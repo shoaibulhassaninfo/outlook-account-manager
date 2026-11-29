@@ -162,13 +162,115 @@ public sealed class CdpBrowserService
     // dir is never moved or deleted.
     private static readonly HashSet<string> ReservedProfileDirs = new(StringComparer.OrdinalIgnoreCase);
 
-    private static string ReserveProfileDirLocked(string profileDir)
+    // v0.18 (Item 1): pre-launch profile-dir resolution. The 0.17
+    // hint guessed "already in use" from a bare File.Exists on
+    // parent.lock — but a lock file ALSO survives a killed process
+    // (StopAsync kills the tree; Firefox only deletes its lock on
+    // a CLEAN exit), so a stale file blocked every later launch
+    // for that account. Probe the lock for real before launching:
+    //   Windows: try to DELETE the file — Firefox opens parent.lock
+    //     WITHOUT FILE_SHARE_DELETE, so a live holder blocks the
+    //     delete (failure = live); a delete that succeeds proves no
+    //     live holder (stale) and the file is already gone.
+    //   Linux/macOS: Firefox flock()s .parentlock — try an exclusive
+    //     open (FileShare.None); opens = stale (delete it); a
+    //     sharing violation = live.
+    // Live => a fresh suffixed dir ("<dir>-2", "-3", ...); the
+    // account's real dir is never moved or deleted. The hint in the
+    // ProcessExited detail now names only what the probe PROVED.
+    public static readonly string[] FirefoxLockFileNames = { "parent.lock", ".parentlock" };
+
+    // True when a lock file exists AND a live process holds it.
+    // False when no lock file exists, or the file proves stale
+    // (Windows: the delete probe succeeded; Unix: the exclusive
+    // open succeeded). lockFile is the file that was probed, ""
+    // when none exists. NOTE (Windows): a successful delete is the
+    // probe itself — the stale file is already gone when this
+    // returns false.
+    public static bool IsProfileLockLive(string profileDir, out string lockFile)
     {
+        lockFile = "";
+        if (string.IsNullOrEmpty(profileDir)) return false;
+        foreach (var name in FirefoxLockFileNames)
+        {
+            var path = Path.Combine(profileDir, name);
+            if (!File.Exists(path)) continue;
+            lockFile = path;
+            if (OperatingSystem.IsWindows())
+            {
+                try { File.Delete(path); return false; }
+                catch (FileNotFoundException) { return false; }
+                catch (DirectoryNotFoundException) { return false; }
+                catch { return true; }
+            }
+            try
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return false;
+            }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+            catch { return false; }
+        }
+        return false;
+    }
+
+    // Deletes both lock files when no live holder exists. Returns
+    // false when a live holder blocks it (nothing deleted) — the
+    // caller must then use a fresh dir. True when a stale lock
+    // file existed and is now gone (on Windows the probe above
+    // already deleted it; on Unix it is deleted here).
+    public static bool TryClearStaleProfileLock(string profileDir)
+    {
+        if (string.IsNullOrEmpty(profileDir)) return false;
+        var hadLock = FirefoxLockFileNames.Any(name => File.Exists(Path.Combine(profileDir, name)));
+        if (IsProfileLockLive(profileDir, out _)) return false;
+        foreach (var name in FirefoxLockFileNames)
+        {
+            try
+            {
+                var path = Path.Combine(profileDir, name);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch { /* a file that will not delete is the launch's problem, not a crash */ }
+        }
+        return hadLock;
+    }
+
+    // Resolves the dir to launch in — call while holding
+    // LaunchLock. The requested dir when it is free (in-process
+    // reservation + on-disk probe), else the first suffixed dir
+    // that is free. liveLocked is set when ANY candidate was
+    // live-locked (for the failure detail); staleCleared when a
+    // stale lock was cleared on the chosen dir. When every
+    // candidate is busy, throws an honest Launch-stage failure
+    // instead of launching into a dir a live Firefox holds.
+    private static string ResolveLaunchProfileDirLocked(string profileDir, out bool liveLocked, out bool staleCleared)
+    {
+        liveLocked = false;
+        staleCleared = false;
         var candidate = profileDir;
         var n = 2;
-        while (!ReservedProfileDirs.Add(candidate))
+        for (var tries = 0; tries < 10; tries++)
+        {
+            if (ReservedProfileDirs.Add(candidate))
+            {
+                if (IsProfileLockLive(candidate, out _))
+                {
+                    liveLocked = true;
+                    ReservedProfileDirs.Remove(candidate);
+                }
+                else
+                {
+                    if (TryClearStaleProfileLock(candidate)) staleCleared = true;
+                    return candidate;
+                }
+            }
             candidate = profileDir + "-" + n++;
-        return candidate;
+        }
+        throw new AttachFailedException(AttachStage.Launch,
+            "Every profile dir for this account is in use by a live Firefox window — close one of those windows and try again.",
+            "", processStillRunning: false);
     }
 
     private static void ReleaseProfileDir(string profileDir)
@@ -289,6 +391,17 @@ public sealed class CdpBrowserService
     // the requested dir when it was free, else "<dir>-2", "-3", ...
     // — so two CDP windows for the same account never share one.
     public string EffectiveProfileDir => _profileDir;
+    // v0.18 (Item 1): what the pre-launch profile probe proved for
+    // THIS attempt — read by the ProcessExited detail so the hint
+    // names a proven fact, never a guess. Set inside LaunchLock on
+    // every attempt (a retry re-probes and overwrites them).
+    private bool _profileDirWasLiveLocked;
+    private bool _profileDirStaleCleared;
+    // v0.18 (Item 1): the launched browser's stderr (capped), for
+    // the failure detail — Firefox may print its own reason there.
+    // Appended on a thread-pool thread; _stderrLock guards it.
+    private StringBuilder _lastStderr = new();
+    private readonly object _stderrLock = new();
     // Launch attempt counter: the Exited handler of an old attempt
     // must not release the retry's port/profile reservations (the
     // killed process's exit event can fire after the retry already
@@ -331,6 +444,12 @@ public sealed class CdpBrowserService
     private bool _adoptManualUsername;
     private bool _recoverySkippedReported;
     private bool _blockedReported;
+    // v0.18 (Item 2): DOB failure streak — mirror the extension
+    // (content.js dobFailStreak): 3 straight failure ticks => report
+    // once (FillDobFailed event). The tick keeps running (watch mode
+    // resumes by itself when the user types the DOB).
+    private int _dobFailStreak;
+    private bool _dobFailedReported;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -341,6 +460,11 @@ public sealed class CdpBrowserService
     public event EventHandler? FillFinished;
     public event EventHandler<FillChallengeEventArgs>? FillChallenge;
     public event EventHandler<FillBlockedEventArgs>? FillBlocked;
+    /// <summary>v0.18 (Item 2): the DOB would not fill (3 straight
+    /// failure ticks) — the engine's dobFailure reason. Fired once per
+    /// failure episode; the main window logs it like the extension's
+    /// dobFailed marker. NOT terminal.</summary>
+    public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
     public event EventHandler? FillRecoverySkipped;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     // Raised once when the browser process exits (any cause).
@@ -504,18 +628,39 @@ public sealed class CdpBrowserService
         lock (LaunchLock)
         {
             Port = AllocatePortLocked();
-            attemptDir = ReserveProfileDirLocked(profileDir);
+            // v0.18 (Item 1): resolve the dir with a real lock probe —
+            // a stale parent.lock (killed process) is cleared and the
+            // launch goes ahead; a LIVE holder gets a fresh dir. The
+            // probe outcome is kept for the failure detail.
+            attemptDir = ResolveLaunchProfileDirLocked(profileDir, out var liveLocked, out var staleCleared);
+            _profileDirWasLiveLocked = liveLocked;
+            _profileDirStaleCleared = staleCleared;
             _profileDir = attemptDir;
             var args = browser.Kind switch
             {
                 "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port} -new-window \"{url}\"",
                 _ => $"--user-data-dir=\"{attemptDir}\" --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
             };
-            var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
+            // v0.18 (Item 1): capture stderr — Firefox may print its
+            // own reason for an early exit there. Diagnostic only.
+            var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false, RedirectStandardError = true };
             try { proc = StartBrowserProcess(psi); }
             catch { ReleaseProfileDir(attemptDir); throw; }
         }
         Process = proc;
+        // v0.18 (Item 1): drain stderr (capped) for the failure detail.
+        var attemptStderr = new StringBuilder();
+        try
+        {
+            proc.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                lock (_stderrLock) { if (attemptStderr.Length < 2000) attemptStderr.AppendLine(e.Data); }
+            };
+            proc.BeginErrorReadLine();
+        }
+        catch { /* stderr is diagnostic only — never break the launch */ }
+        _lastStderr = attemptStderr;
         // The port + profile dir belong to THIS attempt: capture them
         // for the exit handler — both are reassigned on a retry, so
         // the handler must not release the retry's reservations.
@@ -692,12 +837,27 @@ public sealed class CdpBrowserService
                 exitedNoticedAt ??= DateTime.UtcNow;
                 if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
                 {
+                    // v0.18 (Item 1): the hint names only what the
+                    // pre-launch probe PROVED. The old text guessed
+                    // "already in use" from a bare parent.lock file
+                    // that a killed process leaves behind — and a
+                    // launch that used a FRESH dir (live-locked
+                    // requested profile) still showed it, blaming
+                    // the wrong cause.
                     var hint = "";
-                    if (isFirefox && !string.IsNullOrEmpty(_profileDir)
-                        && File.Exists(Path.Combine(_profileDir, "parent.lock")))
-                        hint = " This account's Firefox profile is already in use by another Firefox window — close that window and try again.";
+                    if (isFirefox && _profileDirWasLiveLocked)
+                        hint = " The requested profile was already in use by a live Firefox window, so this launch used a fresh profile dir — the browser still closed, so the profile was not the cause.";
+                    else if (isFirefox && _profileDirStaleCleared)
+                        hint = " A stale profile lock from a killed Firefox was cleared before launch, so the profile itself was not the cause.";
                     else if (!isFirefox)
                         hint = " Another window for this account may already be using its browser profile — close that window and try again.";
+                    string stderrText;
+                    lock (_stderrLock) { stderrText = _lastStderr.ToString().Trim(); }
+                    if (!string.IsNullOrEmpty(stderrText))
+                    {
+                        if (stderrText.Length > 300) stderrText = stderrText.Substring(0, 300) + "…";
+                        hint += " Browser stderr: " + stderrText;
+                    }
                     var exitDetail = "The browser closed (exit code " + Process.ExitCode + ") before its debugging port answered." + hint;
                     throw new AttachFailedException(AttachStage.ProcessExited, exitDetail, string.Join(" -> ", trace), processStillRunning: false);
                 }
@@ -1010,6 +1170,29 @@ public sealed class CdpBrowserService
             Raise(() => FillBlocked?.Invoke(this, new FillBlockedEventArgs(_originalEmail, blocked)));
             return;
         }
+        // v0.18 (Item 2): the DOB would not fill — mirror the
+        // extension (content.js): 3 straight failure ticks =>
+        // report once (FillDobFailed event; the main window logs it
+        // like the extension's dobFailed marker), then keep ticking
+        // (watch mode resumes by itself when the user types the
+        // DOB). Before 0.18 the driver dropped res.dobFailure
+        // entirely, so the reason never reached the Logs and the
+        // page just sat there.
+        var dobFailure = Text("dobFailure");
+        if ((step == "dob" || step == "country") && !string.IsNullOrEmpty(dobFailure))
+        {
+            _dobFailStreak++;
+            if (_dobFailStreak >= 3 && !_dobFailedReported)
+            {
+                _dobFailedReported = true;
+                Raise(() => FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure)));
+            }
+        }
+        else
+        {
+            _dobFailStreak = 0;
+            _dobFailedReported = false;
+        }
 
         // Manual-username resume: adopt whatever username the user
         // typed into the page field.
@@ -1193,7 +1376,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:''};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1207,7 +1390,7 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

@@ -19,6 +19,16 @@ HorizontalAlignment="Left". The icon box stays 20px in Grid column 0.
 Usage: bake-nav-ink.py <in.xaml> <out.xaml>  (writes out, does not modify in)
 Verifies itself: re-parses the emitted data and asserts x_min == 0.00
 (within 0.01) and y centre == 12.00 (within 0.05) for all 11 icons.
+
+v0.18 WARNING (proven in the Style 3 cross-check): the NavSettings
+scale(.92) translate(1,1) step below is a ONE-TIME 0.12 migration — it
+is NOT idempotent. Feeding already-baked Settings data through this
+script applies the scale a second time (x_min 0.92, y centre 11.96,
+self-check FAILs). To re-bake a NEW Settings path, start from the raw
+pre-0.12 geometry; to re-bake any other icon, the (dx,dy) translation
+is idempotent-safe only if the input still carries its RenderTransform.
+Never run this script on the shipped MainWindow.xaml as-is (it has no
+RenderTransforms left — the assert will stop you, by design).
 """
 import re
 import sys

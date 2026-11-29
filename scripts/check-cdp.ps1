@@ -54,12 +54,18 @@
 # 12. v0.15 (Task 9, Edge+Edge): ports reserved in-process
 #     (ReservedPorts + LaunchLock + AllocatePortLocked + ReleasePort,
 #     allocate + Process.Start under one lock); profile dirs reserved
-#     per window (ReservedProfileDirs + ReserveProfileDirLocked +
-#     "<dir>-2" suffix + ReleaseProfileDir + EffectiveProfileDir);
+#     per window (ReservedProfileDirs + ResolveLaunchProfileDirLocked
+#     + "<dir>-2" suffix + ReleaseProfileDir + EffectiveProfileDir);
 #     one relaunch retry (MaxLaunchAttempts = 2 +
 #     AttachFailedException / ProcessStillRunning); launcher handoff
 #     grace (LauncherHandoffGrace); the Exited handler only releases
 #     the current attempt's reservations (attempt-id guard).
+#     v0.18 (Item 1): ReserveProfileDirLocked was REPLACED by
+#     ResolveLaunchProfileDirLocked — the old method only tracked
+#     in-process reservations and could not see a live Firefox from
+#     a previous session holding the same dir; the resolver probes
+#     the on-disk lock (IsProfileLockLive), clears a stale lock, or
+#     picks a free suffixed dir (check-cdp-attach-logging rule 10).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no debugging port, no FillFinished event, fill JSON
 # hardcoded to skipRecovery = false, no -no-remote, no port/profile
@@ -109,7 +115,8 @@ if ($cdp -notmatch 'ReservedPorts') { $errors += 'CdpBrowserService: port reserv
 if ($cdp -notmatch 'AllocatePortLocked') { $errors += 'CdpBrowserService: AllocatePortLocked missing (Task 9)' }
 if ($cdp -notmatch 'LaunchLock') { $errors += 'CdpBrowserService: LaunchLock missing (allocate + start must be atomic, Task 9)' }
 if ($cdp -notmatch 'ReservedProfileDirs') { $errors += 'CdpBrowserService: profile-dir reservation set (ReservedProfileDirs) missing (Task 9)' }
-if ($cdp -notmatch 'ReserveProfileDirLocked') { $errors += 'CdpBrowserService: ReserveProfileDirLocked missing (Task 9)' }
+if ($cdp -notmatch 'ResolveLaunchProfileDirLocked') { $errors += 'CdpBrowserService: ResolveLaunchProfileDirLocked missing (Task 9, v0.18 Item 1: live/stale lock probe + suffixed fallback)' }
+if ($cdp -match 'ReserveProfileDirLocked') { $errors += 'CdpBrowserService: old ReserveProfileDirLocked still present — it cannot see a live Firefox from a previous session (v0.18 Item 1 replaced it)' }
 if ($cdp -notmatch 'profileDir \+ "-" \+ n\+\+') { $errors += 'CdpBrowserService: suffixed session profile dir ("<dir>-2") missing (Task 9)' }
 if ($cdp -notmatch 'public string EffectiveProfileDir') { $errors += 'CdpBrowserService: EffectiveProfileDir missing (Task 9)' }
 if ($cdp -notmatch 'MaxLaunchAttempts = 2') { $errors += 'CdpBrowserService: relaunch retry is not 2 attempts (Task 9)' }

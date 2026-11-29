@@ -181,6 +181,11 @@ public sealed class AppSettings
     public bool SecureCredentialStorage { get; set; } = true;
     public int LogRetentionDays { get; set; } = 30;
     public string Theme { get; set; } = "Outlook Automation (Light)";
+    // v0.18 (Item 8): Appearance — font family + base size. Theme is a
+    // key ("LightBlue"/"Dark"/"Green"/"Amber"); old installs saved the
+    // display name "Outlook Automation (Light)" (see NormalizeKey).
+    public string FontFamily { get; set; } = "Segoe UI";
+    public string FontSize { get; set; } = "Normal";
     public bool StartWithWindows { get; set; } = false;
     public int LayoutRows { get; set; } = 2;
     public int LayoutColumns { get; set; } = 2;

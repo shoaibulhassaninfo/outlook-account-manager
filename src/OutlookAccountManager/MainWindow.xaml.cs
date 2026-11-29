@@ -83,9 +83,21 @@ public partial class MainWindow : Window
         {
             LogsList.ItemsSource = _logs.Entries;
             DashLogsList.ItemsSource = _logs.Entries;
-            DashLogsList.DisplayMemberPath = "Display";
             BulkQueueList.ItemsSource = _bulkQueue;
             DashExportFolder.Text = _settings.Current.ExportFolder;
+            // v0.18 (Item 4): new log rows auto-follow to the newest entry.
+            _logs.Entries.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ScrollLogListToNewest(DashLogsList, always: true);
+                ScrollLogListToNewest(LogsList, always: false);
+            }));
+            // The history was loaded before binding, so scroll to the
+            // newest once the lists are laid out.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+            {
+                ScrollLogListToNewest(DashLogsList, always: true);
+                ScrollLogListToNewest(LogsList, always: true);
+            }));
         });
         SafeStartupStep("BulkNotes", () => { UpdateBulkCount(); UpdateBulkLowResNote(); });
         SafeStartupStep("BrowserOptions", () => LoadBrowserOptions());
@@ -124,6 +136,13 @@ public partial class MainWindow : Window
             // and the flow resumes, so no entry is failed here.
             try { PollDobFailed(); }
             catch (Exception ex) { CrashLog.Write("DOB-failed poll", ex); }
+            // Extension live version (v0.18 Item 2): the extension
+            // identifies itself ("hello" -> extension-version.json)
+            // on every connect — the Browser Options page shows the
+            // version actually running in the browser, so a stale
+            // .xpi is visible instead of silent.
+            try { PollExtensionVersion(); }
+            catch (Exception ex) { CrashLog.Write("Extension-version poll", ex); }
         };
         _resourceTimer.Start();
         // v0.14 (Task 2): stop any live CDP sessions when the app
@@ -222,13 +241,24 @@ public partial class MainWindow : Window
             _pages["Logs"] = PageLogs; _pages["Settings"] = PageSettings;
         }
         foreach (var kv in _pages) kv.Value.Visibility = kv.Key == name ? Visibility.Visible : Visibility.Collapsed;
-        // Active tab (HTML .navbtn.active): #0F6CBD + semibold + soft shadow.
+        // Active tab — v0.18 Style 3 Accent (Shoaib picked 2026-11-29):
+        // amber icon+text #F5A623, light amber tint #33F5A623 (20% amber
+        // over the navy sidebar), 3px amber left bar via
+        // NavAccent.IsActive (template trigger in App.xaml), semibold +
+        // soft shadow. Inactive icon+text #BFD3EC (also the NavButton
+        // style default, so NavBuiltin — not in this loop — matches).
+        // The icon Fill binds to Button Foreground, so setting
+        // Foreground here recolors icon AND text together, by design.
         foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavEmulator, NavExport, NavLogs, NavSettings })
         {
             var active = (string)b.Tag == name;
             b.Background = active
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x6C, 0xBD))
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xF5, 0xA6, 0x23))
                 : System.Windows.Media.Brushes.Transparent;
+            b.Foreground = active
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23))
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xD3, 0xEC));
+            NavAccent.SetIsActive(b, active);
             b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
             b.Effect = active
                 ? new System.Windows.Media.Effects.DropShadowEffect { Color = System.Windows.Media.Colors.Black, BlurRadius = 14, ShadowDepth = 4, Direction = 270, Opacity = 0.25 }
@@ -267,7 +297,9 @@ public partial class MainWindow : Window
             panels[i].Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             if (active)
             {
-                buttons[i].Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x6C, 0xBD));
+                // v0.18 (Item 8): the live AmberBrush, not a hardcoded
+                // blue — the active Settings pill follows the theme accent.
+                buttons[i].Background = ThemeService.Brush("AmberBrush", "#0F6CBD");
                 buttons[i].Foreground = System.Windows.Media.Brushes.White;
             }
             else
@@ -280,6 +312,28 @@ public partial class MainWindow : Window
     private void SettingsTabBtn_Click(object s, RoutedEventArgs e)
     {
         if (s is System.Windows.Controls.Button b && int.TryParse((string)b.Tag, out var i)) ShowSettingsTab(i);
+    }
+
+    // v0.18 (Item 8): theme + font apply LIVE the moment the user picks
+    // (ThemeService mutates the shared brushes; FontService swaps the
+    // DynamicResource font values — no restart) and save immediately,
+    // so the choice sticks even if Settings is closed without the
+    // Save button. Guarded by _initialized: SelectionChanged also
+    // fires during InitializeComponent().
+    private void AppearanceCombo_Changed(object s, SelectionChangedEventArgs e)
+    {
+        if (!_initialized) return;
+        var theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
+        ThemeService.Apply(theme);
+        FontService.Apply(ComboText(SetFontFamily), ComboText(SetFontSize));
+        try
+        {
+            _settings.Current.Theme = theme;
+            _settings.Current.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
+            _settings.Current.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
+            _settings.Save();
+        }
+        catch { }
     }
 
     // v0.07 (Task 4) — scroll chaining. A DataGrid's internal
@@ -724,7 +778,7 @@ public partial class MainWindow : Window
         {
             proxy = await ResolveProxyArgAsync(ipModeOverride ?? a.IpMode);
             if (proxy.FailedMode != null && warnOnFreeFailure)
-                DialogService.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                DialogService.Show(ProxyFailDialogText(proxy), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         // v0.16 (Task 5): a 2FA setup window is ALWAYS built-in — only
         // there can C# generate the TOTP code inline and read the key.
@@ -1456,7 +1510,7 @@ public partial class MainWindow : Window
         if (a != null) { await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); return; }
         var blank = new Account { Email = "", Browser = "BuiltIn", BrowserProfile = "Default", Status = LoginStatus.LoginRequired };
         var proxy = await ResolveProxyArgAsync(null);
-        if (proxy.FailedMode != null) DialogService.Show(L.T(proxy.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        if (proxy.FailedMode != null) DialogService.Show(ProxyFailDialogText(proxy), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         var w = new BrowserWindow(blank, _browsers.ProfileDirFor(blank), BrowserService.OutlookLoginUrl, null, proxy);
         _builtInWindows.Add(w);
         w.Closed += (_, _) => { _builtInWindows.Remove(w); RefreshDashboard(); };
@@ -2071,6 +2125,22 @@ public partial class MainWindow : Window
             // installed Edge (single creates only — bulk rows have
             // their own fallback in StartBulkEntry, so this must not
             // run for isBulk or the entry would fall back twice).
+            // v0.18 (Item 2): the DOB would not fill — log the
+            // engine's reason like the extension's dobFailed marker
+            // (PollDobFailed). NOT terminal: the user types the DOB
+            // on the page and the flow resumes by itself.
+            window.FillDobFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.18 (Item 7): the built-in browser's proxy failed at
+            // runtime and the window fell back to System IP — log the
+            // proxy + the WebView2 error + the failed URL (the
+            // in-window label alone was transient and silent).
+            window.FillProxyFailed += (_, ev) =>
+            {
+                _logs.Log("Proxy Failed", $"Built-in browser proxy failed for {ev.Email}: {ev.ProxyArg} — {ev.Reason} ({ev.Url}) — fell back to System IP.");
+            };
             window.FillBlocked += (_, ev) =>
             {
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
@@ -2122,6 +2192,14 @@ public partial class MainWindow : Window
             {
                 effectiveEmail = ev.Username + "@outlook.com";
                 ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+            };
+            // v0.18 (Item 2): the DOB would not fill — log the
+            // engine's reason like the extension's dobFailed marker
+            // (PollDobFailed). NOT terminal: the user types the DOB
+            // on the page and the flow resumes by itself.
+            cdp.FillDobFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
             };
             cdp.FillBlocked += (_, ev) =>
             {
@@ -2411,12 +2489,13 @@ public partial class MainWindow : Window
             ? _settings.Current.IpMode : overrideMode;
         if (mode == ProxyModes.Custom)
         {
-            var host = _settings.Current.ProxyHost.Trim();
+            var host = (_settings.Current.ProxyHost ?? "").Trim();
             var port = _settings.Current.ProxyPort;
-            if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, null);
+            var target = string.IsNullOrEmpty(host) ? "" : host + ":" + port;
+            if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.NotConfigured, target);
             var arg = ProxyService.NormalizeProxyArg(host + ":" + port);
-            if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
-            var user = _settings.Current.ProxyUsername.Trim();
+            if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.BadFormat, target);
+            var user = (_settings.Current.ProxyUsername ?? "").Trim();
             string? pass = null;
             if (!string.IsNullOrEmpty(user))
             {
@@ -2426,7 +2505,7 @@ public partial class MainWindow : Window
         }
         if (mode == ProxyModes.Free)
         {
-            var last = _settings.Current.LastFreeProxy.Trim();
+            var last = (_settings.Current.LastFreeProxy ?? "").Trim();
             if (string.IsNullOrEmpty(last)) return new ResolvedProxy(null, null, null, null, null);
             // A poisoned cache (bad format from an old version) is cleared
             // instead of being passed on. The normalized "http://host:port"
@@ -2455,23 +2534,37 @@ public partial class MainWindow : Window
     // flag (Chrome 156+ fails every page with ERR_NO_SUPPORTED_PROXIES) —
     // they travel separately for the browser's proxy-auth prompt;
     // (d) a poisoned cached value is cleared, never retried.
-    // Returns a ResolvedProxy: FailedMode is "Free"/"Custom" only when the
-    // mode wanted a proxy but none worked — the caller then opens on
-    // System IP with ONE warning, never silently. Never throws.
+    // v0.18 (Item 7): the fallback is NEVER silent any more. Every
+    // failure returns FailedMode + FailedReason + FailedTarget, the
+    // reason is LOGGED here (per resolution — single + bulk per entry),
+    // and the caller warns with the proxy + the reason. Before 0.18 the
+    // not-configured / catch-all paths returned FailedMode=null, so the
+    // app went to System IP with no dialog and no log at all.
+    // Returns a ResolvedProxy. Never throws.
     private async Task<ResolvedProxy> ResolveProxyArgAsync(string? overrideMode)
     {
+        // Hoisted so the catch-all can name the mode that failed.
+        var mode = string.IsNullOrEmpty(overrideMode) || overrideMode == ProxyModes.Global
+            ? _settings.Current.IpMode : overrideMode;
         try
         {
-            var mode = string.IsNullOrEmpty(overrideMode) || overrideMode == ProxyModes.Global
-                ? _settings.Current.IpMode : overrideMode;
             if (mode == ProxyModes.Custom)
             {
-                var host = _settings.Current.ProxyHost.Trim();
+                var host = (_settings.Current.ProxyHost ?? "").Trim();
                 var port = _settings.Current.ProxyPort;
-                if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, null);
+                var target = string.IsNullOrEmpty(host) ? "" : host + ":" + port;
+                if (string.IsNullOrEmpty(host) || port <= 0)
+                {
+                    _logs.Log("Proxy Failed", "Custom proxy is not configured (no host/port saved) — opening with System IP.");
+                    return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.NotConfigured, target);
+                }
                 var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port));
-                if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
-                var user = _settings.Current.ProxyUsername.Trim();
+                if (arg == null)
+                {
+                    _logs.Log("Proxy Failed", $"Custom proxy {target} has a bad format — opening with System IP.");
+                    return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.BadFormat, target);
+                }
+                var user = (_settings.Current.ProxyUsername ?? "").Trim();
                 string? pass = null;
                 if (!string.IsNullOrEmpty(user))
                 {
@@ -2479,13 +2572,20 @@ public partial class MainWindow : Window
                 }
                 // Connectivity test BEFORE the browser env is created —
                 // a dead proxy is never applied (same rule as Free mode).
-                var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(host, port, ""), user, pass);
-                if (!alive) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom);
+                // v0.18 (Item 7): the probe is the ACTUAL signup host
+                // (signup.live.com), not only ipify — a proxy that
+                // reaches ipify may still be blocked for Microsoft.
+                var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(host, port, ""), user, pass, probeUrl: "https://signup.live.com/");
+                if (!alive)
+                {
+                    _logs.Log("Proxy Failed", $"Custom proxy {target} failed the connection test (signup.live.com did not answer through it) — opening with System IP.");
+                    return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.ConnectionTestFailed, target);
+                }
                 return new ResolvedProxy(arg, string.IsNullOrEmpty(user) ? null : user, pass, null, null);
             }
             if (mode == ProxyModes.Free)
             {
-                var last = _settings.Current.LastFreeProxy.Trim();
+                var last = (_settings.Current.LastFreeProxy ?? "").Trim();
                 if (!string.IsNullOrEmpty(last))
                 {
                     var cached = ProxyService.NormalizeProxyArg(last);
@@ -2508,17 +2608,54 @@ public partial class MainWindow : Window
                 }
                 var country = string.IsNullOrEmpty(_settings.Current.ProxyCountry) ? "Random" : _settings.Current.ProxyCountry;
                 var found = await ProxyService.GetWorkingFreeProxyAsync(country);
-                if (found == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Free);
+                if (found == null)
+                {
+                    _logs.Log("Proxy Failed", "No working free proxy found — opening with System IP.");
+                    return new ResolvedProxy(null, null, null, null, ProxyModes.Free, ProxyFailReasons.NoWorkingFreeProxy, null);
+                }
                 _settings.Current.LastFreeProxy = found.Host + ":" + found.Port;
                 _settings.Current.LastFreeProxyCountry = found.Country;
                 try { _settings.Save(); } catch { }
                 var fresh = ProxyService.NormalizeProxyArg(_settings.Current.LastFreeProxy);
-                if (fresh == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Free);
+                if (fresh == null)
+                {
+                    _logs.Log("Proxy Failed", "No working free proxy found — opening with System IP.");
+                    return new ResolvedProxy(null, null, null, null, ProxyModes.Free, ProxyFailReasons.NoWorkingFreeProxy, null);
+                }
                 return new ResolvedProxy(fresh, null, null, found.Country, null);
             }
             return new ResolvedProxy(null, null, null, null, null);
         }
-        catch { return new ResolvedProxy(null, null, null, null, null); }
+        catch
+        {
+            // v0.18 (Item 7): a resolution crash is a reason, not a
+            // silent System IP — the caller warns with it. System
+            // mode never wanted a proxy, so it reports no failure.
+            var failedMode = mode == ProxyModes.Custom ? ProxyModes.Custom : mode == ProxyModes.Free ? ProxyModes.Free : null;
+            if (failedMode != null)
+                _logs.Log("Proxy Failed", "Proxy check failed with an error — opening with System IP.");
+            return new ResolvedProxy(null, null, null, null, failedMode, failedMode == null ? null : ProxyFailReasons.ResolutionError, null);
+        }
+    }
+
+    // v0.18 (Item 7): the proxy-failure warning names the proxy +
+    // the reason (localized), never a generic "proxy not working".
+    private string ProxyFailReasonText(string? reason) => reason switch
+    {
+        ProxyFailReasons.NotConfigured => L.T("Ip_ProxyReasonNotConfigured"),
+        ProxyFailReasons.BadFormat => L.T("Ip_ProxyReasonBadFormat"),
+        ProxyFailReasons.ConnectionTestFailed => L.T("Ip_ProxyReasonTestFailed"),
+        ProxyFailReasons.ResolutionError => L.T("Ip_ProxyReasonError"),
+        _ => L.T("Ip_ProxyReasonError"),
+    };
+
+    private string ProxyFailDialogText(ResolvedProxy proxy)
+    {
+        if (proxy.FailedMode == ProxyModes.Free) return L.T("Ip_FreeFailedOpen");
+        var reason = ProxyFailReasonText(proxy.FailedReason);
+        return string.IsNullOrEmpty(proxy.FailedTarget)
+            ? L.T("Ip_CustomFailedNoTargetFmt", reason)
+            : L.T("Ip_CustomFailedFmt", proxy.FailedTarget, reason);
     }
 
     // Effective IP mode for one bulk entry ("Global" = the global setting).
@@ -3030,6 +3167,10 @@ public partial class MainWindow : Window
         // working proxy. One warning at most if some entry got none.
         var proxies = new Dictionary<BulkEntry, ResolvedProxy>();
         var failedModes = new HashSet<string>();
+        // v0.18 (Item 7): the first Custom proxy failure, kept so the
+        // ONE summary dialog at the end can name the proxy + reason
+        // (failedModes alone only says which mode failed).
+        ResolvedProxy? firstCustomFailure = null;
         var freeEntries = batch.Where(e => EffectiveIpMode(e) == ProxyModes.Free).ToList();
         if (freeEntries.Count > 0)
         {
@@ -3043,15 +3184,19 @@ public partial class MainWindow : Window
                     // the bare "host:port" to the browser form.
                     var normalized = ProxyService.NormalizeProxyArg(found[i].Host + ":" + found[i].Port);
                     proxies[freeEntries[i]] = normalized == null
-                        ? new ResolvedProxy(null, null, null, null, ProxyModes.Free)
+                        ? new ResolvedProxy(null, null, null, null, ProxyModes.Free, ProxyFailReasons.NoWorkingFreeProxy, null)
                         : new ResolvedProxy(normalized, null, null, found[i].Country, null);
                 }
                 else
                 {
-                    proxies[freeEntries[i]] = new ResolvedProxy(null, null, null, null, ProxyModes.Free);
+                    proxies[freeEntries[i]] = new ResolvedProxy(null, null, null, null, ProxyModes.Free, ProxyFailReasons.NoWorkingFreeProxy, null);
                 }
             }
-            if (found.Count < freeEntries.Count) failedModes.Add(ProxyModes.Free);
+            if (found.Count < freeEntries.Count)
+            {
+                failedModes.Add(ProxyModes.Free);
+                _logs.Log("Proxy Failed", $"No working free proxy found for {freeEntries.Count - found.Count} of {freeEntries.Count} Free entries — those open with System IP.");
+            }
             if (found.Count > 0)
             {
                 _settings.Current.LastFreeProxy = found[0].Host + ":" + found[0].Port;
@@ -3081,7 +3226,11 @@ public partial class MainWindow : Window
             {
                 var resolved = await ResolveProxyArgAsync(entry.IpMode);
                 proxies[entry] = resolved;
-                if (resolved.FailedMode != null) failedModes.Add(resolved.FailedMode);
+                if (resolved.FailedMode != null)
+                {
+                    failedModes.Add(resolved.FailedMode);
+                    if (resolved.FailedMode == ProxyModes.Custom && firstCustomFailure == null) firstCustomFailure = resolved;
+                }
             }
             await StartBulkEntry(entry, proxies[entry], true);
         }
@@ -3103,7 +3252,17 @@ public partial class MainWindow : Window
         var batchLabels = batch.Where(e => e.Browser != "BuiltIn").Select(e => e.Browser + " " + e.Email).ToList();
         TileCreationBatch(batchProcs, batchWins, beforeHandles, batchLabels);
         if (failedModes.Count > 0)
-            DialogService.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        {
+            // Free takes precedence (as before); otherwise the ONE
+            // Custom failure names its proxy + reason. Custom in
+            // failedModes always has firstCustomFailure set (the
+            // loop sets both together), so there is no generic
+            // fallback text any more.
+            var summaryText = L.T("Ip_FreeFailedOpen");
+            if (!failedModes.Contains(ProxyModes.Free) && firstCustomFailure != null)
+                summaryText = ProxyFailDialogText(firstCustomFailure);
+            DialogService.Show(summaryText, L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         UpdateBulkProgress();
     }
 
@@ -3163,7 +3322,7 @@ public partial class MainWindow : Window
         BulkStatusText.Text = L.T("Bulk_RetryingFmt", entry.Email);
         var resolved = await ResolveProxyArgAsync(entry.IpMode);
         if (resolved.FailedMode != null)
-            DialogService.Show(L.T(resolved.FailedMode == ProxyModes.Free ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            DialogService.Show(ProxyFailDialogText(resolved), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         await StartBulkEntry(entry, resolved, true);
         UpdateBulkProgress();
     }
@@ -3209,6 +3368,23 @@ public partial class MainWindow : Window
             // so this cannot loop — the Edge attempt's own block (CDP
             // handler below, or the extension marker poll) marks
             // Failed normally. No Edge installed = Failed as before.
+            // v0.18 (Item 2): the DOB would not fill — log the
+            // engine's reason like the extension's dobFailed marker
+            // (PollDobFailed). NOT terminal: no status change, the
+            // entry is not Failed; the user types the DOB on the
+            // page and the flow resumes by itself.
+            window.FillDobFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.18 (Item 7): the built-in browser's proxy failed at
+            // runtime and the window fell back to System IP — log the
+            // proxy + the WebView2 error + the failed URL (the
+            // in-window label alone was transient and silent).
+            window.FillProxyFailed += (_, ev) =>
+            {
+                _logs.Log("Proxy Failed", $"Built-in browser proxy failed for {ev.Email}: {ev.ProxyArg} — {ev.Reason} ({ev.Url}) — fell back to System IP.");
+            };
             window.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
@@ -3255,6 +3431,15 @@ public partial class MainWindow : Window
                 // (one window at a time; a Failed entry never queues).
                 if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
+            };
+            // v0.18 (Item 2): the DOB would not fill — log the
+            // engine's reason like the extension's dobFailed marker
+            // (PollDobFailed). NOT terminal: no status change, the
+            // entry is not Failed; the user types the DOB on the
+            // page and the flow resumes by itself.
+            cdp.FillDobFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
             };
             cdp.FillBlocked += (_, ev) =>
             {
@@ -3630,6 +3815,43 @@ public partial class MainWindow : Window
         _logs.Log("Error Occurred", $"DOB auto-fill failed for {failed.Value.OriginalEmail}: {failed.Value.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
     }
 
+    // v0.18 (Item 2): the LIVE extension version, polled on the
+    // 2-second resource timer like the dob-failed marker. The
+    // marker is written by the native host on the extension's
+    // "hello" — it shows the version actually running in the
+    // browser, not just the version shipped next to the exe (a
+    // manually installed .xpi never auto-updates). Stale = log
+    // once per live version, so the user knows the new engine
+    // fixes never reached his browser.
+    private string _lastLiveExtVersion = "";
+    private void PollExtensionVersion()
+    {
+        var live = NativeHostBridge.TryPeekExtensionVersion();
+        if (live == null)
+        {
+            ExtLiveVersionText.Text = L.T("Br_ExtLiveVersionUnknown");
+            ExtLiveVersionText.Foreground = PillBrushes.OrangeFg;
+            return;
+        }
+        var expected = AppVersion.Current + ".0";
+        if (live.Value.Version == expected)
+        {
+            ExtLiveVersionText.Text = L.T("Br_ExtLiveVersionOkFmt", live.Value.Version, live.Value.Browser);
+            ExtLiveVersionText.Foreground = PillBrushes.GreenFg;
+            _lastLiveExtVersion = "";
+        }
+        else
+        {
+            ExtLiveVersionText.Text = L.T("Br_ExtLiveVersionStaleFmt", live.Value.Version, live.Value.Browser, expected);
+            ExtLiveVersionText.Foreground = PillBrushes.OrangeFg;
+            if (live.Value.Version != _lastLiveExtVersion)
+            {
+                _lastLiveExtVersion = live.Value.Version;
+                _logs.Log("Error Occurred", $"Browser mein extension purani hai: {live.Value.Version} ({live.Value.Browser}) — app {expected} hai. Extension ko nayi .xpi/CRX se update karein, warna naye fixes (jaise DOB auto-fill) us browser mein nahi chalenge.");
+            }
+        }
+    }
+
     // v0.16 (Task 2, R5): the multi-window badge shows the live waiting
     // count (0 = hidden-ish, still rendered with "0 waiting").
     private void UpdateMultiBadge(int waiting)
@@ -3829,6 +4051,34 @@ public partial class MainWindow : Window
     }
 
     // ---------- Logs ----------
+
+    // v0.18 (Item 4): follow new log rows to the newest entry. The
+    // dashboard feed always follows (it is a live feed); the Logs page
+    // only follows when the user is already at (or near) the bottom, so
+    // reading older rows is never yanked away by a new entry.
+    private static void ScrollLogListToNewest(System.Windows.Controls.ListBox list, bool always)
+    {
+        if (list == null || list.Items.Count == 0) return;
+        if (!always)
+        {
+            var sv = FindScrollViewer(list);
+            if (sv != null && sv.VerticalOffset < sv.ScrollableHeight - 40) return;
+        }
+        list.ScrollIntoView(list.Items[list.Items.Count - 1]);
+    }
+
+    private static System.Windows.Controls.ScrollViewer? FindScrollViewer(System.Windows.DependencyObject root)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (child is System.Windows.Controls.ScrollViewer sv) return sv;
+            var found = FindScrollViewer(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
     private void ApplyLogFilter()
     {
         if (!_initialized || LogsList == null) return;
@@ -3959,10 +4209,14 @@ public partial class MainWindow : Window
         foreach (ComboBoxItem i in SetDefaultBrowser.Items) if ((string)i.Content == s.DefaultBrowser) SetDefaultBrowser.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultMode.Items) if ((string)i.Content == s.DefaultBrowserMode) SetDefaultMode.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultEmulator.Items) if ((string)i.Content == s.DefaultEmulator) SetDefaultEmulator.SelectedItem = i;
-        foreach (ComboBoxItem i in SetTheme.Items) if ((string)i.Content == s.Theme) SetTheme.SelectedItem = i;
-        // Old installs saved "Command Workspace"; the only theme now is
-        // the light one, so fall back to it instead of leaving nothing selected.
+        // v0.18 (Item 8): theme items carry the key in Tag (Content is
+        // the display name). Old installs saved "Outlook Automation
+        // (Light)" or "Command Workspace" — NormalizeKey maps both to
+        // LightBlue instead of leaving nothing selected.
+        foreach (ComboBoxItem i in SetTheme.Items) if ((string?)i.Tag == ThemeService.NormalizeKey(s.Theme)) SetTheme.SelectedItem = i;
         if (SetTheme.SelectedItem == null && SetTheme.Items.Count > 0) SetTheme.SelectedIndex = 0;
+        SetComboByContent(SetFontFamily, FontService.NormalizeFamily(s.FontFamily));
+        SetComboByContent(SetFontSize, FontService.NormalizeSize(s.FontSize));
         // New in 0.04.
         SetComboByContent(SetLanguage, LanguageService.DisplayForCode(s.Language));
         SetComboByContent(SetStartupBehaviour, s.StartupBehaviour);
@@ -4028,7 +4282,9 @@ public partial class MainWindow : Window
         st.DefaultBrowser = ComboText(SetDefaultBrowser);
         st.DefaultBrowserMode = ComboText(SetDefaultMode);
         st.DefaultEmulator = ComboText(SetDefaultEmulator);
-        st.Theme = ComboText(SetTheme);
+        st.Theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
+        st.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
+        st.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
         st.ExportFolder = SetExportFolder.Text.Trim();
         st.LowResourceMode = SetLowResource.IsChecked == true;
         st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
@@ -4213,6 +4469,12 @@ public partial class MainWindow : Window
             // blocks api.github.com used to kill the check silently
             // (no popup) even though the download would have worked.
             var proxy = ResolveProxyArg(null);
+            // v0.18 (Item 7): the updater goes direct when the proxy
+            // fails — that is by design, but it must be logged, not
+            // silent (a dead Custom proxy used to look like "no
+            // update available" with no trace anywhere).
+            if (proxy.FailedMode != null)
+                _logs.Log("Proxy Failed", "Update check: " + (proxy.FailedMode == ProxyModes.Free ? "no working free proxy — checking direct." : "custom proxy " + (string.IsNullOrEmpty(proxy.FailedTarget) ? "(not configured)" : proxy.FailedTarget) + " did not apply (" + (proxy.FailedReason ?? "?") + ") — checking direct."));
             var info = await _updates.CheckForUpdateAsync(proxy.Arg, proxy.User, proxy.Pass);
             // v0.13 (Task 6): stamp the "checked" time ONLY when this
             // check found no update — that is the only case the
@@ -4285,4 +4547,22 @@ public partial class MainWindow : Window
         }
         finally { _updateCheckRunning = false; }
     }
+}
+
+/// <summary>
+/// v0.18 (Item 9) — Style 3 Accent: attached flag the ShowPage loop sets
+/// on the active nav button. The NavButton template in App.xaml shows its
+/// 3px amber left bar (AccentBar) only while this is true. A plain bool
+/// attached DP — no glyph, no extra visual — so the bar lives in the
+/// template's padding zone and the icon/text alignment never moves.
+/// NavBuiltin never gets this set (it opens a window, not a page).
+/// </summary>
+public static class NavAccent
+{
+    public static readonly DependencyProperty IsActiveProperty =
+        DependencyProperty.RegisterAttached("IsActive", typeof(bool), typeof(NavAccent), new PropertyMetadata(false));
+
+    public static bool GetIsActive(DependencyObject d) => (bool)d.GetValue(IsActiveProperty);
+
+    public static void SetIsActive(DependencyObject d, bool value) => d.SetValue(IsActiveProperty, value);
 }

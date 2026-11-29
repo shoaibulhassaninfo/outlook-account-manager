@@ -98,26 +98,28 @@ if ($mw -match '<ComboBoxItem Content="UK" IsSelected="True"/>') {
 }
 
 # 5. Log filter icon colours (inside the LogFilterCombo block only).
+#    v0.18 (Item 8): fills are brush references now (LightBlue values
+#    pinned by check-appearance Rule 2), not literal hexes.
 $lfStart = $mw.IndexOf('x:Name="LogFilterCombo"')
 $lfEnd = $mw.IndexOf('</ComboBox>', $lfStart)
 if ($lfStart -lt 0 -or $lfEnd -lt 0) { $errors += 'MainWindow.xaml : LogFilterCombo block not found' }
 else {
   $lf = $mw.Substring($lfStart, $lfEnd - $lfStart)
-  $expect = @{ 'GeoCheck|#16A34A' = 1; 'GeoInfo|#0F6CBD' = 1;
-               'GeoWarning|#E67E00' = 1; 'GeoClose|#D13438' = 1 }
+  $expect = @{ 'GeoCheck|{StaticResource GreenLightBrush}' = 1; 'GeoInfo|{StaticResource AmberBrush}' = 1;
+               'GeoWarning|{StaticResource OrangeBrush}' = 1; 'GeoClose|{StaticResource RedBrush}' = 1 }
   foreach ($k in $expect.Keys) {
     $geo, $fill = $k -split '\|'
     $n = ([regex]::Matches($lf, [regex]::Escape("Data=`"{StaticResource $geo}`" Fill=`"$fill`""))).Count
     if ($n -ne $expect[$k]) { $errors += "MainWindow.xaml : LogFilterCombo expected $($expect[$k])x $geo $fill, found $n" }
   }
-  if ($lf -match 'Geo(Check|Info|Warning|Close)" Fill="#0F6CBD"') {
+  if ($lf -match 'Geo(Check|Info|Warning|Close)" Fill="\{StaticResource AmberBrush\}"') {
     # Info is the only one allowed to stay blue; the others were rechecked
     # by count above, but a second blue Check/Warning/Close must not hide.
-    $blueCheck = ([regex]::Matches($lf, 'GeoCheck" Fill="#0F6CBD"')).Count
-    $blueWarn  = ([regex]::Matches($lf, 'GeoWarning" Fill="#0F6CBD"')).Count
-    $blueClose = ([regex]::Matches($lf, 'GeoClose" Fill="#0F6CBD"')).Count
+    $blueCheck = ([regex]::Matches($lf, 'GeoCheck" Fill="\{StaticResource AmberBrush\}"')).Count
+    $blueWarn  = ([regex]::Matches($lf, 'GeoWarning" Fill="\{StaticResource AmberBrush\}"')).Count
+    $blueClose = ([regex]::Matches($lf, 'GeoClose" Fill="\{StaticResource AmberBrush\}"')).Count
     if ($blueCheck -gt 0 -or $blueWarn -gt 0 -or $blueClose -gt 0) {
-      $errors += 'MainWindow.xaml : a Log filter Success/Warning/Error icon is still blue #0F6CBD'
+      $errors += 'MainWindow.xaml : a Log filter Success/Warning/Error icon is still blue (AmberBrush)'
     }
   }
 }

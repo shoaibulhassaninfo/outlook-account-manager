@@ -151,6 +151,16 @@
       // arrives, the popup shows "Connected, no answer" instead of a
       // false green. The getFill below also proves the host is alive.
       try { port.postMessage({ type: 'ping' }); } catch (e) {}
+      // v0.18 (Item 2): identify the LIVE extension to the app — the
+      // host writes extension-version.json and the app shows the
+      // version actually running in the browser (a manually installed
+      // .xpi never auto-updates, so a stale 0.16 extension otherwise
+      // stays invisible). Firefox exposes the `browser` namespace;
+      // Chromium does not.
+      try {
+        var kind = (typeof browser !== 'undefined' && browser.runtime) ? 'Firefox' : 'Chromium';
+        port.postMessage({ type: 'hello', version: chrome.runtime.getManifest().version, browser: kind });
+      } catch (e) {}
       // v0.17 (Task 1): reclaim the fill this worker already holds
       // (service-worker restart) instead of claiming the NEXT queued
       // entry; a fresh worker claims the oldest unclaimed fill.

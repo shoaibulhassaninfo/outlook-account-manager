@@ -89,6 +89,14 @@ public static class NativeHostBridge
     // app polls it on the 2-second resource timer and logs WHY.
     public static string DobFailedPath => Path.Combine(PendingDir, "dob-failed.json");
 
+    // v0.18 (Item 2): the LIVE extension identifies itself here
+    // (same pattern as dob-failed). The native host writes it on
+    // "hello" (version + browser kind); the app polls it on the
+    // 2-second resource timer and shows the version actually
+    // running in the browser — a stale manually-installed .xpi is
+    // otherwise invisible.
+    public static string ExtensionVersionPath => Path.Combine(PendingDir, "extension-version.json");
+
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
         Path.Combine(AppContext.BaseDirectory, "extension");
@@ -292,6 +300,27 @@ public static class NativeHostBridge
             string reason = GetString(doc.RootElement, "reason");
             if (string.IsNullOrWhiteSpace(originalEmail)) return null;
             return (originalEmail, reason);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // v0.18 (Item 2): reads the LIVE extension version marker
+    // WITHOUT deleting it (unlike TryTakeDobFailed — the version
+    // must stay visible until a newer hello overwrites it).
+    public static (string Version, string Browser)? TryPeekExtensionVersion()
+    {
+        try
+        {
+            if (!File.Exists(ExtensionVersionPath)) return null;
+            string json = File.ReadAllText(ExtensionVersionPath);
+            using var doc = JsonDocument.Parse(json);
+            string version = GetString(doc.RootElement, "version");
+            string browser = GetString(doc.RootElement, "browser");
+            if (string.IsNullOrWhiteSpace(version)) return null;
+            return (version, browser);
         }
         catch
         {
