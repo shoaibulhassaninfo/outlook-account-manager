@@ -205,6 +205,10 @@ public partial class BrowserWindow : Window
     private int _dobFailStreak;
     private bool _dobFailedReported;
     private bool _dobBannerShown;
+    // v0.21 (Item 2): browser startup-setup screen reporting — once
+    // per window, like _recoverySkippedReported above.
+    private bool _setupReported;
+    private bool _setupStuckReported;
     private string? _forceEmail;
     private (DateTime At, string Value)? _pendingTakenCheck;
 
@@ -254,6 +258,13 @@ public partial class BrowserWindow : Window
     /// the page's own Skip control. The flow keeps going; FillFinished /
     /// auto-save still follow. Fired once per window.</summary>
     public event EventHandler? FillRecoverySkipped;
+    /// <summary>v0.21 (Item 2): the browser's own startup-setup screen
+    /// was handled by the engine — Handled = a Continue/Skip was
+    /// clicked (once per window); Stuck = 3 clicks (or 3 button-less
+    /// ticks) and the setup page is still there, so the user clicks
+    /// by hand. Plain events like FillRecoverySkipped — no args.</summary>
+    public event EventHandler? FillSetupHandled;
+    public event EventHandler? FillSetupStuck;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     /// <summary>v0.16 (Task 5): the 2FA wizard showed the manual secret
     /// KEY (once only — Microsoft never shows it again). Fired once per
@@ -338,13 +349,16 @@ public partial class BrowserWindow : Window
     }
 
     // First open must land fully on screen: on a short screen (e.g.
-    // 1366x768) a fixed 1100x750 window centered by the OS can start
-    // with its title bar above the visible area.
+    // 1366x768) a fixed 390x844 window centered by the OS can start
+    // with its title bar above the visible area. v0.21 (Item 3):
+    // the built-in browser opens mobile portrait (390x844) by
+    // default — same size as the external browsers get from the
+    // launch flags. The user can still resize / maximise freely.
     private void BrowserWindow_Loaded(object sender, RoutedEventArgs e)
     {
         var wa = SystemParameters.WorkArea;
-        var w = Math.Min(1100, wa.Width * 0.95);
-        var h = Math.Min(750, wa.Height * 0.95);
+        var w = Math.Min(390, wa.Width * 0.95);
+        var h = Math.Min(844, wa.Height * 0.95);
         Width = Math.Min(Math.Max(MinWidth, w), wa.Width);
         Height = Math.Min(Math.Max(MinHeight, h), wa.Height);
         Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
@@ -1148,6 +1162,28 @@ public partial class BrowserWindow : Window
             var currentEmail = Text("currentEmailValue");
 
             if (done) { FinishFill(); return; }
+            // v0.21 (Item 2): browser startup-setup screen — same as
+            // the CDP driver: report once (status + event), keep
+            // ticking so the signup page fills when it appears.
+            // Stuck: banner + event, the user clicks by hand.
+            if (step == "setup")
+            {
+                if (Flag("setupClicked") && !_setupReported)
+                {
+                    _setupReported = true;
+                    SetStatus(L.T("Bw_SetupHandled"));
+                    try { FillSetupHandled?.Invoke(this, EventArgs.Empty); } catch { }
+                }
+                if (Flag("setupStuck") && !_setupStuckReported)
+                {
+                    _setupStuckReported = true;
+                    CaptchaBannerText.Text = L.T("Bw_SetupStuck");
+                    CaptchaBanner.Visibility = Visibility.Visible;
+                    SetStatus(L.T("Bw_SetupStuck"));
+                    try { FillSetupStuck?.Invoke(this, EventArgs.Empty); } catch { }
+                }
+                return;
+            }
             // Watch mode (v0.09): paused, but the timer kept running and
             // the driver reported only the challenge/step (no filling).
             // Resume by itself when the user finishes — Resume is only a
@@ -1471,7 +1507,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:''};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1481,6 +1517,12 @@ var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
 var step=E.detectStep();R.step=step;
 if(step==='done'){R.done=true;return JSON.stringify(R);}
+// v0.21 (Item 2): browser startup-setup screen — the engine clicks
+// the browser's own Continue/Skip (max 3); report the outcome and
+// keep polling so the signup page fills as soon as it appears. This
+// runs before the watch-mode return: a setup page is never a
+// Microsoft challenge, so it is handled in every state.
+if(step==='setup'){var sr=E.fillStep(step,d);R.setupClicked=!!sr.setupClicked;R.setupStuck=!!sr.setupStuck;R.waiting=!!sr.waiting;return JSON.stringify(R);}
 if(step==='unknown')return JSON.stringify(R);
 var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 // v0.09 WATCH MODE: paused for a challenge / missing recovery email —

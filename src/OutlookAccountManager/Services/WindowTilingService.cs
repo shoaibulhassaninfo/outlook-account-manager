@@ -13,6 +13,10 @@ namespace OutlookAccountManager.Services;
 // Layout + rect math live in TilingMath (pure, Linux-tested) — this
 // class is only the Win32 shell around it, so there is exactly ONE
 // layout system (LayoutForCount delegates, never a second switch).
+// v0.21 (Item 3): the CREATION batch tiles mobile portrait instead
+// (TileMixedDetailed mobileRects: one row of 390x844 portrait tiles
+// via TilingMath.ComputeMobileRects) — the Multi-Window manual
+// layouts above are the user's explicit choices and stay as-is.
 public sealed class WindowTilingService
 {
     [DllImport("user32.dll", SetLastError = true)]
@@ -106,6 +110,11 @@ public sealed class WindowTilingService
     public List<System.Drawing.Rectangle> ComputeRects(int count, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex)
         => TilingMath.ComputeRects(count, rows, cols, hSpace, vSpace, margin, WorkArea(screenIndex));
 
+    // v0.21 (Item 3): mobile portrait rects for the creation batch —
+    // one row of 390x844 (capped) portrait tiles, centred.
+    public List<System.Drawing.Rectangle> ComputeMobileRects(int count, int hSpace, int vSpace, int margin, int screenIndex)
+        => TilingMath.ComputeMobileRects(count, hSpace, vSpace, margin, WorkArea(screenIndex));
+
     public (int Applied, int Failed) TileProcesses(IReadOnlyList<Process> procs, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex)
     {
         var rects = ComputeRects(procs.Count, rows, cols, hSpace, vSpace, margin, screenIndex);
@@ -170,11 +179,17 @@ public sealed class WindowTilingService
     // still count (the layout is computed for the FULL batch, so a
     // retried window keeps its own tile, never the first tile),
     // but they are not searched or moved again. Attempts only
-    // covers windows actually tried this pass. Never throws.
-    public (int Applied, int Failed, List<TileAttempt> Attempts) TileMixedDetailed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlySet<Process>? skipProcs = null, IReadOnlySet<IntPtr>? skipHandles = null)
+    // covers windows actually tried this pass. mobileRects (v0.21,
+    // Item 3): the creation batch tiles mobile portrait — one row
+    // of 390x844 (capped) tiles via ComputeMobileRects instead of
+    // the rows x cols grid; rows/cols are then only the log shape
+    // (1 x total). Never throws.
+    public (int Applied, int Failed, List<TileAttempt> Attempts) TileMixedDetailed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlySet<Process>? skipProcs = null, IReadOnlySet<IntPtr>? skipHandles = null, bool mobileRects = false)
     {
         int total = procs.Count + handles.Count;
-        var rects = ComputeRects(total, rows, cols, hSpace, vSpace, margin, screenIndex);
+        var rects = mobileRects
+            ? ComputeMobileRects(total, hSpace, vSpace, margin, screenIndex)
+            : ComputeRects(total, rows, cols, hSpace, vSpace, margin, screenIndex);
         int ok = 0, fail = 0;
         var attempts = new List<TileAttempt>();
         var claimed = new HashSet<IntPtr>();

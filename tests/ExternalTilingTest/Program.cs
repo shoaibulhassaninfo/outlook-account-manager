@@ -14,6 +14,12 @@
 //      attempts), only unplaced windows, stop early when placed —
 //      simulated (slow window appears on pass 4, dead window spends
 //      the budget); failure stages + DescribeMiss log lines.
+//   5. (v0.21, Item 3) Mobile portrait rects: the creation batch
+//      tiles ONE row of phone-sized windows — 390x844 each on a
+//      1920x1040 work area (counts 2-4 exact; 5 scales to 374 wide
+//      to fit the row, ratio kept), centred, never overlapping,
+//      never off-screen; a small work area scales the tiles down
+//      by the same ratio instead of overflowing.
 // The Win32 half (EnumWindows wait+retry, SW_RESTORE, SetWindowPos,
 // Toolhelp32 descendants) cannot run on Linux and is covered by
 // scripts/check-external-tiling.ps1 instead. Exit 0 only if every
@@ -149,6 +155,72 @@ internal static class Program
         Check(TilingMath.DescribeMiss("Built-in bob@outlook.com", 0, TilingMath.StageRestoreFailed)
             == "Built-in bob@outlook.com: the window stayed maximized/minimized and would not restore [restore-failed]",
             "DescribeMiss omits the pid when there is none (built-in)");
+
+        // --- 5. Mobile portrait rects (v0.21, Item 3): one row of
+        // phone-sized windows for the creation batch. 1920x1040
+        // work area, margin 8, spacing 8 — counts 2-4 land exact
+        // 390x844 tiles, centred; 5 scales to 374 wide (the row
+        // cannot fit five full 390-wide tiles) with the ratio kept.
+        Check(TilingMath.MobileWidth == 390, "Mobile portrait width is 390");
+        Check(TilingMath.MobileHeight == 844, "Mobile portrait height is 844");
+
+        var mob2 = TilingMath.ComputeMobileRects(2, 8, 8, 8, area);
+        Check(mob2.Count == 2, "Mobile: 2 windows -> 2 rects");
+        Check(mob2[0] == new Rectangle(566, 98, 390, 844), "Mobile 2 rect 0 = (566,98,390,844)");
+        Check(mob2[1] == new Rectangle(964, 98, 390, 844), "Mobile 2 rect 1 = (964,98,390,844)");
+
+        var mob3 = TilingMath.ComputeMobileRects(3, 8, 8, 8, area);
+        Check(mob3.Count == 3, "Mobile: 3 windows -> 3 rects");
+        Check(mob3[0] == new Rectangle(367, 98, 390, 844), "Mobile 3 rect 0 = (367,98,390,844)");
+        Check(mob3[2] == new Rectangle(1163, 98, 390, 844), "Mobile 3 rect 2 = (1163,98,390,844)");
+
+        var mob4 = TilingMath.ComputeMobileRects(4, 8, 8, 8, area);
+        Check(mob4.Count == 4, "Mobile: 4 windows -> 4 rects");
+        Check(mob4[0] == new Rectangle(168, 98, 390, 844), "Mobile 4 rect 0 = (168,98,390,844)");
+        Check(mob4[3] == new Rectangle(1362, 98, 390, 844), "Mobile 4 rect 3 = (1362,98,390,844)");
+
+        var mob5 = TilingMath.ComputeMobileRects(5, 8, 8, 8, area);
+        Check(mob5.Count == 5, "Mobile: 5 windows -> 5 rects");
+        Check(mob5[0] == new Rectangle(9, 115, 374, 809), "Mobile 5 rect 0 = (9,115,374,809) — scaled to fit the row");
+        Check(mob5[4] == new Rectangle(1537, 115, 374, 809), "Mobile 5 rect 4 = (1537,115,374,809)");
+
+        var mob1 = TilingMath.ComputeMobileRects(1, 8, 8, 8, area);
+        Check(mob1.Count == 1 && mob1[0] == new Rectangle(765, 98, 390, 844), "Mobile: 1 window = centred 390x844");
+        Check(TilingMath.ComputeMobileRects(0, 8, 8, 8, area).Count == 0, "Mobile: count 0 -> no rects");
+
+        // Generic properties for every batch size: inside the work
+        // area, never overlapping, portrait ratio kept (within 1px
+        // of height), never wider/taller than 390x844.
+        foreach (var n in new[] { 2, 3, 4, 5 })
+        {
+            var rs = TilingMath.ComputeMobileRects(n, 8, 8, 8, area);
+            var okInside = true;
+            foreach (var r in rs) if (!area.Contains(r)) okInside = false;
+            Check(okInside, $"Mobile: {n} rects all inside the work area");
+            var okOverlap = false;
+            for (var i = 0; i < rs.Count; i++)
+                for (var j = i + 1; j < rs.Count; j++)
+                    if (rs[i].IntersectsWith(rs[j])) okOverlap = true;
+            Check(!okOverlap, $"Mobile: {n} rects never overlap");
+            var okRatio = true;
+            foreach (var r in rs)
+                if (Math.Abs(r.Height * 390 - r.Width * 844) > 390) okRatio = false;
+            Check(okRatio, $"Mobile: {n} rects keep the 390:844 portrait ratio");
+            var okCap = true;
+            foreach (var r in rs) if (r.Width > 390 || r.Height > 844) okCap = false;
+            Check(okCap, $"Mobile: {n} rects never exceed 390x844");
+        }
+
+        // Small work area (800x600): the tiles scale DOWN by the
+        // same ratio instead of overflowing the screen.
+        var smallArea = new Rectangle(0, 0, 800, 600);
+        var mobSmall = TilingMath.ComputeMobileRects(2, 8, 8, 8, smallArea);
+        Check(mobSmall.Count == 2, "Mobile small area: 2 windows -> 2 rects");
+        Check(mobSmall[0] == new Rectangle(126, 8, 270, 584), "Mobile small 2 rect 0 = (126,8,270,584) — scaled down, ratio kept");
+        Check(mobSmall[1] == new Rectangle(404, 8, 270, 584), "Mobile small 2 rect 1 = (404,8,270,584)");
+        var smallInside = true;
+        foreach (var r in mobSmall) if (!smallArea.Contains(r)) smallInside = false;
+        Check(smallInside, "Mobile small area: rects inside the work area, never off-screen");
 
         Console.WriteLine(_failures == 0 ? "ExternalTilingTest: ALL PASS" : $"ExternalTilingTest: {_failures} FAILURE(S)");
         return _failures == 0 ? 0 : 1;

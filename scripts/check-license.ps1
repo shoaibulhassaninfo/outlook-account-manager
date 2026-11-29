@@ -34,15 +34,36 @@
 #     is exactly 7 days (TimeSpan.FromDays(7) + IsCacheFresh).
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
-#  8. i18n: all 15 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (718 each for v0.20).
+#  8. i18n: all 24 Lic_* keys exist in all 4 languages; key counts
+#     equal across en/ur/bn/es (729 each for v0.21 — 722 + 7 new
+#     failure-reason keys for Item 4 below).
 #  9. tests/LicenseTest runs green (dotnet run --project).
+# 10. Activation key field is VISIBLE by default (v0.21 — Shoaib's 0.20
+#     live test: the pasted key showed only as a thin dashed line, he
+#     could not read what he pasted). Eye toggle (KeyEyeBtn, drawn
+#     GeoEye / GeoEyeSlash Paths — never a font glyph) swaps a visible
+#     TextBox (KeyBox, default) with a masked PasswordBox (KeyPassBox,
+#     collapsed by default); code-behind reads via GetKey() and
+#     toggles via ToggleKeyVisibility().
+# 11. Proxy-aware client + real failure reasons (v0.21, Item 4 —
+#     Shoaib's live test: internet connected, yet activation said
+#     "No internet" — the old client used UseProxy = false while his
+#     traffic goes through a proxy, and every failure mapped to
+#     "offline"). The client follows the app's IP Mode (System =
+#     system proxy, Custom = configured host/port + CredMan
+#     credentials, Free = tested working free proxy); a failure
+#     reports its REAL cause (timeout / dns / proxy_auth / tls /
+#     server / connect_failed / network) and "offline" only when no
+#     network interface is up; one retry on transient failures;
+#     30 s per attempt. The activation window AND the MainWindow
+#     license log show the same reason text (ReasonI18nKey).
 #
 # Negative test: run with -Negative. It mutates in-memory copies (the
 # AnonKey line removed, a service_role string injected, the English
-# Lic_Title key removed) and expects the gate to catch every one
-# (>= 3 errors). If the mutated copy passes, the gate is blind and
-# the negative test itself FAILS (exit 1).
+# Lic_Title key removed, the activation eye toggle renamed, UseProxy
+# flipped to false) and expects the gate to catch every one (5
+# errors). If the mutated copy passes, the gate is blind and the
+# negative test itself FAILS (exit 1).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -53,7 +74,10 @@ $src = Join-Path $Root 'src/OutlookAccountManager'
 $licKeys = @('Lic_Title', 'Lic_Prompt', 'Lic_Activate', 'Lic_Invalid',
   'Lic_Revoked', 'Lic_Expired', 'Lic_LimitReached', 'Lic_Offline',
   'Lic_NotBound', 'Lic_Activating', 'Lic_StatusLabel', 'Lic_StatusActive',
-  'Lic_StatusInactive', 'Lic_ChangeKey', 'Lic_CloseNote')
+  'Lic_StatusInactive', 'Lic_ChangeKey', 'Lic_CloseNote',
+  'Lic_ShowKey', 'Lic_HideKey',
+  'Lic_Timeout', 'Lic_Dns', 'Lic_ProxyAuth', 'Lic_Tls', 'Lic_Server',
+  'Lic_ConnectFailed', 'Lic_Network')
 
 function Test-License([string]$svc, [string]$cred, [string]$models,
   [string]$xaml, [string]$cs, [string]$actXaml, [string]$actCs,
@@ -141,7 +165,88 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 718) { $errors += "i18n en count is $($counts['en']), expected 718 (703 + 15 Lic_* keys)" }
+  if ($counts['en'] -ne 729) { $errors += "i18n en count is $($counts['en']), expected 729 (703 + 24 Lic_* keys + 2 Bw_Setup* keys)" }
+
+  # 10. Activation key field: visible by default + eye toggle (v0.21).
+  if ($actXaml -notmatch 'x:Name="KeyEyeBtn"') { $errors += "ActivationWindow.xaml : KeyEyeBtn (eye toggle) missing" }
+  if ($actXaml -notmatch 'Data="\{StaticResource GeoEye\}"') { $errors += "ActivationWindow.xaml : GeoEye path missing on the eye toggle" }
+  if ($actXaml -notmatch 'Data="\{StaticResource GeoEyeSlash\}"') { $errors += "ActivationWindow.xaml : GeoEyeSlash path missing on the eye toggle" }
+  if ($actXaml -notmatch 'x:Name="KeyPassBox"') { $errors += "ActivationWindow.xaml : KeyPassBox (masked) missing" }
+  if ($actXaml -match 'x:Name="KeyBox"[^>]*Visibility="Collapsed"') {
+    $errors += "ActivationWindow.xaml : KeyBox must be VISIBLE by default (the pasted key must be readable)"
+  }
+  if ($actXaml -notmatch 'x:Name="KeyPassBox"[^>]*Visibility="Collapsed"') {
+    $errors += "ActivationWindow.xaml : KeyPassBox must be Collapsed by default (masked only after an eye tap)"
+  }
+  if ($actCs -notmatch 'ToggleKeyVisibility\(\)') { $errors += "ActivationWindow.xaml.cs : ToggleKeyVisibility missing" }
+  if ($actCs -notmatch 'var key = GetKey\(\)') { $errors += "ActivationWindow.xaml.cs : ActivateAsync must read the key via GetKey() (visible box or masked box)" }
+
+  # 11. Proxy-aware client + real failure reasons (v0.21, Item 4).
+  # The old `UseProxy = false` static client is gone: it bypassed
+  # the user's proxy and every failure looked like "No internet".
+  if ($svc -match 'UseProxy = false') {
+    $errors += "LicenseService.cs : 'UseProxy = false' must never appear — the license client must follow the app proxy setting (system proxy by default)"
+  }
+  if ($svc -notmatch 'RequestTimeout = TimeSpan\.FromSeconds\(30\)') {
+    $errors += "LicenseService.cs : RequestTimeout must be 30 s per attempt (15 s was too short on a slow network)"
+  }
+  if ($svc -notmatch 'SettingsProvider') {
+    $errors += "LicenseService.cs : SettingsProvider missing — the client cannot read the app's IP Mode without it"
+  }
+  if ($svc -notmatch 'settings\?\.IpMode') {
+    $errors += "LicenseService.cs : must read the IP Mode from settings (System / Custom / Free)"
+  }
+  if ($svc -notmatch 'ProxyModes\.Custom' -or $svc -notmatch 'ProxyModes\.Free') {
+    $errors += "LicenseService.cs : must handle the Custom AND Free proxy modes (System is the default handler)"
+  }
+  if ($svc -notmatch 'ProxyService\.NormalizeProxyArg' -or $svc -notmatch 'ProxyService\.BuildProxyArg') {
+    $errors += "LicenseService.cs : Custom proxy must be built via ProxyService.NormalizeProxyArg/BuildProxyArg (same format as the browser path)"
+  }
+  if ($svc -notmatch 'CredentialService\.Read\("Proxy:"') {
+    $errors += "LicenseService.cs : Custom proxy credentials must come from Credential Manager (target 'Proxy:<host>:<user>'), never settings/logs"
+  }
+  if ($svc -notmatch 'ProxyService\.GetWorkingFreeProxyAsync') {
+    $errors += "LicenseService.cs : Free mode must use ProxyService.GetWorkingFreeProxyAsync (same tested selection as the browser path)"
+  }
+  if ($svc -notmatch 'internal static HttpClientHandler BuildHandler\(string\? proxyArg') {
+    $errors += "LicenseService.cs : BuildHandler(proxyArg, user, pass) missing (pure handler builder, unit-tested)"
+  }
+  if ($svc -notmatch 'WebProxy\.Credentials') {
+    $errors += "LicenseService.cs : proxy credentials must travel via WebProxy.Credentials (never in the URI — .NET ignores URI userinfo)"
+  }
+  if ($svc -notmatch 'MapFailureReason') {
+    $errors += "LicenseService.cs : MapFailureReason missing — every failure must name its real cause"
+  }
+  foreach ($reason in @('"timeout"', '"dns"', '"proxy_auth"', '"tls"', '"server"', '"connect_failed"', '"network"', '"offline"')) {
+    if ($svc -notmatch [regex]::Escape($reason)) { $errors += "LicenseService.cs : failure reason $reason missing from MapFailureReason" }
+  }
+  if ($svc -notmatch 'SocketError\.HostNotFound') {
+    $errors += "LicenseService.cs : MapFailureReason must map SocketError.HostNotFound to dns"
+  }
+  if ($svc -notmatch 'HttpStatusCode\.ProxyAuthenticationRequired') {
+    $errors += "LicenseService.cs : MapFailureReason must map HTTP 407 to proxy_auth"
+  }
+  if ($svc -notmatch 'HasNetworkInterface') {
+    $errors += "LicenseService.cs : HasNetworkInterface missing — 'offline' is only true when no interface is up"
+  }
+  if ($svc -notmatch 'IsTransientReason') {
+    $errors += "LicenseService.cs : IsTransientReason missing (retry set)"
+  }
+  if ($svc -notmatch 'attempt <= 2' -or $svc -notmatch 'Task\.Delay\(1000\)') {
+    $errors += "LicenseService.cs : CallRpcAsync must retry once on transient failures (attempt <= 2, 1 s pause)"
+  }
+  if ($svc -notmatch 'ReasonI18nKey') {
+    $errors += "LicenseService.cs : ReasonI18nKey missing (one reason -> i18n key map for the window + the log)"
+  }
+  if ($actCs -notmatch 'ReasonI18nKey') {
+    $errors += "ActivationWindow.xaml.cs : ReasonText must use LicenseService.ReasonI18nKey (same text as the log)"
+  }
+  if ($cs -notmatch 'License check failed') {
+    $errors += "MainWindow.xaml.cs : a failed license check must be logged with its real reason ('License check failed (...)')"
+  }
+  if ($cs -notmatch '_license\.SettingsProvider = \(\) => _settings\.Current;') {
+    $errors += "MainWindow.xaml.cs : must wire _license.SettingsProvider to the live settings (or the client never sees the IP Mode)"
+  }
 
   return $errors
 }
@@ -173,17 +278,21 @@ if ($Negative) {
   $negDicts = @{}
   foreach ($lang in 'en', 'ur', 'bn', 'es') { $negDicts[$lang] = $dicts[$lang] }
   $negDicts['en'] = $dicts['en'] -replace '  <system:String x:Key="Lic_Title">[^<]*</system:String>\r?\n', ''
-  $negErrors = Test-License $negSvc $cred $models $xaml $cs $actXaml $actCs $negAll $negDicts
+  $negActXaml = $actXaml -replace 'x:Name="KeyEyeBtn"', 'x:Name="KeyEyeBtnX"'
+  $negSvc = $negSvc -replace 'UseProxy = true', 'UseProxy = false'
+  $negErrors = Test-License $negSvc $cred $models $xaml $cs $negActXaml $actCs $negAll $negDicts
   $caught = 0
   if ($negErrors -match 'AnonKey must be the publishable') { $caught++ }
   if ($negErrors -match "service_role") { $caught++ }
   if ($negErrors -match "key 'Lic_Title' missing") { $caught++ }
-  if ($caught -ne 3) {
-    Write-Host "check-license NEGATIVE FAILED: only $caught/3 mutations caught"
+  if ($negErrors -match "KeyEyeBtn \(eye toggle\) missing") { $caught++ }
+  if ($negErrors -match "UseProxy = false") { $caught++ }
+  if ($caught -ne 5) {
+    Write-Host "check-license NEGATIVE FAILED: only $caught/5 mutations caught"
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 3 mutations caught (AnonKey removal, service_role injection, Lic_Title removal)"
+  Write-Host "check-license NEGATIVE OK: all 5 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, KeyEyeBtn removal, UseProxy flipped to false)"
   exit 0
 }
 
@@ -199,4 +308,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 718x4 + LicenseTest green)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 729x4 + LicenseTest green + key visible by default with eye toggle + proxy-aware client with real failure reasons + one retry + 30 s timeout)"

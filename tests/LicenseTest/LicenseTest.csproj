@@ -6,11 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>LicenseTest</AssemblyName>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
-    <Description>License system test (v0.20). Links the REAL LicenseService.cs + CredentialService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on Linux: HWID hashing, RPC response parsing, offline-grace boundary, key shape and the credential target are pure. The Credential Manager round-trip runs only on Windows (advapi32); on Linux it reports SKIP. The live Supabase calls and the activation window stay PC-only and are covered by scripts/check-license.ps1 instead.</Description>
+    <Description>License system test (v0.20). Links the REAL LicenseService.cs + CredentialService.cs + ProxyService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on Linux: HWID hashing, RPC response parsing, offline-grace boundary, key shape, the credential target, proxy handler wiring, failure-reason mapping, retry set and the reason-to-i18n-key map are pure. The Credential Manager round-trip runs only on Windows (advapi32); on Linux it reports SKIP. The live Supabase calls and the activation window stay PC-only and are covered by scripts/check-license.ps1 instead.</Description>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\OutlookAccountManager\Services\LicenseService.cs" Link="LicenseService.cs" />
     <Compile Include="..\..\src\OutlookAccountManager\Services\CredentialService.cs" Link="CredentialService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Services\ProxyService.cs" Link="ProxyService.cs" />
     <Compile Include="..\..\src\OutlookAccountManager\Models\Models.cs" Link="Models.cs" />
   </ItemGroup>
 </Project>

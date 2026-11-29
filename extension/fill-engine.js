@@ -58,6 +58,19 @@
 // longer false-pauses). No skip control on the page still pauses
 // with guidance by design — a skip is never invented.
 //
+// v0.21 (Item 2, from Shoaib's live test): the BROWSER's own
+// startup-setup screens (Edge "Set up your profile", Chrome "Welcome
+// to Chrome", Firefox welcome tab) are a 'setup' step — the engine
+// clicks the browser's own Continue/Skip itself (max 3 clicks, then
+// setupStuck so the user clicks by hand). URL-gated to the browsers'
+// own welcome pages ONLY (edge://welcome, chrome://welcome,
+// about:welcome) — a Continue/Next on a Microsoft signup page is
+// NEVER treated as setup. Microsoft human checks (CAPTCHA/phone/OTP)
+// still pause, untouched. On the extension path content scripts do
+// not run on chrome:// / edge:// pages, so there the launch flags
+// (--no-first-run etc.) are the real fix; CDP/built-in drivers run
+// this engine directly via Runtime.evaluate / ExecuteScriptAsync.
+//
 // Microsoft's real signup order (this is the flow — nothing is skipped,
 // and NOTHING pauses except verification):
 //   email/username -> Next -> password -> Next -> first+last name -> Next
@@ -740,6 +753,63 @@
   // false-pauses. Reset whenever fillStep runs on any other step.
   var recoverySkipClicks = 0;
 
+  // v0.21 (Item 2): the BROWSER's own startup-setup screen. The
+  // URL gate is the whole safety rule: ONLY the browsers' own
+  // welcome pages (edge://welcome, chrome://welcome, about:welcome)
+  // count as setup. A Microsoft signup page that says "Continue" or
+  // "Next" is NEVER setup — isSetupPage() is false there, so
+  // detectStep() never returns 'setup' for it and the setup button
+  // finder never runs. The extension content script never even sees
+  // these pages (it only runs on Microsoft hosts); the CDP and
+  // built-in drivers run this engine directly, so they use it.
+  var SETUP_URL_RE = /^(edge|chrome):\/\/welcome([/?#]|$)|^about:welcome([/?#]|$)/i;
+  // Clicks on the setup button on THIS setup page (max 3 — same cap
+  // as the recovery skip; if the page is still a setup page after
+  // three clicks, the control did not advance anything and the
+  // driver reports setupStuck so the user clicks by hand). Reset
+  // whenever fillStep runs on any other step.
+  var setupClicks = 0;
+  // Straight ticks with NO setup button on a setup page (3 = stuck:
+  // an unknown setup variant the finder does not recognise).
+  var setupNoButtonTicks = 0;
+
+  function isSetupPage() {
+    try {
+      var href = (window.location && window.location.href) || '';
+      return SETUP_URL_RE.test(href);
+    } catch (e) { return false; }
+  }
+
+  // The setup page's own advance control. Two passes so the page is
+  // FINISHED properly, not half-skipped: first the forward action
+  // (Continue / Get started / Set up / Start browsing / Done / Next),
+  // only then the dismissive one (Skip / Not now / No thanks /
+  // Remind me later). Label OR aria-label OR title; long text is
+  // never a button label. A "Skip to main content" nav link is NOT
+  // a setup control (same guard as the recovery skip).
+  var SETUP_CONTINUE_RE = /^(continue|get started|set ?up|start browsing|done|next)$/i;
+  var SETUP_SKIP_RE = /^(skip|not now|no thanks|remind me later|i'?ll do this later|maybe later)$/i;
+
+  function findSetupButton() {
+    try {
+      var els = document.querySelectorAll('button, [role="button"], a, [role="link"]');
+      var skipCtl = null;
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var label = (el.textContent || el.innerText || '').trim();
+        if (label.length > 40) continue;
+        var aria = (el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') || '')) || '';
+        var text = (label || aria).trim();
+        if (!text) continue;
+        if (/^skip to (main )?content$/i.test(text)) continue;
+        if (SETUP_CONTINUE_RE.test(text)) return el;
+        if (skipCtl === null && SETUP_SKIP_RE.test(text)) skipCtl = el;
+      }
+      return skipCtl;
+    } catch (e) { return null; }
+  }
+
   function findSkipRecoveryControl() {
     try {
       var els = document.querySelectorAll('button, [role="button"], a, [role="link"], [data-testid*="skip" i]');
@@ -808,6 +878,10 @@
     try {
       var host = window.location.hostname;
       var path = window.location.pathname || '';
+      // v0.21 (Item 2): the browser's own startup-setup page — checked
+      // FIRST, before any field/heading test, so a setup page's own
+      // Continue button is never mistaken for a signup step.
+      if (isSetupPage()) return 'setup';
       if (host === 'outlook.live.com' && (path.indexOf('/mail') === 0 || path.indexOf('/owa') === 0 || path === '/')) return 'done';
       if (findPassword()) return 'password';
       if (findFirst() || findLast()) return 'name';
@@ -1122,7 +1196,29 @@
     // count, so a later recovery page (or a fresh signup) gets a full
     // two clicks again.
     if (step !== 'recovery') recoverySkipClicks = 0;
+    if (step !== 'setup') { setupClicks = 0; setupNoButtonTicks = 0; }
     try {
+      // v0.21 (Item 2): browser startup-setup screen — click the
+      // browser's own Continue/Skip (max 3 clicks, then setupStuck).
+      // No signup data is touched here; the drivers keep polling, so
+      // the signup page fills as soon as it appears. No button for 3
+      // straight ticks is also stuck (unknown setup variant) — the
+      // user clicks by hand.
+      if (step === 'setup') {
+        if (setupClicks >= 3) { res.waiting = false; res.setupStuck = true; return res; }
+        var setupBtn = findSetupButton();
+        if (setupBtn) {
+          setupNoButtonTicks = 0;
+          setupClicks++;
+          try { setupBtn.click(); } catch (e) {}
+          res.waiting = true; res.setupClicked = true;
+        } else if (++setupNoButtonTicks >= 3) {
+          res.waiting = false; res.setupStuck = true;
+        } else {
+          res.waiting = true;
+        }
+        return res;
+      }
       if (step === 'email') {
         // Signup variant: the first screen wants a FULL email and shows
         // "Get a new email address". Click it once; the form switches
@@ -1624,6 +1720,8 @@
     findAddEmailButton: findAddEmailButton,
     findSkipRecoveryControl: findSkipRecoveryControl,
     isRecoveryPage: isRecoveryPage,
+    isSetupPage: isSetupPage,
+    findSetupButton: findSetupButton,
     findTakenError: findTakenError,
     findBlockError: findBlockError,
     noteWrite: noteWrite,

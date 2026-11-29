@@ -1,13 +1,18 @@
 using System;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
+using OutlookAccountManager.Models;
 
 namespace OutlookAccountManager.Services;
 
@@ -28,6 +33,19 @@ namespace OutlookAccountManager.Services;
 // the app only trusts a cached activation younger than 7 days; older
 // than that it asks for a key again (which needs internet).
 //
+// v0.21 (Item 4) — the license client follows the app's IP Mode
+// (proxy) setting instead of always going direct: Shoaib's internet
+// was connected, yet activation said "No internet", because the old
+// client bypassed the proxy entirely while his traffic goes through
+// one. System = the system proxy (default handler); Custom = his
+// configured host/port + Credential Manager credentials; Free = a
+// tested working free proxy (same selection as the browser path).
+// A failure now reports its REAL cause (timeout / dns / proxy_auth
+// / tls / server / connect_failed / network) — "offline" is returned
+// ONLY when no network interface is up at all. One retry on
+// transient failures; 30 s per attempt (slow network, Pakistan ->
+// Supabase).
+//
 // The activated KEY lives ONLY in Windows Credential Manager
 // (target OutlookAccountManager:license) — never in the database,
 // never in settings.json, never in logs. The hardware id is a SHA256
@@ -46,16 +64,15 @@ public sealed class LicenseService
     // this is trusted when the network is down; older must re-check.
     public static readonly TimeSpan OfflineGrace = TimeSpan.FromDays(7);
 
-    private static readonly HttpClient Http = new(new HttpClientHandler { UseProxy = false })
-    {
-        Timeout = TimeSpan.FromSeconds(15)
-    };
+    // Request timeout (v0.21, Item 4): 15 s was too short on a slow
+    // network (Pakistan -> Supabase) — 30 s per attempt, one retry
+    // on transient failures (see CallRpcAsync).
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    // Reason codes returned by ActivateAsync / ValidateAsync:
-    // ok, invalid, revoked, expired, limit_reached, not_bound,
-    // invalid_shape (client-side key format), offline (cached
-    // activation trusted), offline_expired (cache too old + no net),
-    // not_activated (no key stored), error (unexpected failure).
+    // The app's live settings (IP Mode + proxy fields). Wired by
+    // MainWindow once at startup; null in tests / before wiring
+    // means System mode (default handler, system proxy).
+    public Func<AppSettings>? SettingsProvider { get; set; }
     public sealed record LicenseResult(bool Ok, string Reason, int DeviceLimit, int DevicesUsed, DateTime? ExpiresAt, string LicenseId);
     public sealed record LicenseCheck(bool Activated, string Reason, bool Offline, DateTime? ExpiresAt, string LicenseId);
     public sealed record StoredActivation(string Key, string LicenseId, DateTime ValidatedUtc, DateTime? ExpiresAt, int DeviceLimit, int DevicesUsed);
@@ -173,7 +190,10 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return new LicenseResult(false, "offline", 0, 0, null, "");
+            // v0.21 (Item 4): the REAL cause, never a blanket
+            // "offline" — a connected machine can still fail on DNS,
+            // proxy auth, TLS or a timeout (see MapFailureReason).
+            return new LicenseResult(false, MapFailureReason(ex, HasNetworkInterface()), 0, 0, null, "");
         }
         catch
         {
@@ -202,9 +222,14 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            // The server could not be reached at all: trust the cache
+            // only while it is fresh. When the cache is stale the
+            // caller gets the REAL failure reason (v0.21, Item 4) —
+            // not a blank "offline_expired" prompt — so the activation
+            // window can say WHY (proxy 407, DNS, timeout, ...).
             if (IsCacheFresh(stored.ValidatedUtc, DateTime.UtcNow))
                 return new LicenseCheck(true, "offline", true, stored.ExpiresAt, stored.LicenseId);
-            return new LicenseCheck(false, "offline_expired", false, stored.ExpiresAt, stored.LicenseId);
+            return new LicenseCheck(false, MapFailureReason(ex, HasNetworkInterface()), false, stored.ExpiresAt, stored.LicenseId);
         }
         catch
         {
@@ -240,16 +265,193 @@ public sealed class LicenseService
         }
     }
 
-    private static async Task<string> CallRpcAsync(string function, string jsonBody)
+    // One RPC call: a FRESH client per attempt (the handler depends
+    // on the live IP Mode setting, so a static client cannot adapt
+    // when the user changes proxy mode; activation / validation run
+    // a few times per session and the heartbeat every 5 minutes —
+    // no socket-exhaustion risk at that rate). One retry on
+    // transient failures only (a proxy-auth or TLS failure will not
+    // fix itself in a second) after a 1 s pause.
+    private async Task<string> CallRpcAsync(string function, string jsonBody)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Post, ProjectUrl + "/rest/v1/rpc/" + function);
-        req.Headers.Add("apikey", AnonKey);
-        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AnonKey);
-        req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-        using var res = await Http.SendAsync(req);
-        res.EnsureSuccessStatusCode();
-        return await res.Content.ReadAsStringAsync();
+        Exception? last = null;
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                using var client = new HttpClient(await BuildHandlerAsync()) { Timeout = RequestTimeout };
+                using var req = new HttpRequestMessage(HttpMethod.Post, ProjectUrl + "/rest/v1/rpc/" + function);
+                req.Headers.Add("apikey", AnonKey);
+                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AnonKey);
+                req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+                using var res = await client.SendAsync(req);
+                res.EnsureSuccessStatusCode();
+                return await res.Content.ReadAsStringAsync();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                last = ex;
+                if (attempt == 1 && IsTransientReason(MapFailureReason(ex, HasNetworkInterface())))
+                {
+                    await Task.Delay(1000);
+                    continue;
+                }
+                throw;
+            }
+        }
+        throw last ?? new HttpRequestException("License RPC failed");
     }
+
+    // Pure handler builder (unit-tested): a null/blank arg means the
+    // DEFAULT handler (system proxy, UseProxy true — the same proxy
+    // the browsers use when no --proxy-server flag is passed). An
+    // arg means WebProxy with credentials via WebProxy.Credentials
+    // ONLY — never in the URI (.NET ignores URI userinfo for proxy
+    // auth, v0.12 lesson); an arg carrying '@' is rejected to the
+    // default handler rather than trusted.
+    internal static HttpClientHandler BuildHandler(string? proxyArg, string? user, string? pass)
+    {
+        var arg = (proxyArg ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(arg) || arg.Contains('@')) return new HttpClientHandler();
+        var uri = arg.Contains("://", StringComparison.Ordinal) ? arg : "http://" + arg;
+        var proxy = new WebProxy(uri);
+        if (!string.IsNullOrEmpty(user))
+            proxy.Credentials = new NetworkCredential(user, pass ?? "");
+        return new HttpClientHandler { Proxy = proxy, UseProxy = true };
+    }
+
+    // Resolves the proxy for ONE license call from the app's IP Mode
+    // setting — the same resolution as the browser opens
+    // (MainWindow.ResolveProxyArgAsync), minus the connectivity
+    // probe: a dead proxy fails the RPC with its real reason instead
+    // of being pre-tested. System -> default handler (system proxy).
+    // Custom -> the configured host/port + Credential Manager
+    // credentials ("Proxy:<host>:<user>"); not configured / bad
+    // format -> default handler (the browser path's System-IP
+    // fallback). Free -> a tested working free proxy (same selection
+    // as the browser path); none found -> default handler (same
+    // fallback). Never throws: any resolution failure falls back to
+    // the default handler, and the RPC's own failure mapping still
+    // reports the real cause.
+    private async Task<HttpClientHandler> BuildHandlerAsync()
+    {
+        try
+        {
+            var settings = SettingsProvider?.Invoke();
+            var mode = settings?.IpMode ?? ProxyModes.System;
+            if (mode == ProxyModes.Custom)
+            {
+                var host = (settings?.ProxyHost ?? "").Trim();
+                var port = settings?.ProxyPort ?? 0;
+                var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port));
+                if (arg != null)
+                {
+                    var user = (settings?.ProxyUsername ?? "").Trim();
+                    string? pass = null;
+                    if (!string.IsNullOrEmpty(user))
+                    {
+                        try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
+                    }
+                    return BuildHandler(arg, string.IsNullOrEmpty(user) ? null : user, pass);
+                }
+            }
+            else if (mode == ProxyModes.Free)
+            {
+                var country = string.IsNullOrEmpty(settings?.ProxyCountry) ? "Random" : settings.ProxyCountry;
+                ProxyEndpoint? found = null;
+                try { found = await ProxyService.GetWorkingFreeProxyAsync(country); } catch { }
+                if (found != null)
+                    return BuildHandler("http://" + found.Host + ":" + found.Port, null, null);
+            }
+        }
+        catch { }
+        return new HttpClientHandler();
+    }
+
+    // Any non-loopback interface up? "No internet" is ONLY true when
+    // this is false — a connected machine that cannot reach Supabase
+    // has a real cause (see MapFailureReason). Unknown (enumeration
+    // threw) assumes online so the mapped reason still applies.
+    internal static bool HasNetworkInterface()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Any(n => n.OperationalStatus == OperationalStatus.Up
+                    && n.NetworkInterfaceType != NetworkInterfaceType.Loopback);
+        }
+        catch { return true; }
+    }
+
+    // Failure -> reason code (pure, unit-tested). "offline" ONLY when
+    // no network interface is up — every other failure names its
+    // real cause: timeout (TaskCanceledException = the 30 s request
+    // timeout; no CancellationToken is ever passed, so a cancel here
+    // is always a timeout), proxy_auth (407), server (HTTP 4xx/5xx
+    // from Supabase), dns / connect_failed / network (socket causes),
+    // tls (handshake / certificate). "error" is the last resort for
+    // an unclassified failure.
+    internal static string MapFailureReason(Exception ex, bool anyInterfaceUp)
+    {
+        if (!anyInterfaceUp) return "offline";
+        if (ex is TaskCanceledException) return "timeout";
+        if (ex is HttpRequestException http)
+        {
+            if (http.StatusCode == HttpStatusCode.ProxyAuthenticationRequired) return "proxy_auth";
+            if (http.StatusCode.HasValue) return "server";
+            var inner = http.InnerException;
+            if (inner is SocketException sock)
+            {
+                return sock.SocketErrorCode switch
+                {
+                    SocketError.HostNotFound => "dns",
+                    SocketError.TimedOut => "timeout",
+                    SocketError.ConnectionRefused or SocketError.NetworkUnreachable or SocketError.HostUnreachable => "connect_failed",
+                    _ => "network",
+                };
+            }
+            if (inner is AuthenticationException) return "tls";
+            if (inner is System.IO.IOException io && io.InnerException is AuthenticationException) return "tls";
+            // Last resort: TLS failures also surface as a plain
+            // IOException / HttpRequestException carrying "SSL" /
+            // "TLS" / "authentication" in the message.
+            var msg = inner?.Message ?? http.Message ?? "";
+            if (msg.Contains("SSL", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("TLS", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("certificate", StringComparison.OrdinalIgnoreCase))
+                return "tls";
+            return "network";
+        }
+        return "error";
+    }
+
+    // Retry-worthy failures: a second attempt a second later can fix
+    // these. proxy_auth (credentials will not fix themselves), tls
+    // and offline are NOT retried.
+    internal static bool IsTransientReason(string reason) => reason is "timeout" or "dns" or "connect_failed" or "network" or "server";
+
+    // Reason code -> i18n key (unit-tested). Shared by the activation
+    // window and the MainWindow license log so both show the same text.
+    // "offline_expired" is kept as a defensive mapping (ValidateAsync
+    // no longer returns it — a stale cache now surfaces the real
+    // failure reason instead of a blank prompt).
+    internal static string ReasonI18nKey(string reason) => reason switch
+    {
+        "invalid" or "invalid_shape" => "Lic_Invalid",
+        "revoked" => "Lic_Revoked",
+        "expired" => "Lic_Expired",
+        "limit_reached" => "Lic_LimitReached",
+        "not_bound" => "Lic_NotBound",
+        "offline" or "offline_expired" => "Lic_Offline",
+        "timeout" => "Lic_Timeout",
+        "dns" => "Lic_Dns",
+        "proxy_auth" => "Lic_ProxyAuth",
+        "tls" => "Lic_Tls",
+        "server" => "Lic_Server",
+        "connect_failed" => "Lic_ConnectFailed",
+        "network" => "Lic_Network",
+        _ => "Lic_Invalid",
+    };
 
     // Pure parsers (unit-tested in tests/LicenseTest): the RPCs return
     // a one-row JSON array; anything else means "invalid", never a throw.

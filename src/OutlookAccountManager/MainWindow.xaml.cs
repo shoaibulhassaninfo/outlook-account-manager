@@ -74,6 +74,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // v0.21 (Item 4): the license client follows the app's IP Mode
+        // (proxy) setting — the activation call goes through the same
+        // proxy the browsers use, instead of always going direct
+        // (UseProxy = false said "No internet" on a connected machine
+        // whose traffic goes through a proxy).
+        _license.SettingsProvider = () => _settings.Current;
         _logs = new LogService(_db);
         SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
         VersionText.Text = $"{AppVersion.Display}  •  Outlook Automation";
@@ -239,6 +245,13 @@ public partial class MainWindow : Window
             RefreshLicenseStatus();
             StartHeartbeatTimer();
             return true;
+        }
+        // v0.21 (Item 4): the REAL failure reason in the log too
+        // (same text the activation window shows) — "not_activated"
+        // is a first run, not a failure, so it is not logged.
+        if (check.Reason != "not_activated")
+        {
+            try { _logs.Log("License", "License check failed (" + check.Reason + "): " + L.T(LicenseService.ReasonI18nKey(check.Reason), 0, 0)); } catch { }
         }
         var dlg = new Views.ActivationWindow(_license, check.Reason);
         dlg.Owner = this;
@@ -1187,10 +1200,12 @@ public partial class MainWindow : Window
 
     // Creation tiling (v0.08): a bulk batch opens N browsers at once —
     // tile JUST that batch in mini windows (same WindowTilingService as
-    // Multi-Window: LayoutForCount gives 2 → 1x2, 3 → 1x3, 4 → 2x2,
-    // 5 → 2x3; same spacing/margin/screen settings; work-area aware).
-    // Installed browsers move via Win32 on their REAL window handle
-    // (v0.16, Task 7: FindExternalWindow — MainWindowHandle, then
+    // Multi-Window). v0.21 (Item 3): the batch tiles MOBILE PORTRAIT —
+    // one row of 390x844 (capped) portrait tiles (layout 1 x total,
+    // TileMixedDetailed with the mobile-rects flag on), so every
+    // creation window is a phone-sized mini window, visible at the
+    // same time like Multi-Window. Installed browsers move via Win32 on their REAL
+    // window handle (v0.16, Task 7: FindExternalWindow — MainWindowHandle, then
     // EnumWindows by PID, then the launcher's child processes, then
     // any NEW window of the same exe via the knownBefore snapshot —
     // because Edge/Chrome/Firefox launchers exit after handing off,
@@ -1198,8 +1213,11 @@ public partial class MainWindow : Window
     // has no such flags anyway); a maximized window is restored
     // first (SW_RESTORE), then SetWindowPos puts it on its tile
     // rect. Built-in BrowserWindows move via their WPF handles.
-    // Single create stays full-window: one window fills the work
-    // area by definition (same as Multi-Window 1x1). Tiling is
+    // Single create opens mobile-sized too, but NOT via tiling: one
+    // window gets its size from the launch flags (external browsers:
+    // --window-size=390,844 / Firefox -width/-height) or the
+    // BrowserWindow default (built-in: 390x844), so TileCreationBatch
+    // still returns early for total < 2. Tiling is
     // best-effort: a failure is logged, creation never stops for it.
     //
     // v0.17 (Task 2): the old single 4 s retry is gone. A slow
@@ -1220,11 +1238,15 @@ public partial class MainWindow : Window
             var total = procs.Count + windows.Count;
             if (total < 2) return;
             var s = _settings.Current;
-            var layout = WindowTilingService.LayoutForCount(total);
+            // v0.21 (Item 3): mobile portrait layout — one row of
+            // total portrait tiles (1 x total), not LayoutForCount's
+            // 2x2 / 2x3 grids (those are the Multi-Window manual
+            // layouts, untouched). The log line below reads "1xN".
+            var layout = new TilingMath.Layout(1, total);
             var visibleWindows = windows.Where(w => w.IsVisible).ToList();
             var handles = visibleWindows.Select(w => new WindowInteropHelper(w).Handle).ToList();
             var handleLabels = visibleWindows.Select(w => "Built-in " + w.AccountEmail).ToList();
-            var (ok, fail, attempts) = _tiling.TileMixedDetailed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
+            var (ok, fail, attempts) = _tiling.TileMixedDetailed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, mobileRects: true);
             var placedProcs = new HashSet<System.Diagnostics.Process>();
             var placedHandles = new HashSet<IntPtr>();
             var missStages = new Dictionary<System.Diagnostics.Process, string>();
@@ -1315,7 +1337,7 @@ public partial class MainWindow : Window
                         var vis = windows.Where(w => w.IsVisible).ToList();
                         var hs = vis.Select(w => new WindowInteropHelper(w).Handle).ToList();
                         var hl = vis.Select(w => "Built-in " + w.AccountEmail).ToList();
-                        var r = _tiling.TileMixedDetailed(procs, hs, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, placedProcs, placedHandles);
+                        var r = _tiling.TileMixedDetailed(procs, hs, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true);
                         pass = (r.Applied, r.Failed, r.Attempts, vis, hs, hl);
                     }
                     catch { /* pass stays empty — the loop still ends on budget */ }
@@ -2307,6 +2329,20 @@ public partial class MainWindow : Window
             {
                 CreateStatusText.Text = L.T("Bw_RecoverySkipped");
             };
+            // v0.21 (Item 2): the browser's own startup-setup screen
+            // (Edge welcome / Chrome first-run / Firefox welcome tab)
+            // — the engine clicked its Continue/Skip itself; the
+            // signup page fills as soon as it appears. Stuck: the
+            // page is still there after 3 clicks — the user clicks
+            // it by hand. NOT a Microsoft verification step.
+            window.FillSetupHandled += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
+            };
+            window.FillSetupStuck += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
+            };
             // v0.14: single built-in auto-save. Before this the handler
             // only set the status text - a completed signup was NEVER
             // saved unless the user pressed "Save Created" by hand (the
@@ -2362,6 +2398,20 @@ public partial class MainWindow : Window
             cdp.FillRecoverySkipped += (_, _) =>
             {
                 CreateStatusText.Text = L.T("Bw_RecoverySkipped");
+            };
+            // v0.21 (Item 2): the browser's own startup-setup screen
+            // (Edge welcome / Chrome first-run / Firefox welcome tab)
+            // — the engine clicked its Continue/Skip itself; the
+            // signup page fills as soon as it appears. Stuck: the
+            // page is still there after 3 clicks — the user clicks
+            // it by hand. NOT a Microsoft verification step.
+            cdp.FillSetupHandled += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
+            };
+            cdp.FillSetupStuck += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
             };
             cdp.FillFinished += (_, _) =>
             {
@@ -3531,6 +3581,17 @@ public partial class MainWindow : Window
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
             };
+            // v0.21 (Item 2): the browser's own startup-setup screen
+            // — the engine clicked its Continue/Skip itself (see the
+            // single-create wiring above for the full note).
+            window.FillSetupHandled += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
+            };
+            window.FillSetupStuck += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
+            };
             // v0.18 (Item 7): the built-in browser's proxy failed at
             // runtime and the window fell back to System IP — log the
             // proxy + the WebView2 error + the failed URL (the
@@ -3594,6 +3655,17 @@ public partial class MainWindow : Window
             cdp.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.21 (Item 2): the browser's own startup-setup screen
+            // — the engine clicked its Continue/Skip itself (see the
+            // single-create wiring above for the full note).
+            cdp.FillSetupHandled += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
+            };
+            cdp.FillSetupStuck += (_, _) =>
+            {
+                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
             };
             cdp.FillBlocked += (_, ev) =>
             {

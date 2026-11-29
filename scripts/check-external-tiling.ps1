@@ -41,6 +41,17 @@
 # per window is deliberately NOT used for the Extension path
 # (a fresh profile has no extension installed, so no auto-fill).
 #
+# v0.21 (Item 3) — the CREATION batch now tiles MOBILE PORTRAIT:
+# one row of 390x844 (capped) portrait tiles (TileMixedDetailed
+# mobileRects: true, layout 1 x total) instead of the old
+# LayoutForCount grids. The pins below accept the mobileRects
+# flag on both TileMixedDetailed calls and REQUIRE it (a batch
+# without it would tile wide again). Multi-Window manual layouts
+# (TileProcesses / TileWindowHandles / LayoutForCount) are the
+# user's explicit choices and stay untouched; single create opens
+# mobile-sized via the launch flags / built-in default, so the
+# total < 2 early return stays.
+#
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. TilingMath (pure): LayoutForCount table 1->1x1, 2->1x2, 3->1x3,
 #     4->2x2, 6->2x3; ComputeRects takes an explicit work-area rect;
@@ -220,7 +231,7 @@ if ($tileMixed -match 'TryMoveProcess\(procs\[i\]') {
   $errors += "WindowTilingService.cs : TileMixed must NOT use TryMoveProcess for batch procs anymore (MainWindowHandle-only is the bug)"
 }
 
-# 5. Bulk wiring: snapshot before launching, exited launchers kept, knownBefore through the first call, single stays full.
+# 5. Bulk wiring: snapshot before launching, exited launchers kept, knownBefore through the first call, single opens mobile-sized (not tiled).
 $snapAt = $bulkStart.IndexOf('SnapshotBrowserWindows')
 $launchAt = $bulkStart.IndexOf('await StartBulkEntry(entry')
 if ($snapAt -lt 0 -or $launchAt -lt 0 -or $snapAt -gt $launchAt) {
@@ -233,14 +244,17 @@ if ($batchProcsLine -match '!p\.HasExited') {
 if ($batchProcsLine -notmatch '!beforeProcs\.Contains\(p\)') {
   $errors += "MainWindow.xaml.cs : batchProcs must still exclude the pre-batch processes (only THIS batch gets tiled)"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore\)') {
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore(, mobileRects: true)?\)') {
   $errors += "MainWindow.xaml.cs : TileCreationBatch must call TileMixedDetailed on the first pass, passing knownBefore"
+}
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, mobileRects: true\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch first pass must tile mobile portrait (mobileRects: true) — the old wide grid is not phone-sized"
 }
 if ($tileBatch -match 'Task\.Delay\(4000\)') {
   $errors += "MainWindow.xaml.cs : the single 4 s retry is gone — TileCreationBatch must use the re-tile loop (RetileCreationBatchAsync), not Task.Delay(4000)"
 }
 if ($tileBatch -notmatch 'if \(total < 2\) return;') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must still return early when total < 2 (single create stays full-window)"
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must still return early when total < 2 (single create opens mobile-sized via the launch flags / built-in default instead — tiling still skipped below 2)"
 }
 if ($tileBatch -notmatch 'private void TileCreationBatch\(IReadOnlyList<System\.Diagnostics\.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>\? knownBefore = null, IReadOnlyList<string>\? procLabels = null\)') {
   $errors += "MainWindow.xaml.cs : TileCreationBatch must take the knownBefore snapshot AND the procLabels (browser + account per proc, for the miss log)"
@@ -321,8 +335,11 @@ if ($tileBatch -notmatch 'while \(TilingMath\.ShouldKeepRetiling\(placedProcs\.C
 if ($tileBatch -notmatch 'Task\.Delay\(TimeSpan\.FromSeconds\(TilingMath\.RetileIntervalSeconds\)\)') {
   $errors += "MainWindow.xaml.cs : the re-tile loop must delay RetileIntervalSeconds (2 s) between passes"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles\)') {
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles(, mobileRects: true)?\)') {
   $errors += "MainWindow.xaml.cs : each re-tile pass must call TileMixedDetailed with the placed sets as skip sets (only unplaced windows are retried)"
+}
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true\)') {
+  $errors += "MainWindow.xaml.cs : each re-tile pass must keep the mobile portrait rects (mobileRects: true) — a retried window keeps its phone-sized tile"
 }
 if ($tileBatch -notmatch 're-tile pass \{attemptsMade\}/\{TilingMath\.MaxRetileAttempts\}') {
   $errors += "MainWindow.xaml.cs : each re-tile pass must be logged ('re-tile pass N/30')"
@@ -394,4 +411,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-external-tiling FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos with verified place, pre-batch snapshot, exited launchers kept in the batch, knownBefore through the first TileMixedDetailed call, re-tile loop 2 s / 60 s / 30 attempts retrying only unplaced windows, per-window failure stages + browser/account/pid miss log, launch paths verified per-entry profile + --new-window on both paths, single stays full-window, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs)."
+Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos with verified place, pre-batch snapshot, exited launchers kept in the batch, knownBefore through the first TileMixedDetailed call, re-tile loop 2 s / 60 s / 30 attempts retrying only unplaced windows, per-window failure stages + browser/account/pid miss log, launch paths verified per-entry profile + --new-window on both paths, single opens mobile-sized via launch flags / built-in default (tiling still skipped below 2), creation batch tiles mobile portrait 1xN, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs)."

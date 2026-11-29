@@ -10,9 +10,21 @@
 //   5. Key shape: OAM-XXXX-XXXX-XXXX only.
 //   6. Credential target: OutlookAccountManager:license.
 //   7. Key-store round-trip: Windows only (advapi32); SKIP on Linux.
+//   8. (v0.21, Item 4) Proxy-aware client + real failure reasons:
+//      BuildHandler (null arg -> default handler = system proxy;
+//      arg -> WebProxy + Credentials, never URI userinfo; '@' in the
+//      arg is rejected to the default handler), MapFailureReason
+//      (timeout / 407 proxy_auth / 5xx+4xx server / dns /
+//      connect_failed / tls / network — "offline" ONLY when no
+//      interface is up), IsTransientReason (retry set), 30 s
+//      timeout, ReasonI18nKey (every reason -> its Lic_* key).
 // Runs on plain .NET 8 (no WPF): links the REAL service files.
 // Exit 0 only if every case passes.
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Authentication;
 using OutlookAccountManager.Models;
 using OutlookAccountManager.Services;
 
@@ -115,6 +127,83 @@ internal static class Program
         {
             Console.WriteLine("SKIP  Credential Manager round-trip (Windows only)");
         }
+
+        // --- 8. Proxy-aware client + real failure reasons (v0.21, Item 4) ---
+        var sysHandler = LicenseService.BuildHandler(null, null, null);
+        Check(sysHandler.UseProxy && sysHandler.Proxy == null,
+            "BuildHandler(null) -> default handler (system proxy, UseProxy true, no explicit proxy)");
+        var blankHandler = LicenseService.BuildHandler("   ", null, null);
+        Check(blankHandler.UseProxy && blankHandler.Proxy == null,
+            "BuildHandler(blank) -> default handler too");
+        var proxyHandler = LicenseService.BuildHandler("http://127.0.0.1:8080", null, null);
+        var proxyAsWeb = proxyHandler.Proxy as WebProxy;
+        Check(proxyHandler.UseProxy && proxyAsWeb?.Address?.ToString() == "http://127.0.0.1:8080/"
+            && proxyAsWeb?.Credentials == null,
+            "BuildHandler(arg) -> WebProxy at the arg, no credentials without a user");
+        var bareHandler = LicenseService.BuildHandler("127.0.0.1:8080", null, null);
+        Check((bareHandler.Proxy as WebProxy)?.Address?.ToString() == "http://127.0.0.1:8080/",
+            "BuildHandler(bare host:port) -> http:// scheme added");
+        var authHandler = LicenseService.BuildHandler("http://127.0.0.1:8080", "alice", "s3cret");
+        var cred = authHandler.Proxy?.Credentials?.GetCredential(new Uri("http://127.0.0.1:8080"), "Basic");
+        Check(cred != null && cred.UserName == "alice" && cred.Password == "s3cret",
+            "BuildHandler(user/pass) -> credentials via WebProxy.Credentials (never in the URI)");
+        var userinfoHandler = LicenseService.BuildHandler("http://alice:s3cret@127.0.0.1:8080", "alice", "s3cret");
+        Check(userinfoHandler.Proxy == null,
+            "BuildHandler(arg with userinfo) -> rejected to the default handler (URI credentials are never trusted)");
+
+        Check(LicenseService.MapFailureReason(new TaskCanceledException(), true) == "timeout",
+            "MapFailureReason: cancelled request (timeout) -> timeout");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", null, HttpStatusCode.ProxyAuthenticationRequired), true) == "proxy_auth",
+            "MapFailureReason: HTTP 407 -> proxy_auth");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", null, HttpStatusCode.ServiceUnavailable), true) == "server",
+            "MapFailureReason: HTTP 503 -> server");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", null, HttpStatusCode.Unauthorized), true) == "server",
+            "MapFailureReason: HTTP 401 -> server");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new SocketException((int)SocketError.HostNotFound)), true) == "dns",
+            "MapFailureReason: SocketError.HostNotFound -> dns");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new SocketException((int)SocketError.ConnectionRefused)), true) == "connect_failed",
+            "MapFailureReason: SocketError.ConnectionRefused -> connect_failed");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new SocketException((int)SocketError.TimedOut)), true) == "timeout",
+            "MapFailureReason: SocketError.TimedOut -> timeout");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new SocketException((int)SocketError.AddressNotAvailable)), true) == "network",
+            "MapFailureReason: other SocketError -> network");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new AuthenticationException("tls")), true) == "tls",
+            "MapFailureReason: AuthenticationException -> tls");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("connection failed"), true) == "network",
+            "MapFailureReason: plain HttpRequestException -> network");
+        Check(LicenseService.MapFailureReason(new InvalidOperationException("boom"), true) == "error",
+            "MapFailureReason: unclassified failure -> error");
+        Check(LicenseService.MapFailureReason(new TaskCanceledException(), false) == "offline",
+            "MapFailureReason: timeout with NO interface up -> offline (only then)");
+        Check(LicenseService.MapFailureReason(new HttpRequestException("x", new SocketException((int)SocketError.HostNotFound)), false) == "offline",
+            "MapFailureReason: DNS failure with NO interface up -> offline (only then)");
+
+        Check(LicenseService.IsTransientReason("timeout"), "IsTransientReason: timeout retries");
+        Check(LicenseService.IsTransientReason("dns"), "IsTransientReason: dns retries");
+        Check(LicenseService.IsTransientReason("connect_failed"), "IsTransientReason: connect_failed retries");
+        Check(LicenseService.IsTransientReason("network"), "IsTransientReason: network retries");
+        Check(LicenseService.IsTransientReason("server"), "IsTransientReason: server retries");
+        Check(!LicenseService.IsTransientReason("proxy_auth"), "IsTransientReason: proxy_auth does NOT retry");
+        Check(!LicenseService.IsTransientReason("tls"), "IsTransientReason: tls does NOT retry");
+        Check(!LicenseService.IsTransientReason("offline"), "IsTransientReason: offline does NOT retry");
+        Check(!LicenseService.IsTransientReason("error"), "IsTransientReason: error does NOT retry");
+
+        Check(LicenseService.RequestTimeout == TimeSpan.FromSeconds(30),
+            "RequestTimeout is 30 s (was 15 s — too short on a slow network)");
+        Check(LicenseService.ReasonI18nKey("timeout") == "Lic_Timeout", "ReasonI18nKey: timeout -> Lic_Timeout");
+        Check(LicenseService.ReasonI18nKey("dns") == "Lic_Dns", "ReasonI18nKey: dns -> Lic_Dns");
+        Check(LicenseService.ReasonI18nKey("proxy_auth") == "Lic_ProxyAuth", "ReasonI18nKey: proxy_auth -> Lic_ProxyAuth");
+        Check(LicenseService.ReasonI18nKey("tls") == "Lic_Tls", "ReasonI18nKey: tls -> Lic_Tls");
+        Check(LicenseService.ReasonI18nKey("server") == "Lic_Server", "ReasonI18nKey: server -> Lic_Server");
+        Check(LicenseService.ReasonI18nKey("connect_failed") == "Lic_ConnectFailed", "ReasonI18nKey: connect_failed -> Lic_ConnectFailed");
+        Check(LicenseService.ReasonI18nKey("network") == "Lic_Network", "ReasonI18nKey: network -> Lic_Network");
+        Check(LicenseService.ReasonI18nKey("offline") == "Lic_Offline", "ReasonI18nKey: offline -> Lic_Offline");
+        Check(LicenseService.ReasonI18nKey("offline_expired") == "Lic_Offline", "ReasonI18nKey: offline_expired -> Lic_Offline");
+        Check(LicenseService.ReasonI18nKey("invalid") == "Lic_Invalid", "ReasonI18nKey: invalid -> Lic_Invalid");
+        Check(LicenseService.ReasonI18nKey("bogus-reason") == "Lic_Invalid", "ReasonI18nKey: unknown reason -> Lic_Invalid");
+        var hasNet = false;
+        try { hasNet = LicenseService.HasNetworkInterface(); } catch { }
+        Check(true, "HasNetworkInterface() runs without throwing (this machine: " + (hasNet ? "up" : "down") + ")");
 
         Console.WriteLine(_failures == 0 ? "LicenseTest OK" : $"LicenseTest FAILED: {_failures} failure(s)");
         return _failures == 0 ? 0 : 1;

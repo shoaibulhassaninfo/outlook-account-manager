@@ -450,6 +450,10 @@ public sealed class CdpBrowserService
     // resumes by itself when the user types the DOB).
     private int _dobFailStreak;
     private bool _dobFailedReported;
+    // v0.21 (Item 2): browser startup-setup screen reporting — once
+    // per window, like _recoverySkippedReported above.
+    private bool _setupReported;
+    private bool _setupStuckReported;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -466,6 +470,13 @@ public sealed class CdpBrowserService
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
     public event EventHandler? FillRecoverySkipped;
+    // v0.21 (Item 2): the browser's own startup-setup screen was
+    // handled by the engine — Handled = a Continue/Skip was clicked
+    // (once per window); Stuck = 3 clicks (or 3 button-less ticks)
+    // and the setup page is still there, so the user clicks by hand.
+    // Plain events like FillRecoverySkipped — no args, once each.
+    public event EventHandler? FillSetupHandled;
+    public event EventHandler? FillSetupStuck;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
     // Raised once when the browser process exits (any cause).
     public event EventHandler? Exited;
@@ -636,10 +647,16 @@ public sealed class CdpBrowserService
             _profileDirWasLiveLocked = liveLocked;
             _profileDirStaleCleared = staleCleared;
             _profileDir = attemptDir;
+            // v0.21 (Item 2): Firefox first-run prefs (user.js) in the
+            // reserved dir before the launch — same suppression as the
+            // extension path. Chromium gets the first-run flags in
+            // its args below (between --user-data-dir and the port,
+            // so the pinned substrings in check-cdp.ps1 still match).
+            if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) BrowserService.WriteFirefoxFirstRunPrefs(attemptDir);
             var args = browser.Kind switch
             {
-                "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port} -new-window \"{url}\"",
-                _ => $"--user-data-dir=\"{attemptDir}\" --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
+                "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port}{BrowserService.FirefoxMobileSizeFlags} -new-window \"{url}\"",
+                _ => $"--user-data-dir=\"{attemptDir}\"{BrowserService.ChromiumMobileSizeFlags}{BrowserService.ChromiumFirstRunFlags} --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
             };
             // v0.18 (Item 1): capture stderr — Firefox may print its
             // own reason for an early exit there. Diagnostic only.
@@ -1123,6 +1140,26 @@ public sealed class CdpBrowserService
 
         if (done) { FinishFill(); return; }
 
+        // v0.21 (Item 2): browser startup-setup screen — the engine
+        // clicked the browser's own Continue/Skip. Report once and
+        // keep ticking; the signup page fills as soon as it appears.
+        // Stuck: the setup page is still there after 3 clicks (or 3
+        // button-less ticks) — the user clicks it by hand.
+        if (step == "setup")
+        {
+            if (Flag("setupClicked") && !_setupReported)
+            {
+                _setupReported = true;
+                Raise(() => FillSetupHandled?.Invoke(this, EventArgs.Empty));
+            }
+            if (Flag("setupStuck") && !_setupStuckReported)
+            {
+                _setupStuckReported = true;
+                Raise(() => FillSetupStuck?.Invoke(this, EventArgs.Empty));
+            }
+            return;
+        }
+
         // Watch mode (v0.09, same as built-in): paused, but the tick
         // keeps running and resumes by itself when the challenge is
         // gone or the user typed what was missing. Resume is only a
@@ -1376,7 +1413,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:''};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1385,6 +1422,12 @@ var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
 var step=E.detectStep();R.step=step;
 if(step==='done'){R.done=true;return JSON.stringify(R);}
+// v0.21 (Item 2): browser startup-setup screen — the engine clicks
+// the browser's own Continue/Skip (max 3); report the outcome and
+// keep polling so the signup page fills as soon as it appears. This
+// runs before the watch-mode return: a setup page is never a
+// Microsoft challenge, so it is handled in every state.
+if(step==='setup'){var sr=E.fillStep(step,d);R.setupClicked=!!sr.setupClicked;R.setupStuck=!!sr.setupStuck;R.waiting=!!sr.waiting;return JSON.stringify(R);}
 if(step==='unknown')return JSON.stringify(R);
 var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}

@@ -19,6 +19,75 @@ public sealed class BrowserService
     // Additional security -> Two-step verification -> Turn on).
     public const string TwoFactorSecurityUrl = "https://account.microsoft.com/security";
 
+    // v0.21 (Item 2): Chromium first-run suppression — Edge and
+    // Chrome share the Chromium switch set. A FRESH per-account
+    // profile shows the browser's own startup-setup screens
+    // (Edge "Set up your profile", Chrome "Welcome to Chrome",
+    // default-browser prompt) before the signup page; these flags
+    // skip them at launch. --no-first-run = no first-run wizard;
+    // --no-default-browser-check = no default-browser prompt.
+    // --disable-default-browser-check is the same prompt's other
+    // spelling (ignored if unknown — Chromium ignores unknown
+    // switches). Firefox has no equivalent CLI flag: it is handled
+    // by WriteFirefoxFirstRunPrefs below. Shared with the CDP
+    // launcher (CdpBrowserService) — one spelling everywhere.
+    // Public (not internal): tests/CdpAttachStage compiles
+    // CdpBrowserService.cs as a linked file in its own assembly.
+    public const string ChromiumFirstRunFlags =
+        " --no-first-run --no-default-browser-check --disable-default-browser-check";
+
+    // v0.21 (Item 3): mobile portrait window size — every browser
+    // window opens phone-sized (390x844), never the old wide size.
+    // Chromium takes --window-size=W,H at launch; Firefox takes
+    // -width W -height H. Shared consts so all launch sites (and
+    // the CDP launcher, via BrowserService.*) spell them once.
+    // BOUNDARY: size ONLY — the user agent stays desktop (see
+    // DesktopUserAgent.cs); a mobile UA / device emulation would
+    // change Microsoft's signup behaviour. Firefox -width/-height
+    // are honoured on a fresh window; the creation-batch tiler
+    // (mobileRects) re-asserts the same rects after launch.
+    public const int MobileWindowWidth = 390;
+    public const int MobileWindowHeight = 844;
+    public const string ChromiumMobileSizeFlags = " --window-size=390,844";
+    public const string FirefoxMobileSizeFlags = " -width 390 -height 844";
+
+    // v0.21 (Item 2): Firefox first-run suppression via profile
+    // prefs — there is no --no-first-run CLI flag. Written as
+    // user.js (read at EVERY startup, wins over prefs.js) into the
+    // app-managed per-account profile dir, before the launch.
+    // Only the three first-run nags, nothing else:
+    //   browser.startup.homepage_override.mstone = "ignore" — skip
+    //     the welcome / what's-new override page;
+    //   startup.homepage_welcome_url = "" — no welcome tab;
+    //   browser.shell.checkDefaultBrowser = false — no
+    //     default-browser prompt.
+    // Best effort: a failed write must never block the launch, and
+    // an existing user.js keeps its other lines (only prefs that
+    // are not already there are appended; an existing value is
+    // never overwritten).
+    // Public (not internal): tests/CdpAttachStage compiles
+    // CdpBrowserService.cs as a linked file in its own assembly.
+    public static void WriteFirefoxFirstRunPrefs(string profileDir)
+    {
+        try
+        {
+            Directory.CreateDirectory(profileDir);
+            var prefs = new[]
+            {
+                ("browser.startup.homepage_override.mstone", "user_pref(\"browser.startup.homepage_override.mstone\", \"ignore\");"),
+                ("startup.homepage_welcome_url", "user_pref(\"startup.homepage_welcome_url\", \"\");"),
+                ("browser.shell.checkDefaultBrowser", "user_pref(\"browser.shell.checkDefaultBrowser\", false);")
+            };
+            var path = Path.Combine(profileDir, "user.js");
+            var existing = File.Exists(path) ? File.ReadAllText(path) : "";
+            var missing = prefs.Where(p => !existing.Contains(p.Item1)).Select(p => p.Item2).ToList();
+            if (missing.Count == 0) return;
+            var sep = existing.Length > 0 && !existing.EndsWith("\n") ? "\n" : "";
+            File.AppendAllText(path, sep + string.Join("\n", missing) + "\n");
+        }
+        catch { }
+    }
+
     public record InstalledBrowser(string Name, string ExePath, string Kind);
 
     private static readonly (string Name, string Kind, string[] Paths)[] Known =
@@ -107,10 +176,13 @@ public sealed class BrowserService
         var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
             ? $" --proxy-server=\"{proxyArg}\""
             : "";
+        // v0.21 (Item 2): Firefox first-run prefs (user.js) before
+        // the launch; Chromium gets the first-run suppress flags.
+        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) WriteFirefoxFirstRunPrefs(profile);
         var args = browser.Kind switch
         {
-            "Firefox" => $"-profile \"{profile}\" -new-window \"{url}\"",
-            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\"{proxy}"
+            "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\"{proxy}"
         };
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
         Process proc;
@@ -136,10 +208,12 @@ public sealed class BrowserService
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "Profiles", browser.Kind, "Default");
         Directory.CreateDirectory(profile);
+        // v0.21 (Item 2): same first-run suppression as OpenAccount.
+        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) WriteFirefoxFirstRunPrefs(profile);
         var args = browser.Kind switch
         {
-            "Firefox" => $"-profile \"{profile}\" -new-window \"{url}\"",
-            _ => $"--user-data-dir=\"{profile}\" --new-window \"{url}\""
+            "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\""
         };
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
         try { return Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
@@ -163,7 +237,10 @@ public sealed class BrowserService
         var extDir = NativeHostBridge.InstalledExtensionDir;
         if (!Directory.Exists(extDir) || !File.Exists(Path.Combine(extDir, "manifest.json")))
             throw new InvalidOperationException("Extension folder not found next to the app — reinstall the app.");
-        var args = $"--load-extension=\"{extDir}\" --new-window \"{MicrosoftSignupUrl}\"";
+        // v0.21 (Item 2): first-run suppress flags — a fresh default
+        // profile would otherwise show the welcome / default-browser
+        // screens before the signup page.
+        var args = $"--load-extension=\"{extDir}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{MicrosoftSignupUrl}\"";
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
         try { return Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start."); }
         catch (Exception ex) { throw new InvalidOperationException("Browser launch failed: " + ex.Message, ex); }

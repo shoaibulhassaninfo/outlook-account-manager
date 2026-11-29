@@ -38,12 +38,57 @@ public partial class ActivationWindow : Window
         if (e.Key == Key.Enter) await ActivateAsync();
     }
 
+    // Key show / hide (v0.21): same PasswordBox + TextBox swap as the
+    // MainWindow password fields, but the DEFAULT is the visible TextBox
+    // — the key must be readable the moment it is pasted. The eye icon
+    // shows the ACTION: slash while visible (tap to hide), open eye
+    // while masked (tap to show). Paths are drawn geometries
+    // (GeoEye / GeoEyeSlash), never a font glyph.
+    private string GetKey() => KeyBox.Visibility == Visibility.Visible ? KeyBox.Text : KeyPassBox.Password;
+
+    private void KeyEyeBtn_Click(object sender, RoutedEventArgs e) => ToggleKeyVisibility();
+
+    private void SetEyeState(bool keyVisible)
+    {
+        KeyEyeShow.Visibility = keyVisible ? Visibility.Collapsed : Visibility.Visible;
+        KeyEyeHide.Visibility = keyVisible ? Visibility.Visible : Visibility.Collapsed;
+        KeyEyeBtn.ToolTip = L.T(keyVisible ? "Lic_HideKey" : "Lic_ShowKey");
+    }
+
+    private void ToggleKeyVisibility()
+    {
+        if (KeyBox.Visibility == Visibility.Visible)
+        {
+            KeyPassBox.Password = KeyBox.Text;
+            KeyBox.Visibility = Visibility.Collapsed;
+            KeyPassBox.Visibility = Visibility.Visible;
+            SetEyeState(false);
+            KeyPassBox.Focus();
+        }
+        else
+        {
+            KeyBox.Text = KeyPassBox.Password;
+            KeyPassBox.Visibility = Visibility.Collapsed;
+            KeyBox.Visibility = Visibility.Visible;
+            SetEyeState(true);
+            KeyBox.Focus();
+            KeyBox.SelectAll();
+        }
+    }
+
+    private void FocusKeyForRetry()
+    {
+        if (KeyBox.Visibility == Visibility.Visible) { KeyBox.Focus(); KeyBox.SelectAll(); }
+        else { KeyPassBox.Focus(); KeyPassBox.SelectAll(); }
+    }
+
     private async Task ActivateAsync()
     {
-        var key = KeyBox.Text;
+        var key = GetKey();
         if (string.IsNullOrWhiteSpace(key)) { StatusText.Text = L.T("Lic_Prompt"); return; }
         ActivateBtn.IsEnabled = false;
         KeyBox.IsEnabled = false;
+        KeyPassBox.IsEnabled = false;
         StatusText.Text = L.T("Lic_Activating");
         var result = await _license.ActivateAsync(key);
         if (result.Ok)
@@ -56,20 +101,15 @@ public partial class ActivationWindow : Window
         StatusText.Text = ReasonText(result.Reason, result.DevicesUsed, result.DeviceLimit);
         ActivateBtn.IsEnabled = true;
         KeyBox.IsEnabled = true;
-        KeyBox.Focus();
-        KeyBox.SelectAll();
+        KeyPassBox.IsEnabled = true;
+        FocusKeyForRetry();
     }
 
     // Server reason code -> human text (Roman Urdu + English via i18n).
-    // "offline" here means the activate call itself had no network.
-    private string ReasonText(string reason, int used, int limit) => reason switch
-    {
-        "invalid" or "invalid_shape" => L.T("Lic_Invalid"),
-        "revoked" => L.T("Lic_Revoked"),
-        "expired" => L.T("Lic_Expired"),
-        "limit_reached" => L.T("Lic_LimitReached", used, limit),
-        "not_bound" => L.T("Lic_NotBound"),
-        "offline" => L.T("Lic_Offline"),
-        _ => L.T("Lic_Invalid"),
-    };
+    // The mapping lives in LicenseService.ReasonI18nKey so the
+    // MainWindow license log shows the same text. v0.21 (Item 4):
+    // network failures show their REAL cause (timeout / DNS / proxy
+    // 407 / TLS / server) — "offline" only when no interface is up.
+    private string ReasonText(string reason, int used, int limit) =>
+        L.T(LicenseService.ReasonI18nKey(reason), used, limit);
 }

@@ -65,6 +65,45 @@ public static class TilingMath
         return IntPtr.Zero;
     }
 
+    // --- Mobile portrait windows (v0.21, Item 3) ---------------------
+    // Shoaib: browser windows must open phone-sized, not wide.
+    // Every browser window — single, bulk, CDP, Extension, built-in —
+    // opens at 390x844 portrait (MobileWidth x MobileHeight). The
+    // DESKTOP user agent is unchanged (boundary): only the window
+    // size is phone-like, never mobile UA / device emulation — a
+    // mobile UA would change Microsoft's signup behaviour.
+    // ComputeMobileRects: ONE row of portrait tiles for the creation
+    // batch. Each tile is capped at 390x844 and keeps the 390:844
+    // ratio, scaled down only when the work area cannot fit a full
+    // row (5 windows on a 1920-wide screen -> 374 wide, ratio kept).
+    // The row is centred in the work area, never overlapping, never
+    // off-screen. count <= 0 -> empty. vSpace is accepted for
+    // call-site symmetry with ComputeRects (one row has no vertical
+    // gaps). Pure, Linux-tested (ExternalTilingTest section 5).
+    public const int MobileWidth = 390;
+    public const int MobileHeight = 844;
+
+    public static List<Rectangle> ComputeMobileRects(int count, int hSpace, int vSpace, int margin, Rectangle area)
+    {
+        var rects = new List<Rectangle>();
+        if (count <= 0) return rects;
+        int usableW = area.Width - margin * 2 - hSpace * (count - 1);
+        int usableH = area.Height - margin * 2;
+        int w = Math.Min(MobileWidth, usableW / count);
+        w = Math.Max(1, w);
+        int h = (int)Math.Round((double)w * MobileHeight / MobileWidth);
+        if (h > usableH)
+        {
+            h = Math.Max(1, usableH);
+            w = (int)Math.Round((double)h * MobileWidth / MobileHeight);
+        }
+        int x0 = area.X + margin + Math.Max(0, (usableW - count * w) / 2);
+        int y0 = area.Y + margin + Math.Max(0, (usableH - h) / 2);
+        for (int i = 0; i < count; i++)
+            rects.Add(new Rectangle(x0 + i * (w + hSpace), y0, w, h));
+        return rects;
+    }
+
     // --- Bulk re-tile policy (v0.17, Task 2) -------------------------
     // One TileMixed pass + one 4 s retry is NOT enough: a cold/slow
     // browser can take longer than that to show a window, and a

@@ -15,8 +15,26 @@
         </StackPanel>
       </StackPanel>
       <TextBlock Text="{DynamicResource Lic_Prompt}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" Margin="0,0,0,10"/>
-      <TextBox x:Name="KeyBox" FontSize="15" Padding="10,8" Margin="0,0,0,10" CharacterCasing="Upper"
-               ToolTip="OAM-XXXX-XXXX-XXXX" KeyDown="KeyBox_KeyDown"/>
+      <!-- Key field: visible TextBox by DEFAULT (v0.21 — Shoaib's 0.20 live
+           test: the pasted key showed only as a thin dashed line, he could
+           not read what he pasted). Same PasswordBox + TextBox swap as the
+           four password fields in MainWindow, but INVERTED default: the
+           plain-text box is shown first, the eye tap masks it. No font
+           glyphs — GeoEye / GeoEyeSlash drawn Paths (0.16 icons rebuild). -->
+      <Grid Margin="0,0,0,10">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBox x:Name="KeyBox" FontSize="15" Padding="10,8" CharacterCasing="Upper"
+                 ToolTip="OAM-XXXX-XXXX-XXXX" KeyDown="KeyBox_KeyDown"/>
+        <PasswordBox x:Name="KeyPassBox" Visibility="Collapsed" FontSize="15" Padding="10,8"
+                     ToolTip="OAM-XXXX-XXXX-XXXX" KeyDown="KeyBox_KeyDown"/>
+        <Button x:Name="KeyEyeBtn" Grid.Column="1" Style="{StaticResource EyeButton}" Margin="8,0,0,0"
+                Click="KeyEyeBtn_Click" ToolTip="{DynamicResource Lic_HideKey}">
+          <Grid>
+            <Path x:Name="KeyEyeShow" Data="{StaticResource GeoEye}" Fill="{StaticResource AmberBrush}" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
+            <Path x:Name="KeyEyeHide" Data="{StaticResource GeoEyeSlash}" Fill="{StaticResource AmberBrush}" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Grid>
+        </Button>
+      </Grid>
       <Button x:Name="ActivateBtn" Content="{DynamicResource Lic_Activate}" Style="{StaticResource PrimaryButton}"
               HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="ActivateBtn_Click"/>
       <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Foreground="{StaticResource RedBrush}" Margin="0,0,0,10"/>
