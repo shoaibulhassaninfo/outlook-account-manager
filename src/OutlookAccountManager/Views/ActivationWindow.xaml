@@ -15,36 +15,27 @@
         </StackPanel>
       </StackPanel>
       <TextBlock Text="{DynamicResource Lic_Prompt}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" Margin="0,0,0,10"/>
-      <!-- Key field: visible TextBox by DEFAULT (v0.21). v0.22: explicit
-           brushes — the global TextBox style sets NO SelectionBrush /
-           SelectionTextBrush, so a SELECTED key fell back to the system
-           highlight and rendered dark-on-blue on his machine (0.21 live
-           test: "thodi-thodi black nazar aa rahi hai"). Selected text
-           is now white-on-blue, caret + text dark navy, always. -->
+      <!-- Key field: ALWAYS plain text (v0.23). A license key is not a
+           password — there is no masked mode, no eye toggle, nothing
+           to confuse: the pasted key is always readable. The 0.22 eye
+           toggle ran, but his 0.22 screenshot STILL showed dots — the
+           toggle itself was the confusion. Explicit brushes (v0.22):
+           the global TextBox style sets no SelectionBrush /
+           SelectionTextBrush, so a selected key fell back to the system
+           highlight and rendered dark-on-blue on his machine. -->
       <Grid Margin="0,0,0,10">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBox x:Name="KeyBox" FontSize="15" Padding="10,8" CharacterCasing="Upper"
                  Foreground="#0B2A5B" FontFamily="Segoe UI"
                  SelectionBrush="#0F6CBD" SelectionTextBrush="White" CaretBrush="#0B2A5B"
                  ToolTip="OAM-XXXX-XXXX-XXXX" KeyDown="KeyBox_KeyDown"/>
-        <PasswordBox x:Name="KeyPassBox" Visibility="Collapsed" FontSize="15" Padding="10,8"
-                     Foreground="#0B2A5B" FontFamily="Segoe UI"
-                     SelectionBrush="#0F6CBD" SelectionTextBrush="White" CaretBrush="#0B2A5B"
-                     ToolTip="OAM-XXXX-XXXX-XXXX" KeyDown="KeyBox_KeyDown"/>
-        <Button x:Name="KeyEyeBtn" Grid.Column="1" Style="{StaticResource EyeButton}" Margin="8,0,0,0"
-                Click="KeyEyeBtn_Click" ToolTip="{DynamicResource Lic_HideKey}">
-          <Grid>
-            <Path x:Name="KeyEyeShow" Data="{StaticResource GeoEye}" Fill="{StaticResource AmberBrush}" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/>
-            <Path x:Name="KeyEyeHide" Data="{StaticResource GeoEyeSlash}" Fill="{StaticResource AmberBrush}" Width="20" Height="20" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-          </Grid>
-        </Button>
       </Grid>
       <Button x:Name="ActivateBtn" Content="{DynamicResource Lic_Activate}" Style="{StaticResource PrimaryButton}"
               HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="ActivateBtn_Click"/>
       <!-- v0.22: connection test — tries the Supabase root URL via each
-           route (configured / system proxy / direct) and shows per-route
-           OK/fail + reason in DetailText, so a failing activation names
-           its cause on screen instead of one generic "Network error". -->
+           route (system proxy / direct / configured, v0.23 order) and
+           shows per-route OK/fail + reason in DetailText, so a failing
+           activation names its cause on screen instead of one generic
+           "Network error". -->
       <Button x:Name="TestConnBtn" Content="{DynamicResource Lic_TestConnection}" Style="{StaticResource SecondaryButton}"
               HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="TestConnBtn_Click"/>
       <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Foreground="{StaticResource RedBrush}" Margin="0,0,0,10"/>

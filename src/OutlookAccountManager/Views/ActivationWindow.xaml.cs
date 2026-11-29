@@ -38,67 +38,23 @@ public partial class ActivationWindow : Window
         if (e.Key == Key.Enter) await ActivateAsync();
     }
 
-    // Key show / hide (v0.21): same PasswordBox + TextBox swap as the
-    // MainWindow password fields, but the DEFAULT is the visible TextBox
-    // — the key must be readable the moment it is pasted. The eye icon
-    // shows the ACTION: slash while visible (tap to hide), open eye
-    // while masked (tap to show). Paths are drawn geometries
-    // (GeoEye / GeoEyeSlash), never a font glyph.
-    private string GetKey() => KeyBox.Visibility == Visibility.Visible ? KeyBox.Text : KeyPassBox.Password;
-
-    private void KeyEyeBtn_Click(object sender, RoutedEventArgs e) => ToggleKeyVisibility();
-
-    private void SetEyeState(bool keyVisible)
-    {
-        KeyEyeShow.Visibility = keyVisible ? Visibility.Collapsed : Visibility.Visible;
-        KeyEyeHide.Visibility = keyVisible ? Visibility.Visible : Visibility.Collapsed;
-        KeyEyeBtn.ToolTip = L.T(keyVisible ? "Lic_HideKey" : "Lic_ShowKey");
-    }
-
-    // v0.22: NO auto-select-all anywhere. The 0.21 code selected the
-    // whole key on toggle + on retry-focus, and with the missing
-    // selection brushes that rendered dark-on-blue on his machine —
-    // the key sat selected and unreadable. Paste now leaves the caret
-    // at the end with NO selection; Ctrl+A still works natively.
-    private void ToggleKeyVisibility()
-    {
-        if (KeyBox.Visibility == Visibility.Visible)
-        {
-            KeyPassBox.Password = KeyBox.Text;
-            KeyBox.Visibility = Visibility.Collapsed;
-            KeyPassBox.Visibility = Visibility.Visible;
-            SetEyeState(false);
-            KeyPassBox.Focus();
-        }
-        else
-        {
-            KeyBox.Text = KeyPassBox.Password;
-            KeyPassBox.Visibility = Visibility.Collapsed;
-            KeyBox.Visibility = Visibility.Visible;
-            SetEyeState(true);
-            KeyBox.Focus();
-            KeyBox.CaretIndex = KeyBox.Text.Length;
-        }
-    }
-
+    // Key (v0.23): ONE plain-text TextBox, always visible — no masked
+    // box, no eye toggle. A license key is not a password, and the
+    // 0.22 toggle only confused things (his 0.22 screenshot STILL
+    // showed dots). The key is read straight from KeyBox.
     private void FocusKeyForRetry()
     {
-        if (KeyBox.Visibility == Visibility.Visible)
-        {
-            KeyBox.Focus();
-            KeyBox.CaretIndex = KeyBox.Text.Length;
-        }
-        else { KeyPassBox.Focus(); }
+        KeyBox.Focus();
+        KeyBox.CaretIndex = KeyBox.Text.Length;
     }
 
     private async Task ActivateAsync()
     {
-        var key = GetKey();
+        var key = KeyBox.Text;
         if (string.IsNullOrWhiteSpace(key)) { StatusText.Text = L.T("Lic_Prompt"); return; }
         ActivateBtn.IsEnabled = false;
         TestConnBtn.IsEnabled = false;
         KeyBox.IsEnabled = false;
-        KeyPassBox.IsEnabled = false;
         StatusText.Text = L.T("Lic_Activating");
         DetailText.Text = "";
         var result = await _license.ActivateAsync(key);
@@ -110,6 +66,23 @@ public partial class ActivationWindow : Window
             return;
         }
         StatusText.Text = ReasonText(result.Reason, result.DevicesUsed, result.DeviceLimit);
+        // v0.23: "invalid" means the SERVER answered and the key is
+        // not in the dashboard's Keys table (his 0.22 test: the server
+        // was reached on the system + direct routes, yet activation
+        // still said Invalid key — even after he deleted and
+        // re-created the key). Show the 3-step guidance under the
+        // reason + the key exactly as it was sent, so he can compare
+        // it with the dashboard. The attempted key goes ONLY in this
+        // window's DetailText (transient screen text) — NEVER into
+        // result.Detail or the logs: the key lives only in Credential
+        // Manager (standing rule).
+        var detailLines = new System.Collections.Generic.List<string>();
+        if (LicenseService.ShowsInvalidHelp(result.Reason))
+        {
+            if (result.Reason == "invalid")
+                StatusText.Text += "\n" + L.T("Lic_InvalidHelp");
+            detailLines.Add(L.T("Lic_AttemptedKey") + " " + LicenseService.NormalizeKey(key));
+        }
         // v0.22: the REAL failure text under the reason — route + the
         // sanitized exception (proxy credentials stripped in the
         // service, never in the UI or the logs). When EVERY route
@@ -117,20 +90,21 @@ public partial class ActivationWindow : Window
         // Supabase but no app route does, Windows Firewall /
         // antivirus is the likely blocker (hint only — the app never
         // touches the firewall itself).
-        var detail = string.IsNullOrEmpty(result.Detail) ? "" : L.T("Lic_Detail") + " " + result.Detail;
+        if (!string.IsNullOrEmpty(result.Detail))
+            detailLines.Add(L.T("Lic_Detail") + " " + result.Detail);
         if (_license.LastAllRoutesFailed)
-            detail += (detail.Length > 0 ? "\n" : "") + L.T("Lic_FirewallHint");
-        DetailText.Text = detail;
+            detailLines.Add(L.T("Lic_FirewallHint"));
+        DetailText.Text = string.Join("\n", detailLines);
         ActivateBtn.IsEnabled = true;
         TestConnBtn.IsEnabled = true;
         KeyBox.IsEnabled = true;
-        KeyPassBox.IsEnabled = true;
         FocusKeyForRetry();
     }
 
-    // v0.22: connection test — one line per route (configured / system
-    // proxy / direct): OK + "server reached", or the reason text + the
-    // sanitized detail, so the cause is visible on screen.
+    // v0.22: connection test — one line per route (system proxy /
+    // direct / configured, v0.23 order): OK + "server reached", or the
+    // reason text + the sanitized detail, so the cause is visible on
+    // screen.
     private async void TestConnBtn_Click(object sender, RoutedEventArgs e)
     {
         ActivateBtn.IsEnabled = false;

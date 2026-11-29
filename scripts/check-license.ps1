@@ -35,21 +35,21 @@
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
 #  8. i18n: all 32 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (737 each for v0.22 — 729 + 8 new
-#     keys: connection test + routes + detail + firewall hint).
+#     equal across en/ur/bn/es (737 each for v0.23 — same total as
+#     v0.22: Lic_ShowKey/Lic_HideKey removed with the eye toggle,
+#     Lic_InvalidHelp/Lic_AttemptedKey added for the invalid-key
+#     guidance).
 #  9. tests/LicenseTest runs green (dotnet run --project).
-# 10. Activation key field is VISIBLE by default (v0.21 — Shoaib's 0.20
-#     live test: the pasted key showed only as a thin dashed line, he
-#     could not read what he pasted). Eye toggle (KeyEyeBtn, drawn
-#     GeoEye / GeoEyeSlash Paths — never a font glyph) swaps a visible
-#     TextBox (KeyBox, default) with a masked PasswordBox (KeyPassBox,
-#     collapsed by default); code-behind reads via GetKey() and
-#     toggles via ToggleKeyVisibility(). v0.22: BOTH boxes pin
-#     explicit brushes (Foreground #0B2A5B, Segoe UI, SelectionBrush
-#     #0F6CBD, SelectionTextBrush White, CaretBrush #0B2A5B) — the
-#     global TextBox style sets no selection brushes, so a selected
-#     key rendered dark-on-blue on his machine — and NO SelectAll
-#     anywhere (paste leaves the caret at the end, no selection).
+# 10. Activation key field: ALWAYS plain text (v0.23 — Shoaib's 0.22
+#     live test: the 0.22 eye toggle ran but his screenshot STILL
+#     showed dots — the toggle itself was the confusion). A license
+#     key is not a password: there is NO PasswordBox and NO eye toggle
+#     anywhere in the activation window — one TextBox (KeyBox), always
+#     visible, with explicit brushes (Foreground #0B2A5B, Segoe UI,
+#     SelectionBrush #0F6CBD, SelectionTextBrush White, CaretBrush
+#     #0B2A5B) and NO SelectAll anywhere (paste leaves the caret at
+#     the end, no selection); ActivateAsync reads KeyBox.Text
+#     directly (no GetKey swap, no ToggleKeyVisibility).
 # 11. Proxy-aware client + real failure reasons (v0.21, Item 4 —
 #     Shoaib's live test: internet connected, yet activation said
 #     "No internet" — the old client used UseProxy = false while his
@@ -69,23 +69,36 @@
 #     error": VPN on failed AND VPN off on local IP failed too, so
 #     it is the app's request path, not the VPN — or Firewall /
 #     antivirus blocking the app while the browser is allowed).
-#     The client tries configured -> system proxy -> direct, first
-#     success wins; the Free configured route gets ONE attempt only
-#     (a dead free proxy must not hold the chain up); every failure
-#     surfaces its sanitized detail (route + exception text, proxy
-#     credentials stripped); the activation window has a "Test
-#     connection" button showing the CURRENT IP Mode + one line per
-#     route tried; when all routes fail, the firewall hint shows
-#     (allow 'Outlook AM' in Windows Firewall — hint only, the app
-#     never touches the firewall).
+#     The client tries routes in order, first success wins; the Free
+#     configured route gets ONE attempt only (a dead free proxy must
+#     not hold the chain up); every failure surfaces its sanitized
+#     detail (route + exception text, proxy credentials stripped);
+#     the activation window has a "Test connection" button showing
+#     the CURRENT IP Mode + one line per route tried; when all routes
+#     fail, the firewall hint shows (allow 'Outlook AM' in Windows
+#     Firewall — hint only, the app never touches the firewall).
+# 13. Route order + invalid-key guidance (v0.23 — his 0.22 live test:
+#     the connection test showed his Apni Proxy returning 402 while
+#     System + Direct reached the server, so the settings proxy must
+#     NEVER be tried before the IP he is sitting on; and activation
+#     still said Invalid key even after he deleted + re-created it).
+#     BuildRouteList returns system -> direct -> configured, in that
+#     order; the configured route is added ONLY when it is a real
+#     proxy (Proxy != null) — a default handler is a duplicate of the
+#     system route and is skipped. On reason "invalid" the window
+#     shows the 3-step guidance (Lic_InvalidHelp) + the attempted key
+#     exactly as sent (Lic_AttemptedKey, NormalizeKey); the attempted
+#     key appears ONLY in the window's DetailText — never in
+#     result.Detail / the logs (the key lives only in Credential
+#     Manager). ShowsInvalidHelp pins the trigger.
 #
 # Negative test: run with -Negative. It mutates in-memory copies (the
 # AnonKey line removed, a service_role string injected, the English
-# Lic_Title key removed, the activation eye toggle renamed, UseProxy
-# flipped to false, a SelectAll call injected into the activation
-# code-behind, the fallback route builder renamed) and expects the
-# gate to catch every one (7 errors). If the mutated copy passes,
-# the gate is blind and the negative test itself FAILS (exit 1).
+# Lic_Title key removed, a PasswordBox injected into the activation
+# window, UseProxy flipped to false, a SelectAll call injected into
+# the activation code-behind, the fallback route builder renamed) and
+# expects the gate to catch every one (7 errors). If the mutated copy
+# passes, the gate is blind and the negative test itself FAILS (exit 1).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -94,10 +107,10 @@ $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'src/OutlookAccountManager'
 
 $licKeys = @('Lic_Title', 'Lic_Prompt', 'Lic_Activate', 'Lic_Invalid',
+  'Lic_InvalidHelp', 'Lic_AttemptedKey',
   'Lic_Revoked', 'Lic_Expired', 'Lic_LimitReached', 'Lic_Offline',
   'Lic_NotBound', 'Lic_Activating', 'Lic_StatusLabel', 'Lic_StatusActive',
   'Lic_StatusInactive', 'Lic_ChangeKey', 'Lic_CloseNote',
-  'Lic_ShowKey', 'Lic_HideKey',
   'Lic_Timeout', 'Lic_Dns', 'Lic_ProxyAuth', 'Lic_Tls', 'Lic_Server',
   'Lic_ConnectFailed', 'Lic_Network',
   'Lic_TestConnection', 'Lic_Testing', 'Lic_ConnOk', 'Lic_RouteConfigured',
@@ -191,35 +204,30 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   }
   if ($counts['en'] -ne 737) { $errors += "i18n en count is $($counts['en']), expected 737 (703 + 32 Lic_* keys + 2 Bw_Setup* keys)" }
 
-  # 10. Activation key field: visible by default + eye toggle (v0.21).
-  if ($actXaml -notmatch 'x:Name="KeyEyeBtn"') { $errors += "ActivationWindow.xaml : KeyEyeBtn (eye toggle) missing" }
-  if ($actXaml -notmatch 'Data="\{StaticResource GeoEye\}"') { $errors += "ActivationWindow.xaml : GeoEye path missing on the eye toggle" }
-  if ($actXaml -notmatch 'Data="\{StaticResource GeoEyeSlash\}"') { $errors += "ActivationWindow.xaml : GeoEyeSlash path missing on the eye toggle" }
-  if ($actXaml -notmatch 'x:Name="KeyPassBox"') { $errors += "ActivationWindow.xaml : KeyPassBox (masked) missing" }
+  # 10. Activation key field: ALWAYS plain text (v0.23 — Shoaib's
+  # 0.22 live test: the 0.22 eye toggle ran but his screenshot STILL
+  # showed dots — the toggle itself was the confusion). A license key
+  # is not a password: NO PasswordBox and NO eye toggle anywhere in
+  # the activation window — one TextBox (KeyBox), always visible,
+  # with explicit brushes (Foreground #0B2A5B, Segoe UI, SelectionBrush
+  # #0F6CBD, SelectionTextBrush White, CaretBrush #0B2A5B — selected
+  # text white-on-blue, text + caret dark navy) and NO SelectAll
+  # anywhere (paste leaves the caret at the end, no selection).
+  # ActivateAsync reads KeyBox.Text directly (no GetKey swap, no
+  # ToggleKeyVisibility, no masked box anywhere).
+  if ($actXaml -match 'PasswordBox') { $errors += "ActivationWindow.xaml : PasswordBox must never appear — the key is always plain text (v0.23, masked mode removed)" }
+  if ($actXaml -match 'KeyEyeBtn|GeoEye|KeyPassBox') { $errors += "ActivationWindow.xaml : eye toggle must never appear (KeyEyeBtn / GeoEye / KeyPassBox) — the key is always plain text (v0.23)" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*Foreground="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground #0B2A5B (readable text, no inherited default)" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*FontFamily="Segoe UI"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily Segoe UI" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*SelectionBrush="#0F6CBD"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*SelectionTextBrush="White"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionTextBrush White" }
+  if ($actXaml -notmatch 'x:Name="KeyBox"[^>]*CaretBrush="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin CaretBrush #0B2A5B" }
   if ($actXaml -match 'x:Name="KeyBox"[^>]*Visibility="Collapsed"') {
-    $errors += "ActivationWindow.xaml : KeyBox must be VISIBLE by default (the pasted key must be readable)"
-  }
-  if ($actXaml -notmatch 'x:Name="KeyPassBox"[^>]*Visibility="Collapsed"') {
-    $errors += "ActivationWindow.xaml : KeyPassBox must be Collapsed by default (masked only after an eye tap)"
-  }
-  if ($actCs -notmatch 'ToggleKeyVisibility\(\)') { $errors += "ActivationWindow.xaml.cs : ToggleKeyVisibility missing" }
-  if ($actCs -notmatch 'var key = GetKey\(\)') { $errors += "ActivationWindow.xaml.cs : ActivateAsync must read the key via GetKey() (visible box or masked box)" }
-
-  # v0.22: explicit brushes on BOTH boxes — the global TextBox style
-  # sets NO SelectionBrush / SelectionTextBrush, so a selected key
-  # fell back to the system highlight and rendered dark-on-blue on
-  # his machine (0.21 live test: "thodi-thodi black nazar aa rahi
-  # hai"). Selected text is now white-on-blue, text + caret dark
-  # navy, always. And NO auto-SelectAll anywhere: paste leaves the
-  # caret at the end with no selection (Ctrl+A still works natively).
-  foreach ($box in 'KeyBox', 'KeyPassBox') {
-    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*Foreground=`"#0B2A5B`"") { $errors += "ActivationWindow.xaml : $box must pin Foreground #0B2A5B (readable text, no inherited default)" }
-    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*FontFamily=`"Segoe UI`"") { $errors += "ActivationWindow.xaml : $box must pin FontFamily Segoe UI" }
-    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*SelectionBrush=`"#0F6CBD`"") { $errors += "ActivationWindow.xaml : $box must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
-    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*SelectionTextBrush=`"White`"") { $errors += "ActivationWindow.xaml : $box must pin SelectionTextBrush White" }
-    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*CaretBrush=`"#0B2A5B`"") { $errors += "ActivationWindow.xaml : $box must pin CaretBrush #0B2A5B" }
+    $errors += "ActivationWindow.xaml : KeyBox must be VISIBLE (the pasted key must be readable)"
   }
   if ($actCs -match 'SelectAll') { $errors += "ActivationWindow.xaml.cs : SelectAll must never appear — paste leaves the caret at the end with NO selection" }
+  if ($actCs -match 'ToggleKeyVisibility|GetKey\(\)|KeyPassBox') { $errors += "ActivationWindow.xaml.cs : eye-toggle code must never appear (ToggleKeyVisibility / GetKey / KeyPassBox)" }
+  if ($actCs -notmatch 'var key = KeyBox\.Text;') { $errors += "ActivationWindow.xaml.cs : ActivateAsync must read the key straight from KeyBox.Text" }
 
   # 11. Proxy-aware client + real failure reasons (v0.21, Item 4).
   # v0.22: 'UseProxy = false' exists EXACTLY ONCE — the direct
@@ -323,6 +331,40 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($actCs -notmatch 'IpModeI18nKey') { $errors += "ActivationWindow.xaml.cs : connection test must show the CURRENT IP Mode (IpModeI18nKey)" }
   if ($cs -notmatch 'LastAllRoutesFailed') { $errors += "MainWindow.xaml.cs : the license log must note LastAllRoutesFailed (firewall hint in the log too)" }
 
+  # 13. Route order: LOCAL IP first, settings proxy LAST (v0.23 —
+  # his explicit instruction after the 0.22 test: the connection test
+  # showed his Apni Proxy returning 402 while System + Direct
+  # reached the server, so the settings proxy must NEVER be tried
+  # before the IP he is sitting on).
+  $brl = [regex]::Match($svc, 'internal static List<RouteHandler> BuildRouteList[\s\S]*?\n    \}').Value
+  if ([string]::IsNullOrEmpty($brl)) {
+    $errors += "LicenseService.cs : BuildRouteList missing (route order cannot be pinned)"
+  }
+  else {
+    $iSys = $brl.IndexOf('"system"'); $iDir = $brl.IndexOf('"direct"'); $iCfg = $brl.IndexOf('"configured"')
+    if ($iSys -lt 0 -or $iDir -lt 0 -or $iCfg -lt 0 -or -not ($iSys -lt $iDir -and $iDir -lt $iCfg)) {
+      $errors += "LicenseService.cs : BuildRouteList order must be system -> direct -> configured (local IP first, settings proxy last)"
+    }
+    if ($brl -notmatch 'if \(configured\.Proxy != null\)') {
+      $errors += "LicenseService.cs : BuildRouteList must add the configured route only when it is a real proxy (Proxy != null)"
+    }
+  }
+  # "Invalid key" guidance (v0.23 — his 0.22 test: server reached,
+  # activation still said Invalid key, even after he deleted +
+  # re-created it): the window shows the 3-step guidance
+  # (Lic_InvalidHelp) + the attempted key exactly as sent
+  # (Lic_AttemptedKey, NormalizeKey).
+  if ($svc -notmatch 'internal static bool ShowsInvalidHelp\(string reason\)') { $errors += "LicenseService.cs : ShowsInvalidHelp missing (invalid-guidance trigger)" }
+  if ($actCs -notmatch 'ShowsInvalidHelp\(result\.Reason\)') { $errors += "ActivationWindow.xaml.cs : must use LicenseService.ShowsInvalidHelp(result.Reason) for the invalid guidance" }
+  if ($actCs -notmatch 'Lic_InvalidHelp') { $errors += "ActivationWindow.xaml.cs : must show Lic_InvalidHelp (3-step guidance) on an invalid key" }
+  if ($actCs -notmatch 'Lic_AttemptedKey') { $errors += "ActivationWindow.xaml.cs : must show Lic_AttemptedKey (the key exactly as sent) on an invalid key" }
+  if ($actCs -notmatch 'NormalizeKey\(key\)') { $errors += "ActivationWindow.xaml.cs : attempted key must be LicenseService.NormalizeKey(key) (exactly as sent)" }
+  # The attempted key must NEVER reach the service or the logs: the
+  # MainWindow license log prints result.Detail, so the key is built
+  # in the window only. "AttemptedKey" (camelCase) must not appear in
+  # LicenseService.cs at all.
+  if ($svc -match 'AttemptedKey') { $errors += "LicenseService.cs : the attempted key must never pass through the service (logs stay key-free — window only)" }
+
   return $errors
 }
 
@@ -353,7 +395,9 @@ if ($Negative) {
   $negDicts = @{}
   foreach ($lang in 'en', 'ur', 'bn', 'es') { $negDicts[$lang] = $dicts[$lang] }
   $negDicts['en'] = $dicts['en'] -replace '  <system:String x:Key="Lic_Title">[^<]*</system:String>\r?\n', ''
-  $negActXaml = $actXaml -replace 'x:Name="KeyEyeBtn"', 'x:Name="KeyEyeBtnX"'
+  # v0.23: a PasswordBox injected into the activation window (masked
+  # mode is gone — the key is always plain text).
+  $negActXaml = $actXaml + "`n<PasswordBox x:Name=`"KeyPassBox`" Visibility=`"Collapsed`" />"
   $negSvc = $negSvc -replace 'UseProxy = true', 'UseProxy = false'
   # v0.22: a real SelectAll call injected into the activation
   # code-behind (the Loaded focus line) + the fallback route builder
@@ -365,7 +409,7 @@ if ($Negative) {
   if ($negErrors -match 'AnonKey must be the publishable') { $caught++ }
   if ($negErrors -match "service_role") { $caught++ }
   if ($negErrors -match "key 'Lic_Title' missing") { $caught++ }
-  if ($negErrors -match "KeyEyeBtn \(eye toggle\) missing") { $caught++ }
+  if ($negErrors -match "PasswordBox must never appear") { $caught++ }
   if ($negErrors -match "UseProxy = false") { $caught++ }
   if ($negErrors -match "SelectAll") { $caught++ }
   if ($negErrors -match "BuildRouteHandlersAsync") { $caught++ }
@@ -374,7 +418,7 @@ if ($Negative) {
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 7 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, KeyEyeBtn removal, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename)"
+  Write-Host "check-license NEGATIVE OK: all 7 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename)"
   exit 0
 }
 
@@ -390,4 +434,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 737x4 + LicenseTest green + key visible by default with eye toggle + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 737x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"

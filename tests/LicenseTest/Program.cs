@@ -19,15 +19,22 @@
 //      interface is up), IsTransientReason (retry set), 30 s
 //      timeout, ReasonI18nKey (every reason -> its Lic_* key).
 //   9. (v0.22) Multi-route fallback + sanitized detail + connection
-//      test: BuildRouteList order + dedupe (System -> configured +
-//      direct; Custom/Free -> configured + system + direct; direct
-//      never proxied), TryRoutesAsync driven by fake attempt funcs
-//      (route 2 wins after route 1 fails; all fail -> last exception
-//      + LastAllRoutesFailed + credential-free detail; Free
-//      configured route gets ONE attempt only; transient retries
-//      once elsewhere), SanitizeDetail (userinfo stripped, newlines
+//      test: BuildRouteList order + dedupe (v0.23: System -> system +
+//      direct; Custom/Free -> system + direct + configured — the
+//      local IP first, the settings proxy LAST; direct never
+//      proxied), TryRoutesAsync driven by fake attempt funcs (route 2
+//      wins after route 1 fails; all fail -> last exception +
+//      LastAllRoutesFailed + credential-free detail; Free configured
+//      route gets ONE attempt only; transient retries once
+//      elsewhere), SanitizeDetail (userinfo stripped, newlines
 //      flattened, capped), RouteI18nKey / IpModeI18nKey, 10 s
 //      connection-test timeout.
+//  10. (v0.23) Route order re-check (local IP first) + invalid-key
+//      support: first attempt goes to the system route; Free
+//      configured route LAST still gets ONE attempt (5 calls total
+//      when every route fails transiently); invalid reason maps to
+//      Lic_Invalid and the attempted key is shown exactly as sent
+//      (NormalizeKey).
 // Runs on plain .NET 8 (no WPF): links the REAL service files.
 // Exit 0 only if every case passes.
 using System.Net;
@@ -226,17 +233,17 @@ internal static class Program
             "SanitizeDetail: long message capped (300 chars + ellipsis)");
 
         var rlSys = LicenseService.BuildRouteList("System", LicenseService.BuildHandler(null, null, null));
-        Check(rlSys.Count == 2 && rlSys[0].Key == "configured" && rlSys[1].Key == "direct",
-            "BuildRouteList: System mode -> configured + direct (no duplicate system route)");
+        Check(rlSys.Count == 2 && rlSys[0].Key == "system" && rlSys[1].Key == "direct",
+            "BuildRouteList: System mode -> system + direct (local IP first, no duplicate configured route)");
         var rlCustom = LicenseService.BuildRouteList("Custom", LicenseService.BuildHandler("http://127.0.0.1:8080", null, null));
-        Check(rlCustom.Count == 3 && rlCustom[0].Key == "configured" && rlCustom[1].Key == "system" && rlCustom[2].Key == "direct",
-            "BuildRouteList: Custom mode -> configured + system + direct, in order");
-        Check(!rlCustom[2].Handler.UseProxy,
+        Check(rlCustom.Count == 3 && rlCustom[0].Key == "system" && rlCustom[1].Key == "direct" && rlCustom[2].Key == "configured",
+            "BuildRouteList: Custom mode -> system + direct + configured, in order (settings proxy LAST)");
+        Check(!rlCustom[1].Handler.UseProxy,
             "BuildRouteList: direct route never uses a proxy");
-        Check(rlCustom[1].Handler.UseProxy && rlCustom[1].Handler.Proxy == null,
+        Check(rlCustom[0].Handler.UseProxy && rlCustom[0].Handler.Proxy == null,
             "BuildRouteList: system route is the default handler (system proxy)");
-        Check(rlCustom[0].Mode == "Custom" && rlSys[0].Mode == "System",
-            "BuildRouteList: configured route carries its IP Mode");
+        Check(rlCustom[2].Mode == "Custom" && rlSys[0].Mode == "",
+            "BuildRouteList: configured route carries its IP Mode (system/direct routes carry none)");
 
         var svc = new LicenseService();
         var calls = 0;
@@ -273,15 +280,22 @@ internal static class Program
         var svc3 = new LicenseService();
         var freeRoutes = LicenseService.BuildRouteList("Free", LicenseService.BuildHandler("http://127.0.0.1:8080", null, null));
         var freeCalls = 0;
-        var res3 = svc3.TryRoutesAsync(freeRoutes, _ =>
+        Exception? freeThrown = null;
+        try
         {
-            freeCalls++;
-            return freeCalls == 1
-                ? Task.FromException<string>(new TaskCanceledException("timeout"))
-                : Task.FromResult("ok-json");
-        }).GetAwaiter().GetResult();
-        Check(res3 == "ok-json" && freeCalls == 2,
-            "TryRoutesAsync: Free configured route gets ONE attempt (dead/slow free proxy never holds the chain up)");
+            svc3.TryRoutesAsync(freeRoutes, _ =>
+            {
+                freeCalls++;
+                return Task.FromException<string>(new TaskCanceledException("timeout"));
+            }).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) { freeThrown = ex; }
+        Check(freeThrown is TaskCanceledException,
+            "TryRoutesAsync: Free chain all-fail -> the last exception is thrown");
+        Check(freeCalls == 5,
+            "TryRoutesAsync: Free configured route LAST gets ONE attempt (system 2 + direct 2 + configured 1 = 5 calls)");
+        Check(svc3.LastFailureRoute == "configured",
+            "TryRoutesAsync: Free chain all-fail -> LastFailureRoute is the configured route (tried last)");
 
         var svc4 = new LicenseService();
         var calls4 = 0;
@@ -305,6 +319,26 @@ internal static class Program
         Check(LicenseService.IpModeI18nKey("bogus") == "Ip_System", "IpModeI18nKey: unknown mode -> Ip_System");
         Check(LicenseService.ConnectionTestTimeout == TimeSpan.FromSeconds(10),
             "ConnectionTestTimeout is 10 s per route (3 routes worst case 30 s)");
+
+        // --- 10. Route order: local IP first + invalid-key support (v0.23) ---
+        var svc5 = new LicenseService();
+        var firstHandler = (HttpClientHandler?)null;
+        var res5 = svc5.TryRoutesAsync(rlCustom, h =>
+        {
+            firstHandler ??= h;
+            return Task.FromResult("ok-json");
+        }).GetAwaiter().GetResult();
+        Check(res5 == "ok-json" && ReferenceEquals(firstHandler, rlCustom[0].Handler),
+            "TryRoutesAsync v0.23: first attempt goes to the system route (local IP first)");
+
+        Check(LicenseService.ShowsInvalidHelp("invalid"),
+            "ShowsInvalidHelp: server reason 'invalid' -> guidance + attempted key");
+        Check(LicenseService.ShowsInvalidHelp("invalid_shape"),
+            "ShowsInvalidHelp: client-side 'invalid_shape' -> attempted key shown (spot the typo)");
+        Check(!LicenseService.ShowsInvalidHelp("revoked") && !LicenseService.ShowsInvalidHelp("network") && !LicenseService.ShowsInvalidHelp("ok"),
+            "ShowsInvalidHelp: revoked / network / ok -> no invalid guidance");
+        Check(LicenseService.NormalizeKey("  oam-abcd-1234-efgh ") == "OAM-ABCD-1234-EFGH",
+            "NormalizeKey v0.23: attempted key shown exactly as sent to the server (trimmed + uppercased)");
 
         Console.WriteLine(_failures == 0 ? "LicenseTest OK" : $"LicenseTest FAILED: {_failures} failure(s)");
         return _failures == 0 ? 0 : 1;

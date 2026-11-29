@@ -293,15 +293,16 @@ public sealed class LicenseService
         }
     }
 
-    // One RPC call across ALL routes (v0.22 multi-route fallback):
-    // the configured IP Mode route first, then the system proxy, then
-    // a direct connection — the first route that answers wins, so
-    // activation works on VPN, on a proxy, or on the bare system IP
-    // without the user switching anything. Each route gets the usual
-    // one transient retry; a route that fails is logged (route name +
-    // sanitized detail) and the next route is tried. Only when every
-    // route fails does the last exception escape — its reason + detail
-    // are what the activation window shows.
+    // One RPC call across ALL routes (v0.22 multi-route fallback,
+    // v0.23 order): the LOCAL IP first — system proxy, then direct —
+    // then the configured settings proxy as the last resort. The first
+    // route that answers wins, so activation works on VPN, on a proxy,
+    // or on the bare system IP without the user switching anything.
+    // Each route gets the usual one transient retry; a route that fails
+    // is logged (route name + sanitized detail) and the next route is
+    // tried. Only when every route fails does the last exception
+    // escape — its reason + detail are what the activation window
+    // shows.
     private async Task<string> CallRpcAsync(string function, string jsonBody)
     {
         var routes = await BuildRouteHandlersAsync();
@@ -385,24 +386,32 @@ public sealed class LicenseService
         return clean.Length > 300 ? clean[..300] + "…" : clean;
     }
 
-    // Builds the route list (internal static, unit-tested): the
-    // configured handler first; the system proxy route only when the
-    // configured handler is NOT already the default one (its Proxy
-    // is null — System mode, or a Custom/Free mode that fell back);
-    // the direct route (no proxy at all) always last.
+    // Builds the route list (internal static, unit-tested) — v0.23
+    // ORDER (his explicit instruction, 0.22 live test): the LOCAL IP
+    // first — system proxy, then direct — i.e. the IP he is sitting
+    // on (VPN or local), whichever answers. The settings proxy
+    // (configured Apni/Free) is the LAST resort, only when system +
+    // direct both fail. A configured route that IS the default
+    // handler (System mode, or Custom/Free that fell back) is a
+    // duplicate of the system route and is skipped, never tried twice.
     internal static List<RouteHandler> BuildRouteList(string mode, HttpClientHandler configured)
     {
-        var routes = new List<RouteHandler> { new("configured", mode, configured) };
+        var routes = new List<RouteHandler>
+        {
+            new("system", "", new HttpClientHandler()),
+            new("direct", "", new HttpClientHandler { UseProxy = false }),
+        };
         if (configured.Proxy != null)
-            routes.Add(new("system", "", new HttpClientHandler()));
-        routes.Add(new("direct", "", new HttpClientHandler { UseProxy = false }));
+            routes.Add(new("configured", mode, configured));
         return routes;
     }
 
-    // Resolves the route list from the live settings: the configured
-    // handler (see BuildConfiguredHandlerAsync) + the system + direct
-    // fallbacks. Never throws — any resolution failure still yields
-    // the default handler as the configured route.
+    // Resolves the route list from the live settings: the system +
+    // direct routes first (the local IP), the configured handler as
+    // the last resort (see BuildConfiguredHandlerAsync). Never throws
+    // — any resolution failure still yields the default handler as
+    // the configured route (which BuildRouteList then skips as a
+    // duplicate of the system route).
     private async Task<List<RouteHandler>> BuildRouteHandlersAsync()
     {
         var settings = SettingsProvider?.Invoke();
@@ -495,8 +504,7 @@ public sealed class LicenseService
     // fallback). Never throws: any resolution failure falls back to
     // the default handler, and the RPC's own failure mapping still
     // reports the real cause. v0.22: this is only the CONFIGURED
-    // route now — BuildRouteHandlersAsync adds the system + direct
-    // fallbacks around it.
+    // route now; v0.23: it is tried LAST, after system + direct.
     private async Task<HttpClientHandler> BuildConfiguredHandlerAsync()
     {
         try
@@ -593,6 +601,13 @@ public sealed class LicenseService
     // these. proxy_auth (credentials will not fix themselves), tls
     // and offline are NOT retried.
     internal static bool IsTransientReason(string reason) => reason is "timeout" or "dns" or "connect_failed" or "network" or "server";
+
+    // Reasons for which the activation window shows the invalid-key
+    // guidance + the attempted key (v0.23): "invalid" (the server
+    // answered: the key is not in the dashboard's Keys table) and
+    // "invalid_shape" (the typed key is not even OAM-XXXX-XXXX-XXXX
+    // shaped — showing it back helps spot the typo). Unit-tested.
+    internal static bool ShowsInvalidHelp(string reason) => reason is "invalid" or "invalid_shape";
 
     // Reason code -> i18n key (unit-tested). Shared by the activation
     // window and the MainWindow license log so both show the same text.
