@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>License Dashboard &amp; Activation Mockup</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --blue:#0F6CBD; --blue-dark:#0B2A5B; --blue-mid:#115EA3; --blue-soft:#EFF6FC; --blue-soft2:#DEECF9;
+    --ink:#1B1B1F; --muted:#5B6572; --line:#D6E4F0; --card:#FFFFFF;
+    --green:#107C41; --green-bg:#DFF6DD; --red:#C50F1F; --red-bg:#FDE7E9; --amber:#8A5A00; --amber-bg:#FFF4CE; --amber-border:#F2C94C;
+    --radius:14px;
+    --shadow:0 1px 3px rgba(11,42,91,.08), 0 4px 14px rgba(11,42,91,.05);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{font-family:"Segoe UI", "Segoe UI Variable", system-ui, -apple-system, Arial, sans-serif; background:#EAF2FA; color:var(--ink); -webkit-font-smoothing:antialiased}
+  button,[role="button"],select,input{font-family:inherit}
+  button,select,input[type="text"],input[type="email"],input[type="password"]{min-height:38px}
+  a{color:var(--blue)}
+
+  /* ---------- Mockup switcher (page chrome) ---------- */
+  .switcher-wrap{max-width:1180px;margin:0 auto;padding:18px 16px 0}
+  .switcher{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .switcher-tabs{display:flex;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow)}
+  .switcher-tabs button{border:0;background:transparent;padding:9px 18px;border-radius:999px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer;min-height:38px}
+  .switcher-tabs button.active{background:var(--blue);color:#fff}
+  .switcher-note{font-size:12.5px;color:var(--muted)}
+  .switcher-note strong{color:var(--blue-dark)}
+
+  .screen{max-width:1180px;margin:14px auto 40px;padding:0 16px}
+  .screen[hidden]{display:none}
+
+  .sample-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--amber-bg);border:1px solid var(--amber-border);color:#5C4300;border-radius:12px;padding:10px 14px;font-size:13px;font-weight:600;margin-bottom:14px}
+  .sample-badge{display:inline-flex;align-items:center;gap:6px;background:#B7791F;color:#fff;font-size:11px;font-weight:800;letter-spacing:.06em;padding:4px 10px;border-radius:999px;text-transform:uppercase;white-space:nowrap}
+  .sample-badge.light{background:#fff;color:#8A5A00;border:1px solid var(--amber-border)}
+
+  /* ---------- Screen 1: Dashboard ---------- */
+  .dash{background:#F5F9FD;border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow)}
+  .dash[hidden]{display:none}
+  .dash-header{background:var(--blue-dark);color:#fff;padding:18px 22px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .dash-header h1{font-size:19px;margin:0;font-weight:700;letter-spacing:.01em;display:flex;align-items:center;gap:10px}
+  .dash-header .logo-mark{width:34px;height:34px;border-radius:9px;background:var(--blue);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none}
+  .dash-header .sub{font-size:12.5px;color:#BFD9F2;margin-top:2px}
+  .header-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .admin-pill{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);padding:7px 12px 7px 7px;border-radius:999px;font-size:13px;font-weight:600}
+  .admin-pill .avatar{width:28px;height:28px;border-radius:50%;background:#fff;color:var(--blue-dark);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+  .logout-btn{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:13px;font-weight:600;padding:8px 14px;border-radius:999px;cursor:pointer;min-height:38px}
+  .logout-btn:hover{background:rgba(255,255,255,.22)}
+  .refresh-btn{background:#fff;border:1px solid #fff;color:var(--blue-dark);font-size:13px;font-weight:700;padding:8px 14px;border-radius:999px;cursor:pointer;min-height:38px}
+  .refresh-btn:hover{background:var(--blue-soft)}
+  .refresh-btn:disabled{opacity:.55;cursor:wait}
+  .dash-body{padding:20px 22px 24px}
+
+  /* ---------- Login ---------- */
+  .login-wrap{padding:36px 22px 44px;display:flex;justify-content:center}
+  .login-card{width:100%;max-width:390px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:26px 24px 24px}
+  .login-card h2{margin:0 0 5px;font-size:18px;color:var(--blue-dark)}
+  .login-card>p{margin:0 0 18px;font-size:13px;color:var(--muted);line-height:1.55}
+  .login-error{display:none;margin-bottom:14px;background:var(--red-bg);color:#7A0B14;border:1px solid #F3B7BC;border-radius:10px;padding:11px 13px;font-size:13.5px;font-weight:600;line-height:1.5}
+  .login-error.show{display:block}
+  .login-btn{width:100%;background:var(--blue);color:#fff;border:0;border-radius:10px;font-size:15px;font-weight:700;padding:12px;cursor:pointer;min-height:46px}
+  .login-btn:hover{background:var(--blue-mid)}
+  .login-btn:disabled{opacity:.55;cursor:wait}
+
+  .error-banner{display:none;background:var(--red-bg);color:#7A0B14;border:1px solid #F3B7BC;border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:600;margin-bottom:14px;line-height:1.5}
+  .error-banner.show{display:block}
+  .loading-note{font-size:13px;color:var(--muted);padding:16px 0;text-align:center}
+  .empty-note{font-size:13px;color:var(--muted);padding:12px 0}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 16px 14px;box-shadow:var(--shadow)}
+  .stat .label{font-size:12.5px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:7px}
+  .stat .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .stat .value{font-size:28px;font-weight:800;color:var(--blue-dark);margin-top:6px;line-height:1}
+  .stat .hint{font-size:12px;color:var(--muted);margin-top:6px}
+
+  .grid-main{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .card-h{padding:15px 18px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .card-h h2{font-size:15px;margin:0;color:var(--blue-dark)}
+  .card-h p{margin:3px 0 0;font-size:12.5px;color:var(--muted)}
+  .card-b{padding:14px 18px 18px}
+
+  table.keys{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.keys th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:10px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+  table.keys td{padding:12px 10px;border-bottom:1px solid #EDF3FA;vertical-align:middle}
+  table.keys tr:last-child td{border-bottom:0}
+  .key-cell{display:flex;align-items:center;gap:7px}
+  .key-code{font-family:Consolas,"Courier New",monospace;font-weight:700;color:var(--blue-dark);font-size:13px;white-space:nowrap}
+  .copy-btn{border:1px solid var(--line);background:#fff;color:var(--blue-dark);font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:7px;cursor:pointer;min-height:28px;white-space:nowrap}
+  .copy-btn:hover{border-color:var(--blue);color:var(--blue)}
+  .status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+  .status.active{background:var(--green-bg);color:var(--green)}
+  .status.expired{background:#FFF1E5;color:#9A4A00}
+  .status.revoked{background:var(--red-bg);color:var(--red)}
+  .btn{border:1px solid var(--line);background:#fff;color:var(--blue-dark);font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:8px;cursor:pointer;min-height:36px}
+  .btn:hover{border-color:var(--blue);color:var(--blue)}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.primary:hover{background:var(--blue-mid);color:#fff}
+  .btn.danger:hover{border-color:var(--red);color:var(--red)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .actions{display:flex;gap:6px;flex-wrap:wrap}
+  .devices-row td{background:#F7FBFF;padding:0 !important}
+  .devices-box{padding:14px 16px 16px 18px;border-left:3px solid var(--blue-soft2);margin:0}
+  .devices-box h4{margin:0 0 10px;font-size:12.5px;color:var(--blue-dark);text-transform:uppercase;letter-spacing:.04em}
+  .device-item{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:13px}
+  .device-item .dname{font-weight:700;color:var(--blue-dark)}
+  .device-item .hwid{font-family:Consolas,monospace;font-size:12px;color:var(--muted);background:var(--blue-soft);padding:2px 8px;border-radius:6px}
+  .device-item .seen{color:var(--muted);font-size:12.5px;margin-left:auto}
+  .device-item .btn{min-height:32px;padding:4px 10px}
+
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12.5px;font-weight:600;color:var(--blue-dark);margin-bottom:6px}
+  .field input[type="text"],.field input[type="email"],.field input[type="password"],.field select{width:100%;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-size:14px;background:#fff;color:var(--ink)}
+  .field input[type="text"]:focus,.field input[type="email"]:focus,.field input[type="password"]:focus,.field select:focus{outline:2px solid var(--blue-soft2);border-color:var(--blue)}
+  .gen-result{display:none;margin-top:14px;background:var(--blue-soft);border:1px dashed var(--blue);border-radius:10px;padding:12px}
+  .gen-result.show{display:block}
+  .gen-result .newkey{font-family:Consolas,monospace;font-weight:800;font-size:16px;color:var(--blue-dark);letter-spacing:.03em;word-break:break-all}
+  .gen-result p{margin:6px 0 0;font-size:12.5px;color:var(--muted)}
+  .gen-error{display:none;margin-top:12px;background:var(--red-bg);color:#7A0B14;border:1px solid #F3B7BC;border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;line-height:1.5}
+  .gen-error.show{display:block}
+  .mini-note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+
+  .usage-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  .topuser{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #EDF3FA}
+  .topuser:last-child{border-bottom:0;padding-bottom:2px}
+  .topuser .rank{width:30px;height:30px;border-radius:50%;background:var(--blue-soft2);color:var(--blue-dark);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+  .topuser .who{flex:1;min-width:0}
+  .topuser .who b{display:block;font-size:13.5px;color:var(--blue-dark)}
+  .topuser .who span{font-size:12px;color:var(--muted);font-family:Consolas,monospace}
+  .topuser .time{font-weight:800;color:var(--blue-dark);font-size:14px;white-space:nowrap}
+  .topuser .devs{font-size:12px;color:var(--muted);white-space:nowrap}
+  .chart{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:10px}
+  .bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end}
+  .bar{width:100%;max-width:44px;background:linear-gradient(180deg,#2B88D8,var(--blue));border-radius:7px 7px 3px 3px;min-height:6px;position:relative}
+  .bar.today{background:var(--blue-dark)}
+  .bar-val{font-size:11.5px;font-weight:700;color:var(--blue-dark)}
+  .bar-day{font-size:11.5px;color:var(--muted);font-weight:600}
+  .toast{display:none;margin:0 0 14px;background:var(--green-bg);color:#0B4D24;border:1px solid #A7E3B5;border-radius:10px;padding:11px 14px;font-size:13.5px;font-weight:600}
+  .toast.show{display:block}
+
+  /* ---------- Confirm modal ---------- */
+  .modal-overlay{position:fixed;inset:0;background:rgba(11,42,91,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:60}
+  .modal-overlay.show{display:flex}
+  .modal-card{background:#fff;border-radius:14px;max-width:360px;width:100%;padding:22px;box-shadow:0 14px 40px rgba(0,0,0,.25)}
+  .modal-card h3{margin:0 0 8px;color:var(--blue-dark);font-size:16px}
+  .modal-card p{margin:0 0 16px;font-size:13.5px;color:var(--muted);line-height:1.55}
+  .modal-card .row{display:flex;gap:8px;justify-content:flex-end}
+  .btn.danger-solid{background:var(--red);border-color:var(--red);color:#fff}
+  .btn.danger-solid:hover{background:#A50D1A;color:#fff}
+
+  /* ---------- Screen 2: Activation ---------- */
+  .act-grid{display:grid;grid-template-columns:400px 1fr;gap:16px;align-items:start}
+  .app-window{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+  .app-titlebar{background:var(--blue-dark);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600}
+  .app-titlebar .tdots{margin-left:auto;display:flex;gap:6px}
+  .app-titlebar .tdots i{width:26px;height:20px;border-radius:5px;background:rgba(255,255,255,.14);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px}
+  .launch{padding:30px 28px 28px;text-align:center;background:linear-gradient(180deg,#F2F8FE,#fff)}
+  .launch .app-logo{width:60px;height:60px;border-radius:16px;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;margin:0 auto 12px;box-shadow:0 6px 16px rgba(15,108,189,.3)}
+  .launch h2{margin:0;font-size:20px;color:var(--blue-dark)}
+  .launch .ver{font-size:12px;color:var(--muted);margin-top:3px}
+  .launch .lock-note{margin:16px auto 0;max-width:300px;font-size:13px;color:var(--muted);line-height:1.55;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .act-form{margin-top:18px;text-align:left}
+  .act-form label{display:block;font-size:12.5px;font-weight:700;color:var(--blue-dark);margin-bottom:6px}
+  .act-form input{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:11px 12px;font-size:15px;font-family:Consolas,monospace;letter-spacing:.04em;text-transform:uppercase}
+  .act-form input:focus{outline:2px solid var(--blue-soft2);border-color:var(--blue)}
+  .act-btn{width:100%;margin-top:10px;background:var(--blue);color:#fff;border:0;border-radius:10px;font-size:15px;font-weight:700;padding:12px;cursor:pointer;min-height:46px}
+  .act-btn:hover{background:var(--blue-mid)}
+  .msg{display:none;margin-top:12px;border-radius:10px;padding:11px 13px;font-size:13.5px;font-weight:600;text-align:left;line-height:1.5}
+  .msg.show{display:block}
+  .msg.error{background:var(--red-bg);color:#7A0B14;border:1px solid #F3B7BC}
+  .msg.success{background:var(--green-bg);color:#0B4D24;border:1px solid #A7E3B5}
+  .msg small{display:block;font-weight:500;margin-top:3px}
+  .demo-keys{margin-top:18px;text-align:left;border-top:1px dashed var(--line);padding-top:14px}
+  .demo-keys p{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .demo-keys button{display:block;width:100%;text-align:left;background:var(--blue-soft);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:12.5px;cursor:pointer;margin-bottom:7px;color:var(--blue-dark)}
+  .demo-keys button b{font-family:Consolas,monospace}
+  .demo-keys button span{color:var(--muted)}
+  .help-note{margin-top:14px;font-size:13px;color:var(--muted)}
+  .help-note b{color:var(--blue-dark)}
+
+  /* mini shell */
+  .shell-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:13px 16px 0}
+  .shell-head h3{margin:0;font-size:14.5px;color:var(--blue-dark)}
+  .lock-state{font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px}
+  .lock-state.locked{background:var(--red-bg);color:var(--red)}
+  .lock-state.unlocked{background:var(--green-bg);color:var(--green)}
+  .shell{display:flex;min-height:380px;margin:12px 16px 16px;border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative;background:#FBFDFF}
+  .sidebar{width:172px;flex:none;background:var(--blue-dark);color:#D6E7F7;padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+  .sidebar .brand{display:flex;align-items:center;gap:8px;padding:4px 8px 12px;font-weight:800;color:#fff;font-size:13.5px}
+  .sidebar .brand i{width:26px;height:26px;border-radius:7px;background:var(--blue);display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:11px}
+  .side-item{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:transparent;border:0;color:#D6E7F7;font-size:13px;font-weight:600;padding:10px 9px;border-radius:8px;cursor:pointer;min-height:40px}
+  .side-item:hover{background:rgba(255,255,255,.1);color:#fff}
+  .side-item.active{background:var(--blue);color:#fff}
+  .side-item .lk{margin-left:auto;font-size:11px;opacity:.85}
+  .shell-main{flex:1;padding:20px;position:relative;min-width:0}
+  .shell-main .placeholder-icon{font-size:34px}
+  .shell-main h4{margin:8px 0 6px;color:var(--blue-dark);font-size:16px}
+  .shell-main p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.6;max-width:420px}
+  .fake-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px;max-width:460px}
+  .fake-cards div{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+  .fake-cards b{display:block;color:var(--blue-dark);font-size:17px}
+  .fake-cards span{font-size:11.5px;color:var(--muted)}
+  .overlay{position:absolute;inset:0;background:rgba(11,42,91,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+  .overlay.show{display:flex}
+  .overlay-card{background:#fff;border-radius:14px;max-width:340px;width:100%;padding:22px;box-shadow:0 14px 40px rgba(0,0,0,.25);text-align:center}
+  .overlay-card .lock-ic{width:46px;height:46px;border-radius:50%;background:var(--blue-soft2);display:flex;align-items:center;justify-content:center;margin:0 auto 10px;font-size:20px}
+  .overlay-card h4{margin:0 0 6px;color:var(--blue-dark);font-size:16px}
+  .overlay-card p{margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.55}
+  .overlay-card input{width:100%;border:1.5px solid var(--line);border-radius:9px;padding:10px 11px;font-size:14px;font-family:Consolas,monospace;text-transform:uppercase;text-align:center}
+  .overlay-card .row{display:flex;gap:8px;margin-top:10px}
+  .overlay-card .row .act-btn{margin-top:0;flex:1;padding:10px;font-size:14px;min-height:42px}
+  .overlay-card .row .btn{flex:0 0 auto}
+  .overlay-msg{display:none;margin-top:10px;font-size:12.5px;font-weight:600;border-radius:8px;padding:8px 10px}
+  .overlay-msg.show{display:block}
+  .overlay-msg.error{background:var(--red-bg);color:#7A0B14}
+  .foot-note{max-width:1180px;margin:0 auto;padding:0 16px 30px;font-size:12.5px;color:var(--muted);text-align:center}
+
+  @media (max-width:900px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .grid-main{grid-template-columns:1fr}
+    .usage-grid{grid-template-columns:1fr}
+    .act-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:680px){
+    .dash-body{padding:16px 14px 20px}
+    .dash-header{padding:15px 16px}
+    table.keys thead{display:none}
+    table.keys,table.keys tbody,table.keys tr,table.keys td{display:block;width:100%}
+    table.keys tr{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;padding:8px 6px;background:#fff}
+    table.keys td{border-bottom:0;padding:7px 10px;display:flex;justify-content:space-between;gap:14px;align-items:center}
+    table.keys td::before{content:attr(data-label);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+    table.keys tr.devices-row{border:0;padding:0;margin-top:-8px}
+    table.keys tr.devices-row td{display:block;padding:0 !important}
+    table.keys tr.devices-row td::before{content:none}
+    .shell{flex-direction:column}
+    .sidebar{width:100%;flex-direction:row;flex-wrap:wrap;padding:10px}
+    .sidebar .brand{width:100%;padding-bottom:6px}
+    .side-item{width:auto}
+    .fake-cards{grid-template-columns:1fr 1fr}
+    .device-item .seen{margin-left:0}
+  }
+</style>
+</head>
+<body>
+
+<div class="switcher-wrap">
+  <div class="switcher">
+    <div class="switcher-tabs" role="tablist" aria-label="Screens">
+      <button type="button" id="tab-dash" class="active" role="tab" aria-selected="true">🖥️ Screen 1 — Web Dashboard</button>
+      <button type="button" id="tab-act" role="tab" aria-selected="false">🔑 Screen 2 — Tool ke andar Activation</button>
+    </div>
+    <div class="switcher-note">Dashboard <strong>live</strong> hai — Supabase se connected. Activation tab sirf <strong>demo</strong> hai.</div>
+  </div>
+</div>
+
+<!-- ================= SCREEN 1 : LICENSE DASHBOARD (LIVE) ================= -->
+<section class="screen" id="screen-dash">
+
+  <!-- Login view -->
+  <div class="dash" id="loginView">
+    <div class="dash-header">
+      <div>
+        <h1><span class="logo-mark">AM</span> Outlook AM — License Dashboard</h1>
+        <div class="sub">Keys banao, devices dekho, roz ki usage monitor karo</div>
+      </div>
+    </div>
+    <div class="login-wrap">
+      <form class="login-card" id="loginForm">
+        <h2>Admin Login</h2>
+        <p>Dashboard dekhne ke liye apne Supabase admin account se login karo. Bina login ke data nahi dikhega.</p>
+        <div class="login-error" id="loginError"></div>
+        <div class="field"><label for="loginEmail">Email</label><input type="email" id="loginEmail" placeholder="admin@example.com" autocomplete="username" required /></div>
+        <div class="field"><label for="loginPass">Password</label><input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password" required /></div>
+        <button type="submit" class="login-btn" id="loginBtn">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard view -->
+  <div class="dash" id="dashView" hidden>
+    <div class="dash-header">
+      <div>
+        <h1><span class="logo-mark">AM</span> Outlook AM — License Dashboard</h1>
+        <div class="sub">Keys banao, devices dekho, roz ki usage monitor karo</div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="refresh-btn" id="refreshBtn">↻ Refresh</button>
+        <div class="admin-pill"><span class="avatar" id="adminAvatar">A</span> <span id="adminEmail">Admin</span></div>
+        <button type="button" class="logout-btn" id="logoutBtn">Logout</button>
+      </div>
+    </div>
+
+    <div class="dash-body">
+      <div class="toast" id="dashToast"></div>
+      <div class="error-banner" id="dashError"></div>
+
+      <div class="stats">
+        <div class="stat"><div class="label"><span class="dot" style="background:var(--green)"></span>Keys wale users</div><div class="value" id="statKeyed">…</div><div class="hint">Pichhle 30 din mein key ke saath active installs</div></div>
+        <div class="stat"><div class="label"><span class="dot" style="background:#E8A33D"></span>Bina key wale users</div><div class="value" id="statUnkeyed">…</div><div class="hint">Pichhle 30 din mein bina key ke dekhe gaye installs</div></div>
+        <div class="stat"><div class="label"><span class="dot" style="background:var(--blue)"></span>Total keys</div><div class="value" id="statTotalKeys">…</div><div class="hint" id="statKeysHint">Loading…</div></div>
+        <div class="stat"><div class="label"><span class="dot" style="background:var(--blue-dark)"></span>Aaj ki total usage</div><div class="value" id="statTodayUsage">…</div><div class="hint">Sab users mila kar — aaj ka total time</div></div>
+      </div>
+
+      <div class="grid-main">
+        <div class="card">
+          <div class="card-h"><div><h2>License Keys</h2><p>Har key ki device limit, expiry aur status</p></div></div>
+          <div class="card-b" style="padding-top:6px">
+            <table class="keys" id="keysTable">
+              <thead><tr><th>Key</th><th>Customer / Note</th><th>Device Limit</th><th>Activated</th><th>Expiry</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="keysBody"><tr><td colspan="7"><div class="loading-note">Keys load ho rahi hain…</div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><div><h2>Create Key</h2><p>Nayi key generate karo</p></div></div>
+          <div class="card-b">
+            <div class="field"><label for="custNote">Customer / Note</label><input type="text" id="custNote" placeholder="e.g. Ahmed — Karachi shop" /></div>
+            <div class="field"><label for="devLimit">Device limit (kitne PC/laptop par chalegi)</label>
+              <select id="devLimit"><option>1</option><option selected>2</option><option>3</option><option>5</option><option>10</option></select></div>
+            <div class="field"><label for="expSel">Expiry</label>
+              <select id="expSel"><option>Lifetime</option><option>1 month</option><option>1 year</option></select></div>
+            <button type="button" class="btn primary" id="genBtn" style="width:100%;min-height:44px;font-size:14px">＋ Generate Key</button>
+            <div class="gen-error" id="genError"></div>
+            <div class="gen-result" id="genResult">
+              <div style="font-size:11.5px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.05em">Nayi key tayyar hai — customer ko yehi bhejo</div>
+              <div class="newkey" id="newKeyText">OAM-0000-0000-0000</div>
+              <p id="newKeyMeta"></p>
+              <button type="button" class="btn" id="copyKeyBtn" style="margin-top:10px">Copy Key</button>
+            </div>
+            <p class="mini-note">Generate dabate hi key Supabase mein save ho jati hai aur neeche table mein aa jati hai. Poori key sirf yahin ek dafa dikhti hai — table mein masked rehti hai.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="usage-grid">
+        <div class="card">
+          <div class="card-h"><div><h2>Aaj ke Top Users</h2><p>Kaun aaj sab se zyada der tool use kar raha hai</p></div></div>
+          <div class="card-b" style="padding-top:6px" id="topUsersBody">
+            <div class="loading-note">Usage load ho rahi hai…</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-h"><div><h2>Pichhle 7 Din ki Usage</h2><p>Rozana total usage</p></div></div>
+          <div class="card-b">
+            <div class="chart" id="chart"><!-- bars by JS --></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ================= SCREEN 2 : IN-TOOL ACTIVATION (DEMO) ================= -->
+<section class="screen" id="screen-act" hidden>
+  <div class="sample-banner"><span class="sample-badge">DEMO</span> Ye tool ke andar wali screens ka demo hai — koi asal data nahi. Demo keys neeche di hain — un se har state (success, invalid, device limit) try kar sakte ho.</div>
+
+  <div class="act-grid">
+    <!-- Launch activation -->
+    <div class="app-window">
+      <div class="app-titlebar"><span>Outlook Account Manager</span><span class="tdots"><i>—</i><i>▢</i><i>✕</i></span></div>
+      <div class="launch">
+        <div class="app-logo">AM</div>
+        <h2>Outlook AM</h2>
+        <div class="ver">Version 0.20 · License Activation</div>
+        <div class="lock-note">🔒 Tool use karne ke liye pehle activation key lazmi hai. Bina key ke koi tab ya function nahi khulega.</div>
+        <form class="act-form" id="actForm">
+          <label for="actInput">Enter your activation key</label>
+          <input type="text" id="actInput" placeholder="OAM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+          <button type="submit" class="act-btn">Activate</button>
+          <div class="msg" id="actMsg"></div>
+        </form>
+        <div class="demo-keys">
+          <p>Demo keys — click karke try karo</p>
+          <button type="button" data-fill="OAM-DEMO-2026-ACTIVE"><b>OAM-DEMO-2026-ACTIVE</b> <span>— sahi key, activate ho jayegi</span></button>
+          <button type="button" data-fill="OAM-XXXX-0000-FAKE"><b>OAM-XXXX-0000-FAKE</b> <span>— ghalat key, “Invalid key” aayega</span></button>
+          <button type="button" data-fill="OAM-LIMIT-FULL-02"><b>OAM-LIMIT-FULL-02</b> <span>— sahi key, lekin devices full hain</span></button>
+        </div>
+        <div class="help-note">Key nahi hai? <b>Dashboard se key lein</b> — admin (Shoaib) dashboard se key bana kar dega.</div>
+      </div>
+    </div>
+
+    <!-- Locked tab demo -->
+    <div class="app-window">
+      <div class="app-titlebar"><span>Outlook Account Manager — Locked Tabs Demo</span><span class="tdots"><i>—</i><i>▢</i><i>✕</i></span></div>
+      <div class="shell-head">
+        <h3>App ke andar — bina key ke tabs locked</h3>
+        <span class="lock-state locked" id="lockState">🔒 Locked — key nahi lagi</span>
+      </div>
+      <p style="margin:8px 16px 0;font-size:13px;color:var(--muted);line-height:1.55">Kisi bhi tab par click karo — page khulne ke bajaye activation prompt aayega. Sahi demo key (<b style="font-family:Consolas,monospace">OAM-DEMO-2026-ACTIVE</b>) daalo to shell unlock ho jayega.</p>
+      <div class="shell" id="shell">
+        <nav class="sidebar" id="sidebar">
+          <div class="brand"><i>AM</i> Outlook AM</div>
+          <button type="button" class="side-item" data-tab="Dashboard">▦ Dashboard <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Accounts">👥 Accounts <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Create Account">＋ Create Account <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Built-in Browser">🌐 Built-in Browser <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Emulator">📱 Emulator <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Logs">☰ Logs <span class="lk">🔒</span></button>
+          <button type="button" class="side-item" data-tab="Settings">⚙ Settings <span class="lk">🔒</span></button>
+        </nav>
+        <div class="shell-main" id="shellMain">
+          <div class="placeholder-icon">🔒</div>
+          <h4>Tool locked hai</h4>
+          <p>Activation key ke baghair koi page nahi khulta. Left sidebar se koi bhi tab select karo — activation prompt khud aa jayega, bilkul asal app ki tarah.</p>
+        </div>
+        <div class="overlay" id="overlay">
+          <div class="overlay-card">
+            <div class="lock-ic">🔑</div>
+            <h4>Enter your activation key</h4>
+            <p><b id="overlayTabName">Dashboard</b> kholne ke liye pehle key activate karo. Bina key ke ye function kaam nahi karega.</p>
+            <input type="text" id="overlayInput" placeholder="OAM-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" />
+            <div class="overlay-msg" id="overlayMsg"></div>
+            <div class="row">
+              <button type="button" class="act-btn" id="overlayActivate">Activate</button>
+              <button type="button" class="btn" id="overlayCancel">Cancel</button>
+            </div>
+            <p style="margin:12px 0 0;font-size:12px">Key nahi hai? Dashboard se key lein.</p>
+          </div>
+        </div>
+      </div>
+      <div style="padding:0 16px 16px"><button type="button" class="btn" id="relockBtn" disabled>↺ Demo: dobara lock karo</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- Confirm modal -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal-card">
+    <h3 id="confirmTitle">Confirm</h3>
+    <p id="confirmText"></p>
+    <div class="row">
+      <button type="button" class="btn" id="confirmCancel">Cancel</button>
+      <button type="button" class="btn danger-solid" id="confirmOk">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<p class="foot-note">Dashboard asal Supabase data dikhata hai — admin login lazmi hai. Activation tab sirf design demo hai, us mein koi data save nahi hota.</p>
+
+<script>
+(function(){
+  "use strict";
+  var VALID_KEY = "OAM-DEMO-2026-ACTIVE";
+  var LIMIT_KEY = "OAM-LIMIT-FULL-02";
+
+  /* ---------- Screen switcher ---------- */
+  var tabDash = document.getElementById('tab-dash'), tabAct = document.getElementById('tab-act');
+  var sDash = document.getElementById('screen-dash'), sAct = document.getElementById('screen-act');
+  function show(which){
+    var dash = which === 'dash';
+    sDash.hidden = !dash; sAct.hidden = dash;
+    tabDash.classList.toggle('active', dash); tabAct.classList.toggle('active', !dash);
+    tabDash.setAttribute('aria-selected', dash); tabAct.setAttribute('aria-selected', !dash);
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+  tabDash.addEventListener('click', function(){ show('dash'); });
+  tabAct.addEventListener('click', function(){ show('act'); });
+
+  /* ================================================================
+     LIVE DASHBOARD — Supabase
+     ================================================================ */
+  var SUPABASE_URL = 'https://yqfkynhbwlxjslyetdpt.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_HV2s28Rhj-9tLZ140Rezrg_-_jfCDm2';
+  var sb = null;
+  if(window.supabase && window.supabase.createClient){
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+  }
+
+  var loginView = document.getElementById('loginView');
+  var dashView = document.getElementById('dashView');
+  var loginError = document.getElementById('loginError');
+  var dashError = document.getElementById('dashError');
+  var refreshBtn = document.getElementById('refreshBtn');
+
+  var licensesCache = [];
+  var devicesByLicense = {};
+  var openKeyId = null;
+  var lastGeneratedKey = '';
+
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function toast(msg){
+    var t = document.getElementById('dashToast'); t.textContent = msg; t.classList.add('show');
+    setTimeout(function(){ t.classList.remove('show'); }, 4200);
+  }
+  function showDashError(msg){
+    dashError.textContent = msg; dashError.classList.add('show');
+  }
+  function hideDashError(){ dashError.textContent = ''; dashError.classList.remove('show'); }
+  function copyText(text, btn, doneLabel){
+    function done(){
+      if(!btn) return;
+      var old = btn.textContent;
+      btn.textContent = doneLabel || '✓ Copied';
+      setTimeout(function(){ btn.textContent = old; }, 1600);
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
+    } else { fallback(); }
+    function fallback(){
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch(e){}
+      document.body.removeChild(ta); done();
+    }
+  }
+
+  /* ---------- formatting helpers ---------- */
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function dayStr(offset){
+    var d = new Date(); d.setDate(d.getDate() + (offset || 0));
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function fmtDur(totalSeconds){
+    var s = Math.max(0, Math.round(totalSeconds || 0));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    return h + 'h ' + m + 'm';
+  }
+  function fmtChartVal(totalSeconds){
+    var s = totalSeconds || 0;
+    if(s >= 3600) return (s / 3600).toFixed(1) + 'h';
+    if(s >= 60) return Math.round(s / 60) + 'm';
+    return s + 's';
+  }
+  var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function fmtDate(iso){
+    if(!iso) return 'Lifetime';
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return String(iso);
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function fmtDateTime(iso){
+    if(!iso) return '—';
+    var d = new Date(iso);
+    if(isNaN(d.getTime())) return String(iso);
+    var h = d.getHours(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12; if(h === 0) h = 12;
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + ', ' + h + ':' + pad(d.getMinutes()) + ' ' + ap;
+  }
+  function maskKey(code){
+    var c = String(code || '');
+    if(c.length <= 8) return c;
+    return c.slice(0, 6) + '…' + c.slice(-4);
+  }
+  function shortHwid(hwid){
+    var h = String(hwid || '');
+    if(h.length <= 14) return h;
+    return h.slice(0, 8) + '…' + h.slice(-4);
+  }
+  function keyStatus(lic){
+    if(lic.status === 'revoked') return 'Revoked';
+    if(lic.expires_at && new Date(lic.expires_at).getTime() < Date.now()) return 'Expired';
+    return 'Active';
+  }
+  function statusClass(s){ return s === 'Active' ? 'active' : (s === 'Expired' ? 'expired' : 'revoked'); }
+
+  /* ---------- confirm modal ---------- */
+  var confirmModal = document.getElementById('confirmModal');
+  var confirmCallback = null;
+  function askConfirm(title, text, okLabel, cb){
+    document.getElementById('confirmTitle').textContent = title;
+    document.getElementById('confirmText').textContent = text;
+    document.getElementById('confirmOk').textContent = okLabel || 'Confirm';
+    confirmCallback = cb;
+    confirmModal.classList.add('show');
+  }
+  document.getElementById('confirmCancel').addEventListener('click', function(){
+    confirmModal.classList.remove('show'); confirmCallback = null;
+  });
+  document.getElementById('confirmOk').addEventListener('click', function(){
+    var cb = confirmCallback;
+    confirmModal.classList.remove('show'); confirmCallback = null;
+    if(cb) cb();
+  });
+
+  /* ---------- auth ---------- */
+  function setAuthed(user){
+    if(user){
+      loginView.hidden = true; dashView.hidden = false;
+      document.getElementById('adminEmail').textContent = user.email || 'Admin';
+      document.getElementById('adminAvatar').textContent = (user.email || 'A').charAt(0).toUpperCase();
+      loadAll();
+    } else {
+      dashView.hidden = true; loginView.hidden = false;
+    }
+  }
+  document.getElementById('loginForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    loginError.classList.remove('show'); loginError.textContent = '';
+    if(!sb){
+      loginError.textContent = 'Supabase library load nahi ho saki — internet check karke page refresh karo.';
+      loginError.classList.add('show'); return;
+    }
+    var btn = document.getElementById('loginBtn');
+    btn.disabled = true; btn.textContent = 'Login ho raha hai…';
+    sb.auth.signInWithPassword({
+      email: document.getElementById('loginEmail').value.trim(),
+      password: document.getElementById('loginPass').value
+    }).then(function(res){
+      btn.disabled = false; btn.textContent = 'Login';
+      if(res.error){
+        loginError.textContent = res.error.message;
+        loginError.classList.add('show');
+      }
+      /* success: onAuthStateChange dashboard khol dega */
+    });
+  });
+  document.getElementById('logoutBtn').addEventListener('click', function(){
+    if(!sb) { setAuthed(null); return; }
+    sb.auth.signOut().then(function(){ setAuthed(null); });
+  });
+  refreshBtn.addEventListener('click', function(){ loadAll(); });
+
+  /* ---------- data loading ---------- */
+  function setLoadingStats(){
+    document.getElementById('statKeyed').textContent = '…';
+    document.getElementById('statUnkeyed').textContent = '…';
+    document.getElementById('statTotalKeys').textContent = '…';
+    document.getElementById('statTodayUsage').textContent = '…';
+  }
+  function loadAll(){
+    if(!sb) return;
+    hideDashError();
+    refreshBtn.disabled = true; refreshBtn.textContent = '↻ Loading…';
+    setLoadingStats();
+    var since30 = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+    var today = dayStr(0);
+    var weekStart = dayStr(-6);
+    Promise.all([
+      sb.from('licenses').select('*').order('created_at', { ascending: false }),
+      sb.from('devices').select('*').order('last_seen', { ascending: false }),
+      sb.from('installs').select('install_id, has_key, last_seen').gte('last_seen', since30),
+      sb.from('usage_daily').select('install_id, license_id, seconds_used, sessions').eq('day', today).order('seconds_used', { ascending: false }),
+      sb.from('usage_daily').select('day, seconds_used').gte('day', weekStart)
+    ]).then(function(results){
+      refreshBtn.disabled = false; refreshBtn.textContent = '↻ Refresh';
+      var names = ['Licenses', 'Devices', 'Installs', 'Aaj ki usage', '7 din ki usage'];
+      for(var i = 0; i < results.length; i++){
+        if(results[i].error){
+          showDashError(names[i] + ' load nahi ho saki: ' + results[i].error.message);
+          return;
+        }
+      }
+      renderAll(results[0].data || [], results[1].data || [], results[2].data || [], results[3].data || [], results[4].data || [], today);
+    }).catch(function(err){
+      refreshBtn.disabled = false; refreshBtn.textContent = '↻ Refresh';
+      showDashError('Data load nahi ho saka: ' + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function renderAll(licenses, devices, installs, usageToday, usageWeek, today){
+    licensesCache = licenses;
+    devicesByLicense = {};
+    devices.forEach(function(d){
+      if(!devicesByLicense[d.license_id]) devicesByLicense[d.license_id] = [];
+      devicesByLicense[d.license_id].push(d);
+    });
+
+    /* stats */
+    var keyed = {}, unkeyed = {};
+    installs.forEach(function(x){
+      if(x.has_key) keyed[x.install_id] = true; else unkeyed[x.install_id] = true;
+    });
+    document.getElementById('statKeyed').textContent = Object.keys(keyed).length;
+    document.getElementById('statUnkeyed').textContent = Object.keys(unkeyed).length;
+    document.getElementById('statTotalKeys').textContent = licenses.length;
+    var nA = 0, nE = 0, nR = 0;
+    licenses.forEach(function(l){
+      var s = keyStatus(l);
+      if(s === 'Active') nA++; else if(s === 'Expired') nE++; else nR++;
+    });
+    document.getElementById('statKeysHint').textContent = nA + ' active · ' + nE + ' expired · ' + nR + ' revoked';
+    var totalToday = 0;
+    usageToday.forEach(function(u){ totalToday += (u.seconds_used || 0); });
+    document.getElementById('statTodayUsage').textContent = fmtDur(totalToday);
+
+    renderKeys();
+    renderTopUsers(usageToday);
+    renderChart(usageWeek, today);
+  }
+
+  /* ---------- keys table ---------- */
+  var keysBody = document.getElementById('keysBody');
+  function renderKeys(){
+    keysBody.innerHTML = '';
+    if(licensesCache.length === 0){
+      keysBody.innerHTML = '<tr><td colspan="7"><div class="empty-note">Abhi koi key nahi hai — right side se pehli key generate karo.</div></td></tr>';
+      return;
+    }
+    licensesCache.forEach(function(lic){
+      var devs = devicesByLicense[lic.id] || [];
+      var st = keyStatus(lic);
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td data-label="Key"><div class="key-cell"><span class="key-code">' + esc(maskKey(lic.key_code)) + '</span>' +
+          '<button type="button" class="copy-btn" data-copy="' + esc(lic.id) + '">Copy</button></div></td>' +
+        '<td data-label="Customer">' + esc(lic.note || '—') + '</td>' +
+        '<td data-label="Device Limit">' + esc(lic.device_limit) + ' device' + (lic.device_limit > 1 ? 's' : '') + '</td>' +
+        '<td data-label="Activated"><b>' + devs.length + '/' + esc(lic.device_limit) + '</b></td>' +
+        '<td data-label="Expiry">' + (lic.expires_at ? esc(fmtDate(lic.expires_at)) : 'Lifetime') + '</td>' +
+        '<td data-label="Status"><span class="status ' + statusClass(st) + '">' + st + '</span></td>' +
+        '<td data-label="Actions"><div class="actions">' +
+          '<button type="button" class="btn" data-act="devices" data-id="' + esc(lic.id) + '">' + (openKeyId === lic.id ? 'Hide Devices' : 'Devices') + '</button>' +
+          '<button type="button" class="btn danger" data-act="revoke" data-id="' + esc(lic.id) + '"' + (st === 'Revoked' ? ' disabled' : '') + '>Revoke</button>' +
+        '</div></td>';
+      keysBody.appendChild(tr);
+
+      if(openKeyId === lic.id){
+        var dr = document.createElement('tr'); dr.className = 'devices-row';
+        var td = document.createElement('td'); td.colSpan = 7;
+        var box = document.createElement('div'); box.className = 'devices-box';
+        var html = '<h4>Activated devices — ' + esc(maskKey(lic.key_code)) + '</h4>';
+        if(devs.length === 0){
+          html += '<p style="margin:0;font-size:13px;color:var(--muted)">Is key par abhi koi device activate nahi hua.</p>';
+        }
+        devs.forEach(function(d){
+          html += '<div class="device-item"><span class="dname">💻 ' + esc(d.device_name || 'Unknown device') + '</span>' +
+            '<span class="hwid">HWID · ' + esc(shortHwid(d.hwid)) + '</span>' +
+            '<span class="seen">Last seen: ' + esc(fmtDateTime(d.last_seen)) + '</span>' +
+            '<button type="button" class="btn danger" data-remove-hwid="' + esc(d.hwid) + '" data-lic="' + esc(lic.id) + '">Remove</button></div>';
+        });
+        box.innerHTML = html;
+        box.querySelectorAll('[data-remove-hwid]').forEach(function(b){
+          b.addEventListener('click', function(){ removeDevice(b); });
+        });
+        td.appendChild(box); dr.appendChild(td); keysBody.appendChild(dr);
+      }
+    });
+
+    keysBody.querySelectorAll('[data-copy]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var lic = findLicense(b.getAttribute('data-copy'));
+        if(lic) copyText(lic.key_code, b);
+      });
+    });
+    keysBody.querySelectorAll('[data-act]').forEach(function(b){
+      b.addEventListener('click', function(){
+        var id = b.getAttribute('data-id'), act = b.getAttribute('data-act');
+        var lic = findLicense(id);
+        if(!lic) return;
+        if(act === 'devices'){ openKeyId = (openKeyId === id ? null : id); renderKeys(); }
+        if(act === 'revoke'){
+          askConfirm('Key revoke karein?',
+            'Key ' + maskKey(lic.key_code) + ' (' + (lic.note || 'no note') + ') revoke ho jayegi. Is key wale tamam devices par tool band ho jayega. Ye action wapas nahi ho sakta.',
+            'Revoke Key',
+            function(){ revokeKey(lic); });
+        }
+      });
+    });
+  }
+  function findLicense(id){
+    for(var i = 0; i < licensesCache.length; i++){ if(String(licensesCache[i].id) === String(id)) return licensesCache[i]; }
+    return null;
+  }
+  function revokeKey(lic){
+    sb.from('licenses').update({ status: 'revoked' }).eq('id', lic.id).then(function(res){
+      if(res.error){ showDashError('Revoke nahi ho saka: ' + res.error.message); return; }
+      toast('Key ' + maskKey(lic.key_code) + ' revoke kar di gayi — is key wale devices par tool band ho jayega.');
+      loadAll();
+    });
+  }
+  function removeDevice(btn){
+    var hwid = btn.getAttribute('data-remove-hwid');
+    var licId = btn.getAttribute('data-lic');
+    btn.disabled = true; btn.textContent = 'Removing…';
+    sb.from('devices').delete().eq('license_id', licId).eq('hwid', hwid).then(function(res){
+      if(res.error){
+        btn.disabled = false; btn.textContent = 'Remove';
+        showDashError('Device remove nahi ho saka: ' + res.error.message);
+        return;
+      }
+      toast('Device hata diya gaya — is key par ek slot khaali ho gaya hai.');
+      loadAll();
+    });
+  }
+
+  /* ---------- create key ---------- */
+  var KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function randSeg(){
+    var s = '', arr = new Uint32Array(4);
+    if(window.crypto && window.crypto.getRandomValues){ window.crypto.getRandomValues(arr); }
+    else { for(var j = 0; j < 4; j++) arr[j] = Math.floor(Math.random() * 4294967296); }
+    for(var i = 0; i < 4; i++) s += KEY_ALPHABET[arr[i] % KEY_ALPHABET.length];
+    return s;
+  }
+  function genKeyCode(){ return 'OAM-' + randSeg() + '-' + randSeg() + '-' + randSeg(); }
+  document.getElementById('genBtn').addEventListener('click', function(){
+    var genError = document.getElementById('genError');
+    genError.classList.remove('show'); genError.textContent = '';
+    if(!sb){
+      genError.textContent = 'Supabase connected nahi hai — page refresh karke dobara login karo.';
+      genError.classList.add('show'); return;
+    }
+    var btn = this;
+    var note = document.getElementById('custNote').value.trim();
+    var limit = parseInt(document.getElementById('devLimit').value, 10);
+    var expSel = document.getElementById('expSel').value;
+    var expiresAt = null;
+    if(expSel === '1 month'){ var d1 = new Date(); d1.setMonth(d1.getMonth() + 1); expiresAt = d1.toISOString(); }
+    if(expSel === '1 year'){ var d2 = new Date(); d2.setFullYear(d2.getFullYear() + 1); expiresAt = d2.toISOString(); }
+    var code = genKeyCode();
+    btn.disabled = true; btn.textContent = 'Generate ho rahi hai…';
+    sb.from('licenses').insert({
+      key_code: code, note: note || null, device_limit: limit, expires_at: expiresAt, status: 'active'
+    }).then(function(res){
+      btn.disabled = false; btn.textContent = '＋ Generate Key';
+      if(res.error){
+        genError.textContent = 'Key save nahi ho saki: ' + res.error.message;
+        genError.classList.add('show'); return;
+      }
+      lastGeneratedKey = code;
+      document.getElementById('newKeyText').textContent = code;
+      document.getElementById('newKeyMeta').textContent =
+        (note || 'No note') + ' · ' + limit + ' device' + (limit > 1 ? 's' : '') + ' · Expiry: ' + (expiresAt ? fmtDate(expiresAt) : 'Lifetime');
+      document.getElementById('genResult').classList.add('show');
+      document.getElementById('custNote').value = '';
+      toast('Nayi key ban gayi aur Supabase mein save ho gayi: ' + code);
+      loadAll();
+    });
+  });
+  document.getElementById('copyKeyBtn').addEventListener('click', function(){
+    if(lastGeneratedKey) copyText(lastGeneratedKey, this);
+  });
+
+  /* ---------- usage: top users + 7-day chart ---------- */
+  function renderTopUsers(usageToday){
+    var body = document.getElementById('topUsersBody');
+    body.innerHTML = '';
+    var top = usageToday.slice(0, 10);
+    if(top.length === 0){
+      body.innerHTML = '<div class="empty-note">Aaj abhi tak kisi ne tool use nahi kiya.</div>';
+      return;
+    }
+    top.forEach(function(u, i){
+      var lic = u.license_id ? findLicense(u.license_id) : null;
+      var name, sub;
+      if(lic){ name = lic.note || 'Key user'; sub = maskKey(lic.key_code); }
+      else if(u.license_id){ name = 'Key user'; sub = 'Key #' + String(u.license_id).slice(0, 8); }
+      else { name = 'Bina key wala user'; sub = 'Install ' + String(u.install_id || '').slice(0, 8); }
+      var row = document.createElement('div'); row.className = 'topuser';
+      row.innerHTML = '<span class="rank">' + (i + 1) + '</span>' +
+        '<div class="who"><b>' + esc(name) + '</b><span>' + esc(sub) + '</span></div>' +
+        '<span class="devs">' + (u.sessions || 0) + ' session' + (u.sessions === 1 ? '' : 's') + '</span>' +
+        '<span class="time">' + esc(fmtDur(u.seconds_used)) + '</span>';
+      body.appendChild(row);
+    });
+  }
+  function renderChart(usageWeek, today){
+    var sums = {};
+    usageWeek.forEach(function(u){
+      sums[u.day] = (sums[u.day] || 0) + (u.seconds_used || 0);
+    });
+    var days = [];
+    for(var off = -6; off <= 0; off++){
+      var ds = dayStr(off);
+      var d = new Date(); d.setDate(d.getDate() + off);
+      var label = (off === 0) ? 'Aaj' : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] + ' ' + d.getDate();
+      days.push({ label: label, seconds: sums[ds] || 0, today: off === 0 });
+    }
+    var max = 0;
+    days.forEach(function(x){ if(x.seconds > max) max = x.seconds; });
+    var chart = document.getElementById('chart');
+    chart.innerHTML = '';
+    days.forEach(function(x){
+      var h = max > 0 ? Math.max(6, Math.round(x.seconds / max * 105)) : 6;
+      var col = document.createElement('div'); col.className = 'bar-col';
+      col.innerHTML = '<span class="bar-val">' + esc(fmtChartVal(x.seconds)) + '</span>' +
+        '<div class="bar' + (x.today ? ' today' : '') + '" style="height:' + h + 'px"></div>' +
+        '<span class="bar-day">' + esc(x.label) + '</span>';
+      chart.appendChild(col);
+    });
+  }
+
+  /* ---------- session bootstrap ---------- */
+  if(sb){
+    sb.auth.getSession().then(function(res){
+      setAuthed(res.data && res.data.session ? res.data.session.user : null);
+    });
+    sb.auth.onAuthStateChange(function(event, session){
+      setAuthed(session ? session.user : null);
+    });
+  } else {
+    loginError.textContent = 'Supabase library load nahi ho saki — internet check karke page refresh karo.';
+    loginError.classList.add('show');
+  }
+
+  /* ================================================================
+     ACTIVATION TAB — visual demo (unchanged behaviour)
+     ================================================================ */
+  function checkKey(raw){
+    var v = (raw || '').trim().toUpperCase();
+    if(!v){ return {type:'error', title:'⚠ Key khaali hai', body:'Pehle activation key likho, phir Activate dabao.'}; }
+    if(v === VALID_KEY){ return {type:'success', title:'✓ Activated! Tool unlock ho gaya hai.', body:'Ye device is key se bind ho gayi hai. Ab saare tabs aur functions kaam karenge.'}; }
+    if(v === LIMIT_KEY){ return {type:'error', title:'✕ Device limit reached', body:'Is key ki saari devices pehle se activate hain. Admin dashboard se koi purani device hata kar dobara try karo, ya nayi key lo.'}; }
+    return {type:'error', title:'✕ Invalid key', body:'Ye key system mein nahi mili. Spelling check karo — ya dashboard se sahi key lein.'};
+  }
+
+  /* Launch form */
+  var actMsg = document.getElementById('actMsg');
+  document.getElementById('actForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    var r = checkKey(document.getElementById('actInput').value);
+    actMsg.className = 'msg show ' + (r.type === 'success' ? 'success' : 'error');
+    actMsg.innerHTML = r.title + '<small>' + r.body + '</small>';
+    if(r.type === 'success'){ unlockShell('Dashboard'); }
+  });
+  document.querySelectorAll('[data-fill]').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.getElementById('actInput').value = b.getAttribute('data-fill');
+      actMsg.className = 'msg'; actMsg.innerHTML = '';
+      document.getElementById('actInput').focus();
+    });
+  });
+
+  /* ---------- Locked shell demo ---------- */
+  var unlocked = false, pendingTab = 'Dashboard';
+  var overlay = document.getElementById('overlay'), overlayMsg = document.getElementById('overlayMsg');
+  var shellMain = document.getElementById('shellMain'), lockState = document.getElementById('lockState');
+  var relockBtn = document.getElementById('relockBtn');
+  var tabContent = {
+    'Dashboard':'Yahan accounts ka summary, aaj ki activity aur quick stats aayenge.',
+    'Accounts':'Saare Outlook accounts ki list — status, browser aur last activity ke saath.',
+    'Create Account':'Naya Outlook account banane ka form — single aur bulk dono modes.',
+    'Built-in Browser':'WebView2 (Edge Chromium) par chalne wala built-in browser.',
+    'Emulator':'Android emulator manager — abhi Coming Soon, activation ke baad hi khulega.',
+    'Logs':'Har action ki tafseeli log — creation, errors aur retries.',
+    'Settings':'General, browser, IP mode aur language ki settings.'
+  };
+  function openTab(name){
+    pendingTab = name;
+    document.querySelectorAll('.side-item').forEach(function(it){ it.classList.toggle('active', it.getAttribute('data-tab') === name); });
+    shellMain.innerHTML = '<div class="placeholder-icon">▦</div><h4>' + name + '</h4><p>' + tabContent[name] + '</p>' +
+      '<div class="fake-cards"><div><b>12</b><span>Total accounts (sample)</span></div><div><b>3</b><span>Aaj bane (sample)</span></div><div><b>0</b><span>Errors (sample)</span></div></div>';
+  }
+  function unlockShell(goTab){
+    unlocked = true;
+    lockState.textContent = '🔓 Unlocked — key active hai'; lockState.className = 'lock-state unlocked';
+    document.querySelectorAll('.side-item .lk').forEach(function(s){ s.textContent = ''; });
+    overlay.classList.remove('show'); relockBtn.disabled = false;
+    openTab(goTab || pendingTab);
+  }
+  document.querySelectorAll('.side-item').forEach(function(it){
+    it.addEventListener('click', function(){
+      var name = it.getAttribute('data-tab');
+      if(unlocked){ openTab(name); return; }
+      pendingTab = name;
+      document.getElementById('overlayTabName').textContent = name;
+      overlayMsg.className = 'overlay-msg'; overlayMsg.textContent = '';
+      document.getElementById('overlayInput').value = '';
+      overlay.classList.add('show');
+      setTimeout(function(){ document.getElementById('overlayInput').focus(); }, 60);
+    });
+  });
+  document.getElementById('overlayCancel').addEventListener('click', function(){ overlay.classList.remove('show'); });
+  document.getElementById('overlayActivate').addEventListener('click', function(){
+    var r = checkKey(document.getElementById('overlayInput').value);
+    if(r.type === 'success'){ unlockShell(pendingTab); }
+    else { overlayMsg.className = 'overlay-msg show error'; overlayMsg.textContent = r.title + ' — ' + r.body; }
+  });
+  document.getElementById('overlayInput').addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); document.getElementById('overlayActivate').click(); } });
+  relockBtn.addEventListener('click', function(){
+    unlocked = false;
+    lockState.textContent = '🔒 Locked — key nahi lagi'; lockState.className = 'lock-state locked';
+    document.querySelectorAll('.side-item').forEach(function(it){ it.classList.remove('active'); var lk = it.querySelector('.lk'); if(lk){ lk.textContent = '🔒'; } });
+    shellMain.innerHTML = '<div class="placeholder-icon">🔒</div><h4>Tool locked hai</h4><p>Activation key ke baghair koi page nahi khulta. Left sidebar se koi bhi tab select karo — activation prompt khud aa jayega, bilkul asal app ki tarah.</p>';
+    relockBtn.disabled = true;
+  });
+})();
+</script>
+</body>
+</html>
