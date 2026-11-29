@@ -47,6 +47,13 @@
 #     markup + wrong-name correction + failure reasons) and
 #     test-fill-queue-race.js (real host, FIFO claims + slow starter
 #     + reclaim + expiry + legacy fallback) both pass.
+#  9. v0.18 CI fix (run 46234038280): the claim must NOT trust
+#     File.Move alone — two hosts racing on Windows CI both
+#     returned the same entry (test 1d), cases 2/5b/6 failing as
+#     a cascade. The host claims under an EXCLUSIVE LOCK FILE
+#     (FileMode.CreateNew + FileShare.None — the OS grants it to
+#     exactly one process) and re-reads + verifies the landed
+#     claimed file's claimId before returning it.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - shared single file, no heading, no month-name
 # correction, no failure reason.
@@ -76,6 +83,7 @@ if ($Negative) {
   $engine = $engine.Replace('monthNameToNum(ev)', '0')
   $background = $background.Replace('currentClaimId', 'claimIdX')
   $nativeHost = $nativeHost.Replace('ClaimOldestFill()', 'ReadPendingFillRaw()')
+  $nativeHost = $nativeHost.Replace('TryAcquireClaimLock', 'TryAcquireClaimLockX')
   $bridge = $bridge.Replace('PendingFillQueueDir', 'PendingDir')
   $mw = $mw.Replace('PollDobFailed();', '')
   # v0.18 (Item 2): simulate the pre-0.18 drivers that dropped
@@ -95,6 +103,14 @@ foreach ($marker in 'ClaimOldestFill', 'ReclaimFill', 'DeleteFillForEmail', 'Unc
   if (-not $nativeHost.Contains($marker)) { $errors += "NativeHost: FIFO claim queue missing ($marker)" }
 }
 if (-not $nativeHost.Contains('File.Move(path, dest)')) { $errors += 'NativeHost: claim is not an atomic File.Move (two hosts can claim the same fill)' }
+
+# 9. v0.18 CI fix (run 46234038280): lock-based claim — the move
+# alone duplicated on Windows CI, so the lock decides the winner
+# and the landed file is verified before its JSON is returned.
+foreach ($marker in 'TryAcquireClaimLock', 'FileMode.CreateNew', 'FileShare.None', 'PendingFillLocksDir', 'ClaimLockStaleAfter', 'ReleaseClaimLock') {
+  if (-not $nativeHost.Contains($marker)) { $errors += "NativeHost: lock-based claim missing ($marker) — the move-only claim duplicated on Windows CI" }
+}
+if (-not $nativeHost.Contains('FillClaimId(landed) != claimId')) { $errors += 'NativeHost: claim does not re-read + verify the landed claimed file (a wrong-file return is possible)' }
 if (-not $nativeHost.Contains('case "getFill":')) { $errors += 'NativeHost: getFill case missing' }
 foreach ($marker in 'currentClaimId', "claimId: pending.claimId", 'requestFill', "type: 'dobFailed'") {
   if (-not $background.Contains($marker)) { $errors += "background.js: claim tracking missing ($marker)" }
@@ -193,4 +209,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-autofill OK (per-entry FIFO queue + claim/reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; test-dob-fill.js + test-fill-queue-race.js green).'
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; test-dob-fill.js + test-fill-queue-race.js green).'

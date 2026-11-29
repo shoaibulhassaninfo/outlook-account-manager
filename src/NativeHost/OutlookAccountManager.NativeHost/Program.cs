@@ -23,8 +23,10 @@
 // v0.17 (Task 1): per-entry FIFO fill queue. The old ONE shared
 // pending-fill.json is gone as the live channel: the app enqueues one
 // file per entry under native-host\pending-fills\queue\, and each
-// getFill ATOMICALLY CLAIMS the oldest unclaimed file (File.Move into
-// pending-fills\claimed\) — a browser that starts slower than the old
+// getFill CLAIMS the oldest unclaimed file (exclusive lock file +
+// File.Move into pending-fills\claimed\, landed file re-read and
+// verified — v0.18 CI fix: the move-only claim duplicated on
+// Windows CI) — a browser that starts slower than the old
 // 4s stagger still gets ITS OWN entry's fill instead of the next
 // entry's (or none). A getFill carrying a claimId reclaims that same
 // claimed file (service-worker restart), never a new entry.
@@ -103,8 +105,10 @@ internal static class Program
         Path.Combine(PendingDir, "pending-fill.json");
 
     // v0.17 (Task 1): per-entry FIFO fill queue (see header). One file
-    // per entry; a getFill atomically moves the oldest unclaimed file
-    // from queue\ to claimed\.
+    // per entry; a getFill claims the oldest unclaimed file from
+    // queue\ to claimed\ — under an EXCLUSIVE LOCK FILE (v0.18 CI
+    // fix: File.Move alone duplicated on Windows CI), then verifies
+    // the landed file's claimId before returning it.
     private static string PendingFillsDir =>
         Path.Combine(PendingDir, "pending-fills");
 
@@ -113,6 +117,16 @@ internal static class Program
 
     private static string PendingFillClaimedDir =>
         Path.Combine(PendingFillsDir, "claimed");
+
+    // v0.18 CI fix (run 46234038280): per-entry claim locks. A lock
+    // file is created with FileMode.CreateNew + FileShare.None — the
+    // OS grants it to exactly one process, so two hosts racing on
+    // the same entry can never both win it. A lock older than 60s
+    // is a dead owner's leftover and may be stolen once.
+    private static string PendingFillLocksDir =>
+        Path.Combine(PendingFillsDir, "locks");
+
+    private static readonly TimeSpan ClaimLockStaleAfter = TimeSpan.FromSeconds(60);
 
     // Unclaimed fills older than this are abandoned-batch leftovers —
     // never hand one to a later unrelated signup.
@@ -678,10 +692,80 @@ internal static class Program
         return outList;
     }
 
-    // Atomically claims the oldest unclaimed fill: File.Move into
-    // claimed\ is the claim — two host processes racing on the same
-    // file: exactly one Move succeeds, the loser tries the next file.
-    // Returns the fill JSON, or null when the queue is empty.
+    // The claim primitive (v0.18 CI fix, run 46234038280): an
+    // exclusive lock file per entry. FileMode.CreateNew throws when
+    // the file already exists — the OS decides the single winner,
+    // so the claim never trusts File.Move's failure behaviour alone
+    // (on Windows CI two racing hosts both returned the SAME entry
+    // under the move-only claim; Linux never reproduces it, 30/30
+    // clean). The returned stream is held open while the claim runs
+    // (FileShare.None); dispose + delete to release.
+    private static string ClaimLockPath(string claimId) =>
+        Path.Combine(PendingFillLocksDir, "claim-" + claimId + ".lock");
+
+    private static FileStream? TryAcquireClaimLock(string claimId)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                Directory.CreateDirectory(PendingFillLocksDir);
+                var fs = new FileStream(ClaimLockPath(claimId), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                try
+                {
+                    byte[] stamp = Encoding.UTF8.GetBytes(Environment.ProcessId + "|" + DateTime.UtcNow.ToString("o"));
+                    fs.Write(stamp, 0, stamp.Length);
+                    fs.Flush();
+                }
+                catch { /* the stamp is best effort; the lock is the file */ }
+                return fs;
+            }
+            catch (IOException)
+            {
+                // Locked by another host — unless it is a dead owner's
+                // leftover (older than 60s), in which case steal it once.
+                if (attempt == 0 && TryDeleteStaleClaimLock(claimId)) continue;
+                return null;
+            }
+            catch { return null; }
+        }
+        return null;
+    }
+
+    private static bool TryDeleteStaleClaimLock(string claimId)
+    {
+        try
+        {
+            string lockPath = ClaimLockPath(claimId);
+            string stamp = File.ReadAllText(lockPath);
+            string[] parts = stamp.Split('|');
+            if (parts.Length == 2
+                && DateTime.TryParse(parts[1], null, System.Globalization.DateTimeStyles.RoundtripKind, out var at)
+                && DateTime.UtcNow - at > ClaimLockStaleAfter)
+            {
+                // A live holder keeps the file open with
+                // FileShare.None, so this delete fails while the lock
+                // is live — only a dead owner's lock can be stolen.
+                File.Delete(lockPath);
+                return true;
+            }
+        }
+        catch { /* live lock or unreadable stamp = still locked */ }
+        return false;
+    }
+
+    private static void ReleaseClaimLock(string claimId, FileStream lockStream)
+    {
+        try { lockStream.Dispose(); } catch { }
+        try { File.Delete(ClaimLockPath(claimId)); } catch { /* a stale-cleaner may have taken it */ }
+    }
+
+    // Atomically claims the oldest unclaimed fill: the EXCLUSIVE
+    // LOCK decides the single winner, File.Move runs under the lock,
+    // and the landed claimed file is RE-READ and verified (its
+    // claimId must match) before its JSON is returned — a wrong-file
+    // return is impossible even if the move misbehaves. Returns the
+    // fill JSON, or null when the queue is empty.
     private static string? ClaimOldestFill()
     {
         try
@@ -689,20 +773,21 @@ internal static class Program
             PruneExpiredFills();
             foreach (var (path, json, _) in ListQueueFills())
             {
+                string claimId = FillClaimId(json);
+                if (string.IsNullOrEmpty(claimId)) continue;
+                using var claimLock = TryAcquireClaimLock(claimId);
+                if (claimLock is null) continue; // another host owns this entry — try the next
                 try
                 {
                     Directory.CreateDirectory(PendingFillClaimedDir);
                     string dest = Path.Combine(PendingFillClaimedDir, Path.GetFileName(path));
                     File.Move(path, dest);
-                    return json;
-                }
-                catch (IOException)
-                {
-                    // Another host process claimed this file first —
-                    // try the next oldest.
-                    continue;
+                    string landed = File.ReadAllText(dest);
+                    if (FillClaimId(landed) != claimId) continue;
+                    return landed;
                 }
                 catch { continue; }
+                finally { ReleaseClaimLock(claimId, claimLock); }
             }
         }
         catch { /* no queue = no fill */ }
@@ -732,12 +817,32 @@ internal static class Program
                             // Still sitting in queue\ (claimed between
                             // the Move and this read is impossible —
                             // a queue hit means it was never moved):
-                            // move it to claimed\ now.
+                            // move it to claimed\ now, under the same
+                            // exclusive lock a fresh claim uses. If
+                            // another host is claiming this very entry
+                            // right now, wait briefly, then give up
+                            // (null) rather than hand one entry to
+                            // two browsers.
                             if (string.Equals(dir, PendingFillQueueDir, StringComparison.OrdinalIgnoreCase))
                             {
-                                Directory.CreateDirectory(PendingFillClaimedDir);
-                                string dest = Path.Combine(PendingFillClaimedDir, Path.GetFileName(path));
-                                try { File.Move(path, dest); } catch (IOException) { /* raced: already claimed */ }
+                                FileStream? claimLock = null;
+                                for (int i = 0; i < 5 && claimLock is null; i++)
+                                {
+                                    claimLock = TryAcquireClaimLock(claimId);
+                                    if (claimLock is null) Thread.Sleep(100);
+                                }
+                                if (claimLock is null) return null;
+                                try
+                                {
+                                    Directory.CreateDirectory(PendingFillClaimedDir);
+                                    string dest = Path.Combine(PendingFillClaimedDir, Path.GetFileName(path));
+                                    try { File.Move(path, dest); } catch (IOException) { /* raced: already claimed */ return null; }
+                                    string landed = File.ReadAllText(dest);
+                                    if (FillClaimId(landed) != claimId) return null;
+                                    return landed;
+                                }
+                                catch { return null; }
+                                finally { ReleaseClaimLock(claimId, claimLock); }
                             }
                             return json;
                         }
