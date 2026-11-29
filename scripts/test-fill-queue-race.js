@@ -46,7 +46,13 @@ function check(name, cond, extra) {
 
 // ---------- isolated LocalApplicationData ----------
 // .NET on Linux: %LocalApplicationData% = $HOME/.local/share.
-// On Windows it is %LOCALAPPDATA%. Point both at the temp dir.
+// On Windows it is %LOCALAPPDATA% — BUT the shell known-folder API
+// ignores a LOCALAPPDATA env var set on the child process, so the
+// test CANNOT redirect a Windows host that way (v0.17 CI red: every
+// getFill returned null, marker landed in the real profile). The host
+// honours OAM_HOST_DATADIR on both platforms instead (Program.cs) —
+// that is the redirect this test relies on; HOME/XDG/LOCALAPPDATA
+// below are belt-and-braces for the Linux path only.
 var TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'oam-queue-race-'));
 var LOCAL_APP_DATA = path.join(TMP, 'localappdata');
 fs.mkdirSync(LOCAL_APP_DATA, { recursive: true });
@@ -103,7 +109,12 @@ function HostSession() {
     // .NET on Linux: LocalApplicationData = $XDG_DATA_HOME when set,
     // else $HOME/.local/share — point it straight at the temp tree
     // so the host reads the SAME dir this test writes the queue in.
-    XDG_DATA_HOME: LOCAL_APP_DATA
+    XDG_DATA_HOME: LOCAL_APP_DATA,
+    // v0.17 fix (Windows CI): on Windows the shell known-folder API
+    // IGNORES the LOCALAPPDATA env var, so XDG/LOCALAPPDATA alone
+    // cannot redirect the host there — OAM_HOST_DATADIR is the one
+    // override the host honours on BOTH platforms (see Program.cs).
+    OAM_HOST_DATADIR: LOCAL_APP_DATA
   });
   var proc = child_process.spawn(DOTNET, [DLL], { env: env, stdio: ['pipe', 'pipe', 'pipe'] });
   var buf = Buffer.alloc(0);
@@ -211,8 +222,9 @@ async function main() {
     && claimOfFile(CLAIMED_DIR, 'bob02@outlook.com').length === 1
     && claimOfFile(CLAIMED_DIR, 'carol03@outlook.com').length === 1,
     { claimed: listDir(CLAIMED_DIR) });
-  var completed = JSON.parse(fs.readFileSync(path.join(PENDING_DIR, 'completed-creation.json'), 'utf8'));
-  check('5c fillDone still writes the completed-creation marker', completed.originalEmail === 'alice01@outlook.com', completed);
+  var completedPath = path.join(PENDING_DIR, 'completed-creation.json');
+  var completed = fs.existsSync(completedPath) ? JSON.parse(fs.readFileSync(completedPath, 'utf8')) : null;
+  check('5c fillDone still writes the completed-creation marker', completed && completed.originalEmail === 'alice01@outlook.com', completed);
 
   // Case 6: expired unclaimed fill is pruned, never handed out.
   var claimOld = crypto.randomBytes(16).toString('hex');

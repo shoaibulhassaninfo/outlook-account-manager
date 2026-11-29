@@ -70,8 +70,19 @@ internal static class Program
     // (and NativeHostBridge.FirefoxGeckoId in the main app).
     private const string FirefoxGeckoId = "outlook-am@shoaibazeez.com";
 
+    // Test seam (v0.17 fix — Windows CI): the queue-race test runs the
+    // host with an isolated data dir. .NET on Linux resolves
+    // LocalApplicationData from $XDG_DATA_HOME / $HOME, so the test
+    // could redirect it with env vars — but on Windows the shell
+    // known-folder API IGNORES the LOCALAPPDATA env var and always
+    // returns the real user profile, so the test host read an empty
+    // real dir (every getFill null, marker written elsewhere) and CI
+    // went red while Linux stayed green. When OAM_HOST_DATADIR is
+    // set, it wins on BOTH platforms. Production never sets it.
     private static string LocalAppData =>
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Environment.GetEnvironmentVariable("OAM_HOST_DATADIR") is string d && !string.IsNullOrWhiteSpace(d)
+            ? d
+            : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     private static string HostDir =>
         Path.Combine(LocalAppData, "OutlookAccountManager", "NativeHost");

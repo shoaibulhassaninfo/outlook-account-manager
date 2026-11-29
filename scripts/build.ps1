@@ -30,10 +30,16 @@ foreach ($g in @(
   'check-external-tiling.ps1', 'check-builtin-blocking.ps1',
   'check-polish.ps1'
 )) { Invoke-Gate $g }
-dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
+dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -p:EnableWindowsTargeting=true -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'
 if (-not (Test-Path $exe)) { throw "Build failed: exe not found at $exe" }
 $info = (Get-Item $exe).VersionInfo
+if ([string]::IsNullOrEmpty($info.FileVersion)) {
+    # Linux cross-build: the apphost exe carries no readable version
+    # info here — fall back to the published DLL (same ProductVersion).
+    $dll = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.dll'
+    $info = (Get-Item $dll).VersionInfo
+}
 if ([string]::IsNullOrEmpty($info.FileVersion)) { throw "Build failed: exe has no version info" }
 Write-Host "Build OK: $exe ($($info.FileVersion))"
 Get-FileHash $exe -Algorithm SHA256 | Format-List
