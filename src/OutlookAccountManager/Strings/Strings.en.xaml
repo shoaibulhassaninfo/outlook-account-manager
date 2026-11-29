@@ -759,4 +759,12 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Lic_CloseNote">Without a key the app cannot be used.</system:String>
   <system:String x:Key="Lic_ShowKey">Show key</system:String>
   <system:String x:Key="Lic_HideKey">Hide key</system:String>
+  <system:String x:Key="Lic_TestConnection">Test connection</system:String>
+  <system:String x:Key="Lic_Testing">Testing connection…</system:String>
+  <system:String x:Key="Lic_ConnOk">OK — server reached</system:String>
+  <system:String x:Key="Lic_RouteConfigured">Configured route</system:String>
+  <system:String x:Key="Lic_RouteSystem">System proxy</system:String>
+  <system:String x:Key="Lic_RouteDirect">Direct (no proxy)</system:String>
+  <system:String x:Key="Lic_Detail">Detail:</system:String>
+  <system:String x:Key="Lic_FirewallHint">All routes failed. If the server opens in your browser, Windows Firewall or antivirus may be blocking this app — allow 'Outlook AM' through Windows Firewall and try again.</system:String>
 </ResourceDictionary>

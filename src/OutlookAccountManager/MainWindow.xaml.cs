@@ -249,9 +249,19 @@ public partial class MainWindow : Window
         // v0.21 (Item 4): the REAL failure reason in the log too
         // (same text the activation window shows) — "not_activated"
         // is a first run, not a failure, so it is not logged.
+        // v0.22: + the sanitized detail and, when every route failed,
+        // the firewall hint (browser reaches Supabase but no app
+        // route does = Firewall/antivirus likely blocking the app).
         if (check.Reason != "not_activated")
         {
-            try { _logs.Log("License", "License check failed (" + check.Reason + "): " + L.T(LicenseService.ReasonI18nKey(check.Reason), 0, 0)); } catch { }
+            try
+            {
+                var logText = "License check failed (" + check.Reason + "): " + L.T(LicenseService.ReasonI18nKey(check.Reason), 0, 0);
+                if (!string.IsNullOrEmpty(check.Detail)) logText += " — " + check.Detail;
+                if (_license.LastAllRoutesFailed) logText += " — " + L.T("Lic_FirewallHint");
+                _logs.Log("License", logText);
+            }
+            catch { }
         }
         var dlg = new Views.ActivationWindow(_license, check.Reason);
         dlg.Owner = this;

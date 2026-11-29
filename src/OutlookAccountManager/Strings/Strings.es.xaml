@@ -759,4 +759,12 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Lic_CloseNote">Sin clave no se puede usar la aplicación.</system:String>
   <system:String x:Key="Lic_ShowKey">Mostrar clave</system:String>
   <system:String x:Key="Lic_HideKey">Ocultar clave</system:String>
+  <system:String x:Key="Lic_TestConnection">Probar conexión</system:String>
+  <system:String x:Key="Lic_Testing">Probando conexión…</system:String>
+  <system:String x:Key="Lic_ConnOk">OK — servidor alcanzado</system:String>
+  <system:String x:Key="Lic_RouteConfigured">Ruta configurada</system:String>
+  <system:String x:Key="Lic_RouteSystem">Proxy del sistema</system:String>
+  <system:String x:Key="Lic_RouteDirect">Directa (sin proxy)</system:String>
+  <system:String x:Key="Lic_Detail">Detalle:</system:String>
+  <system:String x:Key="Lic_FirewallHint">Las tres rutas fallaron. Si el servidor abre en el navegador, el Firewall de Windows o el antivirus podrían estar bloqueando esta aplicación: permita 'Outlook AM' en el Firewall de Windows e inténtelo de nuevo.</system:String>
 </ResourceDictionary>

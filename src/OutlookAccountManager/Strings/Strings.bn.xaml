@@ -759,4 +759,12 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Lic_CloseNote">কী ছাড়া অ্যাপটি ব্যবহার করা যাবে না।</system:String>
   <system:String x:Key="Lic_ShowKey">কী দেখান</system:String>
   <system:String x:Key="Lic_HideKey">কী লুকান</system:String>
+  <system:String x:Key="Lic_TestConnection">সংযোগ পরীক্ষা করুন</system:String>
+  <system:String x:Key="Lic_Testing">সংযোগ পরীক্ষা করা হচ্ছে…</system:String>
+  <system:String x:Key="Lic_ConnOk">ঠিক আছে — সার্ভার পাওয়া গেছে</system:String>
+  <system:String x:Key="Lic_RouteConfigured">কনফিগার করা রুট</system:String>
+  <system:String x:Key="Lic_RouteSystem">সিস্টেম প্রক্সি</system:String>
+  <system:String x:Key="Lic_RouteDirect">সরাসরি (প্রক্সি ছাড়া)</system:String>
+  <system:String x:Key="Lic_Detail">বিস্তারিত:</system:String>
+  <system:String x:Key="Lic_FirewallHint">তিনটি রুটই ব্যর্থ হয়েছে। ব্রাউজারে সার্ভার খুললে, Windows Firewall বা অ্যান্টিভাইরাস এই অ্যাপটিকে আটকে থাকতে পারে — Windows Firewall-এ 'Outlook AM'-কে Allow করুন এবং আবার চেষ্টা করুন।</system:String>
 </ResourceDictionary>

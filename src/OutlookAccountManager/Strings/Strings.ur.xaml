@@ -759,4 +759,12 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Lic_CloseNote">Bina key ke app use nahi ho sakta.</system:String>
   <system:String x:Key="Lic_ShowKey">Key dikhao</system:String>
   <system:String x:Key="Lic_HideKey">Key chhupao</system:String>
+  <system:String x:Key="Lic_TestConnection">Connection test karo</system:String>
+  <system:String x:Key="Lic_Testing">Connection test ho raha hai…</system:String>
+  <system:String x:Key="Lic_ConnOk">OK — server mil gaya</system:String>
+  <system:String x:Key="Lic_RouteConfigured">Configured route</system:String>
+  <system:String x:Key="Lic_RouteSystem">System proxy</system:String>
+  <system:String x:Key="Lic_RouteDirect">Direct (bina proxy)</system:String>
+  <system:String x:Key="Lic_Detail">Detail:</system:String>
+  <system:String x:Key="Lic_FirewallHint">Teeno raste fail ho gaye. Agar server browser mein khulta hai to Windows Firewall ya antivirus ne is app ko roka ho sakta hai — Windows Firewall mein 'Outlook AM' ko Allow karein aur dobara try karein.</system:String>
 </ResourceDictionary>

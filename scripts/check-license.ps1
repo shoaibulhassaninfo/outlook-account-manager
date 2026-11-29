@@ -34,9 +34,9 @@
 #     is exactly 7 days (TimeSpan.FromDays(7) + IsCacheFresh).
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
-#  8. i18n: all 24 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (729 each for v0.21 — 722 + 7 new
-#     failure-reason keys for Item 4 below).
+#  8. i18n: all 32 Lic_* keys exist in all 4 languages; key counts
+#     equal across en/ur/bn/es (737 each for v0.22 — 729 + 8 new
+#     keys: connection test + routes + detail + firewall hint).
 #  9. tests/LicenseTest runs green (dotnet run --project).
 # 10. Activation key field is VISIBLE by default (v0.21 — Shoaib's 0.20
 #     live test: the pasted key showed only as a thin dashed line, he
@@ -44,7 +44,12 @@
 #     GeoEye / GeoEyeSlash Paths — never a font glyph) swaps a visible
 #     TextBox (KeyBox, default) with a masked PasswordBox (KeyPassBox,
 #     collapsed by default); code-behind reads via GetKey() and
-#     toggles via ToggleKeyVisibility().
+#     toggles via ToggleKeyVisibility(). v0.22: BOTH boxes pin
+#     explicit brushes (Foreground #0B2A5B, Segoe UI, SelectionBrush
+#     #0F6CBD, SelectionTextBrush White, CaretBrush #0B2A5B) — the
+#     global TextBox style sets no selection brushes, so a selected
+#     key rendered dark-on-blue on his machine — and NO SelectAll
+#     anywhere (paste leaves the caret at the end, no selection).
 # 11. Proxy-aware client + real failure reasons (v0.21, Item 4 —
 #     Shoaib's live test: internet connected, yet activation said
 #     "No internet" — the old client used UseProxy = false while his
@@ -57,13 +62,30 @@
 #     network interface is up; one retry on transient failures;
 #     30 s per attempt. The activation window AND the MainWindow
 #     license log show the same reason text (ReasonI18nKey).
+#     v0.22: 'UseProxy = false' lives EXACTLY ONCE — the direct
+#     fallback route inside BuildRouteList.
+# 12. Multi-route fallback + sanitized detail + connection test
+#     (v0.22 — his 0.21 live test STILL failed with "Network
+#     error": VPN on failed AND VPN off on local IP failed too, so
+#     it is the app's request path, not the VPN — or Firewall /
+#     antivirus blocking the app while the browser is allowed).
+#     The client tries configured -> system proxy -> direct, first
+#     success wins; the Free configured route gets ONE attempt only
+#     (a dead free proxy must not hold the chain up); every failure
+#     surfaces its sanitized detail (route + exception text, proxy
+#     credentials stripped); the activation window has a "Test
+#     connection" button showing the CURRENT IP Mode + one line per
+#     route tried; when all routes fail, the firewall hint shows
+#     (allow 'Outlook AM' in Windows Firewall — hint only, the app
+#     never touches the firewall).
 #
 # Negative test: run with -Negative. It mutates in-memory copies (the
 # AnonKey line removed, a service_role string injected, the English
 # Lic_Title key removed, the activation eye toggle renamed, UseProxy
-# flipped to false) and expects the gate to catch every one (5
-# errors). If the mutated copy passes, the gate is blind and the
-# negative test itself FAILS (exit 1).
+# flipped to false, a SelectAll call injected into the activation
+# code-behind, the fallback route builder renamed) and expects the
+# gate to catch every one (7 errors). If the mutated copy passes,
+# the gate is blind and the negative test itself FAILS (exit 1).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -77,7 +99,9 @@ $licKeys = @('Lic_Title', 'Lic_Prompt', 'Lic_Activate', 'Lic_Invalid',
   'Lic_StatusInactive', 'Lic_ChangeKey', 'Lic_CloseNote',
   'Lic_ShowKey', 'Lic_HideKey',
   'Lic_Timeout', 'Lic_Dns', 'Lic_ProxyAuth', 'Lic_Tls', 'Lic_Server',
-  'Lic_ConnectFailed', 'Lic_Network')
+  'Lic_ConnectFailed', 'Lic_Network',
+  'Lic_TestConnection', 'Lic_Testing', 'Lic_ConnOk', 'Lic_RouteConfigured',
+  'Lic_RouteSystem', 'Lic_RouteDirect', 'Lic_Detail', 'Lic_FirewallHint')
 
 function Test-License([string]$svc, [string]$cred, [string]$models,
   [string]$xaml, [string]$cs, [string]$actXaml, [string]$actCs,
@@ -165,7 +189,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 729) { $errors += "i18n en count is $($counts['en']), expected 729 (703 + 24 Lic_* keys + 2 Bw_Setup* keys)" }
+  if ($counts['en'] -ne 737) { $errors += "i18n en count is $($counts['en']), expected 737 (703 + 32 Lic_* keys + 2 Bw_Setup* keys)" }
 
   # 10. Activation key field: visible by default + eye toggle (v0.21).
   if ($actXaml -notmatch 'x:Name="KeyEyeBtn"') { $errors += "ActivationWindow.xaml : KeyEyeBtn (eye toggle) missing" }
@@ -181,11 +205,36 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($actCs -notmatch 'ToggleKeyVisibility\(\)') { $errors += "ActivationWindow.xaml.cs : ToggleKeyVisibility missing" }
   if ($actCs -notmatch 'var key = GetKey\(\)') { $errors += "ActivationWindow.xaml.cs : ActivateAsync must read the key via GetKey() (visible box or masked box)" }
 
+  # v0.22: explicit brushes on BOTH boxes — the global TextBox style
+  # sets NO SelectionBrush / SelectionTextBrush, so a selected key
+  # fell back to the system highlight and rendered dark-on-blue on
+  # his machine (0.21 live test: "thodi-thodi black nazar aa rahi
+  # hai"). Selected text is now white-on-blue, text + caret dark
+  # navy, always. And NO auto-SelectAll anywhere: paste leaves the
+  # caret at the end with no selection (Ctrl+A still works natively).
+  foreach ($box in 'KeyBox', 'KeyPassBox') {
+    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*Foreground=`"#0B2A5B`"") { $errors += "ActivationWindow.xaml : $box must pin Foreground #0B2A5B (readable text, no inherited default)" }
+    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*FontFamily=`"Segoe UI`"") { $errors += "ActivationWindow.xaml : $box must pin FontFamily Segoe UI" }
+    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*SelectionBrush=`"#0F6CBD`"") { $errors += "ActivationWindow.xaml : $box must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
+    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*SelectionTextBrush=`"White`"") { $errors += "ActivationWindow.xaml : $box must pin SelectionTextBrush White" }
+    if ($actXaml -notmatch "x:Name=`"$box`"[^>]*CaretBrush=`"#0B2A5B`"") { $errors += "ActivationWindow.xaml : $box must pin CaretBrush #0B2A5B" }
+  }
+  if ($actCs -match 'SelectAll') { $errors += "ActivationWindow.xaml.cs : SelectAll must never appear — paste leaves the caret at the end with NO selection" }
+
   # 11. Proxy-aware client + real failure reasons (v0.21, Item 4).
-  # The old `UseProxy = false` static client is gone: it bypassed
-  # the user's proxy and every failure looked like "No internet".
-  if ($svc -match 'UseProxy = false') {
-    $errors += "LicenseService.cs : 'UseProxy = false' must never appear — the license client must follow the app proxy setting (system proxy by default)"
+  # v0.22: 'UseProxy = false' exists EXACTLY ONCE — the direct
+  # fallback route inside BuildRouteList. The old static client
+  # (direct always, proxy bypassed) is gone for good; a second
+  # occurrence means some path bypasses the proxy again.
+  if ($svc -match 'private static readonly HttpClient') {
+    $errors += "LicenseService.cs : a static HttpClient must never appear — the handler depends on the live IP Mode (per-attempt fresh client)"
+  }
+  $directFalse = ([regex]::Matches($svc, 'UseProxy = false')).Count
+  if ($directFalse -ne 1) {
+    $errors += "LicenseService.cs : 'UseProxy = false' must appear exactly once (the direct fallback route) — found $directFalse"
+  }
+  if ($svc -notmatch 'BuildRouteList[\s\S]{0,2000}?UseProxy = false') {
+    $errors += "LicenseService.cs : 'UseProxy = false' must sit inside BuildRouteList (the direct fallback route only)"
   }
   if ($svc -notmatch 'RequestTimeout = TimeSpan\.FromSeconds\(30\)') {
     $errors += "LicenseService.cs : RequestTimeout must be 30 s per attempt (15 s was too short on a slow network)"
@@ -232,8 +281,8 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($svc -notmatch 'IsTransientReason') {
     $errors += "LicenseService.cs : IsTransientReason missing (retry set)"
   }
-  if ($svc -notmatch 'attempt <= 2' -or $svc -notmatch 'Task\.Delay\(1000\)') {
-    $errors += "LicenseService.cs : CallRpcAsync must retry once on transient failures (attempt <= 2, 1 s pause)"
+  if ($svc -notmatch 'maxAttempts' -or $svc -notmatch 'Task\.Delay\(1000\)') {
+    $errors += "LicenseService.cs : TryRoutesAsync must retry once on transient failures (maxAttempts, 1 s pause)"
   }
   if ($svc -notmatch 'ReasonI18nKey') {
     $errors += "LicenseService.cs : ReasonI18nKey missing (one reason -> i18n key map for the window + the log)"
@@ -247,6 +296,32 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($cs -notmatch '_license\.SettingsProvider = \(\) => _settings\.Current;') {
     $errors += "MainWindow.xaml.cs : must wire _license.SettingsProvider to the live settings (or the client never sees the IP Mode)"
   }
+
+  # 12. Multi-route fallback + sanitized detail + connection test
+  # (v0.22 — his 0.21 live test STILL failed with "Network error":
+  # one route is not enough when VPN / proxy / local IP all behave
+  # differently, and the real exception was still hidden. His
+  # evidence: VPN on failed, VPN off on local IP ALSO failed — so
+  # it is not the VPN, it is the app's request path (or Firewall /
+  # antivirus blocking the app while the browser is allowed).
+  if ($svc -notmatch 'BuildRouteHandlersAsync') { $errors += "LicenseService.cs : BuildRouteHandlersAsync missing (configured + system + direct routes)" }
+  if ($svc -notmatch 'internal static List<RouteHandler> BuildRouteList') { $errors += "LicenseService.cs : BuildRouteList missing (pure route list, unit-tested)" }
+  if ($svc -notmatch 'internal async Task<string> TryRoutesAsync') { $errors += "LicenseService.cs : TryRoutesAsync missing (fallback loop, unit-tested)" }
+  if ($svc -notmatch 'LastAllRoutesFailed') { $errors += "LicenseService.cs : LastAllRoutesFailed missing (all-routes-failed flag for the firewall hint)" }
+  if ($svc -notmatch 'LastFailureDetail') { $errors += "LicenseService.cs : LastFailureDetail missing (sanitized detail for the window + log)" }
+  if ($svc -notmatch 'internal static string SanitizeDetail') { $errors += "LicenseService.cs : SanitizeDetail missing (proxy credentials must never reach the UI or logs)" }
+  if ($svc -notmatch 'public async Task<List<RouteTestResult>> TestConnectionAsync') { $errors += "LicenseService.cs : TestConnectionAsync missing (per-route connection test)" }
+  if ($svc -notmatch 'ConnectionTestTimeout = TimeSpan\.FromSeconds\(10\)') { $errors += "LicenseService.cs : ConnectionTestTimeout must be 10 s per route" }
+  if ($svc -notmatch 'RouteI18nKey') { $errors += "LicenseService.cs : RouteI18nKey missing (route -> i18n key map)" }
+  if ($svc -notmatch 'IpModeI18nKey') { $errors += "LicenseService.cs : IpModeI18nKey missing (IP Mode -> label key map for the test header)" }
+  if ($svc -notmatch 'maxAttempts') { $errors += "LicenseService.cs : the Free configured route must get ONE attempt only (a dead free proxy must not hold the chain up)" }
+  if ($actXaml -notmatch 'x:Name="TestConnBtn"') { $errors += "ActivationWindow.xaml : TestConnBtn (connection test) missing" }
+  if ($actXaml -notmatch 'x:Name="DetailText"') { $errors += "ActivationWindow.xaml : DetailText missing (sanitized failure detail)" }
+  if ($actCs -notmatch 'TestConnBtn_Click') { $errors += "ActivationWindow.xaml.cs : TestConnBtn_Click missing" }
+  if ($actCs -notmatch 'result\.Detail') { $errors += "ActivationWindow.xaml.cs : ActivateAsync must show result.Detail (the real failure text)" }
+  if ($actCs -notmatch 'Lic_FirewallHint') { $errors += "ActivationWindow.xaml.cs : the firewall hint (Lic_FirewallHint) must show when all routes fail" }
+  if ($actCs -notmatch 'IpModeI18nKey') { $errors += "ActivationWindow.xaml.cs : connection test must show the CURRENT IP Mode (IpModeI18nKey)" }
+  if ($cs -notmatch 'LastAllRoutesFailed') { $errors += "MainWindow.xaml.cs : the license log must note LastAllRoutesFailed (firewall hint in the log too)" }
 
   return $errors
 }
@@ -280,19 +355,26 @@ if ($Negative) {
   $negDicts['en'] = $dicts['en'] -replace '  <system:String x:Key="Lic_Title">[^<]*</system:String>\r?\n', ''
   $negActXaml = $actXaml -replace 'x:Name="KeyEyeBtn"', 'x:Name="KeyEyeBtnX"'
   $negSvc = $negSvc -replace 'UseProxy = true', 'UseProxy = false'
-  $negErrors = Test-License $negSvc $cred $models $xaml $cs $negActXaml $actCs $negAll $negDicts
+  # v0.22: a real SelectAll call injected into the activation
+  # code-behind (the Loaded focus line) + the fallback route builder
+  # renamed so the multi-route pin has nothing to hold on to.
+  $negActCs = $actCs -replace 'KeyBox\.Focus\(\);', 'KeyBox.Focus(); KeyBox.SelectAll();'
+  $negSvc = $negSvc -replace 'BuildRouteHandlersAsync', 'BuildRouteHandlerAsync'
+  $negErrors = Test-License $negSvc $cred $models $xaml $cs $negActXaml $negActCs $negAll $negDicts
   $caught = 0
   if ($negErrors -match 'AnonKey must be the publishable') { $caught++ }
   if ($negErrors -match "service_role") { $caught++ }
   if ($negErrors -match "key 'Lic_Title' missing") { $caught++ }
   if ($negErrors -match "KeyEyeBtn \(eye toggle\) missing") { $caught++ }
   if ($negErrors -match "UseProxy = false") { $caught++ }
-  if ($caught -ne 5) {
-    Write-Host "check-license NEGATIVE FAILED: only $caught/5 mutations caught"
+  if ($negErrors -match "SelectAll") { $caught++ }
+  if ($negErrors -match "BuildRouteHandlersAsync") { $caught++ }
+  if ($caught -ne 7) {
+    Write-Host "check-license NEGATIVE FAILED: only $caught/7 mutations caught"
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 5 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, KeyEyeBtn removal, UseProxy flipped to false)"
+  Write-Host "check-license NEGATIVE OK: all 7 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, KeyEyeBtn removal, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename)"
   exit 0
 }
 
@@ -308,4 +390,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 729x4 + LicenseTest green + key visible by default with eye toggle + proxy-aware client with real failure reasons + one retry + 30 s timeout)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 737x4 + LicenseTest green + key visible by default with eye toggle + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint)"

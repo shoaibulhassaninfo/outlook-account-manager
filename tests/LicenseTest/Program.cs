@@ -18,6 +18,16 @@
 //      connect_failed / tls / network — "offline" ONLY when no
 //      interface is up), IsTransientReason (retry set), 30 s
 //      timeout, ReasonI18nKey (every reason -> its Lic_* key).
+//   9. (v0.22) Multi-route fallback + sanitized detail + connection
+//      test: BuildRouteList order + dedupe (System -> configured +
+//      direct; Custom/Free -> configured + system + direct; direct
+//      never proxied), TryRoutesAsync driven by fake attempt funcs
+//      (route 2 wins after route 1 fails; all fail -> last exception
+//      + LastAllRoutesFailed + credential-free detail; Free
+//      configured route gets ONE attempt only; transient retries
+//      once elsewhere), SanitizeDetail (userinfo stripped, newlines
+//      flattened, capped), RouteI18nKey / IpModeI18nKey, 10 s
+//      connection-test timeout.
 // Runs on plain .NET 8 (no WPF): links the REAL service files.
 // Exit 0 only if every case passes.
 using System.Net;
@@ -204,6 +214,97 @@ internal static class Program
         var hasNet = false;
         try { hasNet = LicenseService.HasNetworkInterface(); } catch { }
         Check(true, "HasNetworkInterface() runs without throwing (this machine: " + (hasNet ? "up" : "down") + ")");
+
+        // --- 9. Multi-route fallback + sanitized detail + connection test (v0.22) ---
+        Check(LicenseService.SanitizeDetail("http://alice:s3cret@127.0.0.1:8080/x") == "http://127.0.0.1:8080/x",
+            "SanitizeDetail: proxy userinfo stripped from a message");
+        Check(LicenseService.SanitizeDetail("line1\r\nline2") == "line1 line2",
+            "SanitizeDetail: line breaks flattened to spaces");
+        Check(LicenseService.SanitizeDetail("") == "" && LicenseService.SanitizeDetail(null) == "",
+            "SanitizeDetail: empty/null -> empty");
+        Check(LicenseService.SanitizeDetail(new string('x', 400)).Length <= 301,
+            "SanitizeDetail: long message capped (300 chars + ellipsis)");
+
+        var rlSys = LicenseService.BuildRouteList("System", LicenseService.BuildHandler(null, null, null));
+        Check(rlSys.Count == 2 && rlSys[0].Key == "configured" && rlSys[1].Key == "direct",
+            "BuildRouteList: System mode -> configured + direct (no duplicate system route)");
+        var rlCustom = LicenseService.BuildRouteList("Custom", LicenseService.BuildHandler("http://127.0.0.1:8080", null, null));
+        Check(rlCustom.Count == 3 && rlCustom[0].Key == "configured" && rlCustom[1].Key == "system" && rlCustom[2].Key == "direct",
+            "BuildRouteList: Custom mode -> configured + system + direct, in order");
+        Check(!rlCustom[2].Handler.UseProxy,
+            "BuildRouteList: direct route never uses a proxy");
+        Check(rlCustom[1].Handler.UseProxy && rlCustom[1].Handler.Proxy == null,
+            "BuildRouteList: system route is the default handler (system proxy)");
+        Check(rlCustom[0].Mode == "Custom" && rlSys[0].Mode == "System",
+            "BuildRouteList: configured route carries its IP Mode");
+
+        var svc = new LicenseService();
+        var calls = 0;
+        var res = svc.TryRoutesAsync(rlCustom, h =>
+        {
+            calls++;
+            return calls == 1
+                ? Task.FromException<string>(new HttpRequestException("x", null, HttpStatusCode.ProxyAuthenticationRequired))
+                : Task.FromResult("ok-json");
+        }).GetAwaiter().GetResult();
+        Check(res == "ok-json" && calls == 2,
+            "TryRoutesAsync: route 2 succeeds after route 1 proxy_auth (non-transient: no retry, straight to next route)");
+        Check(!svc.LastAllRoutesFailed, "TryRoutesAsync: success clears LastAllRoutesFailed");
+
+        var svc2 = new LicenseService();
+        Exception? thrown = null;
+        try
+        {
+            svc2.TryRoutesAsync(rlSys, _ => Task.FromException<string>(
+                new HttpRequestException("boom http://alice:s3cret@127.0.0.1:8080"))).GetAwaiter().GetResult();
+        }
+        catch (Exception ex) { thrown = ex; }
+        Check(thrown is HttpRequestException,
+            "TryRoutesAsync: all routes fail -> the last exception is thrown");
+        Check(svc2.LastAllRoutesFailed,
+            "TryRoutesAsync: all routes fail -> LastAllRoutesFailed true (firewall hint shows)");
+        Check(svc2.LastFailureRoute == "direct",
+            "TryRoutesAsync: LastFailureRoute is the last route tried (direct)");
+        Check(svc2.LastFailureDetail.StartsWith("direct: ", StringComparison.Ordinal),
+            "TryRoutesAsync: LastFailureDetail names the last route");
+        Check(!svc2.LastFailureDetail.Contains("s3cret") && !svc2.LastFailureDetail.Contains("alice"),
+            "TryRoutesAsync: LastFailureDetail never carries proxy credentials");
+
+        var svc3 = new LicenseService();
+        var freeRoutes = LicenseService.BuildRouteList("Free", LicenseService.BuildHandler("http://127.0.0.1:8080", null, null));
+        var freeCalls = 0;
+        var res3 = svc3.TryRoutesAsync(freeRoutes, _ =>
+        {
+            freeCalls++;
+            return freeCalls == 1
+                ? Task.FromException<string>(new TaskCanceledException("timeout"))
+                : Task.FromResult("ok-json");
+        }).GetAwaiter().GetResult();
+        Check(res3 == "ok-json" && freeCalls == 2,
+            "TryRoutesAsync: Free configured route gets ONE attempt (dead/slow free proxy never holds the chain up)");
+
+        var svc4 = new LicenseService();
+        var calls4 = 0;
+        var res4 = svc4.TryRoutesAsync(rlCustom, _ =>
+        {
+            calls4++;
+            return calls4 <= 2
+                ? Task.FromException<string>(new TaskCanceledException("timeout"))
+                : Task.FromResult("ok-json");
+        }).GetAwaiter().GetResult();
+        Check(res4 == "ok-json" && calls4 == 3,
+            "TryRoutesAsync: transient failure on a non-Free route retries once (2 attempts) then moves on");
+
+        Check(LicenseService.RouteI18nKey("configured") == "Lic_RouteConfigured", "RouteI18nKey: configured -> Lic_RouteConfigured");
+        Check(LicenseService.RouteI18nKey("system") == "Lic_RouteSystem", "RouteI18nKey: system -> Lic_RouteSystem");
+        Check(LicenseService.RouteI18nKey("direct") == "Lic_RouteDirect", "RouteI18nKey: direct -> Lic_RouteDirect");
+        Check(LicenseService.RouteI18nKey("bogus") == "Lic_RouteConfigured", "RouteI18nKey: unknown route -> Lic_RouteConfigured");
+        Check(LicenseService.IpModeI18nKey("Custom") == "Ip_Custom", "IpModeI18nKey: Custom -> Ip_Custom (Apni Proxy)");
+        Check(LicenseService.IpModeI18nKey("Free") == "Ip_Free", "IpModeI18nKey: Free -> Ip_Free (Free IP)");
+        Check(LicenseService.IpModeI18nKey("System") == "Ip_System", "IpModeI18nKey: System -> Ip_System (System IP)");
+        Check(LicenseService.IpModeI18nKey("bogus") == "Ip_System", "IpModeI18nKey: unknown mode -> Ip_System");
+        Check(LicenseService.ConnectionTestTimeout == TimeSpan.FromSeconds(10),
+            "ConnectionTestTimeout is 10 s per route (3 routes worst case 30 s)");
 
         Console.WriteLine(_failures == 0 ? "LicenseTest OK" : $"LicenseTest FAILED: {_failures} failure(s)");
         return _failures == 0 ? 0 : 1;

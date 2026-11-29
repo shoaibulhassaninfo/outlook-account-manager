@@ -69,13 +69,39 @@ public sealed class LicenseService
     // on transient failures (see CallRpcAsync).
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
+    // Connection-test timeout (v0.22): the activation window's
+    // "Test connection" button tries three routes — 10 s each keeps
+    // the worst case at 30 s total instead of 90 s.
+    public static readonly TimeSpan ConnectionTestTimeout = TimeSpan.FromSeconds(10);
+
     // The app's live settings (IP Mode + proxy fields). Wired by
     // MainWindow once at startup; null in tests / before wiring
     // means System mode (default handler, system proxy).
     public Func<AppSettings>? SettingsProvider { get; set; }
-    public sealed record LicenseResult(bool Ok, string Reason, int DeviceLimit, int DevicesUsed, DateTime? ExpiresAt, string LicenseId);
-    public sealed record LicenseCheck(bool Activated, string Reason, bool Offline, DateTime? ExpiresAt, string LicenseId);
+    public sealed record LicenseResult(bool Ok, string Reason, int DeviceLimit, int DevicesUsed, DateTime? ExpiresAt, string LicenseId, string Detail = "");
+    public sealed record LicenseCheck(bool Activated, string Reason, bool Offline, DateTime? ExpiresAt, string LicenseId, string Detail = "");
     public sealed record StoredActivation(string Key, string LicenseId, DateTime ValidatedUtc, DateTime? ExpiresAt, int DeviceLimit, int DevicesUsed);
+
+    // One route of the multi-route fallback (v0.22): Key is
+    // "configured" | "system" | "direct"; Mode is the IP Mode of the
+    // configured route ("System" / "Custom" / "Free"), "" otherwise.
+    internal sealed record RouteHandler(string Key, string Mode, HttpClientHandler Handler);
+    // One line of the connection test: the route, whether the server
+    // answered, and the mapped reason + sanitized detail on failure.
+    public sealed record RouteTestResult(string RouteKey, string Mode, bool Ok, string Reason, string Detail);
+
+    // The sanitized detail of the last failed RPC chain (route name +
+    // real exception text, proxy credentials stripped — see
+    // SanitizeDetail). Read by the activation window + the license
+    // log after a failed ActivateAsync / ValidateAsync.
+    public string LastFailureDetail { get; private set; } = "";
+    public string LastFailureRoute { get; private set; } = "";
+    // True when the last RPC chain tried EVERY route and all failed
+    // (v0.22): the window + log then show the firewall hint — if the
+    // browser reaches Supabase but no app route does, Windows
+    // Firewall / antivirus is the likely blocker. The app never
+    // touches the firewall itself; it only says what to allow.
+    public bool LastAllRoutesFailed { get; private set; }
 
     private static string _hardwareId = "";
 
@@ -193,7 +219,9 @@ public sealed class LicenseService
             // v0.21 (Item 4): the REAL cause, never a blanket
             // "offline" — a connected machine can still fail on DNS,
             // proxy auth, TLS or a timeout (see MapFailureReason).
-            return new LicenseResult(false, MapFailureReason(ex, HasNetworkInterface()), 0, 0, null, "");
+            // v0.22: + the sanitized detail (route + exception text)
+            // so the window can show WHY, not just the reason code.
+            return new LicenseResult(false, MapFailureReason(ex, HasNetworkInterface()), 0, 0, null, "", FailureDetail(ex));
         }
         catch
         {
@@ -229,7 +257,7 @@ public sealed class LicenseService
             // window can say WHY (proxy 407, DNS, timeout, ...).
             if (IsCacheFresh(stored.ValidatedUtc, DateTime.UtcNow))
                 return new LicenseCheck(true, "offline", true, stored.ExpiresAt, stored.LicenseId);
-            return new LicenseCheck(false, MapFailureReason(ex, HasNetworkInterface()), false, stored.ExpiresAt, stored.LicenseId);
+            return new LicenseCheck(false, MapFailureReason(ex, HasNetworkInterface()), false, stored.ExpiresAt, stored.LicenseId, FailureDetail(ex));
         }
         catch
         {
@@ -265,42 +293,176 @@ public sealed class LicenseService
         }
     }
 
-    // One RPC call: a FRESH client per attempt (the handler depends
-    // on the live IP Mode setting, so a static client cannot adapt
-    // when the user changes proxy mode; activation / validation run
-    // a few times per session and the heartbeat every 5 minutes —
-    // no socket-exhaustion risk at that rate). One retry on
-    // transient failures only (a proxy-auth or TLS failure will not
-    // fix itself in a second) after a 1 s pause.
+    // One RPC call across ALL routes (v0.22 multi-route fallback):
+    // the configured IP Mode route first, then the system proxy, then
+    // a direct connection — the first route that answers wins, so
+    // activation works on VPN, on a proxy, or on the bare system IP
+    // without the user switching anything. Each route gets the usual
+    // one transient retry; a route that fails is logged (route name +
+    // sanitized detail) and the next route is tried. Only when every
+    // route fails does the last exception escape — its reason + detail
+    // are what the activation window shows.
     private async Task<string> CallRpcAsync(string function, string jsonBody)
     {
+        var routes = await BuildRouteHandlersAsync();
+        return await TryRoutesAsync(routes, handler => SendRpcOnceAsync(handler, function, jsonBody));
+    }
+
+    // One HTTP send of one RPC on one route's handler (no retry — the
+    // retry lives in TryRoutesAsync, one level up).
+    private async Task<string> SendRpcOnceAsync(HttpClientHandler handler, string function, string jsonBody)
+    {
+        using var client = new HttpClient(handler) { Timeout = RequestTimeout };
+        using var req = new HttpRequestMessage(HttpMethod.Post, ProjectUrl + "/rest/v1/rpc/" + function);
+        req.Headers.Add("apikey", AnonKey);
+        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AnonKey);
+        req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+        using var res = await client.SendAsync(req);
+        res.EnsureSuccessStatusCode();
+        return await res.Content.ReadAsStringAsync();
+    }
+
+    // The fallback loop (internal so LicenseTest can drive it with a
+    // fake attempt function — no network needed): routes in order,
+    // up to 2 attempts per route on transient failures (1 s pause
+    // between attempts), first success wins. EXCEPTION (v0.22,
+    // Shoaib's evidence: a dead/slow free proxy must not hold the
+    // chain up): the CONFIGURED route in Free mode gets ONE attempt
+    // only — it fails fast and the loop moves on to system + direct.
+    // On total failure the LAST route's exception is thrown and
+    // LastFailureDetail / LastFailureRoute hold its sanitized text
+    // for the window + log; LastAllRoutesFailed is set so the
+    // firewall hint can be shown.
+    internal async Task<string> TryRoutesAsync(List<RouteHandler> routes, Func<HttpClientHandler, Task<string>> attempt)
+    {
         Exception? last = null;
-        for (var attempt = 1; attempt <= 2; attempt++)
+        foreach (var route in routes)
+        {
+            var maxAttempts = route.Key == "configured" && route.Mode == ProxyModes.Free ? 1 : 2;
+            for (var a = 1; a <= maxAttempts; a++)
+            {
+                try
+                {
+                    LastAllRoutesFailed = false;
+                    return await attempt(route.Handler);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    last = ex;
+                    LastFailureRoute = route.Key;
+                    LastFailureDetail = route.Key + ": " + SanitizeDetail(ex.Message);
+                    if (a == 1 && maxAttempts == 2 && IsTransientReason(MapFailureReason(ex, HasNetworkInterface())))
+                    {
+                        await Task.Delay(1000);
+                        continue;
+                    }
+                    break;
+                }
+            }
+        }
+        LastAllRoutesFailed = true;
+        throw last ?? new HttpRequestException("License RPC failed");
+    }
+
+    // The detail shown after a failure: the last route's sanitized
+    // exception text if the fallback loop ran, else the caught
+    // exception itself. Never contains proxy credentials.
+    private string FailureDetail(Exception ex) =>
+        !string.IsNullOrEmpty(LastFailureDetail) ? LastFailureDetail : SanitizeDetail(ex.Message);
+
+    // Strips proxy credentials (userinfo) from any message — a proxy
+    // password must NEVER reach the window, the logs, or an error
+    // string. Same rule as UpdateService.SanitizeProxyMessage
+    // (v0.12 lesson): "http://user:pass@host:port" becomes
+    // "http://host:port". Also flattens line breaks and caps the
+    // length so the detail stays one readable line.
+    internal static string SanitizeDetail(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return "";
+        var clean = Regex.Replace(message, @"://[^/\s@]+@", "://");
+        clean = clean.Replace("\r", " ").Replace("\n", " ").Trim();
+        while (clean.Contains("  ", StringComparison.Ordinal)) clean = clean.Replace("  ", " ");
+        return clean.Length > 300 ? clean[..300] + "…" : clean;
+    }
+
+    // Builds the route list (internal static, unit-tested): the
+    // configured handler first; the system proxy route only when the
+    // configured handler is NOT already the default one (its Proxy
+    // is null — System mode, or a Custom/Free mode that fell back);
+    // the direct route (no proxy at all) always last.
+    internal static List<RouteHandler> BuildRouteList(string mode, HttpClientHandler configured)
+    {
+        var routes = new List<RouteHandler> { new("configured", mode, configured) };
+        if (configured.Proxy != null)
+            routes.Add(new("system", "", new HttpClientHandler()));
+        routes.Add(new("direct", "", new HttpClientHandler { UseProxy = false }));
+        return routes;
+    }
+
+    // Resolves the route list from the live settings: the configured
+    // handler (see BuildConfiguredHandlerAsync) + the system + direct
+    // fallbacks. Never throws — any resolution failure still yields
+    // the default handler as the configured route.
+    private async Task<List<RouteHandler>> BuildRouteHandlersAsync()
+    {
+        var settings = SettingsProvider?.Invoke();
+        var mode = settings?.IpMode ?? ProxyModes.System;
+        var configured = await BuildConfiguredHandlerAsync();
+        return BuildRouteList(mode, configured);
+    }
+
+    // Connection test (v0.22, activation window button): GETs the
+    // Supabase REST root on EVERY route and reports per route whether
+    // the server answered. ANY HTTP response counts as reachable —
+    // the root answers 401 without a key, which still proves the
+    // server is there. A route that throws reports its mapped reason
+    // + sanitized detail. 10 s per route, worst case 30 s total.
+    public async Task<List<RouteTestResult>> TestConnectionAsync()
+    {
+        var results = new List<RouteTestResult>();
+        var routes = await BuildRouteHandlersAsync();
+        foreach (var route in routes)
         {
             try
             {
-                using var client = new HttpClient(await BuildHandlerAsync()) { Timeout = RequestTimeout };
-                using var req = new HttpRequestMessage(HttpMethod.Post, ProjectUrl + "/rest/v1/rpc/" + function);
-                req.Headers.Add("apikey", AnonKey);
-                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AnonKey);
-                req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
-                using var res = await client.SendAsync(req);
-                res.EnsureSuccessStatusCode();
-                return await res.Content.ReadAsStringAsync();
+                using var client = new HttpClient(route.Handler) { Timeout = ConnectionTestTimeout };
+                using var res = await client.GetAsync(ProjectUrl + "/rest/v1/");
+                results.Add(new RouteTestResult(route.Key, route.Mode, true, "ok", ""));
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                last = ex;
-                if (attempt == 1 && IsTransientReason(MapFailureReason(ex, HasNetworkInterface())))
-                {
-                    await Task.Delay(1000);
-                    continue;
-                }
-                throw;
+                results.Add(new RouteTestResult(route.Key, route.Mode, false,
+                    MapFailureReason(ex, HasNetworkInterface()), SanitizeDetail(ex.Message)));
+            }
+            catch
+            {
+                results.Add(new RouteTestResult(route.Key, route.Mode, false, "error", ""));
             }
         }
-        throw last ?? new HttpRequestException("License RPC failed");
+        return results;
     }
+
+    // Route key -> i18n key (unit-tested). Shared by the activation
+    // window so the connection-test lines use the same words as the
+    // rest of the UI.
+    internal static string RouteI18nKey(string routeKey) => routeKey switch
+    {
+        "configured" => "Lic_RouteConfigured",
+        "system" => "Lic_RouteSystem",
+        "direct" => "Lic_RouteDirect",
+        _ => "Lic_RouteConfigured",
+    };
+
+    // IP Mode value -> its existing label key (unit-tested): the
+    // connection test header shows the CURRENT mode (System IP /
+    // Apni Proxy / Free IP) so Shoaib can see what was actually set
+    // — his 0.21 test ran with an unknown mode.
+    internal static string IpModeI18nKey(string mode) => mode switch
+    {
+        ProxyModes.Custom => "Ip_Custom",
+        ProxyModes.Free => "Ip_Free",
+        _ => "Ip_System",
+    };
 
     // Pure handler builder (unit-tested): a null/blank arg means the
     // DEFAULT handler (system proxy, UseProxy true — the same proxy
@@ -332,8 +494,10 @@ public sealed class LicenseService
     // as the browser path); none found -> default handler (same
     // fallback). Never throws: any resolution failure falls back to
     // the default handler, and the RPC's own failure mapping still
-    // reports the real cause.
-    private async Task<HttpClientHandler> BuildHandlerAsync()
+    // reports the real cause. v0.22: this is only the CONFIGURED
+    // route now — BuildRouteHandlersAsync adds the system + direct
+    // fallbacks around it.
+    private async Task<HttpClientHandler> BuildConfiguredHandlerAsync()
     {
         try
         {

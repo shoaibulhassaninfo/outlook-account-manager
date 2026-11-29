@@ -55,6 +55,11 @@ public partial class ActivationWindow : Window
         KeyEyeBtn.ToolTip = L.T(keyVisible ? "Lic_HideKey" : "Lic_ShowKey");
     }
 
+    // v0.22: NO auto-select-all anywhere. The 0.21 code selected the
+    // whole key on toggle + on retry-focus, and with the missing
+    // selection brushes that rendered dark-on-blue on his machine —
+    // the key sat selected and unreadable. Paste now leaves the caret
+    // at the end with NO selection; Ctrl+A still works natively.
     private void ToggleKeyVisibility()
     {
         if (KeyBox.Visibility == Visibility.Visible)
@@ -72,14 +77,18 @@ public partial class ActivationWindow : Window
             KeyBox.Visibility = Visibility.Visible;
             SetEyeState(true);
             KeyBox.Focus();
-            KeyBox.SelectAll();
+            KeyBox.CaretIndex = KeyBox.Text.Length;
         }
     }
 
     private void FocusKeyForRetry()
     {
-        if (KeyBox.Visibility == Visibility.Visible) { KeyBox.Focus(); KeyBox.SelectAll(); }
-        else { KeyPassBox.Focus(); KeyPassBox.SelectAll(); }
+        if (KeyBox.Visibility == Visibility.Visible)
+        {
+            KeyBox.Focus();
+            KeyBox.CaretIndex = KeyBox.Text.Length;
+        }
+        else { KeyPassBox.Focus(); }
     }
 
     private async Task ActivateAsync()
@@ -87,9 +96,11 @@ public partial class ActivationWindow : Window
         var key = GetKey();
         if (string.IsNullOrWhiteSpace(key)) { StatusText.Text = L.T("Lic_Prompt"); return; }
         ActivateBtn.IsEnabled = false;
+        TestConnBtn.IsEnabled = false;
         KeyBox.IsEnabled = false;
         KeyPassBox.IsEnabled = false;
         StatusText.Text = L.T("Lic_Activating");
+        DetailText.Text = "";
         var result = await _license.ActivateAsync(key);
         if (result.Ok)
         {
@@ -99,10 +110,62 @@ public partial class ActivationWindow : Window
             return;
         }
         StatusText.Text = ReasonText(result.Reason, result.DevicesUsed, result.DeviceLimit);
+        // v0.22: the REAL failure text under the reason — route + the
+        // sanitized exception (proxy credentials stripped in the
+        // service, never in the UI or the logs). When EVERY route
+        // failed, add the firewall hint: if the browser reaches
+        // Supabase but no app route does, Windows Firewall /
+        // antivirus is the likely blocker (hint only — the app never
+        // touches the firewall itself).
+        var detail = string.IsNullOrEmpty(result.Detail) ? "" : L.T("Lic_Detail") + " " + result.Detail;
+        if (_license.LastAllRoutesFailed)
+            detail += (detail.Length > 0 ? "\n" : "") + L.T("Lic_FirewallHint");
+        DetailText.Text = detail;
         ActivateBtn.IsEnabled = true;
+        TestConnBtn.IsEnabled = true;
         KeyBox.IsEnabled = true;
         KeyPassBox.IsEnabled = true;
         FocusKeyForRetry();
+    }
+
+    // v0.22: connection test — one line per route (configured / system
+    // proxy / direct): OK + "server reached", or the reason text + the
+    // sanitized detail, so the cause is visible on screen.
+    private async void TestConnBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ActivateBtn.IsEnabled = false;
+        TestConnBtn.IsEnabled = false;
+        StatusText.Text = L.T("Lic_Testing");
+        DetailText.Text = "";
+        try
+        {
+            var results = await _license.TestConnectionAsync();
+            var lines = new System.Collections.Generic.List<string>();
+            // v0.22 (his evidence: he did not know which IP Mode was
+            // set): first line is the CURRENT IP Mode, then one line
+            // per route tried — so the cause is visible on screen.
+            var mode = results.Count > 0 ? results[0].Mode : "";
+            lines.Add(L.T("Ip_Mode") + ": " + L.T(LicenseService.IpModeI18nKey(mode)));
+            var allFailed = results.Count > 0;
+            foreach (var r in results)
+            {
+                if (r.Ok) allFailed = false;
+                var route = L.T(LicenseService.RouteI18nKey(r.RouteKey));
+                if (!string.IsNullOrEmpty(r.Mode)) route += " (" + L.T(LicenseService.IpModeI18nKey(r.Mode)) + ")";
+                var outcome = r.Ok
+                    ? L.T("Lic_ConnOk")
+                    : L.T(LicenseService.ReasonI18nKey(r.Reason)) + (string.IsNullOrEmpty(r.Detail) ? "" : " — " + r.Detail);
+                lines.Add((r.Ok ? "OK  " : "FAIL  ") + route + ": " + outcome);
+            }
+            if (allFailed) lines.Add(L.T("Lic_FirewallHint"));
+            StatusText.Text = "";
+            DetailText.Text = string.Join("\n", lines);
+        }
+        finally
+        {
+            ActivateBtn.IsEnabled = true;
+            TestConnBtn.IsEnabled = true;
+        }
     }
 
     // Server reason code -> human text (Roman Urdu + English via i18n).
