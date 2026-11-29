@@ -11,7 +11,8 @@ colours, Strings.en.xaml), so the render can only pass if the shipped
 values are right. Font is DejaVu Sans Bold — WIDER than Segoe UI
 Semibold, so a pill that fits here fits on the PC too (conservative).
 
-Pills rendered (12.5px text, 9px/4px padding, radius 999):
+Pills rendered (12.5px text, 9px/4px padding, radius 5 — v0.19 Item 1:
+Shoaib: no fully-round capsule anywhere in the app):
   * header pill on the blue header — "Ready" (green dot) vs "Paused"
     (amber dot): the width jump the old long text caused must be gone.
   * StatusPill 4 states in a 120px column (Dashboard / Manager /
@@ -28,6 +29,13 @@ Checks (exit 1 on any failure):
   * every StatusPill width <= 120px.
   * header Ready-vs-Paused width delta <= 20px (old long text: ~110px).
   * no pill text wider than its pill (sized from the same measurement).
+  * v0.19: no CornerRadius="999" left in MainWindow.xaml / App.xaml /
+    Views/BrowserWindow.xaml (static assert on the real sources).
+  * v0.19: PIXEL check — the header pill's top-left corner pixel
+    (pill left+4, top+1) sits INSIDE a radius-5 corner but OUTSIDE
+    the old radius-12 capsule corner, so it must read the pill bg,
+    not the header blue behind it. A capsule render fails this even
+    if every number above passes.
 
 Writes: <outdir>/pills-visual-check.png (default: v0.16-push/out).
 Usage: render-pills.py [outdir]
@@ -116,7 +124,7 @@ def draw_pill(d, x, y, text, bg, fg, px=TEXT_PX, icon=None, border=None,
     w = tw + iw + 2 * PAD_X
     h = px + 2 * PAD_Y + 4  # text line + padding (+4px breathing room)
     X, Y, W, H = x * SS, y * SS, w * SS, h * SS
-    d.rounded_rectangle([X, Y, X + W, Y + H], radius=H // 2, fill=bg,
+    d.rounded_rectangle([X, Y, X + W, Y + H], radius=5 * SS, fill=bg,
                         outline=border, width=SS if border else 1)
     tx = X + PAD_X * SS
     if icon == "dot":
@@ -170,7 +178,8 @@ def main():
                            icon="dot", dot="green")
         w2, _ = draw_pill(d, 16 + w1 + 24, y + 10, S["Pill_Paused"],
                            paused_bg, WHITE, icon="dot", dot="amber")
-        return 46, {"ready_w": w1, "paused_w": w2}
+        return 46, {"ready_w": w1, "paused_w": w2, "pill_x": 16,
+                    "pill_y": y + 10, "ready_bg": ready_bg}
 
     # --- status pills, 120px column ---
     # Fit is judged on DejaVu Sans REGULAR: it is still wider than the
@@ -281,12 +290,30 @@ def main():
     for label, fn, yy, hh in layout:
         d.text((16 * SS, (yy - 22) * SS), label, font=font(13), fill=(20, 20, 20))
         fn(d, yy)
+    # v0.19 (Item 1): corner-pixel sample on the SUPERsampled image,
+    # before the LANCZOS downscale. Point (pill left+4, top+1): inside
+    # a radius-5 corner (dist ~16.5 < 20 at SS=4), outside the old
+    # capsule corner (dist ~54 > 48) — must read the pill bg.
+    _cx, _cy = (heights["pill_x"] + 4) * SS, (heights["pill_y"] + 1) * SS
+    corner_px = img.getpixel((_cx, _cy))
+    corner_ok = all(abs(corner_px[i] - heights["ready_bg"][i]) <= 40 for i in range(3))
     img = img.resize((W, H), Image.LANCZOS)
     path = os.path.join(outdir, "pills-visual-check.png")
     img.save(path)
 
     # --- checks ---
     errors = []
+    # v0.19: static assert — no 999 left in the shipped XAML.
+    for rel in ("MainWindow.xaml", "App.xaml", "Views/BrowserWindow.xaml"):
+        _src = open(os.path.join(ROOT, "src/OutlookAccountManager", rel),
+                    encoding="utf-8").read()
+        if 'CornerRadius="999"' in _src:
+            errors.append('%s still contains CornerRadius="999" (v0.19)' % rel)
+    print("Header pill corner pixel %s (expect pill bg %s): %s"
+          % (corner_px, heights["ready_bg"], "OK" if corner_ok else "CAPSULE"))
+    if not corner_ok:
+        errors.append("header pill corner pixel %s is not the pill bg %s — "
+                      "the corner is still a capsule (radius > 5)" % (corner_px, heights["ready_bg"]))
     sw = heights["status_widths"]
     for name, (w_bold, w_reg) in sw.items():
         print(f"StatusPill '{name}': {w_reg:.1f}px regular / {w_bold:.1f}px bold (column 120px)")

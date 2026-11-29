@@ -48,8 +48,12 @@ if ($Negative) {
   $mw = $mw -replace 'Style="\{StaticResource TileButton\}" Height="148"', 'Style="{StaticResource TileButton}" Height="112"'
   $mw = $mw -replace 'Text="\{DynamicResource Dash_QAInstalledSub\}" FontSize="12" Foreground="\{StaticResource MutedBrush\}" TextAlignment="Center" TextWrapping="Wrap"',
     'Text="{DynamicResource Dash_QAInstalledSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"'
-  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="999" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="#F5D48B" BorderThickness="1" Padding="8,3" Margin="0,8,0,0"',
-    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="999" Background="{StaticResource PillOrangeBgBrush}" BorderBrush="#F5D48B" BorderThickness="1" Padding="8,3" Margin="0,-8,-6,0"'
+  # v0.19 (Item 1): the badge radius is 5 now, not 999 — the injected
+  # fault here is the POSITION (top-right overlap), not the radius.
+  # (The search pattern uses the NoteAmberBorderBrush — the live badge
+  # border since v0.18 Item 8, not the literal #F5D48B.)
+  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="5" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="\{StaticResource NoteAmberBorderBrush\}" BorderThickness="1" Padding="8,3" Margin="0,8,0,0"',
+    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="5" Background="{StaticResource PillOrangeBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" Margin="0,-8,-6,0"'
 }
 
 $qaStart = $mw.IndexOf('UniformGrid Columns="2"')

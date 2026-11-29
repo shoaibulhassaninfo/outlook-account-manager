@@ -244,26 +244,16 @@ public partial class MainWindow : Window
         // Active tab — v0.18 Style 3 Accent (Shoaib picked 2026-11-29):
         // amber icon+text #F5A623, light amber tint #33F5A623 (20% amber
         // over the navy sidebar), 3px amber left bar via
-        // NavAccent.IsActive (template trigger in App.xaml), semibold +
-        // soft shadow. Inactive icon+text #BFD3EC (also the NavButton
-        // style default, so NavBuiltin — not in this loop — matches).
+        // NavAccent.IsActive (template trigger in App.xaml), semibold.
         // The icon Fill binds to Button Foreground, so setting
         // Foreground here recolors icon AND text together, by design.
-        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavEmulator, NavExport, NavLogs, NavSettings })
-        {
-            var active = (string)b.Tag == name;
-            b.Background = active
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xF5, 0xA6, 0x23))
-                : System.Windows.Media.Brushes.Transparent;
-            b.Foreground = active
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xD3, 0xEC));
-            NavAccent.SetIsActive(b, active);
-            b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            b.Effect = active
-                ? new System.Windows.Media.Effects.DropShadowEffect { Color = System.Windows.Media.Colors.Black, BlurRadius = 14, ShadowDepth = 4, Direction = 270, Opacity = 0.25 }
-                : null;
-        }
+        // v0.19 (Item 2): ApplyNavAccent covers ALL 11 buttons —
+        // NavBuiltin was never in this loop (no Tag, opens a window),
+        // so it could never go amber and the previous tab stayed amber.
+        System.Windows.Controls.Button? activeButton = null;
+        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavEmulator, NavExport, NavLogs, NavSettings })
+            if ((string?)b.Tag == name) activeButton = b;
+        ApplyNavAccent(activeButton);
         // Remember the tab for the "Last open tab" startup behaviour.
         _settings.Current.LastOpenTab = name;
         try { _settings.Save(); } catch { }
@@ -274,6 +264,30 @@ public partial class MainWindow : Window
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
         if (name == "AccountManager") UpdateManagerBadge();
         if (name == "Dashboard") RefreshDashboard();
+    }
+    // v0.19 (Item 2): ONE amber nav item, all 11 buttons. NavBuiltin
+    // included — it opens a window, not a page, but the sidebar must
+    // still show it active while it is the thing the user opened
+    // (before this fix it could never go amber). Exactly one button
+    // is active at a time; pass null to clear all (never used by a
+    // page — ShowPage always finds its button by Tag).
+    // No DropShadowEffect on the active row (v0.19): the Style 3
+    // mock-up is flat — tint + amber bar only; the shadow was an
+    // extra that made the live row look different from the mock-up.
+    private void ApplyNavAccent(System.Windows.Controls.Button? activeButton)
+    {
+        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavEmulator, NavExport, NavLogs, NavSettings })
+        {
+            var active = b == activeButton;
+            b.Background = active
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xF5, 0xA6, 0x23))
+                : System.Windows.Media.Brushes.Transparent;
+            b.Foreground = active
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23))
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xD3, 0xEC));
+            NavAccent.SetIsActive(b, active);
+            b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+        }
     }
     private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((System.Windows.Controls.Button)s).Tag);
 
@@ -1500,7 +1514,14 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
-    private void NavBuiltin_Click(object s, RoutedEventArgs e) => OpenBuiltinBrowser();
+    // v0.19 (Item 2): opening the built-in browser marks its nav item
+    // active like any page — before this, NavBuiltin was never in the
+    // accent loop, so the sidebar kept showing the previous tab amber.
+    private void NavBuiltin_Click(object s, RoutedEventArgs e)
+    {
+        ApplyNavAccent(NavBuiltin);
+        OpenBuiltinBrowser();
+    }
 
     // Opens the built-in browser for the selected account, or a blank
     // built-in window when nothing is selected.
@@ -2671,6 +2692,7 @@ public partial class MainWindow : Window
         var username = UsernameFromFullEmail(CrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        CaptureDefaultRecoveryEmail(CrRecovery.Text.Trim()); // v0.19 (Item 3): first typed address becomes the saved default
         var fill = new BrowserFillData
         {
             Username = username,
@@ -3113,6 +3135,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(ipMode)) ipMode = "Global";
         // DOB auto-pick (v0.05): an empty DOB gets a random 18+ date.
         if (BulkDob.SelectedDate == null) BulkDob.SelectedDate = RandomDob18Plus();
+        CaptureDefaultRecoveryEmail(BulkRecovery.Text.Trim()); // v0.19 (Item 3): first typed address becomes the saved default
         _bulkQueue.Add(new BulkEntry
         {
             FirstName = first, LastName = last,
@@ -4184,6 +4207,13 @@ public partial class MainWindow : Window
         SetExportFolder.Text = s.ExportFolder;
         SetLowResource.IsChecked = s.LowResourceMode;
         SetSkipRecovery.IsChecked = s.SkipRecoveryEmail;
+        // v0.19 (Item 3): default recovery email — Settings field +
+        // pre-fill on all three Create boxes, but ONLY when the box
+        // is empty: a typed per-account override is never clobbered.
+        SetDefaultRecovery.Text = s.DefaultRecoveryEmail;
+        if (string.IsNullOrWhiteSpace(CrRecovery.Text)) CrRecovery.Text = s.DefaultRecoveryEmail;
+        if (string.IsNullOrWhiteSpace(BulkRecovery.Text)) BulkRecovery.Text = s.DefaultRecoveryEmail;
+        if (string.IsNullOrWhiteSpace(DashCrRecovery.Text)) DashCrRecovery.Text = s.DefaultRecoveryEmail;
         SetSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
         // Create-form defaults follow the setting (0.14, Task 4) — the
         // user can still uncheck per form / per bulk entry.
@@ -4234,6 +4264,53 @@ public partial class MainWindow : Window
         // Browser Options combo (ExternalFillMethodCombo).
         SetComboByContent(SetExternalFillMethodCombo, s.ExternalFillMethod);
         UpdateSettingsDataCard();
+    }
+
+    // ---------- Default recovery email (v0.19, Item 3) ----------
+    // ONE setting (AppSettings.DefaultRecoveryEmail), two views: the
+    // Settings > General field and the three Create boxes. Rules:
+    //  - Settings field edits save IMMEDIATELY (no Save button needed)
+    //    and sync into any Create box that is empty or still holds
+    //    the previous default — a typed per-account override is
+    //    never clobbered.
+    //  - First-time capture: while no default is saved yet, the first
+    //    address typed on a Create form becomes the default the
+    //    moment the box loses focus (or the signup starts) — Shoaib
+    //    types it once and it stays. After a default exists, Create
+    //    edits are per-account overrides only.
+    //  - Empty stays empty: no address is ever invented.
+    private void SetDefaultRecovery_TextChanged(object s, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (!_initialized) return;
+        var oldDefault = _settings.Current.DefaultRecoveryEmail ?? "";
+        var next = SetDefaultRecovery.Text.Trim();
+        if (next == oldDefault) return;
+        _settings.Current.DefaultRecoveryEmail = next;
+        try { _settings.Save(); } catch { }
+        SyncRecoveryBoxesFromSetting(oldDefault);
+    }
+
+    private void SyncRecoveryBoxesFromSetting(string oldDefault)
+    {
+        var next = _settings.Current.DefaultRecoveryEmail ?? "";
+        foreach (var box in new[] { CrRecovery, BulkRecovery, DashCrRecovery })
+        {
+            if (box == null) continue;
+            if (string.IsNullOrWhiteSpace(box.Text) || box.Text == oldDefault) box.Text = next;
+        }
+    }
+
+    private void RecoveryBox_LostFocus(object s, System.Windows.RoutedEventArgs e) =>
+        CaptureDefaultRecoveryEmail(((System.Windows.Controls.TextBox)s).Text.Trim());
+
+    private void CaptureDefaultRecoveryEmail(string typed)
+    {
+        if (string.IsNullOrWhiteSpace(typed)) return;
+        if (!string.IsNullOrWhiteSpace(_settings.Current.DefaultRecoveryEmail)) return; // a default already exists — this edit is a per-account override
+        _settings.Current.DefaultRecoveryEmail = typed;
+        try { _settings.Save(); } catch { }
+        if (SetDefaultRecovery != null) SetDefaultRecovery.Text = typed;
+        SyncRecoveryBoxesFromSetting("");
     }
 
     // v0.06: fills the Settings → General "Data & storage" card.
@@ -4288,6 +4365,7 @@ public partial class MainWindow : Window
         st.ExportFolder = SetExportFolder.Text.Trim();
         st.LowResourceMode = SetLowResource.IsChecked == true;
         st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
+        st.DefaultRecoveryEmail = SetDefaultRecovery.Text.Trim(); // v0.19 (Item 3) — belt & braces; the field also saves immediately on TextChanged
         st.SetupTwoFactorAfterCreation = SetSetupTwoFactor.IsChecked == true;
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
@@ -4401,6 +4479,7 @@ public partial class MainWindow : Window
         var display = DashCrDisplayName.Text.Trim();
         if (string.IsNullOrWhiteSpace(display)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var parts = display.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        CaptureDefaultRecoveryEmail(DashCrRecovery.Text.Trim()); // v0.19 (Item 3): first typed address becomes the saved default
         var fill = new BrowserFillData
         {
             Username = username,

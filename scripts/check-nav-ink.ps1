@@ -28,6 +28,19 @@
 #  NavAccent.IsActive attached DP + template trigger; NavBuiltin has no
 #  Tag and is not in the ShowPage loop (window, not a page).
 #
+# v0.19 (Item 2 — Shoaib, 2026-11-29: live icons mock-up jaise nahi):
+#  (a) Multi / Builtin / Emulator ke thin-frame outlines SOLID filled
+#  shapes bane (mock-up ka filled set); (b) NavBuiltin ab accent loop
+#  MEIN hai — ApplyNavAccent helper covers ALL 11 buttons (ShowPage
+#  finds its button by Tag and calls it; NavBuiltin_Click calls it
+#  directly). Rule 11 REWRITTEN: NavBuiltin STILL has no Tag (it opens
+#  a window, not a page) but MUST be in the accent array — the old
+#  "not in the loop" clause was the bug (previous tab stayed amber);
+#  (c) DropShadowEffect on the active row is now BANNED — the Style 3
+#  mock-up is flat (tint + bar only); the shadow was extra noise that
+#  made the live row look different from the mock-up. Rule 9 checks
+#  the accent code (ShowPage + ApplyNavAccent) as one region.
+#
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. All 11 nav buttons exist, share the same Grid template
 #     (20px icon column + 11px gap + text) and Height 44.
@@ -49,20 +62,25 @@
 #     template Border's left edge, shown only by a trigger on
 #     local:NavAccent.IsActive; the ContentPresenter stays Left and the
 #     template root Grid never moves the content.
-#  9. The ShowPage loop sets the accent state: active Foreground
-#     #F5A623, inactive Foreground #BFD3EC, active Background tint
-#     #33F5A623 (never the old solid blue #0F6CBD), NavAccent.SetIsActive,
-#     SemiBold + DropShadowEffect kept on the active tab.
+#  9. The accent code (ShowPage + ApplyNavAccent) sets the accent
+#     state: active Foreground #F5A623, inactive Foreground #BFD3EC,
+#     active Background tint #33F5A623 (never the old solid blue
+#     #0F6CBD), NavAccent.SetIsActive, SemiBold — and NO
+#     DropShadowEffect on the active row (v0.19: the mock-up is flat).
+#     The accent array covers ALL 11 buttons INCLUDING NavBuiltin
+#     (v0.19: it was the one missing button before).
 #  10. The NavAccent attached DP exists in MainWindow.xaml.cs
 #      (RegisterAttached "IsActive" + Get/Set).
-#  11. NavBuiltin has NO Tag and is NOT in the ShowPage loop.
+#  11. NavBuiltin has NO Tag (it opens a window, not a page) but IS
+#      in the accent array (v0.19 — see the v0.19 header note).
 #
 # Negative test: run with -Negative. It mutates in-memory copies of the
 # three sources (stroke Export back in, old #DCE8FA inactive colour,
 # AccentBar removed, old blue tint, SetIsActive dropped, a
-# RenderTransform reintroduced) and expects the gate to catch every one
-# (>= 6 errors). If the mutated copy passes, the gate is blind and the
-# negative test itself FAILS (exit 1).
+# RenderTransform reintroduced, NavBuiltin dropped from the accent
+# array, a DropShadowEffect reintroduced) and expects the gate to catch
+# every one (>= 8 errors). If the mutated copy passes, the gate is blind
+# and the negative test itself FAILS (exit 1).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -157,13 +175,19 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
     if ($loop -match 'FromRgb\(0x0F, 0x6C, 0xBD\)') { $errors += "ShowPage: old solid-blue active Background #0F6CBD is gone — v0.18 Accent uses the amber tint" }
     if ($loop -notmatch 'NavAccent\.SetIsActive\(b, active\)') { $errors += "ShowPage: loop must set NavAccent.SetIsActive(b, active)" }
     if ($loop -notmatch 'FontWeights\.SemiBold') { $errors += "ShowPage: active tab must stay SemiBold" }
-    if ($loop -notmatch 'DropShadowEffect') { $errors += "ShowPage: active tab must keep the soft DropShadowEffect" }
+    # DropShadowEffect is checked on the CODE only (// comments
+    # stripped): the ApplyNavAccent comment names the ban in prose,
+    # and that mention must not trip the gate.
+    $loopCode = [regex]::Replace($loop, '//[^\r\n]*', '')
+    if ($loopCode -match 'DropShadowEffect') { $errors += "ShowPage: active tab must NOT have a DropShadowEffect — v0.19, the Style 3 mock-up is flat (tint + bar only)" }
     # The button ARRAY only (not the prose comment above it, which names
-    # NavBuiltin to explain why it is excluded).
+    # NavBuiltin to explain why it has no Tag). v0.19: NavBuiltin MUST
+    # be in the accent array — before this fix it could never go amber
+    # and the previous tab stayed amber.
     $arrStart = $loop.IndexOf('new[] {')
     $arrEnd = $loop.IndexOf('}', $arrStart)
     $arr = if ($arrStart -ge 0 -and $arrEnd -gt $arrStart) { $loop.Substring($arrStart, $arrEnd - $arrStart) } else { '' }
-    if ($arr -match 'NavBuiltin') { $errors += "ShowPage: NavBuiltin must NOT be in the active loop (it opens a window, not a page)" }
+    if ($arr -notmatch 'NavBuiltin') { $errors += "ShowPage: NavBuiltin must be in the accent array (v0.19 — ApplyNavAccent covers all 11 buttons)" }
   }
 
   # 10. The NavAccent attached DP exists.
@@ -217,13 +241,18 @@ if ($Negative) {
   $dashSegNeg = $dashSeg -replace '(<Path Data="[^"]+" Fill="[^"]+")/>',
     '$1><Path.RenderTransform><TranslateTransform X="-3" Y="0"/></Path.RenderTransform></Path>'
   $xamlNeg = $xamlNeg.Substring(0, $dash) + $dashSegNeg + $xamlNeg.Substring($dashEnd)
+  # (g) v0.19: NavBuiltin dropped from the accent array (both arrays).
+  $csNeg = $csNeg -replace 'NavBuiltin, ', ''
+  # (h) v0.19: a DropShadowEffect reintroduced on the active row.
+  $csNeg = $csNeg -replace 'b\.FontWeight = active \? FontWeights\.SemiBold : FontWeights\.Normal;',
+    'b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal; b.Effect = active ? new System.Windows.Media.Effects.DropShadowEffect { Color = System.Windows.Media.Colors.Black, BlurRadius = 14, ShadowDepth = 4, Direction = 270, Opacity = 0.25 } : null;'
 
   $negErrors = Test-NavInk $xamlNeg $appNeg $csNeg
-  if ($negErrors.Count -ge 6) {
-    Write-Host "check-nav-ink NEGATIVE OK: gate caught $($negErrors.Count) errors on bad input (stroke Export, old #DCE8FA, AccentBar removed, old blue tint, SetIsActive dropped, RenderTransform)."
+  if ($negErrors.Count -ge 8) {
+    Write-Host "check-nav-ink NEGATIVE OK: gate caught $($negErrors.Count) errors on bad input (stroke Export, old #DCE8FA, AccentBar removed, old blue tint, SetIsActive dropped, RenderTransform, NavBuiltin dropped from accent array, DropShadowEffect reintroduced)."
     exit 0
   }
-  Write-Host "check-nav-ink NEGATIVE FAILED: gate caught only $($negErrors.Count) errors on bad input (expected >= 6):"
+  Write-Host "check-nav-ink NEGATIVE FAILED: gate caught only $($negErrors.Count) errors on bad input (expected >= 8):"
   $negErrors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
@@ -234,4 +263,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-nav-ink FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-nav-ink OK (11/11 nav icons baked, left edges 0.00, no RenderTransform, Viewboxes left-aligned, Export FILLED download, one template, no MDL2 in nav, selected state layout-stable, inactive #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged)."
+Write-Host "check-nav-ink OK (11/11 nav icons baked, left edges 0.00, no RenderTransform, Viewboxes left-aligned, Export FILLED download, one template, no MDL2 in nav, selected state layout-stable, inactive #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged but in the accent array, no DropShadowEffect on the active row)."

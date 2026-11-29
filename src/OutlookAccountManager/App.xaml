@@ -860,7 +860,7 @@
            the Manager filter's dead "Ready" option was removed with it
            (audit §3) — Active maps straight to "Online" (green). -->
       <DataTemplate x:Key="StatusPillTemplate">
-        <Border CornerRadius="999" Padding="9,4" HorizontalAlignment="Left">
+        <Border CornerRadius="5" Padding="9,4" HorizontalAlignment="Left">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="Background" Value="{StaticResource PillGreyBgBrush}"/>

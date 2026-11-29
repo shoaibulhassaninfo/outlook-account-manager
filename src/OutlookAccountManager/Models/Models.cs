@@ -217,6 +217,20 @@ public sealed class AppSettings
     // SettingsService uses the parameterless constructor, so the
     // default survives an upgrade.
     public bool SkipRecoveryEmail { get; set; } = true;
+    // Default recovery email (0.19, Item 3 — Shoaib: baar-baar recovery
+    // mail dalni parti hai). ONE setting, two views: the Settings >
+    // General field AND the Create-form boxes (single + bulk +
+    // Dashboard quick-create) pre-fill from it. Empty by default —
+    // NO address is ever invented (old settings.json files without
+    // this key deserialize to "" — same pattern as SkipRecoveryEmail).
+    // A per-account override stays possible: editing a Create box
+    // only affects that signup. First-time capture: when no default
+    // is saved yet, the first address typed on a Create form (or the
+    // Settings field) becomes the default immediately — after that,
+    // Create-form edits are overrides only. The engine still tries
+    // Skip first when SkipRecoveryEmail is ON (unchanged); the saved
+    // address is used when skip is OFF or the page offers no skip.
+    public string DefaultRecoveryEmail { get; set; } = "";
     // v0.16 (Task 5): "Set up 2FA after creation" — default ON. After
     // a signup finishes, the two-step-verification setup opens in the
     // built-in browser. Create form + Settings share this one setting

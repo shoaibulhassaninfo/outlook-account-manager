@@ -30,7 +30,8 @@ foreach ($g in @(
   'check-external-tiling.ps1', 'check-builtin-blocking.ps1',
   'check-polish.ps1', 'check-extension-version.ps1',
   'check-proxy-silent.ps1', 'check-logs.ps1', 'check-tiles.ps1',
-  'check-settings-radius.ps1', 'check-appearance.ps1'
+  'check-settings-radius.ps1', 'check-appearance.ps1',
+  'check-default-recovery.ps1'
 )) { Invoke-Gate $g }
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -p:EnableWindowsTargeting=true -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'

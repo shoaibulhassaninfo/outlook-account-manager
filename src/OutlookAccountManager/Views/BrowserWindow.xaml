@@ -105,7 +105,10 @@
         <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
         <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
         <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="17" Background="{StaticResource TintBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+        <!-- v0.19: address pill radius 5, not 17 — Shoaib's order:
+             no fully-round capsule anywhere in the app (the header
+             Ready pill + "Today: N entries" pill screenshots). -->
+        <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="5" Background="{StaticResource TintBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
@@ -115,7 +118,7 @@
             <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
-        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="999" Padding="9,4" VerticalAlignment="Center" Background="{StaticResource PillGreenBgBrush}" Margin="0,0,8,0">
+        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Background="{StaticResource PillGreenBgBrush}" Margin="0,0,8,0">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{StaticResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
             <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PillGreenFgBrush}"/>
