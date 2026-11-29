@@ -48,6 +48,15 @@ public static class CredentialService
     public static string TwoFactorTarget(string email) => Prefix + "2fa:" + email;
     public static string RecoveryCodeTarget(string email) => Prefix + "recovery:" + email;
 
+    // v0.20: the ACTIVATED LICENSE KEY lives here too — target
+    // OutlookAccountManager:license, stored as JSON (key, licenseId,
+    // validatedUtc, expiresAt, deviceLimit, devicesUsed). Never in
+    // the database, never in settings.json, never in logs.
+    public static string LicenseTarget => Prefix + "license";
+    public static void SaveLicense(string json) => SaveTarget(LicenseTarget, "license", json);
+    public static string? ReadLicense() => ReadTarget(LicenseTarget);
+    public static void DeleteLicense() => DeleteTarget(LicenseTarget);
+
     public static void SaveTwoFactorKey(string email, string key) => SaveTarget(TwoFactorTarget(email), email, key);
     public static string? ReadTwoFactorKey(string email) => ReadTarget(TwoFactorTarget(email));
     public static void DeleteTwoFactorKey(string email) => DeleteTarget(TwoFactorTarget(email));

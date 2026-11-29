@@ -263,6 +263,10 @@ public sealed class AppSettings
     // Settings > Export & Security: always write the encrypted (.enc)
     // credentials file alongside an export (default off).
     public bool AlwaysEncryptedExport { get; set; } = false;
+    // v0.20 (license system): install id for the Supabase heartbeat —
+    // a random guid generated once per machine, never PII. The
+    // heartbeat uses it to count installs + daily usage, keyed or not.
+    public string InstallId { get; set; } = "";
     // StartupBehaviour "Last open tab se khule" support (0.04).
     public string LastOpenTab { get; set; } = "Dashboard";
 }

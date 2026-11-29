@@ -54,6 +54,14 @@ public partial class MainWindow : Window
     // the log).
     private bool _firefoxCdpFallbackShown;
     private readonly DispatcherTimer _resourceTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    // v0.20 (license system, FORAN LOCK): no tab/function works until
+    // a key activates. _licenseActivated flips true only after a
+    // successful online validate or a fresh (< 7 day) cached activation
+    // while offline. Heartbeat every 5 min + a final beat on close.
+    private readonly LicenseService _license = new();
+    private bool _licenseActivated;
+    private readonly DispatcherTimer _heartbeatTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private DateTime _lastHeartbeatUtc = DateTime.UtcNow;
     private int? _editingId;
     private double _lastCpuShown = -1, _lastRamShown = -1;
     private string _lastWarning = "\u0001";
@@ -153,7 +161,19 @@ public partial class MainWindow : Window
             {
                 try { await s.StopAsync(); } catch { }
             }
+            // v0.20: final usage heartbeat (best-effort, max 3 s — the
+            // close must never hang on a slow network).
+            try
+            {
+                var secs = (int)(DateTime.UtcNow - _lastHeartbeatUtc).TotalSeconds;
+                await Task.WhenAny(SendHeartbeatAsync(Math.Max(0, secs)), Task.Delay(3000));
+            }
+            catch { }
         };
+        // v0.20 (license, FORAN LOCK): validate once the window is
+        // loaded — before the user can touch any tab. Loaded (not the
+        // constructor): the activation dialog needs a visible owner.
+        Loaded += MainWindow_Loaded_License;
         SafeStartupStep("RefreshResources", RefreshResources);
         SafeStartupStep("StartupLog", () => _logs.Log("Application Started", "Outlook Account Manager started."));
         SafeStartupStep("PruneLogs", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
@@ -189,6 +209,105 @@ public partial class MainWindow : Window
             try { _logs.Log("Error Occurred", "Startup problems: " + string.Join("; ", _startupProblems)); } catch { }
             DialogService.Show(msg, L.T("Title_StartupWarning"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    // ---------- License (v0.20, FORAN LOCK) ----------
+    // On launch: online validate first. No stored key, or a revoked /
+    // expired / unbound key, opens the activation window and NOTHING
+    // else works until a key activates (ShowPage + NavBuiltin re-check
+    // the same flag). Offline the cached activation is trusted only
+    // while it is fresh (< 7 days — LicenseService.OfflineGrace).
+    // Closing the activation window without a key shuts the app down:
+    // Shoaib gives keys manually, there is no grace period.
+    private async void MainWindow_Loaded_License(object? sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded_License;
+        await EnsureLicensedAsync();
+    }
+
+    private async Task<bool> EnsureLicensedAsync()
+    {
+        if (_licenseActivated) return true;
+        var check = await _license.ValidateAsync();
+        if (check.Activated)
+        {
+            _licenseActivated = true;
+            if (check.Offline)
+            {
+                try { _logs.Log("License", "Offline — saved activation use ho rahi hai (last online check < 7 days ago)."); } catch { }
+            }
+            RefreshLicenseStatus();
+            StartHeartbeatTimer();
+            return true;
+        }
+        var dlg = new Views.ActivationWindow(_license, check.Reason);
+        dlg.Owner = this;
+        var ok = dlg.ShowDialog() == true && dlg.IsActivated;
+        if (!ok)
+        {
+            System.Windows.Application.Current.Shutdown();
+            return false;
+        }
+        _licenseActivated = true;
+        RefreshLicenseStatus();
+        StartHeartbeatTimer();
+        return true;
+    }
+
+    private void RefreshLicenseStatus()
+    {
+        try
+        {
+            var stored = _license.ReadStored();
+            LicenseStatusText.Text = stored == null
+                ? L.T("Lic_StatusInactive")
+                : L.T("Lic_StatusActive", stored.DevicesUsed, stored.DeviceLimit);
+        }
+        catch { LicenseStatusText.Text = L.T("Lic_StatusInactive"); }
+    }
+
+    // Change key (Settings > About): re-opens the activation window;
+    // a successful new key replaces the stored one (ActivateAsync
+    // overwrites the Credential Manager entry).
+    private void LicenseChangeKeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Views.ActivationWindow(_license, "");
+        dlg.Owner = this;
+        if (dlg.ShowDialog() == true && dlg.IsActivated) RefreshLicenseStatus();
+    }
+
+    private void StartHeartbeatTimer()
+    {
+        _lastHeartbeatUtc = DateTime.UtcNow;
+        _heartbeatTimer.Tick += async (_, _) => { await SendHeartbeatAsync(); };
+        _heartbeatTimer.Start();
+    }
+
+    private async Task SendHeartbeatAsync() => await SendHeartbeatAsync(-1);
+
+    // seconds < 0: since the last beat (the 5-minute timer path).
+    // seconds >= 0: explicit value (the on-close final beat).
+    private async Task SendHeartbeatAsync(int seconds)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            if (seconds < 0) seconds = (int)(now - _lastHeartbeatUtc).TotalSeconds;
+            _lastHeartbeatUtc = now;
+            if (seconds < 0) seconds = 0;
+            var installId = EnsureInstallId();
+            await _license.HeartbeatAsync(installId, seconds, AppVersion.Current);
+        }
+        catch { /* heartbeat never blocks the app */ }
+    }
+
+    private Guid EnsureInstallId()
+    {
+        if (Guid.TryParse(_settings.Current.InstallId, out var id) && id != Guid.Empty) return id;
+        id = Guid.NewGuid();
+        _settings.Current.InstallId = id.ToString();
+        try { _settings.Save(); } catch { }
+        return id;
     }
 
     private void SafeStartupStep(string name, Action step)
@@ -232,6 +351,15 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, Grid> _pages = new();
     private void ShowPage(string name)
     {
+        // v0.20 (FORAN LOCK): no tab switches while unlicensed — a
+        // nav click reopens the activation window instead. Skipped
+        // before _initialized: the constructor's own first ShowPage
+        // runs before Loaded, and the Loaded handler is the gate.
+        if (!_licenseActivated && _initialized)
+        {
+            _ = EnsureLicensedAsync();
+            return;
+        }
         if (_pages.Count == 0)
         {
             _pages["Dashboard"] = PageDashboard; _pages["AccountManager"] = PageAccountManager;
@@ -258,7 +386,7 @@ public partial class MainWindow : Window
         _settings.Current.LastOpenTab = name;
         try { _settings.Save(); } catch { }
         if (name == "Logs") { _logs.LoadRecent(_settings.Current.LogRetentionDays); ApplyLogFilter(); }
-        if (name == "Settings") UpdateSettingsDataCard();
+        if (name == "Settings") { UpdateSettingsDataCard(); RefreshLicenseStatus(); }
         if (name == "BrowserOptions") { LoadBrowserOptions(); UpdateExtensionStatus(); }
         if (name == "EmulatorManager") RefreshEmulators();
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
@@ -1519,6 +1647,9 @@ public partial class MainWindow : Window
     // accent loop, so the sidebar kept showing the previous tab amber.
     private void NavBuiltin_Click(object s, RoutedEventArgs e)
     {
+        // v0.20 (FORAN LOCK): the built-in browser is a function too —
+        // it opens only after activation, like every other tab.
+        if (!_licenseActivated && _initialized) { _ = EnsureLicensedAsync(); return; }
         ApplyNavAccent(NavBuiltin);
         OpenBuiltinBrowser();
     }
