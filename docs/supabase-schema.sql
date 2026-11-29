@@ -61,6 +61,15 @@ create policy "admin all devices"    on public.devices    for all to authenticat
 create policy "admin all installs"   on public.installs   for all to authenticated using (true) with check (true);
 create policy "admin all usage"      on public.usage_daily for all to authenticated using (true) with check (true);
 
+-- Table-level GRANTs (added 2026-11-29 — WITHOUT these, RLS policies alone
+-- do NOT grant access: the authenticated role still gets 42501
+-- "permission denied for table licenses" on every insert/select.
+-- Anon gets NO grant here — direct table access stays blocked for anon.)
+grant select, insert, update, delete on public.licenses to authenticated;
+grant select, insert, update, delete on public.devices to authenticated;
+grant select, insert, update, delete on public.installs to authenticated;
+grant select, insert, update, delete on public.usage_daily to authenticated;
+
 -- ============ RPC: activate_license (called by the desktop app with the anon key) ============
 -- Returns one row: (ok boolean, reason text, device_limit int, devices_used int, expires_at timestamptz, license_id uuid)
 -- license_id is returned so the heartbeat can mark the install as keyed (migration 1, v0.20).

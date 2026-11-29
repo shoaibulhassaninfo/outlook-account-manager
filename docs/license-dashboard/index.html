@@ -71,6 +71,16 @@
   .loading-note{font-size:13px;color:var(--muted);padding:16px 0;text-align:center}
   .empty-note{font-size:13px;color:var(--muted);padding:12px 0}
 
+  /* ---------- Permission fix panel ---------- */
+  .fix-panel{display:none;background:var(--amber-bg);border:1px solid var(--amber-border);border-radius:var(--radius);padding:16px 18px 18px;margin-bottom:16px}
+  .fix-panel.show{display:block}
+  .fix-panel h3{margin:0 0 8px;font-size:15px;color:#5C4300}
+  .fix-panel p{margin:0 0 10px;font-size:13.5px;line-height:1.6;color:#4A3800}
+  .fix-panel ol{margin:0 0 12px;padding-left:20px;font-size:13.5px;line-height:1.65;color:#4A3800}
+  .sql-box{background:var(--blue-dark);color:#D6E7F7;border-radius:10px;padding:13px 14px;font-family:Consolas,"Courier New",monospace;font-size:12px;line-height:1.55;white-space:pre;overflow-x:auto;margin:0 0 12px;max-height:300px;overflow-y:auto}
+  .fix-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .fix-panel .fix-note{margin:12px 0 0;font-size:12.5px;color:#6B5510}
+
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
   .stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 16px 14px;box-shadow:var(--shadow)}
   .stat .label{font-size:12.5px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:7px}
@@ -299,6 +309,23 @@
       <div class="toast" id="dashToast"></div>
       <div class="error-banner" id="dashError"></div>
 
+      <div class="fix-panel" id="permFixPanel">
+        <h3>⚠ Key save hone ke liye Supabase permission fix chahiye</h3>
+        <p>Error <b>"permission denied for table licenses"</b> ka matlab hai: Supabase ne dashboard ke login ko <b>licenses</b> table mein key likhne ki permission nahi di. Dashboard ya page mein koi ghalti nahi hai — ye Supabase ki setting hai, aur <b>sirf ek dafa</b> theek karni hai:</p>
+        <ol>
+          <li>Supabase ki website kholo aur apna project select karo.</li>
+          <li>Left menu se <b>SQL Editor</b> kholo aur <b>New query</b> dabao.</li>
+          <li>Neeche wala poora SQL copy karke paste karo aur <b>Run</b> dabao — "Success" aana chahiye.</li>
+          <li>Phir yahan wapas aakar <b>↻ Refresh</b> dabao aur key dobara Generate karo.</li>
+        </ol>
+        <pre class="sql-box" id="permFixSql"></pre>
+        <div class="fix-actions">
+          <button type="button" class="btn primary" id="copySqlBtn">Copy SQL</button>
+          <button type="button" class="btn" id="hideFixBtn">Band karo</button>
+        </div>
+        <p class="fix-note">Ye SQL sirf tumhare admin login (authenticated) ko chaaron tables — licenses, devices, installs, usage_daily — ki poori permission deta hai. Bina login wale (anon) users ko pehle ki tarah direct access nahi milega; desktop app sirf RPC functions se hi kaam karta rahega.</p>
+      </div>
+
       <div class="stats">
         <div class="stat"><div class="label"><span class="dot" style="background:var(--green)"></span>Keys wale users</div><div class="value" id="statKeyed">…</div><div class="hint">Pichhle 30 din mein key ke saath active installs</div></div>
         <div class="stat"><div class="label"><span class="dot" style="background:#E8A33D"></span>Bina key wale users</div><div class="value" id="statUnkeyed">…</div><div class="hint">Pichhle 30 din mein bina key ke dekhe gaye installs</div></div>
@@ -334,6 +361,7 @@
               <button type="button" class="btn" id="copyKeyBtn" style="margin-top:10px">Copy Key</button>
             </div>
             <p class="mini-note">Generate dabate hi key Supabase mein save ho jati hai aur neeche table mein aa jati hai. Poori key sirf yahin ek dafa dikhti hai — table mein masked rehti hai.</p>
+            <button type="button" class="btn" id="openFixBtn" style="width:100%;margin-top:10px">Key save na ho to — Permission Fix dekho</button>
           </div>
         </div>
       </div>
@@ -499,6 +527,56 @@
     dashError.textContent = msg; dashError.classList.add('show');
   }
   function hideDashError(){ dashError.textContent = ''; dashError.classList.remove('show'); }
+
+  /* ---------- Supabase permission fix (one-time SQL) ----------
+     "permission denied for table licenses" = the authenticated (admin)
+     role has RLS policies but no table-level GRANT. That can only be
+     fixed in the Supabase SQL Editor — the panel shows the exact SQL. */
+  var PERM_FIX_SQL = [
+    '-- Outlook AM — Dashboard permission fix (sirf EK dafa chalana hai)',
+    '-- Supabase Dashboard → SQL Editor → paste → Run',
+    '',
+    'grant select, insert, update, delete',
+    '  on public.licenses, public.devices, public.installs, public.usage_daily',
+    '  to authenticated;',
+    '',
+    'alter table public.licenses enable row level security;',
+    'alter table public.devices enable row level security;',
+    'alter table public.installs enable row level security;',
+    'alter table public.usage_daily enable row level security;',
+    '',
+    'drop policy if exists "admin all licenses" on public.licenses;',
+    'create policy "admin all licenses" on public.licenses',
+    '  for all to authenticated using (true) with check (true);',
+    '',
+    'drop policy if exists "admin all devices" on public.devices;',
+    'create policy "admin all devices" on public.devices',
+    '  for all to authenticated using (true) with check (true);',
+    '',
+    'drop policy if exists "admin all installs" on public.installs;',
+    'create policy "admin all installs" on public.installs',
+    '  for all to authenticated using (true) with check (true);',
+    '',
+    'drop policy if exists "admin all usage" on public.usage_daily;',
+    'create policy "admin all usage" on public.usage_daily',
+    '  for all to authenticated using (true) with check (true);'
+  ].join('\n');
+  var permFixPanel = document.getElementById('permFixPanel');
+  document.getElementById('permFixSql').textContent = PERM_FIX_SQL;
+  function isPermError(err){
+    if(!err) return false;
+    var msg = String(err.message || '');
+    return err.code === '42501' || msg.toLowerCase().indexOf('permission denied') !== -1;
+  }
+  function showPermFix(scroll){
+    permFixPanel.classList.add('show');
+    if(scroll && permFixPanel.scrollIntoView){
+      setTimeout(function(){ permFixPanel.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+    }
+  }
+  document.getElementById('copySqlBtn').addEventListener('click', function(){ copyText(PERM_FIX_SQL, this, '✓ SQL Copied'); });
+  document.getElementById('hideFixBtn').addEventListener('click', function(){ permFixPanel.classList.remove('show'); });
+  document.getElementById('openFixBtn').addEventListener('click', function(){ showPermFix(true); });
   function copyText(text, btn, doneLabel){
     function done(){
       if(!btn) return;
@@ -649,7 +727,12 @@
       var names = ['Licenses', 'Devices', 'Installs', 'Aaj ki usage', '7 din ki usage'];
       for(var i = 0; i < results.length; i++){
         if(results[i].error){
-          showDashError(names[i] + ' load nahi ho saki: ' + results[i].error.message);
+          if(isPermError(results[i].error)){
+            showDashError('Supabase permission ka masla hai: dashboard ke login ko tables par access nahi mila. Neeche wala ek-dafa ka SQL fix Supabase SQL Editor mein chalao, phir Refresh karo.');
+            showPermFix(false);
+          } else {
+            showDashError(names[i] + ' load nahi ho saki: ' + results[i].error.message);
+          }
           return;
         }
       }
@@ -813,11 +896,16 @@
     var code = genKeyCode();
     btn.disabled = true; btn.textContent = 'Generate ho rahi hai…';
     sb.from('licenses').insert({
-      key_code: code, note: note || null, device_limit: limit, expires_at: expiresAt, status: 'active'
+      key_code: code, note: note || '', device_limit: limit, expires_at: expiresAt, status: 'active'
     }).then(function(res){
       btn.disabled = false; btn.textContent = '＋ Generate Key';
       if(res.error){
-        genError.textContent = 'Key save nahi ho saki: ' + res.error.message;
+        if(isPermError(res.error)){
+          genError.textContent = 'Key save nahi ho saki — Supabase ne dashboard ke login ko licenses table mein likhne ki permission nahi di. Neeche khule "Permission Fix" panel wala SQL Supabase SQL Editor mein ek dafa chalao, phir dobara Generate karo.';
+          showPermFix(true);
+        } else {
+          genError.textContent = 'Key save nahi ho saki: ' + res.error.message;
+        }
         genError.classList.add('show'); return;
       }
       lastGeneratedKey = code;
