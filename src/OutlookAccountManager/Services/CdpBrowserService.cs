@@ -109,9 +109,15 @@ public sealed class CdpBrowserService
 
     // Microsoft hosts only — never inject into any other page
     // (same list as BrowserWindow.FillHosts).
+    // v0.25 (Item 10): account.microsoft.com was missing here —
+    // BrowserWindow has it (the 2FA wizard host), CDP did not, so a
+    // CDP session on the wizard pages never ticked at all. Added for
+    // parity; the signup driver returns 'unknown' there, and the
+    // account-home page counts as done (engine + driver script).
     private static readonly string[] FillHosts =
     {
-        "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com"
+        "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com",
+        "account.microsoft.com"
     };
 
     // How long to wait for the browser's /json endpoint to answer
@@ -444,6 +450,13 @@ public sealed class CdpBrowserService
     private bool _adoptManualUsername;
     private bool _recoverySkippedReported;
     private bool _blockedReported;
+    // v0.25 (Item 11): outcome signal — mirror of BrowserWindow's
+    // fields. The last fill step the engine reported + the block
+    // reason, so Outcome (below) can say what this session DID
+    // when the browser exits. NOTE: the blocked branch below sets
+    // _fillDone = true, so Outcome MUST check the block first.
+    private string _lastFillStep = "";
+    private string _blockedReason = "";
     // v0.18 (Item 2): DOB failure streak — mirror the extension
     // (content.js dobFailStreak): 3 straight failure ticks => report
     // once (FillDobFailed event). The tick keeps running (watch mode
@@ -454,6 +467,27 @@ public sealed class CdpBrowserService
     // per window, like _recoverySkippedReported above.
     private bool _setupReported;
     private bool _setupStuckReported;
+    // v0.25 (Item 10): two-step-verification setup mode — mirror of
+    // BrowserWindow's fields. BeginTwoFactorSetupAsync switches a
+    // CREATION session (same profile, same cookies) into 2FA mode
+    // after FillFinished, instead of opening a new unsigned-in window.
+    // CDP had NO twoFactor support at all before this — that is why
+    // the CDP path stopped dead at 2FA. _twoFactorRecoveryReportedCode
+    // remembers which recovery code was already reported, so a code
+    // that stays visible across ticks is saved once, not every tick.
+    private bool _twoFactorMode;
+    private string? _twoFactorKey;
+    private bool _twoFactorKeyReported;
+    private bool _twoFactorCompleted;
+    private string? _twoFactorRecoveryReportedCode;
+    private int _twoFactorCodeAttempts;
+    private DateTime _twoFactorCodeAt = DateTime.MinValue;
+    // v0.25 (Item 10, Update 2): EnableTfa fallback — the Additional
+    // security page, tried once after 30 s with no wizard step.
+    private string? _twoFactorFallbackUrl;
+    private bool _twoFactorFallbackTried;
+    private bool _twoFactorProgressSeen;
+    private DateTime _twoFactorStartedAt = DateTime.MinValue;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -478,6 +512,25 @@ public sealed class CdpBrowserService
     public event EventHandler? FillSetupHandled;
     public event EventHandler? FillSetupStuck;
     public event EventHandler<UsernameAcceptedEventArgs>? FillUsernameAccepted;
+    /// <summary>v0.25 (Item 10): the 2FA wizard showed the manual secret
+    /// KEY (once only — Microsoft never shows it again). Fired once per
+    /// session, the moment the key is read; the main window saves it to
+    /// Windows Credential Manager immediately, before the wizard can
+    /// move on or fail. Same shape as BrowserWindow's event.</summary>
+    public event EventHandler<TwoFactorKeyEventArgs>? TwoFactorKeyFound;
+    /// <summary>v0.25 (Item 10, Update 6 step 3): the wizard's recovery
+    /// code, reported the moment it is readable (once per code). The
+    /// main window saves it to Credential Manager immediately; the
+    /// wizard continues to Next, Next, Finish — this event does NOT
+    /// complete anything. Same shape as BrowserWindow's event.</summary>
+    public event EventHandler<TwoFactorRecoveryCodeEventArgs>? TwoFactorRecoveryCodeFound;
+    /// <summary>v0.25 (Item 10): two-step verification is ON (the wizard
+    /// reached its done screen). Fired once per session; the main window
+    /// marks the account 2FA-enabled. The recovery code arrives
+    /// separately via TwoFactorRecoveryCodeFound — this event's
+    /// RecoveryCode is always null from a CDP session. Same shape as
+    /// BrowserWindow's event.</summary>
+    public event EventHandler<TwoFactorCompletedEventArgs>? TwoFactorCompleted;
     // Raised once when the browser process exits (any cause).
     public event EventHandler? Exited;
 
@@ -652,7 +705,9 @@ public sealed class CdpBrowserService
             // extension path. Chromium gets the first-run flags in
             // its args below (between --user-data-dir and the port,
             // so the pinned substrings in check-cdp.ps1 still match).
-            if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) BrowserService.WriteFirefoxFirstRunPrefs(attemptDir);
+            // v0.25 (Item 12): Firefox proxy prefs too (user.js) —
+            // Firefox has no --proxy-server flag.
+            if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) { BrowserService.WriteFirefoxFirstRunPrefs(attemptDir); BrowserService.WriteFirefoxProxyPrefs(attemptDir, proxyArg); }
             var args = browser.Kind switch
             {
                 "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port}{BrowserService.FirefoxMobileSizeFlags} -new-window \"{url}\"",
@@ -1095,6 +1150,11 @@ public sealed class CdpBrowserService
     private async Task RunFillTickAsync()
     {
         if (_fill == null || _fillDone) return;
+        // v0.25 (Item 10): 2FA setup session — the wizard driver, not
+        // the signup driver. Dispatched BEFORE the host check so the
+        // wizard pages (account.microsoft.com, login.live.com) tick
+        // even while the signup driver would not run there.
+        if (_twoFactorMode) { await RunTwoFactorTickAsync(); return; }
         var url = await EvaluateAsync("location.href");
         if (string.IsNullOrEmpty(url)) return;
         string host;
@@ -1137,6 +1197,12 @@ public sealed class CdpBrowserService
         var clickedNext = Flag("clickedNext");
         var recoverySkipped = Flag("recoverySkipped");
         var currentEmail = Text("currentEmailValue");
+
+        // v0.25 (Item 11): outcome tracking — same as the built-in
+        // window (a post-creation step proves creation even if the
+        // session ends before FillFinished fires).
+        if (!string.IsNullOrEmpty(step)) _lastFillStep = step;
+        if (!string.IsNullOrEmpty(blocked)) _blockedReason = blocked;
 
         if (done) { FinishFill(); return; }
 
@@ -1278,11 +1344,191 @@ public sealed class CdpBrowserService
         }
     }
 
+    // v0.25 (Item 10): one tick of the two-step-verification wizard
+    // — mirror of BrowserWindow.RunTwoFactorTickAsync, same decisions:
+    //  - key found -> TwoFactorKeyFound ONCE (the main window saves
+    //    it to Credential Manager immediately — the key is shown once
+    //    only) and keep it here for code generation.
+    //  - verify-code -> a FRESH TOTP from the saved key, only when at
+    //    least 10 s of the 30 s window are left; max 2 attempts, then
+    //    pause for the user. The code is never stored.
+    //  - identity / sign-in / no-Other-option -> PAUSE for the user
+    //    (watch mode: the loop keeps ticking; when the step changes,
+    //    the flow resumes by itself).
+    //  - recovery code -> TwoFactorRecoveryCodeFound (save only) and
+    //    keep ticking — the wizard still has Next, Next, Finish.
+    //  - done -> TwoFactorCompleted once, loop stops.
+    private async Task RunTwoFactorTickAsync()
+    {
+        if (_twoFactorCompleted) return;
+        if (!await EnsureFillEngineAsync()) return;
+        var raw = await EvaluateAsync(TwoFactorDriverScript);
+        if (raw == null) return;
+        using var doc = JsonDocument.Parse(raw);
+        var root = doc.RootElement;
+        string Step() => root.TryGetProperty("step", out var v) ? v.GetString() ?? "unknown" : "unknown";
+        bool Flag(string n) => root.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+        string Text(string n) => root.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
+        var step = Step();
+        // Watch mode: paused for the user, but the wizard moved on —
+        // resume by itself. 'unknown' is a mid-transition page: stay
+        // paused, do not resume into nothing.
+        if (_challengePaused)
+        {
+            if (step is "identity" or "signin" or "unknown") return;
+            ResumeAutoFill();
+            return;
+        }
+        if (Flag("done")) { CompleteTwoFactor(); return; }
+        var recoveryCode = Text("recoveryCode");
+        // v0.25 (Item 10, Update 6 step 4): on the /additional fallback
+        // page there is no wizard to finish — once the generated code
+        // was reported on an EARLIER tick (this tick is a repeat, not
+        // the first report), the setup is done. The one-tick delay
+        // matters: the save handler runs between the two ticks.
+        var pageUrl = await EvaluateAsync("location.href") ?? "";
+        if (step == "recovery" && !string.IsNullOrEmpty(recoveryCode)
+            && recoveryCode == _twoFactorRecoveryReportedCode
+            && pageUrl.IndexOf("/proofs/manage/additional", StringComparison.OrdinalIgnoreCase) >= 0)
+        { CompleteTwoFactor(); return; }
+        if (!string.IsNullOrEmpty(recoveryCode) && recoveryCode != _twoFactorRecoveryReportedCode)
+        {
+            _twoFactorRecoveryReportedCode = recoveryCode;
+            Raise(() => TwoFactorRecoveryCodeFound?.Invoke(this, new TwoFactorRecoveryCodeEventArgs(_originalEmail, recoveryCode)));
+        }
+        // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
+        // (redirected elsewhere) — after 30 s with no wizard step at
+        // all, go to the Additional security manage page ONCE. Sign-in
+        // is NOT a trigger: the user signs in and the wizard continues.
+        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done")
+            _twoFactorProgressSeen = true;
+        else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
+            && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
+            && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 30)
+        {
+            _twoFactorFallbackTried = true;
+            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url = _twoFactorFallbackUrl }));
+            await SendCommandAsync("Page.navigate", navDoc.RootElement);
+            return;
+        }
+        var key = Text("key");
+        if (!string.IsNullOrEmpty(key) && !_twoFactorKeyReported)
+        {
+            _twoFactorKeyReported = true;
+            _twoFactorKey = key;
+            Raise(() => TwoFactorKeyFound?.Invoke(this, new TwoFactorKeyEventArgs(_originalEmail, key)));
+            return; // next tick sees the verify-code step
+        }
+        if (Flag("needIdentity")) { PauseForChallenge("twofactor-identity"); return; }
+        if (Flag("needSignIn") || Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
+        if (Flag("needCode"))
+        {
+            // No key, no code — the key step was missed (page reloaded,
+            // wizard restarted). Pause, never invent a key or a code.
+            if (string.IsNullOrEmpty(_twoFactorKey)) { PauseForChallenge("twofactor-help"); return; }
+            // A code that dies in under 10 s may expire mid-submit —
+            // wait for the next window instead of entering a dying code.
+            if (TotpService.SecondsRemaining(DateTimeOffset.UtcNow) < 10) return;
+            if (_twoFactorCodeAttempts >= 2)
+            {
+                PauseForChallenge("twofactor-help");
+                return;
+            }
+            var code = TotpService.GenerateCode(_twoFactorKey);
+            if (string.IsNullOrEmpty(code)) { PauseForChallenge("twofactor-help"); return; }
+            if (await EnterTwoFactorCodeAsync(code))
+            {
+                _twoFactorCodeAttempts++;
+                _twoFactorCodeAt = DateTime.UtcNow;
+            }
+            return;
+        }
+        // choose-app / qr / setup-app clicks and mid-transition steps:
+        // the engine already clicked; the next tick sees the new screen.
+    }
+
+    private void CompleteTwoFactor()
+    {
+        if (_twoFactorCompleted) return;
+        _twoFactorCompleted = true;
+        _fillDone = true;
+        Raise(() => TwoFactorCompleted?.Invoke(this, new TwoFactorCompletedEventArgs(_originalEmail, null)));
+    }
+
+    private async Task<bool> EnterTwoFactorCodeAsync(string code)
+    {
+        try
+        {
+            if (!await EnsureFillEngineAsync()) return false;
+            // The code travels only into the page's own field — never
+            // into a log, never into storage.
+            var script = "try{var E=window.OAMFillEngine;if(!E)false;else E.twoFactorEnterCode('" + code + "');}catch(e){false;}";
+            var raw = await EvaluateAsync(script);
+            return raw == "true";
+        }
+        catch { return false; }
+    }
+
+    // v0.25 (Item 10): switch THIS CDP session — the same browser,
+    // same profile, same signed-in cookies — into 2FA setup mode and
+    // navigate it to the wizard's entry URL. The fill loop is
+    // restarted (FinishFill drained it); the old token is cancelled
+    // first so two loops can never run at once. Throws when the
+    // browser is gone — the caller logs it and frees the queue slot.
+    // fallbackUrl: the Additional security manage page — navigated to
+    // ONCE, after 30 s with no wizard step at all (EnableTfa
+    // redirected elsewhere or never opened the setup). Sign-in is NOT
+    // a fallback trigger. Null = no further fallback (the
+    // recovery-code fallback restart).
+    public async Task BeginTwoFactorSetupAsync(string url, string? fallbackUrl = null)
+    {
+        _twoFactorMode = true;
+        _twoFactorCompleted = false;
+        _twoFactorKey = null;
+        _twoFactorKeyReported = false;
+        _twoFactorRecoveryReportedCode = null;
+        _twoFactorCodeAttempts = 0;
+        _twoFactorFallbackUrl = fallbackUrl;
+        _twoFactorFallbackTried = false;
+        _twoFactorProgressSeen = false;
+        _twoFactorStartedAt = DateTime.UtcNow;
+        _challengePaused = false;
+        _fillDone = false;
+        using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
+        await SendCommandAsync("Page.navigate", navDoc.RootElement);
+        try { _cts?.Cancel(); } catch { }
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        _fillTask = RunFillLoopAsync(_cts.Token);
+    }
+
     private void FinishFill()
     {
         if (_fillDone) return;
         _fillDone = true;
         Raise(() => FillFinished?.Invoke(this, EventArgs.Empty));
+    }
+
+    // v0.25 (Item 11): what this session ended as, for
+    // MainWindow.OnBulkWindowClosed — same meaning as
+    // BrowserWindow.Outcome. Order matters: a finished 2FA wizard
+    // wins; a Microsoft block is Failed (this driver sets _fillDone
+    // on a block, so the block check MUST come before it); a
+    // finished fill is Created; a post-creation step (notice /
+    // passkey / stay-signed-in / done) proves creation even if
+    // FillFinished never fired; anything else is Unknown.
+    public CreationOutcome Outcome
+    {
+        get
+        {
+            if (_twoFactorCompleted) return CreationOutcome.TwoFactorDone();
+            if (_blockedReported && !string.IsNullOrEmpty(_blockedReason))
+                return CreationOutcome.Failed(_blockedReason);
+            if (_fillDone) return CreationOutcome.Created();
+            if (_lastFillStep is "notice" or "passkey" or "staysignedin" or "done")
+                return CreationOutcome.Created();
+            return CreationOutcome.Unknown();
+        }
     }
 
     private void PauseForChallenge(string kind)
@@ -1418,6 +1664,13 @@ if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
 if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
+// v0.25 (Item 10): post-creation landing — after the notice /
+// passkey / stay-signed-in steps the browser lands on the Microsoft
+// account home page, NOT the inbox. That IS done (the account
+// exists); without this FillFinished never fires (no auto-save,
+// no 2FA queue) and the window just sits there. Only '/' —
+// /security and /proofs/* are wizard pages, never done.
+if(host==='account.microsoft.com'&&location.pathname==='/'){R.done=true;return JSON.stringify(R);}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
 var step=E.detectStep();R.step=step;
@@ -1442,4 +1695,17 @@ if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-li
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
 return JSON.stringify(R);
 }catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
+
+    // v0.25 (Item 10): thin per-tick driver for the two-step-
+    // verification wizard — one call to E.twoFactorStep(), nothing
+    // else. C# decides what the result means (save the key, generate
+    // the code, pause for the user, finish). IDENTICAL text to
+    // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
+    // driver, whichever window runs it.
+    private const string TwoFactorDriverScript = @"(function(){try{
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:''};
+if(!E)return JSON.stringify(R);
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+return JSON.stringify(R);
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }

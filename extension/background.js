@@ -15,8 +15,18 @@
 
   var HOST_NAME = 'com.outlookaccountmanager.host';
   var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com'];
+  // v0.25 (Item 10, extension path): the 2FA wizard lives on the
+  // account hosts, NOT the signup hosts — the wizard tab is found
+  // and navigated here, never mixed with the signup fill tabs.
+  var TWOFACTOR_HOSTS = ['account.microsoft.com', 'account.live.com'];
   var RECONNECT_MS = 5000;
   var MAX_QUIET_RETRIES = 5;
+  // v0.25 (Item 10, extension path): retry the TOTP code ask while
+  // the app has not answered yet (the app writes the code file when
+  // its 2 s poll sees the request) — 12 tries x 5 s ≈ 60 s, then the
+  // content script's own 10 s re-ask takes over.
+  var TWOFACTOR_CODE_RETRY_MS = 5000;
+  var TWOFACTOR_CODE_MAX_RETRIES = 12;
 
   var port = null;
   var retries = 0;
@@ -34,6 +44,18 @@
   // claimId instead of claiming the NEXT queued entry.
   var currentClaimId = '';
   var claimInFlight = false;
+  // v0.25 (Item 10, extension path): the live 2FA wizard —
+  // {email, url, tabId}. One wizard at a time (the app queues them
+  // one at a time, like the built-in windows).
+  var twoFactorSession = null;
+  // Tab that asked for the 2FA request (its reply goes there first).
+  var pendingTwoFactorTabId = null;
+  // TOTP code ask in flight: the content script wants a code and the
+  // host has not served one yet — retry getTwoFactorCode until the
+  // app writes the code file, or the retries run out.
+  var twoFactorCodeWanted = false;
+  var twoFactorCodeRetries = 0;
+  var twoFactorCodeTimer = null;
 
   function setBadge() {
     try {
@@ -66,6 +88,96 @@
     } catch (e) { return false; }
   }
 
+  function matchesTwoFactorHost(url) {
+    try {
+      var h = new URL(url).hostname;
+      return TWOFACTOR_HOSTS.indexOf(h) !== -1;
+    } catch (e) { return false; }
+  }
+
+  // v0.25 (Item 10, extension path): deliver the 2FA request to the
+  // wizard tab. A known tab gets it directly; otherwise the first
+  // account-host tab is used. The tab is NAVIGATED to the wizard URL
+  // when it is not already there — the creation tab sits on the
+  // account home page after FillFinished, and the wizard must open
+  // in THAT session (same cookies), never a fresh tab.
+  function forwardTwoFactorToTabs(data, tabId) {
+    try {
+      if (tabId !== undefined && tabId !== null) {
+        try {
+          chrome.tabs.get(tabId, function (tab) {
+            try {
+              if (!tab) return;
+              if (tab.url && data.url && tab.url !== data.url) {
+                try { chrome.tabs.update(tabId, { url: data.url }); } catch (e) {}
+              }
+              chrome.tabs.sendMessage(tabId, { type: 'twoFactor', email: data.email || '', url: data.url || '' }, function () {
+                try { void chrome.runtime.lastError; } catch (e) {}
+              });
+            } catch (e) {}
+          });
+        } catch (e) {}
+        return;
+      }
+      chrome.tabs.query({}, function (tabs) {
+        try {
+          var list = tabs || [];
+          for (var i = 0; i < list.length; i++) {
+            var tab = list[i];
+            if (tab && tab.id !== undefined && tab.url && matchesTwoFactorHost(tab.url)) {
+              if (data.url && tab.url !== data.url) {
+                try { chrome.tabs.update(tab.id, { url: data.url }); } catch (e) {}
+              }
+              chrome.tabs.sendMessage(tab.id, { type: 'twoFactor', email: data.email || '', url: data.url || '' }, function () {
+                try { void chrome.runtime.lastError; } catch (e) {}
+              });
+              return;
+            }
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  // v0.25 (Item 10, extension path): deliver a TOTP code to the
+  // wizard tab. Retried (see scheduleTwoFactorCodeRetry) while the
+  // app has not answered the code request yet.
+  function forwardTwoFactorCodeToTab(code) {
+    try {
+      var tabId = twoFactorSession ? twoFactorSession.tabId : null;
+      if (tabId === undefined || tabId === null) return;
+      chrome.tabs.sendMessage(tabId, { type: 'twoFactorCode', code: code || '' }, function () {
+        try { void chrome.runtime.lastError; } catch (e) {}
+      });
+    } catch (e) {}
+  }
+
+  function scheduleTwoFactorCodeRetry() {
+    try {
+      if (!twoFactorCodeWanted) return;
+      if (twoFactorCodeRetries >= TWOFACTOR_CODE_MAX_RETRIES) {
+        twoFactorCodeWanted = false;
+        twoFactorCodeRetries = 0;
+        log('twoFactor code retries exhausted — content script re-asks');
+        return;
+      }
+      if (twoFactorCodeTimer) return;
+      twoFactorCodeRetries++;
+      twoFactorCodeTimer = setTimeout(function () {
+        twoFactorCodeTimer = null;
+        try { if (port) port.postMessage({ type: 'getTwoFactorCode' }); } catch (e) {}
+      }, TWOFACTOR_CODE_RETRY_MS);
+    } catch (e) {}
+  }
+
+  function stopTwoFactorCodeRetry() {
+    try {
+      twoFactorCodeWanted = false;
+      twoFactorCodeRetries = 0;
+      if (twoFactorCodeTimer) { clearTimeout(twoFactorCodeTimer); twoFactorCodeTimer = null; }
+    } catch (e) {}
+  }
+
   function forwardFillToTabs(data) {
     try {
       chrome.tabs.query({}, function (tabs) {
@@ -92,6 +204,36 @@
       setHostState(true, '');
       if (msg.type === 'pong') {
         lastPongAt = Date.now();
+        return;
+      }
+      if (msg.type === 'twoFactor') {
+        // v0.25 (Item 10, extension path): the host served the 2FA
+        // request the app wrote (or null — no wizard queued). A
+        // request starts the wizard in the tab that asked for it
+        // (or the first account-host tab); null just clears the
+        // pending ask — the content script re-asks on its own
+        // cadence until a request appears.
+        if (msg.data) {
+          log('two-factor request received from host for', msg.data.email || '');
+          twoFactorSession = { email: msg.data.email || '', url: msg.data.url || '', tabId: pendingTwoFactorTabId };
+          forwardTwoFactorToTabs(msg.data, pendingTwoFactorTabId);
+        }
+        pendingTwoFactorTabId = null;
+        return;
+      }
+      if (msg.type === 'twoFactorCode') {
+        // v0.25 (Item 10, extension path): the host served the TOTP
+        // code the app wrote (or null — not answered yet). A code
+        // goes straight to the wizard tab and stops the retries; a
+        // null keeps retrying until the app answers or the retries
+        // run out (the content script then re-asks).
+        if (msg.code) {
+          log('two-factor code received from host');
+          stopTwoFactorCodeRetry();
+          forwardTwoFactorCodeToTab(msg.code);
+        } else {
+          scheduleTwoFactorCodeRetry();
+        }
         return;
       }
       if (msg.type === 'fill' && msg.data) {
@@ -278,6 +420,93 @@
           if (port) {
             try { port.postMessage({ type: 'dobFailed', originalEmail: msg.originalEmail || '', reason: msg.reason || '' }); } catch (e) {}
           }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'requestTwoFactor') {
+          // v0.25 (Item 10, extension path): a content script on an
+          // account host wants the queued 2FA request. Remember the
+          // asking tab (the host reply goes there); if a session is
+          // already live for this tab, re-forward it at once instead
+          // of asking the host again.
+          try {
+            var askTabId = (sender && sender.tab && sender.tab.id !== undefined) ? sender.tab.id : null;
+            if (twoFactorSession && twoFactorSession.email && askTabId !== null && twoFactorSession.tabId === askTabId) {
+              forwardTwoFactorToTabs({ email: twoFactorSession.email, url: twoFactorSession.url }, askTabId);
+            } else {
+              pendingTwoFactorTabId = askTabId;
+              if (port) { try { port.postMessage({ type: 'getTwoFactor' }); } catch (e) {} }
+            }
+          } catch (e) {}
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'twoFactorKey') {
+          // v0.25 (Item 10, extension path): the wizard showed its
+          // manual secret key — report it to the app
+          // (two-factor-key.json marker, like the challenge marker).
+          // Sender-tab tracking: this tab IS the wizard tab.
+          try {
+            if (sender && sender.tab && sender.tab.id !== undefined) {
+              if (!twoFactorSession) twoFactorSession = { email: msg.originalEmail || '', url: '', tabId: sender.tab.id };
+              else twoFactorSession.tabId = sender.tab.id;
+            }
+          } catch (e) {}
+          if (port) {
+            try { port.postMessage({ type: 'twoFactorKey', email: msg.originalEmail || '', key: msg.key || '' }); } catch (e) {}
+          }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'twoFactorRecoveryCode') {
+          // v0.25 (Item 10, extension path): the wizard showed its
+          // recovery code — report it to the app (marker, saved
+          // under its own Credential Manager target).
+          try {
+            if (sender && sender.tab && sender.tab.id !== undefined) {
+              if (!twoFactorSession) twoFactorSession = { email: msg.originalEmail || '', url: '', tabId: sender.tab.id };
+              else twoFactorSession.tabId = sender.tab.id;
+            }
+          } catch (e) {}
+          if (port) {
+            try { port.postMessage({ type: 'twoFactorRecoveryCode', email: msg.originalEmail || '', code: msg.code || '' }); } catch (e) {}
+          }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'twoFactorDone') {
+          // v0.25 (Item 10, extension path): the wizard finished —
+          // report it, then CLOSE the wizard tab (the app cannot
+          // close the user's tab itself; the extension closes its
+          // own wizard tab on done — the built-in/CDP equivalent
+          // of the Item 11 auto-close).
+          if (port) {
+            try { port.postMessage({ type: 'twoFactorDone', email: msg.originalEmail || '' }); } catch (e) {}
+          }
+          try {
+            var doneTabId = (sender && sender.tab && sender.tab.id !== undefined) ? sender.tab.id : (twoFactorSession ? twoFactorSession.tabId : null);
+            stopTwoFactorCodeRetry();
+            twoFactorSession = null;
+            if (doneTabId !== undefined && doneTabId !== null) { try { chrome.tabs.remove(doneTabId); } catch (e) {} }
+          } catch (e) {}
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'requestTwoFactorCode') {
+          // v0.25 (Item 10, extension path): the wizard is on its
+          // verify-code step — ask the host for the TOTP code the
+          // app writes (getTwoFactorCode, retried while the app has
+          // not answered). Sender-tab tracking: the code goes back
+          // to THIS tab.
+          try {
+            if (sender && sender.tab && sender.tab.id !== undefined) {
+              if (!twoFactorSession) twoFactorSession = { email: msg.originalEmail || '', url: '', tabId: sender.tab.id };
+              else twoFactorSession.tabId = sender.tab.id;
+            }
+            twoFactorCodeWanted = true;
+            twoFactorCodeRetries = 0;
+            if (port) { try { port.postMessage({ type: 'getTwoFactorCode' }); } catch (e) {} }
+          } catch (e) {}
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }

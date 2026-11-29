@@ -2,11 +2,16 @@
 #
 # Shoaib (2026-11-29): Settings mein 3-4 themes/styles + font family/size,
 # poori app par laagu, choice save ho, restart par laagu ho (behtar: live).
-# Design: ThemeService mutates the SHARED SolidColorBrush instances in
-# App.xaml (StaticResource resolves to the same object at parse time, so
-# changing .Color re-renders everything live — no dictionary swap, no
-# restart) + the two gradient stops; FontService swaps the DynamicResource
-# AppFontFamily/AppFontSize values. LightBlue = the approved 0.17 design,
+# Design: ThemeService REPLACES the resource entries in App.xaml
+# with fresh brushes (v0.25 — the 0.18 design mutated the SHARED
+# SolidColorBrush instances' .Color, but WPF freezes those once the
+# styles/templates that reference them are sealed, so the first theme
+# change threw InvalidOperationException on every theme). XAML
+# references the palette brushes/gradients with {DynamicResource}
+# (the same live mechanism FontService uses for fonts), so a replaced
+# entry re-resolves everywhere at once — no dictionary swap, no
+# restart. FontService swaps the DynamicResource AppFontFamily/
+# AppFontSize values. LightBlue = the approved 0.17 design,
 # byte-identical, and the default.
 #
 # Rules enforced (any hit = ERROR, exit 1):
@@ -41,10 +46,19 @@
 #     Set_FontSize/Set_AppearanceNote) exist in all 4 languages.
 #  8. ThemeService.NormalizeKey maps the old theme names to LightBlue,
 #     and FontService offers Segoe UI/Calibri/Verdana + Normal/Large.
+#  9. v0.25: Apply NEVER mutates a looked-up brush — no `.Color =` and
+#     no SetValue in ThemeService.cs (a frozen Freezable throws
+#     InvalidOperationException on either; that was the 0.24 crash).
+# 10. v0.25: Apply REPLACES each resource entry (brushes with a fresh
+#     SolidColorBrush, gradients with a fresh LinearGradientBrush),
+#     and NO XAML file references a palette brush/gradient with
+#     {StaticResource} (all live refs are {DynamicResource}; the only
+#     StaticResource brush left is the fixed brand YellowBrush).
 #
 # Negative test: run with -Negative to verify the script FAILS on the
 # old patterns (a palette key dropped, a LightBlue value changed, a
-# hardcoded hex back in MainWindow, a theme item removed).
+# hardcoded hex back in MainWindow, a theme item removed, a brush
+# .Color assignment, a StaticResource brush reference).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -63,10 +77,14 @@ $appCs = Get-Content -Raw (Join-Path $src 'App.xaml.cs')
 if ($Negative) {
   # Rule 1: drop a Dark key. Rule 2: change a LightBlue value.
   # Rule 3: hardcoded hex back in MainWindow. Rule 4: drop the Dark item.
+  # Rule 9: a brush .Color assignment (the 0.18 mutate design).
+  # Rule 10: a StaticResource brush reference back in MainWindow.
   $themeCs = $themeCs -replace '\["GreenLightBrush"\] = "#34C759",', ''
   $themeCs = $themeCs -replace '\["BgBrush"\] = "#EAF2FB", \[', '["BgBrush"] = "#FFFFFF", ['
-  $mw = $mw -replace 'Foreground="\{StaticResource MutedBrush\}" TextWrapping="Wrap" Margin="0,0,0,0"', 'Foreground="#5B6B84" TextWrapping="Wrap" Margin="0,0,0,0"'
+  $mw = $mw -replace 'Foreground="\{DynamicResource MutedBrush\}" TextWrapping="Wrap" Margin="0,0,0,0"', 'Foreground="#5B6B84" TextWrapping="Wrap" Margin="0,0,0,0"'
   $mw = $mw -replace '<ComboBoxItem Content="Dark" Tag="Dark"/>', ''
+  $themeCs += "`n    // NEGATIVE probe`n    brush.Color = color;`n"
+  $mw = $mw -replace 'Background="\{DynamicResource CardBrush\}"', 'Background="{StaticResource CardBrush}"'
 }
 
 # ---- Rule 1: parse the 4 palettes ----
@@ -206,6 +224,38 @@ if ($themeCs -notmatch 'Outlook Automation \(Light\)') { $errors += 'Rule 8: The
 if ($themeCs -notmatch 'Command Workspace') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Command Workspace" name' }
 if ($fontCs -notmatch '"Segoe UI"' -or $fontCs -notmatch '"Calibri"' -or $fontCs -notmatch '"Verdana"') { $errors += 'Rule 8: FontService does not offer Segoe UI/Calibri/Verdana' }
 if ($fontCs -notmatch '"Normal"' -or $fontCs -notmatch '"Large"') { $errors += 'Rule 8: FontService does not offer Normal/Large sizes' }
+
+# ---- Rule 9: Apply never mutates a looked-up brush (v0.25) ----
+# The 0.18 design assigned .Color on the shared brush instances; WPF
+# freezes those once the styles/templates referencing them are sealed,
+# so the first theme change threw InvalidOperationException on every
+# theme (0.24 live crash, '#FFEAF2FB' read-only). A .Color assignment
+# or a SetValue call on a looked-up Freezable is banned — Apply must
+# replace the resource entry (Rule 10).
+if ($themeCs -match '\.Color\s*=') { $errors += 'Rule 9: ThemeService.cs assigns a brush .Color — frozen brushes throw; replace the resource entry instead' }
+if ($themeCs -match 'SetValue\s*\(') { $errors += 'Rule 9: ThemeService.cs calls SetValue — mutate-via-SetValue is banned; replace the resource entry instead' }
+
+# ---- Rule 10: Apply replaces entries; XAML uses DynamicResource (v0.25) ----
+if ($themeCs -notmatch 'app\.Resources\[kv\.Key\] = new SolidColorBrush\(color\)') { $errors += 'Rule 10: ThemeService.Apply does not replace brush entries with fresh SolidColorBrush instances' }
+if ($themeCs -notmatch 'app\.Resources\[name\] = fresh') { $errors += 'Rule 10: ThemeService.Apply does not replace gradient entries with a fresh LinearGradientBrush' }
+$paletteBrushKeys = @()
+if ($palettes.ContainsKey('LightBlue')) { $paletteBrushKeys = @($palettes['LightBlue'].Keys | Where-Object { $_ -match 'Brush$' }) }
+$paletteBrushKeys += @('HeaderGradient','BannerGradient')
+# MainWindow.xaml is checked from the in-memory $mw (the negative test
+# mutates $mw, not the disk file) — every other XAML is read from disk.
+$xamlContents = @{ 'MainWindow.xaml' = $mw }
+foreach ($xf in (Get-ChildItem -Path $src -Filter '*.xaml' -Recurse)) {
+  $rel = $xf.FullName.Replace($src, '').TrimStart('\','/')
+  if ($rel -eq 'MainWindow.xaml') { continue }
+  $xamlContents[$rel] = Get-Content -Raw $xf.FullName
+}
+foreach ($rel in $xamlContents.Keys) {
+  foreach ($k in $paletteBrushKeys) {
+    if ($xamlContents[$rel] -match [regex]::Escape("{StaticResource $k}")) {
+      $errors += "Rule 10: $rel still references palette brush $k with {StaticResource} — must be {DynamicResource}"
+    }
+  }
+}
 
 if ($errors.Count -gt 0) {
   Write-Host "check-appearance FAILED ($($errors.Count) errors):"

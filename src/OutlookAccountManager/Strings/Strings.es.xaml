@@ -73,6 +73,8 @@
   <system:String x:Key="Br_SepProfile">Use un perfil de navegador distinto para cada cuenta (recomendado).</system:String>
   <system:String x:Key="Br_Subtitle">Navegadores encontrados en este PC y ajustes de inicio predeterminados.</system:String>
   <system:String x:Key="Br_Title">Opciones del navegador</system:String>
+  <system:String x:Key="Bulk_AccountReady">Cuenta lista</system:String>
+  <system:String x:Key="Bulk_Active">Activo</system:String>
   <system:String x:Key="Bulk_Add">Añadir a la cola</system:String>
   <system:String x:Key="Bulk_AddedFmt">{0} añadido a la cola ({1}/5).</system:String>
   <system:String x:Key="Bulk_BatchFmt">Se están creando {0} cuentas a la vez; complete el CAPTCHA / teléfono / OTP de cada entrada en su propia ventana.</system:String>
@@ -129,6 +131,7 @@
   <system:String x:Key="Bw_TwoFactorHelpBanner">La configuración en dos pasos necesita tu ayuda — inicia sesión o sigue las opciones del asistente en esta ventana y luego pulsa Reanudar.</system:String>
   <system:String x:Key="Bw_TwoFactorIdentityBanner">Verificación de identidad en pausa: Microsoft envió un código a tu correo o teléfono de recuperación — introdúcelo en la página y luego pulsa Reanudar.</system:String>
   <system:String x:Key="Bw_TwoFactorKeyFound">Clave del autenticador encontrada — guardada, esperando el paso de verificación.</system:String>
+  <system:String x:Key="Bw_TwoFactorRecoveryFound">Código de recuperación encontrado — guardado, terminando el asistente.</system:String>
   <system:String x:Key="Bw_TwoFactorStepFmt">Configuración en dos pasos: {0}</system:String>
   <system:String x:Key="Bw_PressHoldBanner">Verificación humana en pausa: mantenga pulsado el botón de la página; al terminar, el autocompletado seguirá solo.</system:String>
   <system:String x:Key="Bw_RecoveryEmailBanner">Falta el correo de recuperación: escríbalo en la página y pulse Reanudar; el autocompletado continuará desde ahí.</system:String>
@@ -355,6 +358,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_ProxyReasonNotConfigured">no configurado — sin host/puerto guardados</system:String>
   <system:String x:Key="Ip_ProxyReasonBadFormat">formato incorrecto — revisa host:puerto</system:String>
   <system:String x:Key="Ip_ProxyReasonTestFailed">la prueba de conexión falló — el proxy no respondió</system:String>
+  <system:String x:Key="Ip_ProxyType">Tipo de proxy</system:String>
+  <system:String x:Key="Ip_ProxyPassCarried">Guardado: la contraseña se trasladó al nuevo host del proxy.</system:String>
+  <system:String x:Key="Ip_NoProxyPassWarn">No hay contraseña guardada para este proxy: escribe la contraseña arriba y guarda de nuevo, o el proxy fallará la autenticación.</system:String>
+  <system:String x:Key="Ip_SocksAuthNote">Guardado: SOCKS5 con usuario: Edge/Chrome/integrado no pueden iniciar sesión en un proxy SOCKS5. Usa Firefox para este proxy: lo pregunta una vez y lo recuerda.</system:String>
+  <system:String x:Key="Ip_ProxyReasonUnsupportedType">tipo de proxy no compatible aquí (el actualizador no puede usar SOCKS5; los navegadores sí lo usan)</system:String>
   <system:String x:Key="Ip_ProxyReasonError">un error detuvo la comprobación del proxy</system:String>
   <system:String x:Key="Ip_FreeFetching">Obteniendo la lista de proxies gratuitos...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">Se encontraron {0} proxies; probándolos...</system:String>

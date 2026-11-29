@@ -65,23 +65,24 @@ public static class TilingMath
         return IntPtr.Zero;
     }
 
-    // --- Mobile portrait windows (v0.21, Item 3) ---------------------
+    // --- Mobile portrait windows (v0.21, Item 3; size v0.25, Item 5) --
     // Shoaib: browser windows must open phone-sized, not wide.
     // Every browser window — single, bulk, CDP, Extension, built-in —
-    // opens at 390x844 portrait (MobileWidth x MobileHeight). The
+    // opens at 360x780 portrait (MobileWidth x MobileHeight). The
     // DESKTOP user agent is unchanged (boundary): only the window
     // size is phone-like, never mobile UA / device emulation — a
     // mobile UA would change Microsoft's signup behaviour.
     // ComputeMobileRects: ONE row of portrait tiles for the creation
-    // batch. Each tile is capped at 390x844 and keeps the 390:844
+    // batch. Each tile is capped at 360x780 and keeps the 360:780
     // ratio, scaled down only when the work area cannot fit a full
-    // row (5 windows on a 1920-wide screen -> 374 wide, ratio kept).
+    // row (5 windows on a 1920-wide screen fit at full size now;
+    // a narrow work area scales them down, ratio kept).
     // The row is centred in the work area, never overlapping, never
     // off-screen. count <= 0 -> empty. vSpace is accepted for
     // call-site symmetry with ComputeRects (one row has no vertical
     // gaps). Pure, Linux-tested (ExternalTilingTest section 5).
-    public const int MobileWidth = 390;
-    public const int MobileHeight = 844;
+    public const int MobileWidth = 360;
+    public const int MobileHeight = 780;
 
     public static List<Rectangle> ComputeMobileRects(int count, int hSpace, int vSpace, int margin, Rectangle area)
     {
@@ -121,6 +122,61 @@ public static class TilingMath
     // already made (first pass = 1).
     public static bool ShouldKeepRetiling(int placed, int total, int attemptsMade)
         => placed < total && attemptsMade < MaxRetileAttempts;
+
+    // --- Manual-move respect (v0.25, Item 5) -----------------------
+    // Live 0.24 bug: 2 Edge windows opened ON TOP of each other,
+    // and when Shoaib dragged them side-by-side by hand, the
+    // re-tile loop dragged them back to the centred row every 2 s.
+    // Two code defects caused it (the rect math was innocent —
+    // ComputeMobileRects never overlaps): (1) the finder re-ran
+    // every pass with a FRESH claimed set, so an unplaced proc
+    // could steal an already-placed sibling's window and move it
+    // to its own tile; (2) a window was never asked where it IS —
+    // the loop moved every unplaced window unconditionally, even
+    // one the user had just arranged. So a re-tile pass now asks
+    // first, with a tolerance, before moving anything:
+    // PlaceTolerancePx is the slack for "on its tile" — a window
+    // whose top-left sits within this many px of its tile's
+    // top-left counts as on its tile (window frames / DPI rounding
+    // move a rect by a few px; a window the user dragged away, or
+    // one still sitting at the centred launch default, is hundreds
+    // of px off, never within tolerance).
+    public const int PlaceTolerancePx = 24;
+
+    // True when a window's top-left sits within tolerance of its
+    // target's top-left. POSITION only, deliberately: a browser
+    // may clamp a window's size (minimum width), so size is not
+    // proof of a move — position is what "on its tile" means.
+    public static bool IsNearPosition(Rectangle current, Rectangle target, int tolerance)
+        => Math.Abs(current.X - target.X) <= tolerance
+        && Math.Abs(current.Y - target.Y) <= tolerance;
+
+    // One re-tile decision for one window (pure, unit-tested).
+    // current = where the window is NOW; assigned = its tile rect
+    // for this batch (the same tile every pass — the layout is
+    // recomputed for the full batch); lastPlaced = the rect it was
+    // VERIFIED on in an earlier pass (null = never placed by us);
+    // lastSeen = the rect it was observed at on the last pass
+    // where we did not place it (null = never seen).
+    //   AlreadyThere: it was placed before and is still on its
+    //     tile — no move needed.
+    //   UserMoved: it was placed before and has since moved away,
+    //     OR it was seen before and has since moved — the user
+    //     arranged it; leave it alone (counts as settled, never
+    //     re-tiled, so the loop cannot fight a manual move).
+    //   Place: first sighting, or still sitting where we last saw
+    //     it (stuck at the launch default, never placed) — move it
+    //     to its tile.
+    public enum RetileDecision { Place, AlreadyThere, UserMoved }
+
+    public static RetileDecision DecideRetile(Rectangle current, Rectangle assigned, Rectangle? lastPlaced, Rectangle? lastSeen, int tolerance)
+    {
+        if (lastPlaced.HasValue)
+            return IsNearPosition(current, assigned, tolerance) ? RetileDecision.AlreadyThere : RetileDecision.UserMoved;
+        if (lastSeen.HasValue)
+            return IsNearPosition(current, lastSeen.Value, tolerance) ? RetileDecision.Place : RetileDecision.UserMoved;
+        return RetileDecision.Place;
+    }
 
     // --- Window-find / place failure stages (v0.17, Task 2) ---------
     // The finder / placer reports WHERE it died, so a missed window

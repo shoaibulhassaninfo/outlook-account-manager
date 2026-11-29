@@ -82,7 +82,7 @@ $bwcs = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml.cs')
 if ($Negative) {
   # Simulate the pre-0.16 patterns: Tailwind green back in the status
   # pill template, and the dead Add badge back on the Dashboard.
-  $app = $app.Replace('Value="{StaticResource PillGreenBgBrush}"', 'Value="#DCFCE7"', 1)
+  $app = $app.Replace('Value="{DynamicResource PillGreenBgBrush}"', 'Value="#DCFCE7"', 1)
   $mw = $mw.Replace('x:Name="DashCrTitle"', 'x:Name="DashCrTitle" Tag="Add_Badge"', 1)
   # v0.19: a fully-round capsule back in the header pill.
   $mw = $mw.Replace('x:Name="StatusPillBorder" CornerRadius="5"', 'x:Name="StatusPillBorder" CornerRadius="999"', 1)
@@ -233,12 +233,12 @@ if ($mw -match 'Binding Category') {
 #     subtitle since v0.18 Item 3 — the HTML corner badge overlapped
 #     the phone icon at 148px; border is NoteAmberBorderBrush since
 #     v0.18 Item 8, LightBlue #F5D48B).
-if ($mw -notmatch 'CornerRadius="5" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="(\{StaticResource NoteAmberBorderBrush\}|#F5D48B)"') {
+if ($mw -notmatch 'CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="(\{DynamicResource NoteAmberBorderBrush\}|#F5D48B)"') {
   $errors += "MainWindow.xaml : Dashboard emulator tile has no real .cs-badge pill (5 + PillOrangeBgBrush + amber border)"
 }
 
 # 11. Multi-window ready bar is a neutral blue note.
-if ($mw -notmatch 'Background="\{StaticResource NoteBlueBgBrush\}"') {
+if ($mw -notmatch 'Background="\{DynamicResource NoteBlueBgBrush\}"') {
   $errors += "MainWindow.xaml : multi-window ready bar is not the neutral blue note (NoteBlueBgBrush)"
 }
 

@@ -30,6 +30,33 @@ public enum VerificationState
 // by substring matching (that made "Started" a green Success).
 public enum LogLevel { Info, Success, Warning, Error }
 
+// v0.25 (Item 11): what a creation browser ended as — shared by
+// both drivers (BrowserWindow.Outcome / CdpBrowserService.Outcome)
+// and MainWindow.OnBulkWindowClosed, so a closed window is judged
+// by what it DID, not by the fact that it closed. Kinds:
+//   Unknown — no creation evidence at all (closed mid-signup)
+//   Created — the account was created (fill reached the mailbox /
+//     the post-creation notice, passkey or stay-signed-in step)
+//   TwoFactorDone — creation + the 2FA wizard finished
+//   Failed — Microsoft blocked it (Reason carries the page error)
+// Reason is the human-readable why for Failed/Unknown; "" otherwise.
+public enum CreationOutcomeKind { Unknown, Created, TwoFactorDone, Failed }
+
+public sealed class CreationOutcome
+{
+    public CreationOutcomeKind Kind { get; }
+    public string Reason { get; }
+    public CreationOutcome(CreationOutcomeKind kind, string reason = "")
+    {
+        Kind = kind;
+        Reason = reason ?? "";
+    }
+    public static CreationOutcome Unknown(string reason = "") => new(CreationOutcomeKind.Unknown, reason);
+    public static CreationOutcome Created() => new(CreationOutcomeKind.Created);
+    public static CreationOutcome TwoFactorDone() => new(CreationOutcomeKind.TwoFactorDone);
+    public static CreationOutcome Failed(string reason) => new(CreationOutcomeKind.Failed, reason);
+}
+
 public sealed class Account
 {
     public int Id { get; set; }
@@ -254,6 +281,10 @@ public sealed class AppSettings
     public int ProxyPort { get; set; } = 0;
     public string ProxyCountry { get; set; } = "Random";
     public string ProxyUsername { get; set; } = "";
+    // Proxy TYPE (v0.25, Item 12): "Http" (default — every old
+    // settings file) or "Socks5". The app assumed HTTP everywhere
+    // before this; a SOCKS5 proxy could never be used.
+    public string ProxyType { get; set; } = "Http";
     // Last working free proxy found via the Free IP panel ("host:port").
     public string LastFreeProxy { get; set; } = "";
     public string LastFreeProxyCountry { get; set; } = "";

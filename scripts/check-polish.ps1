@@ -38,6 +38,16 @@
 #     (Dash_ExpExcelSub / Dash_ExpTextSub — reused keys, no new keys).
 # 12. No new i18n keys: all four Strings files keep identical counts.
 # 13. VERSION is non-empty (consistency is check-version.ps1's job).
+# 14. About tab is single-column (v0.25 — his 0.24 live test: the
+#     tool-info box was squeezed into half the tab and the features
+#     card sat beside it, short. Now the info box runs full width on
+#     top and the "What this tool does" box sits below it, 12px gap.
+#     The old outer two-star-column Grid is gone and the features
+#     Border carries no Grid.Column (the inner label/value rows still
+#     use Grid.Column 1 for their value TextBlocks — that is not the
+#     side-by-side layout). Info comes before features, and all
+#     content (Version / License / Change key / Design / Purpose /
+#     Update / Updates + the 4 feature lines) is still there.
 #
 # Negative test: run with -Negative to verify the script FAILS on the
 # old patterns (ellipsis stripped, Action column back to 110,
@@ -61,10 +71,14 @@ if ($Negative) {
                      'Text="{DynamicResource Nav_Logs}" FontSize="14.5"'
   $mw = $mw -replace 'Header="\{DynamicResource Dash_ColAction\}" Width="120"',
                      'Header="{DynamicResource Dash_ColAction}" Width="110"'
-  $mw = $mw -replace 'Text="\{DynamicResource Set_DataLogs\}" Foreground="\{StaticResource MutedBrush\}" TextWrapping="Wrap"',
-                     'Text="{DynamicResource Set_DataLogs}" Foreground="{StaticResource MutedBrush}"'
+  $mw = $mw -replace 'Text="\{DynamicResource Set_DataLogs\}" Foreground="\{DynamicResource MutedBrush\}" TextWrapping="Wrap"',
+                     'Text="{DynamicResource Set_DataLogs}" Foreground="{DynamicResource MutedBrush}"'
   $upd = $upd -replace 'x:Name="PrimaryBtn" Content="\{DynamicResource Upd_Now\}" MinWidth="140"',
                        'x:Name="PrimaryBtn" Content="{DynamicResource Upd_Now}" Width="140"'
+  # v0.25: the About features box back beside the info box (the old
+  # two-column layout — the single-column rebuild is gone).
+  $mw = $mw -replace 'Padding="14" Margin="0,12,0,0">',
+                     'Padding="14" Grid.Column="1" Margin="7,0,0,0">'
 }
 
 # 1. Nav ellipsis on all 11 rows.
@@ -100,24 +114,26 @@ if ($mw -match '<ComboBoxItem Content="UK" IsSelected="True"/>') {
 # 5. Log filter icon colours (inside the LogFilterCombo block only).
 #    v0.18 (Item 8): fills are brush references now (LightBlue values
 #    pinned by check-appearance Rule 2), not literal hexes.
+#    v0.25 (Item 3): fills are {DynamicResource ...} (theme replace,
+#    never mutate) — geometries stay {StaticResource Geo*}.
 $lfStart = $mw.IndexOf('x:Name="LogFilterCombo"')
 $lfEnd = $mw.IndexOf('</ComboBox>', $lfStart)
 if ($lfStart -lt 0 -or $lfEnd -lt 0) { $errors += 'MainWindow.xaml : LogFilterCombo block not found' }
 else {
   $lf = $mw.Substring($lfStart, $lfEnd - $lfStart)
-  $expect = @{ 'GeoCheck|{StaticResource GreenLightBrush}' = 1; 'GeoInfo|{StaticResource AmberBrush}' = 1;
-               'GeoWarning|{StaticResource OrangeBrush}' = 1; 'GeoClose|{StaticResource RedBrush}' = 1 }
+  $expect = @{ 'GeoCheck|{DynamicResource GreenLightBrush}' = 1; 'GeoInfo|{DynamicResource AmberBrush}' = 1;
+               'GeoWarning|{DynamicResource OrangeBrush}' = 1; 'GeoClose|{DynamicResource RedBrush}' = 1 }
   foreach ($k in $expect.Keys) {
     $geo, $fill = $k -split '\|'
     $n = ([regex]::Matches($lf, [regex]::Escape("Data=`"{StaticResource $geo}`" Fill=`"$fill`""))).Count
     if ($n -ne $expect[$k]) { $errors += "MainWindow.xaml : LogFilterCombo expected $($expect[$k])x $geo $fill, found $n" }
   }
-  if ($lf -match 'Geo(Check|Info|Warning|Close)" Fill="\{StaticResource AmberBrush\}"') {
+  if ($lf -match 'Geo(Check|Info|Warning|Close)" Fill="\{DynamicResource AmberBrush\}"') {
     # Info is the only one allowed to stay blue; the others were rechecked
     # by count above, but a second blue Check/Warning/Close must not hide.
-    $blueCheck = ([regex]::Matches($lf, 'GeoCheck" Fill="\{StaticResource AmberBrush\}"')).Count
-    $blueWarn  = ([regex]::Matches($lf, 'GeoWarning" Fill="\{StaticResource AmberBrush\}"')).Count
-    $blueClose = ([regex]::Matches($lf, 'GeoClose" Fill="\{StaticResource AmberBrush\}"')).Count
+    $blueCheck = ([regex]::Matches($lf, 'GeoCheck" Fill="\{DynamicResource AmberBrush\}"')).Count
+    $blueWarn  = ([regex]::Matches($lf, 'GeoWarning" Fill="\{DynamicResource AmberBrush\}"')).Count
+    $blueClose = ([regex]::Matches($lf, 'GeoClose" Fill="\{DynamicResource AmberBrush\}"')).Count
     if ($blueCheck -gt 0 -or $blueWarn -gt 0 -or $blueClose -gt 0) {
       $errors += 'MainWindow.xaml : a Log filter Success/Warning/Error icon is still blue (AmberBrush)'
     }
@@ -205,10 +221,47 @@ if ($uniq.Count -ne 1) {
 $ver = (Get-Content -Raw (Join-Path $Root 'VERSION')).Trim()
 if ([string]::IsNullOrWhiteSpace($ver)) { $errors += "VERSION is empty" }
 
+# 14. About tab is single-column (v0.25 — his 0.24 live test: the
+# tool-info box was squeezed into half the tab and the features card
+# sat beside it, short. Now the info box runs full width on top and
+# the "What this tool does" box sits below it).
+$about = [regex]::Match($mw, 'x:Name="SettingsTabAbout"[\s\S]*?</Border>\s*</StackPanel>\s*</Grid>').Value
+if ([string]::IsNullOrEmpty($about)) { $errors += 'MainWindow.xaml : SettingsTabAbout block not found' }
+else {
+  # The old layout's signature is the OUTER two-star-column Grid
+  # (the inner label/value rows use 120/* and the feature rows use
+  # Auto/* — those stay, so a bare Grid.Column ban would false-trip
+  # on them). Pin the outer grid gone + the features Border not
+  # parked in a column + the 12px stack gap instead.
+  if ($about -match '<Grid\.ColumnDefinitions><ColumnDefinition Width="\*"/><ColumnDefinition Width="\*"/></Grid\.ColumnDefinitions>') {
+    $errors += 'MainWindow.xaml : About tab still has the two-column outer Grid (single-column since v0.25 — no side-by-side columns)'
+  }
+  if ($about -match '<Border[^>]*Grid\.Column="1"[^>]*>') {
+    $errors += 'MainWindow.xaml : About features box is still parked in Grid.Column 1 (it belongs BELOW the info box since v0.25)'
+  }
+  if ($about -notmatch 'Margin="0,12,0,0"') {
+    $errors += 'MainWindow.xaml : About features box must sit 12px below the info box (Margin="0,12,0,0")'
+  }
+  if ($about.IndexOf('Lic_StatusLabel') -lt 0 -or $about.IndexOf('Set_AboutFeatures') -lt 0 -or
+      $about.IndexOf('Lic_StatusLabel') -gt $about.IndexOf('Set_AboutFeatures')) {
+    $errors += 'MainWindow.xaml : About tab must show the tool-info box first, features box below it'
+  }
+  foreach ($n in 'AboutVersionText','LicenseStatusText','LicenseChangeKeyBtn','SetCheckUpdates','SetUpdateInterval','CheckUpdatesBtn') {
+    if ($about -notmatch [regex]::Escape("x:Name=`"$n`"")) {
+      $errors += "MainWindow.xaml : About tab lost '$n' in the single-column rebuild"
+    }
+  }
+  foreach ($f in 'Set_AboutFeat1','Set_AboutFeat2','Set_AboutFeat3','Set_AboutFeat4') {
+    if ($about -notmatch [regex]::Escape($f)) {
+      $errors += "MainWindow.xaml : About features box lost '$f' in the single-column rebuild"
+    }
+  }
+}
+
 if ($errors.Count -gt 0) {
   Write-Host "check-polish FAILED ($($errors.Count) error(s)):"
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-polish OK (nav ellipsis 11/11, Action col 120, dash buttons 12,0, bulk USA, log icons per-level + Grid ellipsis, combo ellipsis 18/18, MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical).'
+Write-Host 'check-polish OK (nav ellipsis 11/11, Action col 120, dash buttons 12,0, bulk USA, log icons per-level + Grid ellipsis, combo ellipsis 18/18, MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
 exit 0

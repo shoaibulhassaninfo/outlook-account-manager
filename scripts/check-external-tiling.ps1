@@ -42,7 +42,7 @@
 # (a fresh profile has no extension installed, so no auto-fill).
 #
 # v0.21 (Item 3) — the CREATION batch now tiles MOBILE PORTRAIT:
-# one row of 390x844 (capped) portrait tiles (TileMixedDetailed
+# one row of 360x780 (capped) portrait tiles (TileMixedDetailed
 # mobileRects: true, layout 1 x total) instead of the old
 # LayoutForCount grids. The pins below accept the mobileRects
 # flag on both TileMixedDetailed calls and REQUIRE it (a batch
@@ -51,6 +51,22 @@
 # user's explicit choices and stay untouched; single create opens
 # mobile-sized via the launch flags / built-in default, so the
 # total < 2 early return stays.
+#
+# v0.25 (Item 5) — the re-tile loop fought the user: 2 Edge windows
+# opened ON TOP of each other, and a manual side-by-side arrangement
+# was dragged back to the centred row every 2 s. Root causes (the
+# rect math was innocent — ComputeMobileRects never overlaps): (1)
+# the finder re-ran every pass with a FRESH claimed set, so an
+# unplaced proc could steal a placed sibling's window; (2) the
+# place check was SIZE-only, so a window that never moved off the
+# centred launch default counted as "placed"; (3) nothing asked
+# where a window IS before moving it. The fix (rule 14 below):
+# TileMixedDetailed takes per-batch placedRects/seenRects memory,
+# seeds claimed with placed handles, asks DecideRetile before every
+# move (Place / AlreadyThere / UserMoved, 24 px tolerance), and
+# RectLooksPlaced checks POSITION too. Windows are slightly smaller
+# now: 360x780 (was 390x844) on all launch sites + tiling + built-in
+# default — check-browser-setup.ps1 pins the new size.
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. TilingMath (pure): LayoutForCount table 1->1x1, 2->1x2, 3->1x3,
@@ -156,6 +172,21 @@ if ($Negative) {
   $browserSvc = $browserSvc.Replace('ProfileDirFor(a)', 'XXXNoProfileDirXXX')
   $cdp = $cdp.Replace('--new-window', 'XXXNoNewWindowXXX')
   $cdp = $cdp.Replace('-no-remote', 'XXXNoNoRemoteXXX')
+  # Simulate the pre-0.25 pattern: fresh claimed set every pass
+  # (the finder can steal a placed sibling's window), size-only
+  # place verification (a window that never moved counts as
+  # placed), no manual-move check (the loop drags a user-arranged
+  # window back to its tile).
+  $tilingMath = $tilingMath.Replace('public static RetileDecision DecideRetile', 'XXXNoDecideXXX')
+  $tilingMath = $tilingMath.Replace('public const int PlaceTolerancePx = 24;', 'XXXNoToleranceXXX')
+  $tilingMath = $tilingMath.Replace('public static bool IsNearPosition', 'XXXNoNearXXX')
+  $tiling = $tiling.Replace('foreach (var h in placedRects.Keys) claimed.Add(h);', 'XXXNoSeedXXX')
+  $tiling = $tiling.Replace('IDictionary<IntPtr, System.Drawing.Rectangle>? placedRects = null, IDictionary<IntPtr, System.Drawing.Rectangle>? seenRects = null', 'XXXNoMemoryXXX')
+  $tiling = $tiling.Replace('DecidePlace(h, target, placedRects, seenRects)', 'XXXNoDecidePlaceXXX')
+  $tiling = $tiling.Replace('DecidePlace(hj, target, placedRects, seenRects)', 'XXXNoDecidePlaceXXX')
+  $tiling = $tiling.Replace('TilingMath.IsNearPosition(', 'XXXNoNearXXX')
+  $mwcs = $mwcs.Replace(', placedRects, seenRects', 'XXXNoMemoryXXX')
+  $mwcs = $mwcs.Replace(', placedRects: placedRects, seenRects: seenRects', 'XXXNoMemoryXXX')
 }
 
 # Slices.
@@ -244,10 +275,10 @@ if ($batchProcsLine -match '!p\.HasExited') {
 if ($batchProcsLine -notmatch '!beforeProcs\.Contains\(p\)') {
   $errors += "MainWindow.xaml.cs : batchProcs must still exclude the pre-batch processes (only THIS batch gets tiled)"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore(, mobileRects: true)?\)') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must call TileMixedDetailed on the first pass, passing knownBefore"
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must call TileMixedDetailed on the first pass, passing knownBefore + the per-batch placedRects/seenRects memory"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, mobileRects: true\)') {
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
   $errors += "MainWindow.xaml.cs : TileCreationBatch first pass must tile mobile portrait (mobileRects: true) — the old wide grid is not phone-sized"
 }
 if ($tileBatch -match 'Task\.Delay\(4000\)') {
@@ -326,8 +357,8 @@ if ($tilingMath -notmatch 'public const int MaxRetileAttempts = RetileWindowSeco
 if ($tilingMath -notmatch 'public static bool ShouldKeepRetiling\(int placed, int total, int attemptsMade\)') {
   $errors += "TilingMath.cs : ShouldKeepRetiling(placed, total, attemptsMade) missing (the loop's stop condition, unit-tested)"
 }
-if ($tileBatch -notmatch 'RetileCreationBatchAsync\(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles,') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must hand the unplaced windows to RetileCreationBatchAsync (placed sets travel with it)"
+if ($tileBatch -notmatch 'RetileCreationBatchAsync\(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles, missStages, missHandleStages, 1, placedRects, seenRects\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must hand the unplaced windows to RetileCreationBatchAsync (placed sets + per-batch placedRects/seenRects memory travel with it)"
 }
 if ($tileBatch -notmatch 'while \(TilingMath\.ShouldKeepRetiling\(placedProcs\.Count \+ placedHandles\.Count, placeableTotal, attemptsMade\)\)') {
   $errors += "MainWindow.xaml.cs : the re-tile loop must run while ShouldKeepRetiling(placed, placeableTotal, attemptsMade)"
@@ -335,10 +366,10 @@ if ($tileBatch -notmatch 'while \(TilingMath\.ShouldKeepRetiling\(placedProcs\.C
 if ($tileBatch -notmatch 'Task\.Delay\(TimeSpan\.FromSeconds\(TilingMath\.RetileIntervalSeconds\)\)') {
   $errors += "MainWindow.xaml.cs : the re-tile loop must delay RetileIntervalSeconds (2 s) between passes"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles(, mobileRects: true)?\)') {
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
   $errors += "MainWindow.xaml.cs : each re-tile pass must call TileMixedDetailed with the placed sets as skip sets (only unplaced windows are retried)"
 }
-if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true\)') {
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
   $errors += "MainWindow.xaml.cs : each re-tile pass must keep the mobile portrait rects (mobileRects: true) — a retried window keeps its phone-sized tile"
 }
 if ($tileBatch -notmatch 're-tile pass \{attemptsMade\}/\{TilingMath\.MaxRetileAttempts\}') {
@@ -401,9 +432,64 @@ if ($launchAttempt -notmatch '-no-remote') {
   $errors += "CdpBrowserService.cs : LaunchAttemptAsync must pass -no-remote for Firefox (a running Firefox absorbs the launch otherwise)"
 }
 
+# 14. Manual-move respect (v0.25, Item 5): the re-tile loop must
+#     NOT fight a window the user dragged, and the finder must
+#     never steal a placed sibling's window. Pure policy in
+#     TilingMath (DecideRetile + IsNearPosition + PlaceTolerancePx);
+#     TileMixedDetailed seeds claimed with already-placed handles,
+#     asks DecideRetile before moving, and records verified places
+#     in placedRects / observations in seenRects; MainWindow creates
+#     ONE placedRects/seenRects pair per batch and passes it to the
+#     first pass AND the re-tile loop; RectLooksPlaced checks the
+#     window's POSITION on its tile, not just its size (a window
+#     that never moved off the centred launch default used to count
+#     as "placed" on size alone).
+if ($tilingMath -notmatch 'public const int PlaceTolerancePx = 24;') {
+  $errors += "TilingMath.cs : PlaceTolerancePx must be 24 (the 'on its tile' slack for the manual-move check)"
+}
+if ($tilingMath -notmatch 'public static bool IsNearPosition\(Rectangle current, Rectangle target, int tolerance\)') {
+  $errors += "TilingMath.cs : IsNearPosition(current, target, tolerance) missing (position-only 'on its tile' check)"
+}
+if ($tilingMath -notmatch 'public enum RetileDecision \{ Place, AlreadyThere, UserMoved \}') {
+  $errors += "TilingMath.cs : RetileDecision enum (Place / AlreadyThere / UserMoved) missing"
+}
+if ($tilingMath -notmatch 'public static RetileDecision DecideRetile\(Rectangle current, Rectangle assigned, Rectangle\? lastPlaced, Rectangle\? lastSeen, int tolerance\)') {
+  $errors += "TilingMath.cs : DecideRetile(current, assigned, lastPlaced, lastSeen, tolerance) missing (the pure re-tile decision)"
+}
+if ($tiling -notmatch 'IDictionary<IntPtr, System\.Drawing\.Rectangle>\? placedRects = null, IDictionary<IntPtr, System\.Drawing\.Rectangle>\? seenRects = null\)') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must take the per-batch placedRects / seenRects memory (handle -> tile / last-seen rect)"
+}
+if ($tiling -notmatch 'foreach \(var h in placedRects\.Keys\) claimed\.Add\(h\);') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must seed claimed with the already-placed handles (placedRects keys) — otherwise an unplaced proc's finder can steal a placed sibling's window"
+}
+if ($tiling -notmatch 'DecidePlace\(h, target, placedRects, seenRects\)') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must ask DecidePlace before moving an external window (manual-move respect)"
+}
+if ($tiling -notmatch 'DecidePlace\(hj, target, placedRects, seenRects\)') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must ask DecidePlace before moving a built-in window too"
+}
+if ($restore -notmatch 'TilingMath\.IsNearPosition\(') {
+  $errors += "WindowTilingService.cs : RectLooksPlaced must check the window's POSITION on its tile (IsNearPosition) — a size-only check passes a window that never moved off the centred launch default"
+}
+if ($tileBatch -notmatch 'var placedRects = new Dictionary<IntPtr, System\.Drawing\.Rectangle>\(\);') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must create ONE placedRects dict per batch (handle -> verified tile)"
+}
+if ($tileBatch -notmatch 'var seenRects = new Dictionary<IntPtr, System\.Drawing\.Rectangle>\(\);') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must create ONE seenRects dict per batch (handle -> last-seen rect)"
+}
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch first pass must pass placedRects + seenRects to TileMixedDetailed"
+}
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true, placedRects: placedRects, seenRects: seenRects\)') {
+  $errors += "MainWindow.xaml.cs : each re-tile pass must pass the SAME placedRects + seenRects (per-batch memory, never a fresh pair per pass)"
+}
+if ($tileBatch -notmatch 'RetileCreationBatchAsync\(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles, missStages, missHandleStages, 1, placedRects, seenRects\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must hand placedRects + seenRects to RetileCreationBatchAsync with the placed sets"
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-external-tiling NEGATIVE TEST FAILED: script passed on the pre-Task-7 / pre-Task-2 pattern'; exit 1 }
-  Write-Host "check-external-tiling negative test OK (script correctly fails on the pre-Task-7 / pre-Task-2 pattern: $($errors.Count) error(s))."
+  Write-Host "check-external-tiling negative test OK (script correctly fails on the pre-Task-7 / pre-Task-2 / pre-0.25 pattern: $($errors.Count) error(s))."
   exit 0
 }
 
@@ -411,4 +497,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-external-tiling FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos with verified place, pre-batch snapshot, exited launchers kept in the batch, knownBefore through the first TileMixedDetailed call, re-tile loop 2 s / 60 s / 30 attempts retrying only unplaced windows, per-window failure stages + browser/account/pid miss log, launch paths verified per-entry profile + --new-window on both paths, single opens mobile-sized via launch flags / built-in default (tiling still skipped below 2), creation batch tiles mobile portrait 1xN, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs)."
+Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos with verified place, pre-batch snapshot, exited launchers kept in the batch, knownBefore through the first TileMixedDetailed call, re-tile loop 2 s / 60 s / 30 attempts retrying only unplaced windows, per-window failure stages + browser/account/pid miss log, launch paths verified per-entry profile + --new-window on both paths, single opens mobile-sized via launch flags / built-in default (tiling still skipped below 2), creation batch tiles mobile portrait 1xN, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs, manual-move respect (v0.25 Item 5: claimed seeded with placed handles, DecideRetile before every move, position-verified place, 360x780 tiles))."

@@ -7,7 +7,7 @@
 # binding is owned by check-nav-ink.ps1; this script must never
 # touch them.
 #
-# v0.18 (Item 8): fills are now BRUSH references ({StaticResource
+# v0.18 (Item 8): fills are now BRUSH references ({DynamicResource
 # AmberBrush} etc.), not literal hexes — the theme service recolours
 # them. The LightBlue VALUES of those brushes are pinned to the old
 # literals by check-appearance.ps1 Rule 2, so this script checks the
@@ -64,9 +64,9 @@ $upd = Get-Content -Raw (Join-Path $src 'Views/UpdateWindow.xaml')
 
 if ($Negative) {
   # Old patterns: grey search, grey eye fill, grey nav fill.
-  $mw = $mw -replace 'Data="\{StaticResource GeoSearch\}" Fill="\{StaticResource AmberBrush\}"', 'Data="{StaticResource GeoSearch}" Fill="#64748B"'
-  $mw = $mw -replace 'Data="\{StaticResource GeoEyeSlash\}" Fill="\{StaticResource AmberBrush\}"', 'Data="{StaticResource GeoEyeSlash}" Fill="#64748B"'
-  $bw = $bw -replace 'Data="\{StaticResource GeoHome\}" Fill="\{StaticResource AmberBrush\}"', 'Data="{StaticResource GeoHome}" Fill="#64748B"'
+  $mw = $mw -replace 'Data="\{StaticResource GeoSearch\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoSearch}" Fill="#64748B"'
+  $mw = $mw -replace 'Data="\{StaticResource GeoEyeSlash\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoEyeSlash}" Fill="#64748B"'
+  $bw = $bw -replace 'Data="\{StaticResource GeoHome\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoHome}" Fill="#64748B"'
 }
 
 function Count-Fill([string]$text, [string]$geo, [string]$fill) {
@@ -74,16 +74,16 @@ function Count-Fill([string]$text, [string]$geo, [string]$fill) {
 }
 
 # 1. Eye buttons blue.
-if ((Count-Fill $mw 'GeoEyeSlash' '{StaticResource AmberBrush}') -ne 5) { $errors += 'Expected 5 blue GeoEyeSlash paths, found ' + (Count-Fill $mw 'GeoEyeSlash' '{StaticResource AmberBrush}') }
-if ((Count-Fill $mw 'GeoEye' '{StaticResource AmberBrush}') -ne 7) { $errors += 'Expected 7 blue GeoEye paths, found ' + (Count-Fill $mw 'GeoEye' '{StaticResource AmberBrush}') }
+if ((Count-Fill $mw 'GeoEyeSlash' '{DynamicResource AmberBrush}') -ne 5) { $errors += 'Expected 5 blue GeoEyeSlash paths, found ' + (Count-Fill $mw 'GeoEyeSlash' '{DynamicResource AmberBrush}') }
+if ((Count-Fill $mw 'GeoEye' '{DynamicResource AmberBrush}') -ne 7) { $errors += 'Expected 7 blue GeoEye paths, found ' + (Count-Fill $mw 'GeoEye' '{DynamicResource AmberBrush}') }
 # 2. Search icons blue x3, none grey (literal grey hex OR a grey brush).
-if ((Count-Fill $mw 'GeoSearch' '{StaticResource AmberBrush}') -ne 3) { $errors += 'Expected 3 blue search icons, found ' + (Count-Fill $mw 'GeoSearch' '{StaticResource AmberBrush}') }
-if ($mw -match 'GeoSearch" Fill="(#(64748B|5B6B84|33465E)|\{StaticResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey search icon remains' }
+if ((Count-Fill $mw 'GeoSearch' '{DynamicResource AmberBrush}') -ne 3) { $errors += 'Expected 3 blue search icons, found ' + (Count-Fill $mw 'GeoSearch' '{DynamicResource AmberBrush}') }
+if ($mw -match 'GeoSearch" Fill="(#(64748B|5B6B84|33465E)|\{DynamicResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey search icon remains' }
 # 3. Refresh icons blue x9 + one white, none grey.
 # (v0.16 Task 6: the 9th is the bulk Failed-row Retry button.)
-if ((Count-Fill $mw 'GeoRefresh' '{StaticResource AmberBrush}') -ne 9) { $errors += 'Expected 9 blue refresh icons in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '{StaticResource AmberBrush}') }
+if ((Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') -ne 9) { $errors += 'Expected 9 blue refresh icons in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') }
 if ((Count-Fill $mw 'GeoRefresh' '#FFFFFF') -ne 1) { $errors += 'Expected 1 white refresh icon in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '#FFFFFF') }
-if ($mw -match 'GeoRefresh" Fill="(#(64748B|5B6B84|33465E)|\{StaticResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey refresh icon remains' }
+if ($mw -match 'GeoRefresh" Fill="(#(64748B|5B6B84|33465E)|\{DynamicResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey refresh icon remains' }
 # 4. Card-title Path colours. (v0.16 Task 2 note: GeoEnvelope is 1,
 #    not 3 — the shipped design has exactly one envelope card title
 #    (Cr_UserPass, username + password); the other card titles carry
@@ -93,9 +93,9 @@ if ($mw -match 'GeoRefresh" Fill="(#(64748B|5B6B84|33465E)|\{StaticResource (Mut
 #    monitor went green (rule 4b), it no longer counts as a blue
 #    card-title icon.
 $expect = @{
-  'GeoPlus|{StaticResource GreenLightBrush}' = 2; 'GeoDownload|{StaticResource PurpleBrush}' = 2; 'GeoInfo|{StaticResource AmberBrush}' = 2
-  'GeoMenu|{StaticResource AmberBrush}' = 2; 'GeoPeople|{StaticResource AmberBrush}' = 2; 'GeoDesktop|{StaticResource AmberBrush}' = 1
-  'GeoEnvelope|{StaticResource AmberBrush}' = 1; 'GeoGear|{StaticResource AmberBrush}' = 1
+  'GeoPlus|{DynamicResource GreenLightBrush}' = 2; 'GeoDownload|{DynamicResource PurpleBrush}' = 2; 'GeoInfo|{DynamicResource AmberBrush}' = 2
+  'GeoMenu|{DynamicResource AmberBrush}' = 2; 'GeoPeople|{DynamicResource AmberBrush}' = 2; 'GeoDesktop|{DynamicResource AmberBrush}' = 1
+  'GeoEnvelope|{DynamicResource AmberBrush}' = 1; 'GeoGear|{DynamicResource AmberBrush}' = 1
 }
 foreach ($k in $expect.Keys) {
   $geo, $fill = $k -split '\|'
@@ -103,21 +103,21 @@ foreach ($k in $expect.Keys) {
   if ($n -ne $expect[$k]) { $errors += "Expected $($expect[$k])x $geo $fill, found $n" }
 }
 # 4b. Quick Access tile monitor is green (v0.18 Item 3).
-if ((Count-Fill $mw 'GeoDesktop' '{StaticResource GreenLightBrush}') -ne 1) { $errors += 'Quick Access tile GeoDesktop is not GreenLightBrush' }
+if ((Count-Fill $mw 'GeoDesktop' '{DynamicResource GreenLightBrush}') -ne 1) { $errors += 'Quick Access tile GeoDesktop is not GreenLightBrush' }
 # 5. Browser toolbar colours.
 foreach ($geo in 'GeoArrowLeft', 'GeoArrowRight', 'GeoHome', 'GeoRefresh') {
-  if ((Count-Fill $bw $geo '{StaticResource AmberBrush}') -ne 1) { $errors += "Browser nav icon $geo is not blue" }
+  if ((Count-Fill $bw $geo '{DynamicResource AmberBrush}') -ne 1) { $errors += "Browser nav icon $geo is not blue" }
 }
-if ((Count-Fill $bw 'GeoLock' '{StaticResource LabelTextBrush}') -ne 1) { $errors += 'Address-bar icon is not GeoLock LabelTextBrush' }
-if ((Count-Fill $bw 'GeoShield' '{StaticResource PillOrangeFgBrush}') -ne 1) { $errors += 'CAPTCHA icon is not GeoShield PillOrangeFgBrush' }
+if ((Count-Fill $bw 'GeoLock' '{DynamicResource LabelTextBrush}') -ne 1) { $errors += 'Address-bar icon is not GeoLock LabelTextBrush' }
+if ((Count-Fill $bw 'GeoShield' '{DynamicResource PillOrangeFgBrush}') -ne 1) { $errors += 'CAPTCHA icon is not GeoShield PillOrangeFgBrush' }
 foreach ($geo in 'GeoMinimize', 'GeoMaximize', 'GeoClose') {
   if ((Count-Fill $bw $geo 'White') -ne 1) { $errors += "Title-bar icon $geo is not White" }
 }
-if ((Count-Fill $bw 'GeoPlus' '{StaticResource AmberHoverBrush}') -ne 1) { $errors += 'New-tab icon is not GeoPlus AmberHoverBrush' }
+if ((Count-Fill $bw 'GeoPlus' '{DynamicResource AmberHoverBrush}') -ne 1) { $errors += 'New-tab icon is not GeoPlus AmberHoverBrush' }
 # 6. Tab close + toast dismiss red, toast check green, updater refresh white.
 if ($bwCs -notmatch 'FindResource\("RedBrush"\)') { $errors += 'Tab close Path is not RedBrush' }
-if ((Count-Fill $toast 'GeoClose' '{StaticResource RedBrush}') -ne 1) { $errors += 'Toast dismiss GeoClose is not RedBrush' }
-if ((Count-Fill $toast 'GeoCheck' '{StaticResource GreenLightBrush}') -ne 1) { $errors += 'Toast check GeoCheck is not GreenLightBrush' }
+if ((Count-Fill $toast 'GeoClose' '{DynamicResource RedBrush}') -ne 1) { $errors += 'Toast dismiss GeoClose is not RedBrush' }
+if ((Count-Fill $toast 'GeoCheck' '{DynamicResource GreenLightBrush}') -ne 1) { $errors += 'Toast check GeoCheck is not GreenLightBrush' }
 if ((Count-Fill $upd 'GeoRefresh' 'White') -ne 1) { $errors += 'UpdateWindow GeoRefresh is not White' }
 # 7. Sidebar untouched.
 $navStart = $mw.IndexOf('NavDashboard')

@@ -35,9 +35,11 @@
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
 #  8. i18n: all 34 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (739 each for v0.24 — same total as
-#     v0.23 plus Lic_KeyFormatHint + Lic_KeyPreview for the rebuilt
-#     key field + live sent-key preview).
+#     equal across en/ur/bn/es (747 each for v0.25 — 739 for v0.24
+#     plus Bw_TwoFactorRecoveryFound + Bulk_Active + Bulk_AccountReady
+#     (Item 11) and Ip_ProxyType + Ip_ProxyPassCarried +
+#     Ip_NoProxyPassWarn + Ip_SocksAuthNote +
+#     Ip_ProxyReasonUnsupportedType (Item 12)).
 #  9. tests/LicenseTest runs green (dotnet run --project).
 # 10. Activation key field: ALWAYS plain text (v0.23 — Shoaib's 0.22
 #     live test: the 0.22 eye toggle ran but his screenshot STILL
@@ -99,12 +101,21 @@
 #     hint + live preview (KeyPreviewText, updated on every keystroke
 #     via KeyBox_TextChanged, NormalizeKey exactly as sent).
 #
+# 15. Empty status/detail lines collapse (v0.25 — his 0.24 live
+#     test: ~65px of dead space between "Test connection" and the
+#     "Without a key" note, pixel-measured from his screenshot.
+#     An empty TextBlock still takes a full line height in WPF, so
+#     StatusText + DetailText each held a line open even with no
+#     text. Both carry an inline Style trigger: Text "" ->
+#     Visibility Collapsed, so the note sits right under the buttons
+#     until a real message appears.
+#
 # Negative test: run with -Negative. It mutates in-memory copies (the
 # AnonKey line removed, a service_role string injected, the English
 # Lic_Title key removed, a PasswordBox injected into the activation
 # window, UseProxy flipped to false, a SelectAll call injected into
 # the activation code-behind, the fallback route builder renamed) and
-# expects the gate to catch every one (7 errors). If the mutated copy
+# expects the gate to catch every one (9 errors). If the mutated copy
 # passes, the gate is blind and the negative test itself FAILS (exit 1).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
@@ -209,7 +220,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 739) { $errors += "i18n en count is $($counts['en']), expected 739 (703 + 34 Lic_* keys + 2 Bw_Setup* keys)" }
+  if ($counts['en'] -ne 747) { $errors += "i18n en count is $($counts['en']), expected 747 (703 + 34 Lic_* keys + 2 Bw_Setup* keys + 3 Item-11 keys + 5 Item-12 Ip_* keys)" }
 
   # 10. Activation key field: ALWAYS plain text, REBUILT (v0.24 —
   # Shoaib's 0.23 live test, pixel-measured from his screenshot: the
@@ -407,6 +418,21 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($actCs -notmatch 'Lic_KeyPreview') { $errors += "ActivationWindow.xaml.cs : preview must show Lic_KeyPreview (label for the key exactly as it will be sent)" }
   if ($actCs -notmatch 'NormalizeKey\(KeyBox\.Text\)') { $errors += "ActivationWindow.xaml.cs : preview must be LicenseService.NormalizeKey(KeyBox.Text) (exactly as sent)" }
 
+  # 15. Empty status/detail lines collapse (v0.25 — his 0.24 live
+  # test: ~65px of dead space between "Test connection" and the
+  # "Without a key" note. An empty TextBlock still takes a full line
+  # height in WPF, so StatusText + DetailText each held a line open
+  # even with no text. Both carry an inline Style trigger: Text ""
+  # -> Visibility Collapsed, so the note sits right under the
+  # buttons until a real message appears.
+  foreach ($tb in 'StatusText','DetailText') {
+    $blk = [regex]::Match($actXaml, 'x:Name="' + $tb + '"[\s\S]*?</TextBlock>').Value
+    if ([string]::IsNullOrEmpty($blk)) { $errors += "ActivationWindow.xaml : $tb block not found" }
+    elseif ($blk -notmatch '<Trigger Property="Text" Value="">[\s\S]*?<Setter Property="Visibility" Value="Collapsed"/>') {
+      $errors += "ActivationWindow.xaml : $tb must collapse when empty (Style trigger Text '' -> Visibility Collapsed, v0.25 — empty lines held ~65px of dead space)"
+    }
+  }
+
   return $errors
 }
 
@@ -449,6 +475,9 @@ if ($Negative) {
   # renamed so the multi-route pin has nothing to hold on to.
   $negActCs = $actCs -replace 'KeyBox\.Focus\(\);', 'KeyBox.Focus(); KeyBox.SelectAll();'
   $negSvc = $negSvc -replace 'BuildRouteHandlersAsync', 'BuildRouteHandlerAsync'
+  # v0.25: the empty-text collapse trigger broken (StatusText no
+  # longer collapses when empty — the dead space comes back).
+  $negActXaml = $negActXaml -replace '<Trigger Property="Text" Value="">', '<Trigger Property="Text" Value="NEVER">'
   $negErrors = Test-License $negSvc $cred $models $xaml $cs $negActXaml $negActCs $negAll $negDicts
   $caught = 0
   if ($negErrors -match 'AnonKey must be the publishable') { $caught++ }
@@ -459,12 +488,13 @@ if ($Negative) {
   if ($negErrors -match "SelectAll") { $caught++ }
   if ($negErrors -match "BuildRouteHandlersAsync") { $caught++ }
   if ($negErrors -match "KeyBox FontSize") { $caught++ }
-  if ($caught -ne 8) {
-    Write-Host "check-license NEGATIVE FAILED: only $caught/8 mutations caught"
+  if ($negErrors -match "collapse when empty") { $caught++ }
+  if ($caught -ne 9) {
+    Write-Host "check-license NEGATIVE FAILED: only $caught/9 mutations caught"
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 8 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename, KeyBox FontSize shrunk to 15)"
+  Write-Host "check-license NEGATIVE OK: all 9 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename, KeyBox FontSize shrunk to 15, empty-text collapse trigger broken)"
   exit 0
 }
 
@@ -480,4 +510,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 739x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 747x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"

@@ -29,7 +29,11 @@
 // later" control when one exists and reports recoverySkipped; when
 // Microsoft offers no skip control it pauses with guidance
 // (needRecoverySkipManual) instead of clicking "Add email" or filling
-// anything. Skip OFF keeps the exact v0.09 behaviour.
+// anything. v0.25 (Item 6 update): the skip applies ONLY when NO
+// recovery email was given — a stored address is ALWAYS filled first,
+// whatever the skip setting says (skip defaulting ON used to mean the
+// address never filled at all). Skip OFF + no address pauses
+// (needRecoveryEmail); an address is never invented.
 //
 // v0.15 (Task 12 — DOB, Task 13 — recovery skip, from Shoaib's live
 // test): two engine bugs, both found by stub-DOM reproduction, not
@@ -134,11 +138,67 @@
 // controlShowsValue reads .value first. fillStep('dob') also fills
 // the country when it shares the page ("Add some details").
 //
+// v0.25 (Items 6-10, Shoaib's live 0.24 test):
+// (Item 6) a country that will not fill no longer stalls silently —
+// fillStep('country') surfaces the recorded reason as dobFailure
+// AND still attempts the DOB (a country failure never blocks it).
+// (Item 7) post-creation notice: "A quick note about your Microsoft
+// account" + OK — informational only, auto-OK allowed (same line as
+// the other non-verification steps; CAPTCHA/phone/OTP never auto).
+// (Item 8) passkey prompt: page-level Cancel/Skip/Not now ONLY —
+// a native Windows Hello / OS dialog is outside the page and the
+// user cancels that one by hand (accepted fallback).
+// (Item 9) "Stay signed in?" — NO is clicked (his order).
+// (Item 10) the account home page (account.microsoft.com /) counts
+// as 'done' — after the notice/passkey/stay-signed-in steps the
+// browser lands there, NOT the inbox, and the old code never fired
+// FillFinished (no auto-save, no 2FA queue). 2FA wizard sequence
+// (EnableTfa primary, /additional fallback): choose-app ->
+// "set up a different authenticator app" link -> "Set it up"
+// button -> QR page -> "I can't scan the bar code" -> manual key
+// (read + saved by C#) -> 30-second TOTP code (authenticator, NOT
+// an SMS/email OTP) entered -> Next -> recovery code (read + saved,
+// then Next, Next, Finish) -> done. If the wizard ends with no
+// recovery code, the /additional manage page's "Generate a new
+// code" is the fallback. The QR page ALSO shows the code input, so
+// the 'qr' (Can't scan) check runs BEFORE 'verify-code' — the old
+// order mis-detected the QR page as verify-code and tried to enter
+// a code with no key yet. The manual-key page shows the code input
+// too, so the 'key' step also reports needCode (the old code
+// stalled on 'key' forever: the key stays visible, the step never
+// changed, no code was ever entered).
+//
 (function () {
   'use strict';
 
   var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com'];
   var MAX_USERNAME_ATTEMPTS = 8;
+
+  // ---------- step table: AUTO vs PAUSE (v0.25, Item 6 update (c)) ----------
+  // THE PAUSE RULE (his standing order, restated 2026-11-29): the flow
+  // pauses ONLY where the USER is needed — a CAPTCHA / human check, a
+  // phone-number verification, or an OTP (a code sent to the recovery
+  // email/phone). EVERYTHING else is automatic: email, password, name,
+  // country, DOB, recovery email (when one was given), the post-creation
+  // notice OK, the passkey cancel, Stay-signed-in No, and the 2FA wizard
+  // (except its own identity re-verify, which is an OTP pause, and a
+  // sign-in the session did not carry). No other step pauses. This
+  // table is the pin: the gate test asserts every step below is present
+  // with exactly this rule, and the signup-sequence test asserts the
+  // start order (email -> password -> name -> country -> dob -> CAPTCHA)
+  // is unchanged by the post-creation additions (Items 7-11 run ONLY
+  // after the account exists — they never touch the start flow).
+  // 'recovery' is auto WHEN an address was given; its two pause flags
+  // (needRecoveryEmail / needRecoverySkipManual) fire only when NO
+  // address was given at all. 'challenge' is not a detectStep value —
+  // it is reported by challengePresent() on any page.
+  var STEP_RULES = {
+    email: 'auto', password: 'auto', name: 'auto', country: 'auto',
+    dob: 'auto', recovery: 'auto', notice: 'auto', passkey: 'auto',
+    staysignedin: 'auto', setup: 'auto', done: 'auto',
+    challenge: 'pause', identity: 'pause',
+    'twofactor-identity': 'pause', 'twofactor-signin': 'pause'
+  };
 
   // ---------- pure helpers (also unit-tested in Node) ----------
 
@@ -753,6 +813,42 @@
   // false-pauses. Reset whenever fillStep runs on any other step.
   var recoverySkipClicks = 0;
 
+  // v0.25 (Item 6): the wanted-country display string the country
+  // drive already FAILED for on this page ('' = no failure remembered).
+  // A failed country is NOT re-driven every tick — the single
+  // pendingDropdown is shared across kinds, so each country re-drive
+  // wipes the DOB drive's pending state and the DOB can never finish
+  // (the 0.24 live stall: country failed, DOB sat empty forever while
+  // the driver waited). Keyed by the wanted value, so a different
+  // country re-drives normally; cleared when the step changes.
+  var countryFailedFor = '';
+
+  // Does the country control already show the wanted country (picked
+  // by the user by hand, or on an earlier tick)? Cheap read, no drive
+  // — used to notice a hand-picked country while the drive is paused
+  // after a failure.
+  function countryShowsWant(want) {
+    try {
+      var w = String(want).trim().toLowerCase();
+      var cEl = findCountry();
+      if (cEl) {
+        if (cEl.tagName === 'SELECT') {
+          var opts = cEl.options || [];
+          var idx = cEl.selectedIndex;
+          if (idx >= 0 && opts[idx]) {
+            var t = String(opts[idx].text || '').trim().toLowerCase();
+            var v = String(opts[idx].value || '').trim().toLowerCase();
+            if (t === w || v === w) return true;
+          }
+          return false;
+        }
+        return !!cEl.value && String(cEl.value).trim().toLowerCase() === w;
+      }
+      var ctl = findCustomControl('country');
+      return !!ctl && controlShowsValue(ctl, 'country', want);
+    } catch (e) { return false; }
+  }
+
   // v0.21 (Item 2): the BROWSER's own startup-setup screen. The
   // URL gate is the whole safety rule: ONLY the browsers' own
   // welcome pages (edge://welcome, chrome://welcome, about:welcome)
@@ -883,6 +979,14 @@
       // Continue button is never mistaken for a signup step.
       if (isSetupPage()) return 'setup';
       if (host === 'outlook.live.com' && (path.indexOf('/mail') === 0 || path.indexOf('/owa') === 0 || path === '/')) return 'done';
+      // v0.25 (Item 10): post-creation landing — after the notice /
+      // passkey / stay-signed-in steps the browser lands on the
+      // Microsoft account home page, NOT the inbox. That IS done:
+      // the account exists. Without this the app never fired
+      // FillFinished (no auto-save, no 2FA queue) and the window
+      // just sat there. Only the home page itself — /security and
+      // /proofs/* are wizard pages, never done.
+      if (host === 'account.microsoft.com' && (path === '/' || path === '')) return 'done';
       if (findPassword()) return 'password';
       if (findFirst() || findLast()) return 'name';
       if (findCountry() || findCustomControl('country')) return 'country';
@@ -905,6 +1009,14 @@
       // no field, so the old patterns missed it and the DOB step was
       // only found via the dropdowns.
       if (/date of birth|birthday|when were you born|add some details/i.test(h)) return 'dob';
+      // v0.25 (Items 7-9): post-creation pages — checked BEFORE the
+      // generic email fallback (it would match "Stay signed in?"
+      // via "sign in" and call it 'email', stalling the flow: there
+      // is no email field on that page). These pages have no fillable
+      // fields, so the field checks above already passed them by.
+      if (/a quick note about your microsoft account/i.test(h)) return 'notice';
+      if (/stay signed in/i.test(h)) return 'staysignedin';
+      if (/create a passkey|set up a passkey|passkey/i.test(h)) return 'passkey';
       if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|secure your account|add security info|more information required/i.test(h)) return 'recovery';
       if (/email|sign.?in|create your/i.test(h)) return 'email';
       if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
@@ -1187,6 +1299,24 @@
     } catch (e) { return 'failed'; }
   }
 
+  // v0.25 (Items 7-9): the visible button/link whose trimmed text
+  // matches exactly (a submit input's value counts too). Used by the
+  // post-creation steps — each branch only runs on its own
+  // heading-gated step, so a bare "OK" / "No" / "Cancel" can never
+  // fire on the wrong page.
+  function findButtonByText(re) {
+    try {
+      var els = document.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el) || el.disabled) continue;
+        var t = (el.tagName === 'INPUT' ? (el.value || '') : (el.textContent || '')).trim().replace(/\s+/g, ' ');
+        if (t && re.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function fillStep(step, data) {
     // Fills the current step's fields. Returns:
     // {filled, newEmailClicked, waiting, fields[]}
@@ -1197,6 +1327,9 @@
     // two clicks again.
     if (step !== 'recovery') recoverySkipClicks = 0;
     if (step !== 'setup') { setupClicks = 0; setupNoButtonTicks = 0; }
+    // v0.25 (Item 6): leaving the country step forgets a remembered
+    // country failure — a later country page drives fresh.
+    if (step !== 'country') countryFailedFor = '';
     try {
       // v0.21 (Item 2): browser startup-setup screen — click the
       // browser's own Continue/Skip (max 3 clicks, then setupStuck).
@@ -1273,10 +1406,39 @@
         return res;
       }
       if (step === 'country') {
-        var rc = fillCountryField(data);
+        var wantCountry = countryDisplay(data.country);
+        var rc;
+        if (countryFailedFor === wantCountry) {
+          // Already failed for this wanted country — do NOT re-drive
+          // it. The single pendingDropdown is shared across kinds, so
+          // each country re-drive wipes the DOB drive's pending state
+          // and the DOB can never finish (the 0.24 live stall). A
+          // country the USER picked by hand meanwhile still counts
+          // (checked cheaply, no drive) and clears the failure.
+          if (countryShowsWant(wantCountry)) { countryFailedFor = ''; rc = 'done'; }
+          else rc = 'failed';
+        } else {
+          rc = fillCountryField(data);
+          if (rc === 'failed') countryFailedFor = wantCountry;
+          else if (rc === 'done') countryFailedFor = '';
+        }
         if (rc === 'waiting') { res.waiting = true; return res; }
-        if (rc === 'failed') return res;
-        res.fields = ['country'];
+        if (rc === 'failed') {
+          // v0.25 (Item 6): a country that will not fill used to stall
+          // SILENTLY — bare return, no reason, DOB never attempted,
+          // the driver saw filled=false and waited forever while the
+          // DOB dropdowns sat empty (his 0.24 screenshot). Surface
+          // the recorded reason (the custom-dropdown drive notes it)
+          // AND still attempt the DOB below, like the 'dob' branch
+          // does — a country failure must never block the DOB fill.
+          // The driver reports the reason after 3 ticks and the user
+          // picks the country by hand; watch mode resumes by itself.
+          res.dobFailure = dobFailureText() || 'country: control-not-found';
+          res.dobFailures = lastDobFailure ? [lastDobFailure] : [];
+          // Fall through to the DOB block — do NOT return yet.
+        } else {
+          res.fields = ['country'];
+        }
         // Country and DOB sometimes share one page — fill DOB too
         // before Next, so we never click Next with an empty DOB.
         if (findMonth() || findDay() || findYear() || findDateInput()
@@ -1286,15 +1448,54 @@
           // recorded on THIS call (one field failed, another is still
           // driving) — surface it, or a missing option starves the
           // other fields forever while the driver sees only "waiting".
-          if (dob.waiting) { res.waiting = true; res.dobFailure = dob.reason; return res; }
+          // v0.25: only overwrite the country reason when the DOB
+          // drive actually has one — an empty dob.reason on a waiting
+          // tick used to ERASE the country reason, so the driver's
+          // 3-tick failure streak never completed and the reason was
+          // never reported.
+          if (dob.waiting) { res.waiting = true; if (dob.reason) res.dobFailure = dob.reason; return res; }
           // v0.17 (Task 1): a DOB failure names the field + why —
           // the driver logs it and shows it instead of waiting
           // silently on an unfilled DOB.
-          if (!dob.filled) { res.dobFailure = dob.reason; res.dobFailures = dob.failures; return res; }
+          if (!dob.filled) { res.dobFailure = dob.reason || res.dobFailure; if (dob.failures && dob.failures.length) res.dobFailures = dob.failures; return res; }
           res.fields.push('date of birth');
         }
+        // A failed country never clicks Next — even with a filled
+        // DOB (the driver's allStepFieldsFilled('country') gates it
+        // too). The surfaced reason above is what un-sticks it.
+        if (rc === 'failed') return res;
         res.filled = true;
         return res;
+      }
+      // v0.25 (Items 7-9): post-creation pages. Each clicks its ONE
+      // button and reports waiting=true — the page advances itself
+      // and the next tick sees the new step. No Next is ever clicked
+      // here (there is none on these pages) and no verification is
+      // ever touched.
+      if (step === 'notice') {
+        // Item 7: "A quick note about your Microsoft account" + OK.
+        // Informational only — auto-OK is allowed, same line as the
+        // other non-verification steps.
+        var okBtn = findButtonByText(/^(ok|okay|got it)$/i);
+        if (okBtn) { okBtn.click(); res.waiting = true; return res; }
+        return res; // no OK button yet — wait
+      }
+      if (step === 'passkey') {
+        // Item 8: Microsoft asks for a passkey after creation.
+        // Page-level Cancel/Skip/Not now ONLY — a native Windows
+        // Hello / OS-level dialog lives outside the page and can
+        // never be clicked from here; the user cancels that one by
+        // hand (accepted fallback) and the flow resumes.
+        var cancelBtn = findButtonByText(/^(cancel|skip|not now|no thanks|i.?ll do this later|maybe later)$/i);
+        if (cancelBtn) { cancelBtn.click(); res.waiting = true; return res; }
+        return res; // no page-level cancel — OS dialog or wait
+      }
+      if (step === 'staysignedin') {
+        // Item 9: login.live.com "Stay signed in?" — his order is
+        // NO (never stay signed in on a creation browser).
+        var noBtn = findButtonByText(/^no$/i);
+        if (noBtn) { noBtn.click(); res.waiting = true; return res; }
+        return res; // no No button yet — wait
       }
       if (step === 'dob') {
         // v0.17 (Task 1): country + DOB share one page ("Add some
@@ -1314,10 +1515,40 @@
         return res;
       }
       if (step === 'recovery') {
-        // v0.14 (Task 4): SKIP FIRST — before "Add email" is ever
-        // touched. With skip ON the engine must NEVER click "Add email"
-        // and NEVER fill a recovery address: it either clicks the
-        // page's own skip control, or pauses for the user.
+        // v0.25 (Item 6 update): a PROVIDED recovery email is ALWAYS
+        // filled — the skip setting only decides what happens when NO
+        // address was given at all. The old code checked skip FIRST
+        // and never filled, even when data.recoveryEmail was set —
+        // and skip defaults ON everywhere (Models.cs, BulkEntry), so
+        // in the default config the stored address sat in the form
+        // data while the engine skipped past the step or paused for
+        // a manual skip. That is why his recovery email never filled
+        // itself. Order now: address given -> fill it; no address ->
+        // skip setting decides (skip control, else pause).
+        var rec = (data.recoveryEmail || '').trim();
+        if (rec) {
+          // v0.09 behaviour: click "Add email", fill the STORED
+          // recovery email, Next.
+          var addBtn = findAddEmailButton();
+          var recEl = findRecoveryEmailField();
+          if (!recEl && addBtn) {
+            addBtn.click();
+            res.recoveryClicked = true;
+            res.waiting = true; // wait a tick for the field to appear
+            return res;
+          }
+          if (!recEl) return res; // nothing to fill yet — wait
+          if (!recEl.value) fillField(recEl, rec);
+          if (!recEl.value) return res;
+          res.filled = true;
+          res.fields = ['recovery email'];
+          return res;
+        }
+        // No recovery email given at all — the skip setting decides.
+        // v0.14 (Task 4): SKIP — before "Add email" is ever touched.
+        // With skip ON the engine must NEVER click "Add email" and
+        // NEVER fill a recovery address: it either clicks the page's
+        // own skip control, or pauses for the user.
         if (data.skipRecovery) {
           // The user already typed an address on the page (e.g. while
           // paused for a missing skip control): respect it and move on
@@ -1349,28 +1580,21 @@
           res.needRecoverySkipManual = true;
           return res;
         }
-        // Skip OFF: the v0.09 behaviour, unchanged — click "Add email",
-        // fill the STORED recovery email, Next; empty means pause.
-        var addBtn = findAddEmailButton();
-        var recEl = findRecoveryEmailField();
-        if (!recEl && addBtn) {
-          addBtn.click();
+        // Skip OFF and no address stored: reveal the field first
+        // (the v0.09 behaviour — the field only appears after "Add
+        // email"), then pause so the user types it on the page.
+        // NEVER invent an address: pause (needRecoveryEmail) once the
+        // field is there and still empty. Resume continues once the
+        // field holds a value.
+        var addBtn2 = findAddEmailButton();
+        var recEl2 = findRecoveryEmailField();
+        if (!recEl2 && addBtn2) {
+          addBtn2.click();
           res.recoveryClicked = true;
           res.waiting = true; // wait a tick for the field to appear
           return res;
         }
-        if (!recEl) return res; // nothing to fill yet — wait
-        var rec = (data.recoveryEmail || '').trim();
-        if (!rec) {
-          // NEVER invent an address: pause so the user types it on the
-          // page (Resume continues once the field holds a value).
-          res.needRecoveryEmail = true;
-          return res;
-        }
-        if (!recEl.value) fillField(recEl, rec);
-        if (!recEl.value) return res;
-        res.filled = true;
-        res.fields = ['recovery email'];
+        res.needRecoveryEmail = true;
         return res;
       }
     } catch (e) {}
@@ -1478,6 +1702,70 @@
       var t = ((el.textContent || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || '')).trim();
       return t.replace(/\s+/g, ' ');
     } catch (e) { return ''; }
+  }
+
+  // v0.25 (Item 10, Update 4): the "Set it up" button after the
+  // "different authenticator app" link. Exact label first (his voice
+  // note: "Set it up"); fallback: the page's own Next button, ONLY
+  // when the heading says this is the authenticator-app setup page
+  // — never a blind Next elsewhere.
+  var TWOFACTOR_SETUP_RE = /^set it up$/i;
+  function findTwoFactorSetupButton() {
+    try {
+      var els = document.querySelectorAll('button, [role="button"], a, input[type="submit"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        if (TWOFACTOR_SETUP_RE.test(twoFactorOptionText(el))) return el;
+      }
+      var h = pageHeading();
+      if (/set up (your )?authenticator/i.test(h)) {
+        for (var j = 0; j < els.length; j++) {
+          var el2 = els[j];
+          if (!isVisible(el2)) continue;
+          if (/^next$/i.test(twoFactorOptionText(el2))) return el2;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // v0.25 (Item 10, Update 6 step 4): the "Generate a new code"
+  // button in the Recovery code section of the Additional security
+  // manage page — the fallback when the wizard itself never showed
+  // a recovery code. Only counts on that page (the caller gates on
+  // the /proofs/manage/additional path) and only while the page
+  // mentions a recovery code at all.
+  var TWOFACTOR_GENERATE_RECOVERY_RE = /generate a new code/i;
+  function findTwoFactorGenerateRecovery() {
+    try {
+      if (!/recovery code/i.test(document.body ? (document.body.innerText || '') : '')) return null;
+      var els = document.querySelectorAll('button, [role="button"], a');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = twoFactorOptionText(el);
+        if (!t || t.length > 120) continue;
+        if (TWOFACTOR_GENERATE_RECOVERY_RE.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // v0.25 (Item 10, Update 6 step 3): the wizard's advance button
+  // after the recovery code (Next) and on the final screen (Finish /
+  // Done). Exact labels only — never a guessed button.
+  function findWizardAdvanceButton() {
+    try {
+      var els = document.querySelectorAll('button, [role="button"], a, input[type="submit"]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el) || el.disabled) continue;
+        var t = (el.tagName === 'INPUT' ? (el.value || '') : (el.textContent || '')).trim().replace(/\s+/g, ' ');
+        if (/^(next|continue|finish|done)$/i.test(t)) return el;
+      }
+    } catch (e) {}
+    return null;
   }
 
   // The "Other" / "different authenticator app" choice on the
@@ -1613,21 +1901,45 @@
   }
 
   // Which 2FA wizard screen is showing — detected from the PAGE.
-  // Steps: signin | identity | choose-app | qr | key | verify-code |
-  // recovery | done | unknown. 'done' is conservative: only a page
-  // that actually says two-step verification is ON counts.
+  // Steps: signin | identity | choose-app | setup-app | qr | key |
+  // verify-code | recovery | recovery-generate | finishing | done |
+  // unknown. 'done' is conservative: only a page that actually says
+  // two-step verification is ON counts (and shows no Finish/Done
+  // button — a button means the wizard still needs one click).
   function detectTwoFactorStep() {
     try {
       var host = window.location.hostname || '';
+      var path = window.location.pathname || '';
       var h = pageHeading();
       var bodyText = (document.body ? (document.body.innerText || '') : '');
-      if (/two-step verification (is on|turned on|is turned on|enabled)|your account is more secure/i.test(h)
-        || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText)) return 'done';
+      // v0.25 (Item 10, Update 6 step 4): the /additional manage
+      // page says two-step verification is ON, so the 'done' check
+      // below would swallow it — check the recovery-code fallback
+      // FIRST. Only on that page, only while the Generate button is
+      // still there AND no code is readable yet — after the click
+      // the code shows and the 'recovery' check below takes over
+      // (clicking Generate twice would invalidate the first code).
+      if (/\/proofs\/manage\/additional/.test(path) && findTwoFactorGenerateRecovery() && !twoFactorReadRecoveryCode()) return 'recovery-generate';
       if (/recovery code/i.test(h) || (/recovery code/i.test(bodyText) && /save|write (it |this )down|print/i.test(bodyText))) return 'recovery';
+      // v0.25 (Item 10, Update 6 step 3): the wizard's last screen
+      // says verification is on AND shows Finish/Done — one click
+      // still owed; only a button-less "is on" page counts as done.
+      var doneHeading = /two-step verification (is on|turned on|is turned on|enabled)|your account is more secure/i.test(h)
+        || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText);
+      if (doneHeading && findWizardAdvanceButton()) return 'finishing';
+      if (doneHeading) return 'done';
       if (twoFactorReadKey()) return 'key';
+      // v0.25 (Item 10, Update 5): the QR page ALSO shows the
+      // "Code generated by app" input — the 'qr' (Can't scan) check
+      // MUST run before 'verify-code', or the QR page is
+      // mis-detected as verify-code and the driver tries to enter a
+      // code with no key yet (the old order did exactly that).
+      if (findTwoFactorCantScan()) return 'qr';
       var codeInput = findTwoFactorCodeInput();
       if (codeInput && /authenticator|verification code|enter (the )?code|six-digit/i.test(h + ' ' + bodyText)) return 'verify-code';
-      if (findTwoFactorCantScan()) return 'qr';
+      // v0.25 (Item 10, Update 4): the "Set it up" button after the
+      // "different authenticator app" link.
+      if (findTwoFactorSetupButton()) return 'setup-app';
       // The app-choice step itself — even when the "Other" option is
       // MISSING. twoFactorStep() then reports needOther (stop, do not
       // guess the Authenticator path) instead of falling through to
@@ -1646,17 +1958,37 @@
   //   {step, needIdentity} — wizard wants an identity code first
   //     (recovery email/phone): THE USER'S step, wait for him.
   //   {step, needSignIn} — not signed in yet: user signs in, watch.
-  //   {step, action:'clickedOther'|'clickedCantScan', waiting:true}
-  //     — clicked, next tick sees the new screen.
+  //   {step, action:'clickedOther'|'clickedCantScan'|'clickedSetupApp'|
+  //     'clickedRecoveryNext'|'clickedFinish'|'clickedGenerateRecovery',
+  //     waiting:true} — clicked, next tick sees the new screen.
   //   {step, needOther:true} — no "Other"/different-authenticator
   //     option on this page: STOP, do not guess the Authenticator path.
-  //   {step, key} — the manual secret key (save it NOW: Microsoft
-  //     shows it only once).
+  //   {step, key[, needCode:true]} — the manual secret key (save it
+  //     NOW: Microsoft shows it only once). needCode is set when the
+  //     code input is already on the key page — the driver enters the
+  //     TOTP there instead of waiting for a verify step that never
+  //     comes. The code is the 30-second AUTHENTICATOR (TOTP) code,
+  //     never an SMS/email OTP.
   //   {step, needCode:true} — C# generates the TOTP code from the
   //     saved key and calls twoFactorEnterCode.
-  //   {step, recoveryCode} — the wizard's recovery code (save it).
+  //   {step, recoveryCode[, action:'clickedRecoveryNext']} — the
+  //     wizard's recovery code (save it). When a Next button is
+  //     present the engine clicks it so the wizard finishes
+  //     (Next, Next, Finish) instead of sitting on the code page.
   //   {step, done:true} — two-step verification is ON.
   //   {step:'unknown'} — mid-transition or unfamiliar layout: wait.
+  // v0.25 (Item 10): the full sequence is EnableTfa -> identity
+  // (if asked) -> "An app" -> "set up a different Authenticator
+  // app" link -> "Set it up" button (if shown) -> QR page ->
+  // "I can't scan the bar code" -> manual key -> TOTP code ->
+  // Next -> recovery code -> Next, Next, Finish -> done. If the
+  // wizard ends with no recovery code, the /additional manage
+  // page's "Generate a new code" is the fallback (step
+  // 'recovery-generate'). No step is skipped; identity re-verify
+  // or a backup email/phone confirm mid-wizard pauses (needIdentity).
+  var lastCantScanClickAt = 0; // re-click guard: the link can linger
+  // one tick after the click while the key loads — do not click it
+  // twice within 10 s.
   function twoFactorStep() {
     var out = { step: 'unknown' };
     try {
@@ -1664,17 +1996,60 @@
       if (out.step === 'identity') { out.needIdentity = true; return out; }
       if (out.step === 'signin') { out.needSignIn = true; return out; }
       if (out.step === 'done') { out.done = true; return out; }
+      if (out.step === 'finishing') {
+        var finBtn = findWizardAdvanceButton();
+        if (!finBtn) { out.done = true; return out; } // button gone — wizard is done
+        finBtn.click();
+        out.action = 'clickedFinish'; out.waiting = true; return out;
+      }
+      if (out.step === 'recovery-generate') {
+        // Defense in depth (the detect step already requires no
+        // readable code): never regenerate while a code is showing.
+        var existingCode = twoFactorReadRecoveryCode();
+        if (existingCode) { out.recoveryCode = existingCode; return out; }
+        var genBtn = findTwoFactorGenerateRecovery();
+        if (!genBtn) { out.needOther = true; return out; }
+        genBtn.click();
+        out.action = 'clickedGenerateRecovery'; out.waiting = true; return out;
+      }
       if (out.step === 'recovery') {
         var rc = twoFactorReadRecoveryCode();
-        if (rc) { out.recoveryCode = rc; return out; }
+        if (rc) {
+          out.recoveryCode = rc;
+          // v0.25 (Item 10, Update 6 step 3): the wizard is NOT done
+          // when the code shows — report it AND click Next so the
+          // wizard finishes (Next, Next, Finish). On the /additional
+          // manage page there is no wizard to finish — never click
+          // there (the driver completes on the reported code).
+          if (!/\/proofs\/manage\/additional/.test(window.location.pathname || '')) {
+            var nextBtn = findWizardAdvanceButton();
+            if (nextBtn) { nextBtn.click(); out.action = 'clickedRecoveryNext'; out.waiting = true; }
+          }
+          return out;
+        }
         return out; // recovery heading, code not readable yet — wait
       }
       if (out.step === 'key') {
         var key = twoFactorReadKey();
-        if (key) { out.key = key; return out; }
+        if (key) {
+          out.key = key;
+          // v0.25 (Item 10, Update 5): the manual-key page ALSO
+          // shows the "Code generated by app" input — the driver
+          // must enter the TOTP on THIS page. The old code stalled
+          // on 'key' forever: the key stays visible, so the step
+          // never changed to 'verify-code' and no code was entered.
+          if (findTwoFactorCodeInput()) out.needCode = true;
+          return out;
+        }
         return out;
       }
       if (out.step === 'verify-code') { out.needCode = true; return out; }
+      if (out.step === 'setup-app') {
+        var setupBtn = findTwoFactorSetupButton();
+        if (!setupBtn) { out.needOther = true; return out; }
+        setupBtn.click();
+        out.action = 'clickedSetupApp'; out.waiting = true; return out;
+      }
       if (out.step === 'choose-app') {
         var other = findTwoFactorOtherOption();
         if (!other) { out.needOther = true; return out; }
@@ -1684,6 +2059,8 @@
       if (out.step === 'qr') {
         var cant = findTwoFactorCantScan();
         if (!cant) { out.needOther = true; return out; }
+        if (Date.now() - lastCantScanClickAt < 10000) { out.waiting = true; return out; }
+        lastCantScanClickAt = Date.now();
         cant.click();
         out.action = 'clickedCantScan'; out.waiting = true; return out;
       }
@@ -1751,9 +2128,16 @@
     twoFactorStep: twoFactorStep,
     findTwoFactorOtherOption: findTwoFactorOtherOption,
     findTwoFactorCantScan: findTwoFactorCantScan,
+    // v0.25 (Item 10): the rest of the wizard sequence.
+    findTwoFactorSetupButton: findTwoFactorSetupButton,
+    findTwoFactorGenerateRecovery: findTwoFactorGenerateRecovery,
+    findWizardAdvanceButton: findWizardAdvanceButton,
+    findButtonByText: findButtonByText,
     twoFactorReadKey: twoFactorReadKey,
     twoFactorReadRecoveryCode: twoFactorReadRecoveryCode,
-    twoFactorEnterCode: twoFactorEnterCode
+    twoFactorEnterCode: twoFactorEnterCode,
+    // v0.25 (Item 6 update (c)): the AUTO-vs-PAUSE step table.
+    STEP_RULES: STEP_RULES
   };
 
   try {

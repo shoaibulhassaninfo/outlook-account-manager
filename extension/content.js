@@ -54,7 +54,10 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
-      pausedStatus: 'Auto-fill paused'
+      pausedStatus: 'Auto-fill paused',
+      twoFactorIdentityTitle: 'Identity check — enter the code Microsoft sent you on the page; the wizard continues itself',
+      twoFactorSigninTitle: 'Sign in on the page — the wizard continues itself',
+      twoFactorHelpTitle: 'Two-step setup needs you — pick "set up a different Authenticator app" on the page (NOT Microsoft Authenticator); the wizard continues itself'
     },
     ur: {
       bannerTitle: 'CAPTCHA / verification complete karo, phir Resume dabao',
@@ -65,7 +68,10 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
-      pausedStatus: 'Auto-fill paused'
+      pausedStatus: 'Auto-fill paused',
+      twoFactorIdentityTitle: 'Identity check — Microsoft ne jo code bheja hai woh page par daal do, wizard khud aage chalega',
+      twoFactorSigninTitle: 'Page par sign in karo — wizard khud aage chalega',
+      twoFactorHelpTitle: 'Two-step setup mein aap ki zaroorat hai — page par "set up a different Authenticator app" chunein (Microsoft Authenticator NAHI); wizard khud aage chalega'
     },
     bn: {
       bannerTitle: 'CAPTCHA / যাচাইকরণ সম্পূর্ণ করুন, তারপর Resume চাপুন',
@@ -76,7 +82,10 @@
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
       dobFailureTitle: 'জন্ম তারিখ পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
-      pausedStatus: 'অটো-ফিল থেমে আছে'
+      pausedStatus: 'অটো-ফিল থেমে আছে',
+      twoFactorIdentityTitle: 'পরিচয় যাচাই — Microsoft যে কোড পাঠিয়েছে তা পাতায় লিখুন, উইজার্ড নিজে এগিয়ে যাবে',
+      twoFactorSigninTitle: 'পাতায় সাইন ইন করুন — উইজার্ড নিজে এগিয়ে যাবে',
+      twoFactorHelpTitle: 'Two-step সেটআপে আপনার সাহায্য দরকার — পাতায় "set up a different Authenticator app" বেছে নিন (Microsoft Authenticator নয়); উইজার্ড নিজে এগিয়ে যাবে'
     },
     es: {
       bannerTitle: 'Completa el CAPTCHA / verificación y pulsa Reanudar',
@@ -87,7 +96,10 @@
       takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       dobFailureTitle: 'La fecha de nacimiento no se rellenó — complétala y pulsa Reanudar',
-      pausedStatus: 'Autocompletado en pausa'
+      pausedStatus: 'Autocompletado en pausa',
+      twoFactorIdentityTitle: 'Verificación de identidad — introduce en la página el código que te envió Microsoft; el asistente seguirá solo',
+      twoFactorSigninTitle: 'Inicia sesión en la página — el asistente seguirá solo',
+      twoFactorHelpTitle: 'La configuración en dos pasos necesita tu ayuda — elige «set up a different Authenticator app» en la página (NO Microsoft Authenticator); el asistente seguirá solo'
     }
   };
 
@@ -123,6 +135,23 @@
   var pausedForDob = false;
   var dobFailStreak = 0;
   var dobFailReason = '';
+  // v0.25 (Item 10, extension path): the 2FA wizard in this tab.
+  // twoFactorEmail is set by the background worker's 'twoFactor'
+  // message (email + wizard URL from the app); the poll below
+  // drives the wizard with the SAME engine the built-in browser
+  // uses. Markers (key / recovery code / done) are reported to the
+  // app only once a session is known — without an email they cannot
+  // be keyed. The signup fill NEVER runs on a 2FA page (see the
+  // guard in tick() and startSession()).
+  var twoFactorEmail = '';
+  var twoFactorActive = false;
+  var twoFactorLastRequestAt = 0;
+  var twoFactorLastCodeRequestAt = 0;
+  var twoFactorLastCodeEntered = '';
+  var twoFactorReportedKey = '';
+  var twoFactorReportedRecovery = '';
+  var twoFactorDoneReported = false;
+  var twoFactorBannerStep = '';
 
   function t(key) {
     try {
@@ -145,6 +174,36 @@
 
   function log() {
     try { console.log.apply(console, ['[OAM autofill]'].concat(Array.prototype.slice.call(arguments))); } catch (e) {}
+  }
+
+  // v0.25 (Item 10, extension path): the 2FA wizard lives on the
+  // account hosts, NOT the signup hosts.
+  var TWOFACTOR_HOSTS = ['account.microsoft.com', 'account.live.com'];
+  function isTwoFactorHost() {
+    try { return TWOFACTOR_HOSTS.indexOf(window.location.hostname) !== -1; } catch (e) { return false; }
+  }
+  function isTwoFactorPage() {
+    // A wizard page: an account host where the engine sees a 2FA
+    // step (not 'unknown'). The account HOME page is not a wizard
+    // page — detectTwoFactorStep returns 'unknown' there, so the
+    // home page never starts a wizard session by itself.
+    try {
+      if (!isTwoFactorHost()) return false;
+      var E = engine();
+      if (!E || !E.detectTwoFactorStep) return false;
+      return E.detectTwoFactorStep() !== 'unknown';
+    } catch (e) { return false; }
+  }
+  function askTwoFactorRequest() {
+    // Ask the background worker for the queued 2FA request (the app
+    // writes it when a creation finishes). Throttled to once per
+    // 10 s — the request may be written AFTER this page loaded.
+    try {
+      var now = Date.now();
+      if (now - twoFactorLastRequestAt < 10000) return;
+      twoFactorLastRequestAt = now;
+      chrome.runtime.sendMessage({ type: 'requestTwoFactor' });
+    } catch (e) {}
   }
 
   // ---------- banner ----------
@@ -264,12 +323,109 @@
     } catch (e) {}
   }
 
+  // ---------- two-factor wizard poll (v0.25, Item 10) ----------
+
+  // One driver step for the 2FA wizard (extension path). Same engine
+  // call the built-in driver makes; the outcomes are reported to the
+  // app as markers (key / recovery code / done) or answered with a
+  // TOTP code from the app (verify-code step). Identity / sign-in /
+  // missing-"Other" are THE USER'S steps — banner + keep polling
+  // (watch mode), never auto-filled, never guessed.
+  function twoFactorTick() {
+    var E = engine();
+    if (!E) return;
+    try {
+      var res = E.twoFactorStep();
+      if (!res) return;
+      var email = twoFactorEmail || '';
+      if (res.step === 'done' && res.done) {
+        if (email && !twoFactorDoneReported) {
+          twoFactorDoneReported = true;
+          try { chrome.runtime.sendMessage({ type: 'twoFactorDone', originalEmail: email }); } catch (e) {}
+        }
+        stopPolling();
+        return;
+      }
+      if (res.key && email && res.key !== twoFactorReportedKey) {
+        twoFactorReportedKey = res.key;
+        try { chrome.runtime.sendMessage({ type: 'twoFactorKey', originalEmail: email, key: res.key }); } catch (e) {}
+      }
+      if (res.recoveryCode && email && res.recoveryCode !== twoFactorReportedRecovery) {
+        twoFactorReportedRecovery = res.recoveryCode;
+        try { chrome.runtime.sendMessage({ type: 'twoFactorRecoveryCode', originalEmail: email, code: res.recoveryCode }); } catch (e) {}
+      }
+      if (res.needIdentity) {
+        // The user's step — banner once per step (not every tick),
+        // keep polling so the wizard resumes by itself.
+        if (twoFactorBannerStep !== 'identity') {
+          twoFactorBannerStep = 'identity';
+          reportStatus('twofactor-identity', '');
+          showBanner(t('twoFactorIdentityTitle'), true);
+        }
+        return;
+      }
+      if (res.needSignIn) {
+        if (twoFactorBannerStep !== 'signin') {
+          twoFactorBannerStep = 'signin';
+          reportStatus('twofactor-signin', '');
+          showBanner(t('twoFactorSigninTitle'), true);
+        }
+        return;
+      }
+      if (res.needOther) {
+        if (twoFactorBannerStep !== 'help') {
+          twoFactorBannerStep = 'help';
+          reportStatus('twofactor-help', '');
+          showBanner(t('twoFactorHelpTitle'), true);
+        }
+        return;
+      }
+      // Past the pauses — drop any pause banner.
+      if (twoFactorBannerStep) { twoFactorBannerStep = ''; hideBanner(); }
+      if (res.needCode) {
+        // Verify-code step (or the key page with its own code input):
+        // ask the app for a fresh TOTP code — throttled to once per
+        // 10 s so a slow answer does not spam the host. The code
+        // arrives as a 'twoFactorCode' runtime message (see the
+        // listener in init()) and is entered there, once per code.
+        var now = Date.now();
+        if (email && now - twoFactorLastCodeRequestAt >= 10000) {
+          twoFactorLastCodeRequestAt = now;
+          try { chrome.runtime.sendMessage({ type: 'requestTwoFactorCode', originalEmail: email }); } catch (e) {}
+        }
+        return;
+      }
+      // Clicked steps (clickedOther / clickedCantScan / clickedSetupApp
+      // / clickedRecoveryNext / clickedFinish / clickedGenerateRecovery)
+      // and 'unknown' (mid-transition) just wait for the next tick.
+    } catch (e) { log('two-factor tick error', e && e.message); }
+  }
+
   // ---------- main poll ----------
 
   function tick() {
-    if (!fillData) { stopPolling(); return; }
+    if (!fillData && !twoFactorActive) { stopPolling(); return; }
     var E = engine();
     if (!E) { stopPolling(); return; }
+    // v0.25 (Item 10, extension path): a 2FA wizard page NEVER runs
+    // the signup fill — the wizard is driven by twoFactorTick()
+    // above. This also covers a tab that loaded on a wizard page
+    // with a stored signup fill (browser restart mid-wizard).
+    if (isTwoFactorHost()) {
+      if (isTwoFactorPage() || twoFactorActive) {
+        twoFactorActive = true;
+        twoFactorTick();
+        return;
+      }
+      // Account host, not a wizard page (home page after creation):
+      // keep asking for the queued 2FA request — the app writes it
+      // when the creation finishes, possibly after this page loaded.
+      // No requestFill is ever sent from here (no signup fill runs
+      // on an account host).
+      askTwoFactorRequest();
+      return;
+    }
+    if (!fillData) { stopPolling(); return; }
     try {
       var step = E.detectStep();
 
@@ -509,6 +665,11 @@
       var E = engine();
       if (!E) { log('fill engine (fill-engine.js) not loaded — fill disabled'); return; }
       if (E.HOSTS.indexOf(window.location.hostname) === -1) return;
+      // v0.25 (Item 10, extension path): NEVER start a signup fill
+      // on a 2FA page — a stored fill on a wizard page (browser
+      // restart mid-wizard) would fill wizard fields with signup
+      // data. The wizard is driven by twoFactorTick(), not fillStep().
+      if (isTwoFactorPage()) return;
       fillData = data;
       fillData.retryFill = false; // fresh session — first fill is FULL
       // v0.14 (Task 4): the native host writes the pending fill as a
@@ -532,6 +693,38 @@
     try {
       var E = engine();
       if (!E) { log('fill engine (fill-engine.js) not loaded — fill disabled'); return; }
+      // v0.25 (Item 10, extension path): the 2FA wizard lives on the
+      // account hosts — start the 2FA poll there. The listener is
+      // registered BEFORE polling starts, so the background worker's
+      // 'twoFactor' / 'twoFactorCode' replies can never arrive before
+      // this tab is listening. No signup fill ever runs on these
+      // hosts (no requestFill is sent from here either — the signup
+      // session lives on the login/signup hosts).
+      if (isTwoFactorHost()) {
+        try {
+          chrome.runtime.onMessage.addListener(function (msg) {
+            try {
+              if (msg && msg.type === 'twoFactor' && msg.email) {
+                twoFactorEmail = msg.email;
+                twoFactorDoneReported = false;
+                twoFactorReportedKey = '';
+                twoFactorReportedRecovery = '';
+                log('two-factor session started for', msg.email);
+              } else if (msg && msg.type === 'twoFactorCode' && msg.code) {
+                // One fresh code, entered once — a repeat delivery of
+                // the same code is never re-entered.
+                if (msg.code !== twoFactorLastCodeEntered) {
+                  twoFactorLastCodeEntered = msg.code;
+                  try { if (E.twoFactorEnterCode) E.twoFactorEnterCode(msg.code); } catch (e) {}
+                }
+              }
+            } catch (e) {}
+          });
+        } catch (e) {}
+        twoFactorActive = true;
+        startPolling();
+        return;
+      }
       if (E.HOSTS.indexOf(window.location.hostname) === -1) return;
       try {
         chrome.storage.local.get('pendingFill', function (res) {

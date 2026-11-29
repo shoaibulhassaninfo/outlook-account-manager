@@ -100,6 +100,7 @@ if ($Negative) {
   $cdp = $cdp.Replace('ReservedProfileDirs', 'ReservedProfileDirsOff')
   $cdp = $cdp.Replace('MaxLaunchAttempts = 2', 'MaxLaunchAttempts = 1')
   $mw = $mw.Replace('Cdp_FirefoxFallback', 'Cdp_FirefoxFallbackOff')
+  $mw = $mw.Replace('OnBulkWindowClosed(entry, cdp.Outcome)', 'OnBulkWindowClosed(entry)')
 }
 
 # 1. Service: launch + discovery + transport + ports + cleanup.
@@ -179,7 +180,7 @@ if ($mw -notmatch 'L\.T\("Cdp_FirefoxFallback"\)') { $errors += 'MainWindow: Fir
 if ($mw -notmatch 'L\.T\("Title_CdpFallback"\)') { $errors += 'MainWindow: Firefox CDP fallback dialog title (Title_CdpFallback) missing (Task 8)' }
 if ($mw -notmatch '(?s)cdp\.FillFinished \+= .*?AutoSaveSingleCreated\(effectiveEmail') { $errors += 'MainWindow: StartSignupAsync does not auto-save a single CDP create on FillFinished (Task 3)' }
 if ($mw -notmatch '(?s)cdp\.FillFinished \+= .*?SaveBulkEntry\(entry\)') { $errors += 'MainWindow: StartBulkEntry does not save a bulk CDP row on FillFinished' }
-if ($mw -notmatch 'cdp\.Exited \+= .*?OnBulkWindowClosed\(entry\)') { $errors += 'MainWindow: StartBulkEntry does not fail the row when the CDP browser exits' }
+if ($mw -notmatch 'cdp\.Exited \+= .*?OnBulkWindowClosed\(entry, cdp\.Outcome\)') { $errors += 'MainWindow: StartBulkEntry does not fail the row when the CDP browser exits (v0.25 Item 11: outcome signal)' }
 if ($mw -notmatch 'cdp != null \? L\.T\("Cr_OpenedCdp"\)') { $errors += 'MainWindow: Create status does not show the CDP method (Cr_OpenedCdp)' }
 if ($mw -notmatch '(?s)var \(window, cdp\) = await StartSignupAsync') { $errors += 'MainWindow: StartBulkEntry does not take the CDP session from StartSignupAsync' }
 

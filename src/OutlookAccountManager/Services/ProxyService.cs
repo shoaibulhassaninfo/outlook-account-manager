@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +44,16 @@ public static class ProxyModes
     public const string Global = "Global";
 }
 
+// Proxy TYPE (v0.25, Item 12): the app assumed HTTP everywhere —
+// a SOCKS5 proxy could never be used (no setting, no UI, and the
+// connectivity test spoke HTTP to a SOCKS port and declared it
+// dead). "Http" (default) keeps every old settings file working.
+public static class ProxyTypes
+{
+    public const string Http = "Http";
+    public const string Socks5 = "Socks5";
+}
+
 public sealed record ProxyEndpoint(string Host, int Port, string Country);
 
 // One resolved proxy for a single browser open: the --proxy-server value
@@ -71,6 +83,11 @@ public static class ProxyFailReasons
     public const string ResolutionError = "resolution-error";
     // Free mode: no working free proxy could be found or fetched.
     public const string NoWorkingFreeProxy = "no-working-free-proxy";
+    // v0.25 (Item 12): the configured proxy is SOCKS5, which the
+    // updater/license HttpClient cannot speak — the caller goes
+    // direct instead. Browsers CAN use it (flag / Firefox user.js),
+    // so this reason is only ever returned by the SYNC resolver.
+    public const string UnsupportedType = "unsupported-type";
 }
 
 public static class ProxyService
@@ -166,9 +183,16 @@ public static class ProxyService
     // user:pass@ in a URI) is DELETED — .NET ignores URI userinfo for
     // proxy auth, so that helper was the direct cause of the updater's
     // 407 failure: credentials were in the URL and never sent.)
-    public static string BuildProxyArg(string host, int port)
+    public static string BuildProxyArg(string host, int port, string? proxyType = null)
     {
         host = (host ?? "").Trim();
+        // v0.25 (Item 12): SOCKS5 proxies need their scheme in the
+        // --proxy-server value — a bare host:port is always HTTP to
+        // Chromium, and NormalizeProxyArg would force http:// onto a
+        // SOCKS port. The type comes from the saved setting (see
+        // ProxyTypes); anything else means HTTP, as before.
+        if (string.Equals(proxyType, ProxyTypes.Socks5, StringComparison.OrdinalIgnoreCase))
+            return "socks5://" + host + ":" + port;
         return host + ":" + port;
     }
 
@@ -235,21 +259,183 @@ public static class ProxyService
     // status counts (except 407 — a proxy demanding auth the user
     // did not provide is not carrying traffic). The default probe
     // (ipify, used for Free proxies) still requires 2xx, as before.
-    public static async Task<bool> TestProxyAsync(ProxyEndpoint endpoint, string? user = null, string? password = null, CancellationToken ct = default, string? probeUrl = null)
+    // v0.25 (Item 12): (a) SOCKS5 speaks no HTTP — the old code built
+    // WebProxy("http://host:port") for EVERY proxy, so a live SOCKS5
+    // proxy always failed this test and the app fell back to System
+    // IP before any browser opened. SOCKS5 gets a real SOCKS5
+    // handshake (TestSocks5ProxyAsync) instead. (b) ONE 8s attempt
+    // declared slow-but-live proxies dead — retry ONCE, but only on
+    // a timeout; a fast refusal / 407 is a real failure, not slowness.
+    public static async Task<bool> TestProxyAsync(ProxyEndpoint endpoint, string? user = null, string? password = null, CancellationToken ct = default, string? probeUrl = null, string? proxyType = null)
     {
-        try
+        if (string.Equals(proxyType, ProxyTypes.Socks5, StringComparison.OrdinalIgnoreCase))
         {
-            var proxy = new WebProxy($"http://{endpoint.Host}:{endpoint.Port}");
-            if (!string.IsNullOrEmpty(user))
-                proxy.Credentials = new NetworkCredential(user, password ?? "");
-            using var handler = new HttpClientHandler { Proxy = proxy, UseProxy = true };
-            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
-            var url = string.IsNullOrEmpty(probeUrl) ? "https://api.ipify.org?format=json" : probeUrl;
-            using var resp = await http.GetAsync(url, ct);
-            if (probeUrl != null) return resp.StatusCode != HttpStatusCode.ProxyAuthenticationRequired;
-            return resp.IsSuccessStatusCode;
+            var probe = string.IsNullOrEmpty(probeUrl) ? "https://api.ipify.org/" : probeUrl;
+            var probeHost = "api.ipify.org";
+            try { probeHost = new Uri(probe).Host; } catch { }
+            return await TestSocks5ProxyAsync(endpoint.Host, endpoint.Port, user, password, probeHost, 443, ct);
         }
-        catch { return false; }
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                var proxy = new WebProxy($"http://{endpoint.Host}:{endpoint.Port}");
+                if (!string.IsNullOrEmpty(user))
+                    proxy.Credentials = new NetworkCredential(user, password ?? "");
+                using var handler = new HttpClientHandler { Proxy = proxy, UseProxy = true };
+                using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
+                var url = string.IsNullOrEmpty(probeUrl) ? "https://api.ipify.org?format=json" : probeUrl;
+                using var resp = await http.GetAsync(url, ct);
+                if (probeUrl != null) return resp.StatusCode != HttpStatusCode.ProxyAuthenticationRequired;
+                return resp.IsSuccessStatusCode;
+            }
+            catch (Exception ex) when (attempt == 0 && IsTimeoutLike(ex) && !ct.IsCancellationRequested)
+            {
+                // Slow proxy — one retry; a fast failure is not retried.
+            }
+            catch { return false; }
+        }
+        return false;
+    }
+
+    // A timeout (not a refusal / 407 / bad host): HttpClient surfaces
+    // its own 8s timeout as TaskCanceledException (inner
+    // TimeoutException), and TcpClient as TimeoutException. A caller
+    // cancelling the token is NOT a timeout. Internal so the linked
+    // test project can cover it (same pattern as LicenseTest).
+    internal static bool IsTimeoutLike(Exception ex) => ex is TimeoutException
+        || ex is TaskCanceledException;
+
+    // Pure SOCKS5 message builders / parsers (v0.25, Item 12):
+    // factored out of TestSocks5ProxyAsync so the protocol bytes are
+    // unit-testable without a socket (tests/ProxySocksTest) — this
+    // sandbox blocks loopback TCP, so no fake server can run here.
+    internal static byte[] BuildSocks5Greeting(bool hasAuth) =>
+        new byte[] { 0x05, 0x01, (byte)(hasAuth ? 0x02 : 0x00) };
+
+    internal static byte[] BuildSocks5AuthRequest(string user, string? password)
+    {
+        var u = Encoding.UTF8.GetBytes(user ?? "");
+        var p = Encoding.UTF8.GetBytes(password ?? "");
+        var auth = new byte[3 + u.Length + p.Length];
+        auth[0] = 0x01;
+        auth[1] = (byte)u.Length;
+        Array.Copy(u, 0, auth, 2, u.Length);
+        auth[2 + u.Length] = (byte)p.Length;
+        Array.Copy(p, 0, auth, 3 + u.Length, p.Length);
+        return auth;
+    }
+
+    internal static byte[] BuildSocks5ConnectRequest(string host, int port)
+    {
+        var hostBytes = Encoding.UTF8.GetBytes(host);
+        var req = new byte[7 + hostBytes.Length];
+        req[0] = 0x05;
+        req[1] = 0x01;
+        req[2] = 0x00;
+        req[3] = 0x03;
+        req[4] = (byte)hostBytes.Length;
+        Array.Copy(hostBytes, 0, req, 5, hostBytes.Length);
+        req[5 + hostBytes.Length] = (byte)(port >> 8);
+        req[6 + hostBytes.Length] = (byte)(port & 0xFF);
+        return req;
+    }
+
+    // Method-selection reply: true when the server picked a method we
+    // can speak (0x00 no-auth, or 0x02 user/pass when we HAVE a user);
+    // needsAuth tells the caller whether to send credentials.
+    internal static bool TryParseSocks5MethodReply(byte[]? reply, bool hasAuth, out bool needsAuth)
+    {
+        needsAuth = false;
+        if (reply == null || reply.Length < 2 || reply[0] != 0x05) return false;
+        if (reply[1] == 0x00) return true;
+        if (reply[1] == 0x02 && hasAuth) { needsAuth = true; return true; }
+        return false;
+    }
+
+    // CONNECT reply header (first 4 bytes): true only on REP 0x00;
+    // restBytes is how many more bytes the bound address takes
+    // (ATYP 0x01 IPv4 = 6, 0x04 IPv6 = 18, 0x03 domain = -1, meaning
+    // "read one length byte, then that many + 2").
+    internal static bool TryParseSocks5ConnectReply(byte[]? header, out int restBytes)
+    {
+        restBytes = 0;
+        if (header == null || header.Length < 4 || header[0] != 0x05 || header[1] != 0x00) return false;
+        switch (header[3])
+        {
+            case 0x01: restBytes = 6; return true;
+            case 0x04: restBytes = 18; return true;
+            case 0x03: restBytes = -1; return true;
+            default: return false;
+        }
+    }
+
+    // SOCKS5 liveness test (v0.25, Item 12): a real SOCKS5 handshake
+    // + CONNECT to the probe host — proves the proxy answers, the
+    // login works, and it can reach the signup host. HttpClient
+    // cannot speak SOCKS, so this is raw TCP (no NuGet). Never
+    // throws; false on any failure. 8s per attempt, one retry on
+    // timeout only (same slow-proxy rule as the HTTP test).
+    public static async Task<bool> TestSocks5ProxyAsync(string host, int port, string? user, string? password, string probeHost, int probePort = 443, CancellationToken ct = default)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+                var token = linked.Token;
+                using var client = new TcpClient();
+                await client.ConnectAsync(host, port, token);
+                var stream = client.GetStream();
+                var hasAuth = !string.IsNullOrEmpty(user);
+                // Greeting: VER 0x05, NMETHODS 0x01, METHOD (0x00
+                // no-auth, 0x02 user/pass).
+                await stream.WriteAsync(BuildSocks5Greeting(hasAuth), token);
+                var greet = await ReadExactAsync(stream, 2, token);
+                if (!TryParseSocks5MethodReply(greet, hasAuth, out var needsAuth)) return false;
+                if (needsAuth)
+                {
+                    await stream.WriteAsync(BuildSocks5AuthRequest(user!, password), token);
+                    var authResp = await ReadExactAsync(stream, 2, token);
+                    if (authResp == null || authResp[0] != 0x01 || authResp[1] != 0x00) return false;
+                }
+                // CONNECT: VER 0x05, CMD 0x01, RSV 0x00, ATYP 0x03
+                // (domain), LEN + host + port.
+                await stream.WriteAsync(BuildSocks5ConnectRequest(probeHost, probePort), token);
+                var resp = await ReadExactAsync(stream, 4, token);
+                if (!TryParseSocks5ConnectReply(resp, out var rest)) return false;
+                // Skip the bound address (ATYP 0x01 = 4 bytes, 0x03 =
+                // 1 + length, 0x04 = 16) + 2 port bytes.
+                if (rest == -1)
+                {
+                    var len = await ReadExactAsync(stream, 1, token);
+                    if (len == null) return false;
+                    rest = len[0] + 2;
+                }
+                _ = await ReadExactAsync(stream, rest, token);
+                return true;
+            }
+            catch (Exception ex) when (attempt == 0 && IsTimeoutLike(ex) && !ct.IsCancellationRequested)
+            {
+                // Slow proxy — one retry.
+            }
+            catch { return false; }
+        }
+        return false;
+    }
+
+    private static async Task<byte[]?> ReadExactAsync(NetworkStream stream, int count, CancellationToken ct)
+    {
+        var buf = new byte[count];
+        var read = 0;
+        while (read < count)
+        {
+            var n = await stream.ReadAsync(buf.AsMemory(read, count - read), ct);
+            if (n == 0) return null;
+            read += n;
+        }
+        return buf;
     }
 
     // The REAL visible IP + country, fetched through the given proxy
@@ -264,6 +450,12 @@ public static class ProxyService
             using var handler = new HttpClientHandler();
             if (!string.IsNullOrWhiteSpace(proxyArg))
             {
+                // v0.25 (Item 12): HttpClient cannot fetch through a
+                // SOCKS proxy — and the old code built
+                // "http://socks5://host:port" here (a malformed URI).
+                // SOCKS liveness is proven by TestSocks5ProxyAsync;
+                // the status display uses that instead of this fetch.
+                if (proxyArg.TrimStart().StartsWith("socks5://", StringComparison.OrdinalIgnoreCase)) return null;
                 var proxyUri = proxyArg.StartsWith("http", StringComparison.OrdinalIgnoreCase)
                     ? proxyArg
                     : "http://" + proxyArg.Trim();

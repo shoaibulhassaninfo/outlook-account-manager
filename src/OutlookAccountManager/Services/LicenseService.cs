@@ -484,6 +484,10 @@ public sealed class LicenseService
     {
         var arg = (proxyArg ?? "").Trim();
         if (string.IsNullOrWhiteSpace(arg) || arg.Contains('@')) return new HttpClientHandler();
+        // v0.25 (Item 12): HttpClient has no SOCKS support — a
+        // socks5:// arg must never reach WebProxy (it fails at
+        // request time with a confusing error instead of failing fast).
+        if (arg.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase)) return new HttpClientHandler();
         var uri = arg.Contains("://", StringComparison.Ordinal) ? arg : "http://" + arg;
         var proxy = new WebProxy(uri);
         if (!string.IsNullOrEmpty(user))
@@ -513,6 +517,12 @@ public sealed class LicenseService
             var mode = settings?.IpMode ?? ProxyModes.System;
             if (mode == ProxyModes.Custom)
             {
+                // v0.25 (Item 12): HttpClient cannot speak SOCKS — a
+                // SOCKS5 configured proxy is skipped here (the System
+                // + Direct routes already ran first); the browsers
+                // still use it via --proxy-server / Firefox user.js.
+                if (string.Equals(settings?.ProxyType, ProxyTypes.Socks5, StringComparison.OrdinalIgnoreCase))
+                    return new HttpClientHandler();
                 var host = (settings?.ProxyHost ?? "").Trim();
                 var port = settings?.ProxyPort ?? 0;
                 var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port));

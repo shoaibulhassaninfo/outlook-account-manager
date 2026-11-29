@@ -2,9 +2,10 @@
 // only what it touches (BrowserFillData's fill fields, the three
 // fill event-arg types, BrowserService.DetectInstalled +
 // InstalledBrowser, plus the v0.21 first-run members the launcher
-// uses: ChromiumFirstRunFlags + WriteFirefoxFirstRunPrefs).
-// Everything else in the service under test is the shipped code,
-// linked from src/ (see the csproj).
+// uses: ChromiumFirstRunFlags + WriteFirefoxFirstRunPrefs, plus the
+// v0.25 Item 11 CreationOutcome the driver's Outcome property
+// returns). Everything else in the service under test is the shipped
+// code, linked from src/ (see the csproj).
 using System;
 using System.Collections.Generic;
 
@@ -21,6 +22,26 @@ namespace OutlookAccountManager.Models
         public string? Country { get; set; }
         public string? RecoveryEmail { get; set; }
         public bool SkipRecoveryEmail { get; set; } = true;
+    }
+
+    // v0.25 (Item 11): mirror of the REAL CreationOutcome in
+    // Models/Models.cs (same shape, verbatim) — the linked
+    // CdpBrowserService.cs returns it from its Outcome property.
+    public enum CreationOutcomeKind { Unknown, Created, TwoFactorDone, Failed }
+
+    public sealed class CreationOutcome
+    {
+        public CreationOutcomeKind Kind { get; }
+        public string Reason { get; }
+        public CreationOutcome(CreationOutcomeKind kind, string reason = "")
+        {
+            Kind = kind;
+            Reason = reason ?? "";
+        }
+        public static CreationOutcome Unknown(string reason = "") => new(CreationOutcomeKind.Unknown, reason);
+        public static CreationOutcome Created() => new(CreationOutcomeKind.Created);
+        public static CreationOutcome TwoFactorDone() => new(CreationOutcomeKind.TwoFactorDone);
+        public static CreationOutcome Failed(string reason) => new(CreationOutcomeKind.Failed, reason);
     }
 }
 
@@ -57,6 +78,31 @@ namespace OutlookAccountManager.Views
         public string Reason { get; }
         public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
     }
+
+    // v0.25 (Item 10): the 2FA wizard event-arg types. Mirrors of the
+    // real types in BrowserWindow.xaml.cs (same shapes) — the linked
+    // CdpBrowserService.cs raises them, and this project cannot link
+    // the WPF BrowserWindow file.
+    public sealed class TwoFactorKeyEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Key { get; }
+        public TwoFactorKeyEventArgs(string email, string key) { Email = email; Key = key; }
+    }
+
+    public sealed class TwoFactorRecoveryCodeEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string RecoveryCode { get; }
+        public TwoFactorRecoveryCodeEventArgs(string email, string recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
+    }
+
+    public sealed class TwoFactorCompletedEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string? RecoveryCode { get; }
+        public TwoFactorCompletedEventArgs(string email, string? recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
+    }
 }
 
 namespace OutlookAccountManager.Services
@@ -75,10 +121,10 @@ namespace OutlookAccountManager.Services
         // the CDP launcher references BrowserService.*MobileSizeFlags.
         public const string ChromiumFirstRunFlags =
             " --no-first-run --no-default-browser-check --disable-default-browser-check";
-        public const int MobileWindowWidth = 390;
-        public const int MobileWindowHeight = 844;
-        public const string ChromiumMobileSizeFlags = " --window-size=390,844";
-        public const string FirefoxMobileSizeFlags = " -width 390 -height 844";
+        public const int MobileWindowWidth = 360;
+        public const int MobileWindowHeight = 780;
+        public const string ChromiumMobileSizeFlags = " --window-size=360,780";
+        public const string FirefoxMobileSizeFlags = " -width 360 -height 780";
 
         public static void WriteFirefoxFirstRunPrefs(string profileDir)
         {
@@ -97,6 +143,69 @@ namespace OutlookAccountManager.Services
                 if (missing.Count == 0) return;
                 var sep = existing.Length > 0 && !existing.EndsWith("\n") ? "\n" : "";
                 File.AppendAllText(path, sep + string.Join("\n", missing) + "\n");
+            }
+            catch { }
+        }
+
+        // v0.25 (Item 12): mirror of the REAL BrowserService.
+        // WriteFirefoxProxyPrefs — same replace semantics and same
+        // user.js pref lines (type 1 + no_proxies_on, SOCKS5 branch
+        // with socks_version 5 + remote DNS, HTTP branch with
+        // http/ssl host+port, type 0 when no proxy). Simplified only
+        // in the parse: the real method normalizes through
+        // ProxyService.NormalizeProxyArg (the whole 540-line proxy
+        // service, too heavy to link here); this mirror parses a
+        // well-formed arg inline (socks5:// or http:// or bare
+        // host:port). The test never exercises proxy prefs — the
+        // mirror exists so the linked service compiles.
+        public static void WriteFirefoxProxyPrefs(string profileDir, string? proxyArg)
+        {
+            try
+            {
+                Directory.CreateDirectory(profileDir);
+                var path = Path.Combine(profileDir, "user.js");
+                var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : new List<string>();
+                lines = lines.Where(l => !l.TrimStart().StartsWith("user_pref(\"network.proxy.", StringComparison.Ordinal)).ToList();
+                string? host = null;
+                var port = 0;
+                var socks = false;
+                if (!string.IsNullOrWhiteSpace(proxyArg))
+                {
+                    var arg = proxyArg.Trim();
+                    var schemeEnd = arg.IndexOf("://", StringComparison.Ordinal);
+                    if (schemeEnd >= 0)
+                    {
+                        socks = arg[..schemeEnd].Equals("socks5", StringComparison.OrdinalIgnoreCase);
+                        arg = arg[(schemeEnd + 3)..];
+                    }
+                    var colon = arg.LastIndexOf(':');
+                    host = (colon > 0 ? arg[..colon] : arg).Trim('[', ']');
+                    _ = colon > 0 && int.TryParse(arg[(colon + 1)..], out port);
+                }
+                if (!string.IsNullOrEmpty(host) && port > 0)
+                {
+                    lines.Add("user_pref(\"network.proxy.type\", 1);");
+                    lines.Add("user_pref(\"network.proxy.no_proxies_on\", \"localhost, 127.0.0.1\");");
+                    if (socks)
+                    {
+                        lines.Add($"user_pref(\"network.proxy.socks\", \"{host}\");");
+                        lines.Add($"user_pref(\"network.proxy.socks_port\", {port});");
+                        lines.Add("user_pref(\"network.proxy.socks_version\", 5);");
+                        lines.Add("user_pref(\"network.proxy.socks_remote_dns\", true);");
+                    }
+                    else
+                    {
+                        lines.Add($"user_pref(\"network.proxy.http\", \"{host}\");");
+                        lines.Add($"user_pref(\"network.proxy.http_port\", {port});");
+                        lines.Add($"user_pref(\"network.proxy.ssl\", \"{host}\");");
+                        lines.Add($"user_pref(\"network.proxy.ssl_port\", {port});");
+                    }
+                }
+                else
+                {
+                    lines.Add("user_pref(\"network.proxy.type\", 0);");
+                }
+                File.WriteAllLines(path, lines);
             }
             catch { }
         }

@@ -34,7 +34,7 @@ public partial class App : System.Windows.Application
         // shows. Falls back to English if the setting or dictionary is missing.
         // Appearance (v0.18 Item 8): apply the saved theme + fonts the same
         // way, before the main window shows, so the first paint is already
-        // themed (brush mutation + DynamicResource fonts need no restart).
+        // themed (resource replacement + DynamicResource fonts need no restart).
         try
         {
             var settings = new SettingsService();

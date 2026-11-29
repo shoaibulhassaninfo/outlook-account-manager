@@ -37,7 +37,7 @@ public sealed class BrowserService
         " --no-first-run --no-default-browser-check --disable-default-browser-check";
 
     // v0.21 (Item 3): mobile portrait window size — every browser
-    // window opens phone-sized (390x844), never the old wide size.
+    // window opens phone-sized (360x780), never the old wide size.
     // Chromium takes --window-size=W,H at launch; Firefox takes
     // -width W -height H. Shared consts so all launch sites (and
     // the CDP launcher, via BrowserService.*) spell them once.
@@ -46,10 +46,11 @@ public sealed class BrowserService
     // change Microsoft's signup behaviour. Firefox -width/-height
     // are honoured on a fresh window; the creation-batch tiler
     // (mobileRects) re-asserts the same rects after launch.
-    public const int MobileWindowWidth = 390;
-    public const int MobileWindowHeight = 844;
-    public const string ChromiumMobileSizeFlags = " --window-size=390,844";
-    public const string FirefoxMobileSizeFlags = " -width 390 -height 844";
+    // v0.25 (Item 5): 390x844 -> 360x780 (Shoaib: slightly smaller).
+    public const int MobileWindowWidth = 360;
+    public const int MobileWindowHeight = 780;
+    public const string ChromiumMobileSizeFlags = " --window-size=360,780";
+    public const string FirefoxMobileSizeFlags = " -width 360 -height 780";
 
     // v0.21 (Item 2): Firefox first-run suppression via profile
     // prefs — there is no --no-first-run CLI flag. Written as
@@ -86,6 +87,71 @@ public sealed class BrowserService
             File.AppendAllText(path, sep + string.Join("\n", missing) + "\n");
         }
         catch { }
+    }
+
+    // v0.25 (Item 12): Firefox takes NO --proxy-server flag, so the
+    // proxy was silently ignored on the creation-first browser. The
+    // proxy now goes in user.js (read by Firefox at every startup,
+    // so a changed proxy applies on the next launch). REPLACE
+    // semantics, not append: user.js lines for network.proxy.* are
+    // rewritten when the value changes and REMOVED when proxyArg is
+    // null (System IP) — an append-only write would leave the first
+    // proxy stuck forever. Auth cannot be set here: Firefox prompts
+    // once and stores it in its own password manager. The type is
+    // read from the arg's scheme (socks5:// vs http://) — callers
+    // pass the already-normalized ResolvedProxy.Arg.
+    public static void WriteFirefoxProxyPrefs(string profileDir, string? proxyArg)
+    {
+        try
+        {
+            Directory.CreateDirectory(profileDir);
+            var path = Path.Combine(profileDir, "user.js");
+            var lines = File.Exists(path) ? File.ReadAllLines(path).ToList() : new List<string>();
+            lines = lines.Where(l => !l.TrimStart().StartsWith("user_pref(\"network.proxy.", StringComparison.Ordinal)).ToList();
+            string? host = null;
+            var port = 0;
+            var socks = false;
+            if (!string.IsNullOrWhiteSpace(proxyArg))
+            {
+                var normalized = ProxyService.NormalizeProxyArg(proxyArg.Trim());
+                if (normalized != null)
+                {
+                    var schemeEnd = normalized.IndexOf("://", StringComparison.Ordinal);
+                    socks = schemeEnd >= 0 && normalized[..schemeEnd].Equals("socks5", StringComparison.OrdinalIgnoreCase);
+                    var rest = schemeEnd >= 0 ? normalized[(schemeEnd + 3)..] : normalized;
+                    var colon = rest.LastIndexOf(':');
+                    host = (colon > 0 ? rest[..colon] : rest).Trim('[', ']');
+                    _ = colon > 0 && int.TryParse(rest[(colon + 1)..], out port);
+                }
+            }
+            if (!string.IsNullOrEmpty(host) && port > 0)
+            {
+                lines.Add("user_pref(\"network.proxy.type\", 1);");
+                lines.Add("user_pref(\"network.proxy.no_proxies_on\", \"localhost, 127.0.0.1\");");
+                if (socks)
+                {
+                    lines.Add($"user_pref(\"network.proxy.socks\", \"{host}\");");
+                    lines.Add($"user_pref(\"network.proxy.socks_port\", {port});");
+                    lines.Add("user_pref(\"network.proxy.socks_version\", 5);");
+                    lines.Add("user_pref(\"network.proxy.socks_remote_dns\", true);");
+                }
+                else
+                {
+                    lines.Add($"user_pref(\"network.proxy.http\", \"{host}\");");
+                    lines.Add($"user_pref(\"network.proxy.http_port\", {port});");
+                    lines.Add($"user_pref(\"network.proxy.ssl\", \"{host}\");");
+                    lines.Add($"user_pref(\"network.proxy.ssl_port\", {port});");
+                }
+            }
+            else
+            {
+                // No proxy (or an unusable value): explicit System IP,
+                // so a stale proxy from an earlier mode never sticks.
+                lines.Add("user_pref(\"network.proxy.type\", 0);");
+            }
+            File.WriteAllLines(path, lines);
+        }
+        catch { /* proxy prefs are best-effort — never break a launch */ }
     }
 
     public record InstalledBrowser(string Name, string ExePath, string Kind);
@@ -178,7 +244,10 @@ public sealed class BrowserService
             : "";
         // v0.21 (Item 2): Firefox first-run prefs (user.js) before
         // the launch; Chromium gets the first-run suppress flags.
-        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) WriteFirefoxFirstRunPrefs(profile);
+        // v0.25 (Item 12): Firefox proxy prefs too — Firefox has no
+        // --proxy-server flag, so without user.js the proxy was
+        // silently ignored on this path.
+        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) { WriteFirefoxFirstRunPrefs(profile); WriteFirefoxProxyPrefs(profile, proxyArg); }
         var args = browser.Kind switch
         {
             "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
@@ -209,7 +278,9 @@ public sealed class BrowserService
             "OutlookAccountManager", "Profiles", browser.Kind, "Default");
         Directory.CreateDirectory(profile);
         // v0.21 (Item 2): same first-run suppression as OpenAccount.
-        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) WriteFirefoxFirstRunPrefs(profile);
+        // v0.25 (Item 12): clear any stale proxy prefs on this shared
+        // Default profile — this helper opens on System IP by design.
+        if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) { WriteFirefoxFirstRunPrefs(profile); WriteFirefoxProxyPrefs(profile, null); }
         var args = browser.Kind switch
         {
             "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",

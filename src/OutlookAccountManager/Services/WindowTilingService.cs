@@ -14,7 +14,7 @@ namespace OutlookAccountManager.Services;
 // class is only the Win32 shell around it, so there is exactly ONE
 // layout system (LayoutForCount delegates, never a second switch).
 // v0.21 (Item 3): the CREATION batch tiles mobile portrait instead
-// (TileMixedDetailed mobileRects: one row of 390x844 portrait tiles
+// (TileMixedDetailed mobileRects: one row of 360x780 portrait tiles
 // via TilingMath.ComputeMobileRects) — the Multi-Window manual
 // layouts above are the user's explicit choices and stay as-is.
 public sealed class WindowTilingService
@@ -111,7 +111,7 @@ public sealed class WindowTilingService
         => TilingMath.ComputeRects(count, rows, cols, hSpace, vSpace, margin, WorkArea(screenIndex));
 
     // v0.21 (Item 3): mobile portrait rects for the creation batch —
-    // one row of 390x844 (capped) portrait tiles, centred.
+    // one row of 360x780 (capped) portrait tiles, centred.
     public List<System.Drawing.Rectangle> ComputeMobileRects(int count, int hSpace, int vSpace, int margin, int screenIndex)
         => TilingMath.ComputeMobileRects(count, hSpace, vSpace, margin, WorkArea(screenIndex));
 
@@ -181,10 +181,19 @@ public sealed class WindowTilingService
     // but they are not searched or moved again. Attempts only
     // covers windows actually tried this pass. mobileRects (v0.21,
     // Item 3): the creation batch tiles mobile portrait — one row
-    // of 390x844 (capped) tiles via ComputeMobileRects instead of
+    // of 360x780 (capped) tiles via ComputeMobileRects instead of
     // the rows x cols grid; rows/cols are then only the log shape
-    // (1 x total). Never throws.
-    public (int Applied, int Failed, List<TileAttempt> Attempts) TileMixedDetailed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlySet<Process>? skipProcs = null, IReadOnlySet<IntPtr>? skipHandles = null, bool mobileRects = false)
+    // (1 x total). placedRects / seenRects (v0.25, Item 5) are the
+    // per-batch memory the caller creates once and passes to the
+    // first pass AND every re-tile pass: placedRects maps a handle
+    // to the tile rect it was VERIFIED on (so the finder can never
+    // steal it for another proc, and a window the user dragged
+    // away from its tile is left alone), seenRects maps a handle
+    // to the rect it was last observed at without being placed
+    // (so a window that moved since we last saw it — the user
+    // arranged it — is left alone too). Both are updated in place.
+    // Never throws.
+    public (int Applied, int Failed, List<TileAttempt> Attempts) TileMixedDetailed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlySet<Process>? skipProcs = null, IReadOnlySet<IntPtr>? skipHandles = null, bool mobileRects = false, IDictionary<IntPtr, System.Drawing.Rectangle>? placedRects = null, IDictionary<IntPtr, System.Drawing.Rectangle>? seenRects = null)
     {
         int total = procs.Count + handles.Count;
         var rects = mobileRects
@@ -193,6 +202,19 @@ public sealed class WindowTilingService
         int ok = 0, fail = 0;
         var attempts = new List<TileAttempt>();
         var claimed = new HashSet<IntPtr>();
+        // v0.25 (Item 5): the finder MUST NOT steal a window this
+        // batch already placed for another proc. claimed used to be
+        // fresh every pass, so an unplaced proc's same-exe fallback
+        // could return a placed sibling's window, move it to its
+        // own tile and be marked "placed" — the loop then stopped
+        // with the other window never tiled (still sitting at the
+        // centred launch default, on top of its sibling). Seeding
+        // claimed with every already-placed handle (placedRects'
+        // keys — one entry per verified place, external + built-in
+        // — plus the skipped built-in handles) closes that hole:
+        // the finder can only ever return a window nobody owns yet.
+        if (skipHandles != null) foreach (var h in skipHandles) claimed.Add(h);
+        if (placedRects != null) foreach (var h in placedRects.Keys) claimed.Add(h);
         for (int i = 0; i < procs.Count && i < rects.Count; i++)
         {
             if (skipProcs != null && skipProcs.Contains(procs[i])) continue;
@@ -201,7 +223,23 @@ public sealed class WindowTilingService
                 var (h, stage) = FindExternalWindowDetailed(procs[i], ExternalWindowTimeout, claimed, knownBefore);
                 if (h == IntPtr.Zero) { fail++; attempts.Add(new TileAttempt(procs[i], IntPtr.Zero, false, stage)); continue; }
                 claimed.Add(h);
-                if (RestoreAndPlace(h, rects[i], out var placeStage)) { ok++; attempts.Add(new TileAttempt(procs[i], h, true, null)); }
+                var target = rects[i];
+                // v0.25 (Item 5): ask where the window IS before
+                // moving it (TilingMath.DecideRetile) — a window
+                // already on its tile is not moved, and a window
+                // the user dragged away is left alone and counts
+                // as settled, so the re-tile loop cannot fight a
+                // manual move. Only a first sighting, or a window
+                // still sitting where we last saw it, is (re-)placed.
+                var (decision, current) = DecidePlace(h, target, placedRects, seenRects);
+                if (decision != TilingMath.RetileDecision.Place)
+                {
+                    ok++; attempts.Add(new TileAttempt(procs[i], h, true, null));
+                    if (decision == TilingMath.RetileDecision.AlreadyThere && placedRects != null) placedRects[h] = target;
+                    continue;
+                }
+                if (current.HasValue && seenRects != null) seenRects[h] = current.Value;
+                if (RestoreAndPlace(h, target, out var placeStage)) { ok++; attempts.Add(new TileAttempt(procs[i], h, true, null)); if (placedRects != null) placedRects[h] = target; }
                 else { fail++; attempts.Add(new TileAttempt(procs[i], h, false, placeStage)); }
             }
             catch { fail++; attempts.Add(new TileAttempt(procs[i], IntPtr.Zero, false, TilingMath.StageUnknown)); }
@@ -211,7 +249,17 @@ public sealed class WindowTilingService
             if (skipHandles != null && skipHandles.Contains(handles[j])) continue;
             try
             {
-                if (MoveWindow(handles[j], rects[procs.Count + j].X, rects[procs.Count + j].Y, rects[procs.Count + j].Width, rects[procs.Count + j].Height, true)) { ok++; attempts.Add(new TileAttempt(null, handles[j], true, null)); }
+                var hj = handles[j];
+                var target = rects[procs.Count + j];
+                var (decision, current) = DecidePlace(hj, target, placedRects, seenRects);
+                if (decision != TilingMath.RetileDecision.Place)
+                {
+                    ok++; attempts.Add(new TileAttempt(null, hj, true, null));
+                    if (decision == TilingMath.RetileDecision.AlreadyThere && placedRects != null) placedRects[hj] = target;
+                    continue;
+                }
+                if (current.HasValue && seenRects != null) seenRects[hj] = current.Value;
+                if (MoveWindow(handles[j], target.X, target.Y, target.Width, target.Height, true)) { ok++; attempts.Add(new TileAttempt(null, handles[j], true, null)); if (placedRects != null) placedRects[handles[j]] = target; }
                 else { fail++; attempts.Add(new TileAttempt(null, handles[j], false, TilingMath.StagePlaceFailed)); }
             }
             catch { fail++; attempts.Add(new TileAttempt(null, handles[j], false, TilingMath.StagePlaceFailed)); }
@@ -456,11 +504,49 @@ public sealed class WindowTilingService
         catch { return false; }
     }
 
-    // True when the window sits on (about) its tile rect: the rect
-    // must exist and must not still be ~full-screen. A mini tile
-    // is at most about half the work area, so a window wider or
-    // taller than its tile by a whole margin is still full-screen,
-    // not placed — the exact symptom this task fixes.
+    // Current on-screen rect of a window (null when it is gone or
+    // unreadable — the caller then just tries the move, which
+    // fails gracefully). Never throws.
+    private static System.Drawing.Rectangle? CurrentRect(IntPtr hWnd)
+    {
+        try
+        {
+            if (!GetWindowRect(hWnd, out var w)) return null;
+            if (w.Right <= w.Left || w.Bottom <= w.Top) return null;
+            return new System.Drawing.Rectangle(w.Left, w.Top, w.Right - w.Left, w.Bottom - w.Top);
+        }
+        catch { return null; }
+    }
+
+    // v0.25 (Item 5): should this pass move this window at all?
+    // Asks TilingMath.DecideRetile against the per-batch memory:
+    // placedRects (handle -> rect it was VERIFIED on) and
+    // seenRects (handle -> rect it was last observed at without
+    // being placed). A window the user dragged away comes back
+    // UserMoved — leave it alone. Never throws.
+    private static (TilingMath.RetileDecision Decision, System.Drawing.Rectangle? Current) DecidePlace(IntPtr hWnd, System.Drawing.Rectangle target, IDictionary<IntPtr, System.Drawing.Rectangle>? placedRects, IDictionary<IntPtr, System.Drawing.Rectangle>? seenRects)
+    {
+        var current = CurrentRect(hWnd);
+        if (current == null) return (TilingMath.RetileDecision.Place, null);
+        System.Drawing.Rectangle? lastPlaced = null;
+        if (placedRects != null && placedRects.TryGetValue(hWnd, out var lp)) lastPlaced = lp;
+        System.Drawing.Rectangle? lastSeen = null;
+        if (seenRects != null && seenRects.TryGetValue(hWnd, out var ls)) lastSeen = ls;
+        return (TilingMath.DecideRetile(current.Value, target, lastPlaced, lastSeen, TilingMath.PlaceTolerancePx), current);
+    }
+
+    // True when the window sits on (about) its tile rect. Two
+    // checks, both required. (1) POSITION (v0.25, Item 5): the
+    // window's top-left must sit within PlaceTolerancePx of the
+    // tile's top-left. The old size-only check passed a window
+    // that SetWindowPos never moved: every launched window is
+    // already 360x780 from the launch flags, so a window still
+    // sitting at the centred launch default, on top of its
+    // sibling, counted as "placed" and the loop stopped with the
+    // windows overlapping. (2) SIZE: the window must not still be
+    // ~full-screen — a mini tile is at most about half the work
+    // area, so a window wider or taller than its tile by a whole
+    // margin is still full-screen, not placed.
     private static bool RectLooksPlaced(IntPtr hWnd, System.Drawing.Rectangle r)
     {
         try
@@ -469,6 +555,7 @@ public sealed class WindowTilingService
             var ww = w.Right - w.Left;
             var wh = w.Bottom - w.Top;
             if (ww <= 0 || wh <= 0) return false;
+            if (!TilingMath.IsNearPosition(new System.Drawing.Rectangle(w.Left, w.Top, ww, wh), r, TilingMath.PlaceTolerancePx)) return false;
             const int slack = 64;
             return ww <= r.Width + slack && wh <= r.Height + slack;
         }

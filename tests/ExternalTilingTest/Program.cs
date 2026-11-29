@@ -14,12 +14,16 @@
 //      attempts), only unplaced windows, stop early when placed —
 //      simulated (slow window appears on pass 4, dead window spends
 //      the budget); failure stages + DescribeMiss log lines.
-//   5. (v0.21, Item 3) Mobile portrait rects: the creation batch
-//      tiles ONE row of phone-sized windows — 390x844 each on a
-//      1920x1040 work area (counts 2-4 exact; 5 scales to 374 wide
-//      to fit the row, ratio kept), centred, never overlapping,
-//      never off-screen; a small work area scales the tiles down
-//      by the same ratio instead of overflowing.
+//   5. (v0.21, Item 3; size v0.25, Item 5) Mobile portrait rects:
+//      the creation batch tiles ONE row of phone-sized windows —
+//      360x780 each on a 1920x1040 work area (counts 2-5 exact at
+//      full size now), centred, never overlapping, never
+//      off-screen; a small work area scales the tiles down by the
+//      same ratio instead of overflowing.
+//   6. (v0.25, Item 5) Manual-move respect: the re-tile loop must
+//      NOT fight a window the user dragged — DecideRetile (pure)
+//      says Place / AlreadyThere / UserMoved from the window's
+//      current rect vs its assigned tile, with a tolerance.
 // The Win32 half (EnumWindows wait+retry, SW_RESTORE, SetWindowPos,
 // Toolhelp32 descendants) cannot run on Linux and is covered by
 // scripts/check-external-tiling.ps1 instead. Exit 0 only if every
@@ -156,41 +160,42 @@ internal static class Program
             == "Built-in bob@outlook.com: the window stayed maximized/minimized and would not restore [restore-failed]",
             "DescribeMiss omits the pid when there is none (built-in)");
 
-        // --- 5. Mobile portrait rects (v0.21, Item 3): one row of
-        // phone-sized windows for the creation batch. 1920x1040
-        // work area, margin 8, spacing 8 — counts 2-4 land exact
-        // 390x844 tiles, centred; 5 scales to 374 wide (the row
-        // cannot fit five full 390-wide tiles) with the ratio kept.
-        Check(TilingMath.MobileWidth == 390, "Mobile portrait width is 390");
-        Check(TilingMath.MobileHeight == 844, "Mobile portrait height is 844");
+        // --- 5. Mobile portrait rects (v0.21, Item 3; size v0.25,
+        // Item 5): one row of phone-sized windows for the creation
+        // batch. 1920x1040 work area, margin 8, spacing 8 —
+        // counts 2-5 land exact 360x780 tiles, centred; the row
+        // fits five full-size tiles now (360 wide, not 390).
+        Check(TilingMath.MobileWidth == 360, "Mobile portrait width is 360");
+        Check(TilingMath.MobileHeight == 780, "Mobile portrait height is 780");
 
         var mob2 = TilingMath.ComputeMobileRects(2, 8, 8, 8, area);
         Check(mob2.Count == 2, "Mobile: 2 windows -> 2 rects");
-        Check(mob2[0] == new Rectangle(566, 98, 390, 844), "Mobile 2 rect 0 = (566,98,390,844)");
-        Check(mob2[1] == new Rectangle(964, 98, 390, 844), "Mobile 2 rect 1 = (964,98,390,844)");
+        Check(mob2[0] == new Rectangle(596, 130, 360, 780), "Mobile 2 rect 0 = (596,130,360,780)");
+        Check(mob2[1] == new Rectangle(964, 130, 360, 780), "Mobile 2 rect 1 = (964,130,360,780)");
+        Check(!mob2[0].IntersectsWith(mob2[1]), "Mobile: 2-window rects do not intersect (the 0.24 overlap)");
 
         var mob3 = TilingMath.ComputeMobileRects(3, 8, 8, 8, area);
         Check(mob3.Count == 3, "Mobile: 3 windows -> 3 rects");
-        Check(mob3[0] == new Rectangle(367, 98, 390, 844), "Mobile 3 rect 0 = (367,98,390,844)");
-        Check(mob3[2] == new Rectangle(1163, 98, 390, 844), "Mobile 3 rect 2 = (1163,98,390,844)");
+        Check(mob3[0] == new Rectangle(412, 130, 360, 780), "Mobile 3 rect 0 = (412,130,360,780)");
+        Check(mob3[2] == new Rectangle(1148, 130, 360, 780), "Mobile 3 rect 2 = (1148,130,360,780)");
 
         var mob4 = TilingMath.ComputeMobileRects(4, 8, 8, 8, area);
         Check(mob4.Count == 4, "Mobile: 4 windows -> 4 rects");
-        Check(mob4[0] == new Rectangle(168, 98, 390, 844), "Mobile 4 rect 0 = (168,98,390,844)");
-        Check(mob4[3] == new Rectangle(1362, 98, 390, 844), "Mobile 4 rect 3 = (1362,98,390,844)");
+        Check(mob4[0] == new Rectangle(228, 130, 360, 780), "Mobile 4 rect 0 = (228,130,360,780)");
+        Check(mob4[3] == new Rectangle(1332, 130, 360, 780), "Mobile 4 rect 3 = (1332,130,360,780)");
 
         var mob5 = TilingMath.ComputeMobileRects(5, 8, 8, 8, area);
         Check(mob5.Count == 5, "Mobile: 5 windows -> 5 rects");
-        Check(mob5[0] == new Rectangle(9, 115, 374, 809), "Mobile 5 rect 0 = (9,115,374,809) — scaled to fit the row");
-        Check(mob5[4] == new Rectangle(1537, 115, 374, 809), "Mobile 5 rect 4 = (1537,115,374,809)");
+        Check(mob5[0] == new Rectangle(44, 130, 360, 780), "Mobile 5 rect 0 = (44,130,360,780) — full size, row fits");
+        Check(mob5[4] == new Rectangle(1516, 130, 360, 780), "Mobile 5 rect 4 = (1516,130,360,780)");
 
         var mob1 = TilingMath.ComputeMobileRects(1, 8, 8, 8, area);
-        Check(mob1.Count == 1 && mob1[0] == new Rectangle(765, 98, 390, 844), "Mobile: 1 window = centred 390x844");
+        Check(mob1.Count == 1 && mob1[0] == new Rectangle(780, 130, 360, 780), "Mobile: 1 window = centred 360x780");
         Check(TilingMath.ComputeMobileRects(0, 8, 8, 8, area).Count == 0, "Mobile: count 0 -> no rects");
 
         // Generic properties for every batch size: inside the work
         // area, never overlapping, portrait ratio kept (within 1px
-        // of height), never wider/taller than 390x844.
+        // of height), never wider/taller than 360x780.
         foreach (var n in new[] { 2, 3, 4, 5 })
         {
             var rs = TilingMath.ComputeMobileRects(n, 8, 8, 8, area);
@@ -204,11 +209,11 @@ internal static class Program
             Check(!okOverlap, $"Mobile: {n} rects never overlap");
             var okRatio = true;
             foreach (var r in rs)
-                if (Math.Abs(r.Height * 390 - r.Width * 844) > 390) okRatio = false;
-            Check(okRatio, $"Mobile: {n} rects keep the 390:844 portrait ratio");
+                if (Math.Abs(r.Height * 360 - r.Width * 780) > 360) okRatio = false;
+            Check(okRatio, $"Mobile: {n} rects keep the 360:780 portrait ratio");
             var okCap = true;
-            foreach (var r in rs) if (r.Width > 390 || r.Height > 844) okCap = false;
-            Check(okCap, $"Mobile: {n} rects never exceed 390x844");
+            foreach (var r in rs) if (r.Width > 360 || r.Height > 780) okCap = false;
+            Check(okCap, $"Mobile: {n} rects never exceed 360x780");
         }
 
         // Small work area (800x600): the tiles scale DOWN by the
@@ -221,6 +226,41 @@ internal static class Program
         var smallInside = true;
         foreach (var r in mobSmall) if (!smallArea.Contains(r)) smallInside = false;
         Check(smallInside, "Mobile small area: rects inside the work area, never off-screen");
+
+        // --- 6. Manual-move respect (v0.25, Item 5): the re-tile
+        // loop must NOT fight a window the user dragged. The
+        // decision is pure (TilingMath.DecideRetile) — the Win32
+        // half (reading the current rect, moving) is pinned by
+        // scripts/check-external-tiling.ps1 instead.
+        Check(TilingMath.PlaceTolerancePx == 24, "Re-tile tolerance is 24 px");
+        var tile0 = new Rectangle(596, 130, 360, 780);   // 2-window tile 0
+        var tile1 = new Rectangle(964, 130, 360, 780);   // 2-window tile 1
+        var launchDefault = new Rectangle(780, 98, 360, 780); // centred launch spot
+        // IsNearPosition: position only, tolerance inclusive.
+        Check(TilingMath.IsNearPosition(new Rectangle(596, 130, 360, 780), tile0, 24), "IsNearPosition: exact tile = near");
+        Check(TilingMath.IsNearPosition(new Rectangle(620, 154, 360, 780), tile0, 24), "IsNearPosition: 24 px off = near (tolerance inclusive)");
+        Check(!TilingMath.IsNearPosition(new Rectangle(621, 130, 360, 780), tile0, 24), "IsNearPosition: 25 px off in X = not near");
+        Check(!TilingMath.IsNearPosition(new Rectangle(596, 155, 360, 780), tile0, 24), "IsNearPosition: 25 px off in Y = not near");
+        Check(TilingMath.IsNearPosition(new Rectangle(596, 130, 500, 900), tile0, 24), "IsNearPosition: size ignored — same top-left = near (browser min-size clamp)");
+        // DecideRetile: first sighting -> Place (the loop's job).
+        Check(TilingMath.DecideRetile(launchDefault, tile0, null, null, 24) == TilingMath.RetileDecision.Place, "Decide: never seen -> Place (first placement)");
+        // Placed before, still on its tile -> AlreadyThere (no move).
+        Check(TilingMath.DecideRetile(tile0, tile0, tile0, null, 24) == TilingMath.RetileDecision.AlreadyThere, "Decide: placed + still on tile -> AlreadyThere, no move");
+        Check(TilingMath.DecideRetile(new Rectangle(600, 140, 360, 780), tile0, tile0, null, 24) == TilingMath.RetileDecision.AlreadyThere, "Decide: placed + a few px off (frame/DPI) -> AlreadyThere, no move");
+        // Placed before, user dragged it away -> UserMoved (leave alone).
+        Check(TilingMath.DecideRetile(new Rectangle(100, 100, 360, 780), tile0, tile0, null, 24) == TilingMath.RetileDecision.UserMoved, "Decide: placed + dragged to (100,100) -> UserMoved, leave alone");
+        Check(TilingMath.DecideRetile(tile1, tile0, tile0, null, 24) == TilingMath.RetileDecision.UserMoved, "Decide: placed on tile 0, now sitting on tile 1 -> UserMoved (the 0.24 steal/fight)");
+        // Seen but never placed, still where last seen -> Place (retry the stuck window).
+        Check(TilingMath.DecideRetile(launchDefault, tile0, null, launchDefault, 24) == TilingMath.RetileDecision.Place, "Decide: seen at launch default, still there -> Place (retry)");
+        // Seen but never placed, moved since last seen -> UserMoved (the user arranged it).
+        Check(TilingMath.DecideRetile(new Rectangle(100, 100, 360, 780), tile0, null, launchDefault, 24) == TilingMath.RetileDecision.UserMoved, "Decide: seen at launch default, now at (100,100) -> UserMoved, leave alone");
+        // The 0.24 live case, end to end in pure form: window 1
+        // verified on tile 0, window 2 still at the centred launch
+        // default — the loop must place window 2 on tile 1 and
+        // must NOT touch window 1 again.
+        Check(TilingMath.DecideRetile(tile0, tile0, tile0, null, 24) == TilingMath.RetileDecision.AlreadyThere, "Live case: window 1 on tile 0 stays put");
+        Check(TilingMath.DecideRetile(launchDefault, tile1, null, null, 24) == TilingMath.RetileDecision.Place, "Live case: window 2 at launch default gets tile 1");
+        Check(launchDefault.IntersectsWith(tile0) && launchDefault.IntersectsWith(tile1), "Live case: the centred launch default overlaps BOTH tiles — why an unplaced window looks stacked");
 
         Console.WriteLine(_failures == 0 ? "ExternalTilingTest: ALL PASS" : $"ExternalTilingTest: {_failures} FAILURE(S)");
         return _failures == 0 ? 0 : 1;

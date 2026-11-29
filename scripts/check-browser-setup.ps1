@@ -53,11 +53,11 @@
 #     no-button stuck + no false positive on signup/login/inbox +
 #     nav-link guard + counter reset).
 #  9. Mobile size (v0.21, Item 3): every browser window opens
-#     phone-sized (390x844 portrait) — launch flags at all launch
+#     phone-sized (360x780 portrait) — launch flags at all launch
 #     sites (Chromium --window-size, Firefox -width/-height),
 #     mobile portrait rects for the creation batch (TilingMath
 #     ComputeMobileRects + TileMixedDetailed mobileRects on both
-#     passes), built-in default 390x844. BOUNDARY: size only — the
+#     passes), built-in default 360x780. BOUNDARY: size only — the
 #     desktop user agent never changes (no mobile UA string
 #     anywhere); the stub mirror must match the real size consts.
 # Negative test: run with -Negative to verify the script FAILS on
@@ -96,7 +96,7 @@ if ($Negative) {
   $browserSvc = $browserSvc.Replace('ChromiumMobileSizeFlags', 'ChromiumMobileSizeFlagsX')
   $cdp = $cdp.Replace('BrowserService.ChromiumMobileSizeFlags', 'BrowserService.ChromiumMobileSizeFlagsX')
   $tilingMath = $tilingMath.Replace('public static List<Rectangle> ComputeMobileRects', 'XXXNoMobileRectsXXX')
-  $bwXaml = $bwXaml.Replace('Width="390" Height="844"', 'Width="1100" Height="750"')
+  $bwXaml = $bwXaml.Replace('Width="360" Height="780"', 'Width="1100" Height="750"')
   $mw = $mw.Replace('mobileRects: true', 'mobileRects: false')
 }
 
@@ -217,19 +217,19 @@ if (-not (Test-Path $test)) {
 }
 
 # 9. Mobile size (v0.21, Item 3): every browser window opens
-#    phone-sized (390x844 portrait).
+#    phone-sized (360x780 portrait).
 # 9a. Shared size consts in BrowserService.
-if ($browserSvc -notmatch 'public const int MobileWindowWidth = 390;') {
-  $errors += 'BrowserService.MobileWindowWidth missing or not 390'
+if ($browserSvc -notmatch 'public const int MobileWindowWidth = 360;') {
+  $errors += 'BrowserService.MobileWindowWidth missing or not 360'
 }
-if ($browserSvc -notmatch 'public const int MobileWindowHeight = 844;') {
-  $errors += 'BrowserService.MobileWindowHeight missing or not 844'
+if ($browserSvc -notmatch 'public const int MobileWindowHeight = 780;') {
+  $errors += 'BrowserService.MobileWindowHeight missing or not 780'
 }
-if ($browserSvc -notmatch 'public const string ChromiumMobileSizeFlags\s*=\s*"\s*--window-size=390,844"') {
-  $errors += 'BrowserService.ChromiumMobileSizeFlags missing or wrong (expected --window-size=390,844)'
+if ($browserSvc -notmatch 'public const string ChromiumMobileSizeFlags\s*=\s*"\s*--window-size=360,780"') {
+  $errors += 'BrowserService.ChromiumMobileSizeFlags missing or wrong (expected --window-size=360,780)'
 }
-if ($browserSvc -notmatch 'public const string FirefoxMobileSizeFlags\s*=\s*"\s*-width 390 -height 844"') {
-  $errors += 'BrowserService.FirefoxMobileSizeFlags missing or wrong (expected -width 390 -height 844)'
+if ($browserSvc -notmatch 'public const string FirefoxMobileSizeFlags\s*=\s*"\s*-width 360 -height 780"') {
+  $errors += 'BrowserService.FirefoxMobileSizeFlags missing or wrong (expected -width 360 -height 780)'
 }
 # 9b. Count-based: the size flags must appear at ALL launch sites
 #     (a plain -match would pass if only ONE site kept them).
@@ -246,31 +246,31 @@ if ($cdp -notmatch '\{BrowserService\.FirefoxMobileSizeFlags\}') {
 #     CdpBrowserService.cs against a STUB BrowserService — the
 #     stub's size consts must equal the real ones, or the
 #     attach-stage test compiles different launch args.
-if ($stub -notmatch 'public const int MobileWindowWidth = 390;') {
+if ($stub -notmatch 'public const int MobileWindowWidth = 360;') {
   $errors += 'tests/CdpAttachStage/Stubs.cs MobileWindowWidth does not match the real BrowserService const (stub drift)'
 }
-if ($stub -notmatch 'public const int MobileWindowHeight = 844;') {
+if ($stub -notmatch 'public const int MobileWindowHeight = 780;') {
   $errors += 'tests/CdpAttachStage/Stubs.cs MobileWindowHeight does not match the real BrowserService const (stub drift)'
 }
-if ($stub -notmatch 'public const string ChromiumMobileSizeFlags =\s*"\s*--window-size=390,844"') {
+if ($stub -notmatch 'public const string ChromiumMobileSizeFlags =\s*"\s*--window-size=360,780"') {
   $errors += 'tests/CdpAttachStage/Stubs.cs ChromiumMobileSizeFlags does not match the real BrowserService const (stub drift)'
 }
-if ($stub -notmatch 'public const string FirefoxMobileSizeFlags =\s*"\s*-width 390 -height 844"') {
+if ($stub -notmatch 'public const string FirefoxMobileSizeFlags =\s*"\s*-width 360 -height 780"') {
   $errors += 'tests/CdpAttachStage/Stubs.cs FirefoxMobileSizeFlags does not match the real BrowserService const (stub drift)'
 }
-# 9d. TilingMath mobile consts (same 390x844, never drifted from
-#     BrowserService) + ComputeMobileRects (capped at 390 wide).
-if ($tilingMath -notmatch 'public const int MobileWidth = 390;') {
-  $errors += 'TilingMath.MobileWidth missing or not 390 (must match BrowserService.MobileWindowWidth)'
+# 9d. TilingMath mobile consts (same 360x780, never drifted from
+#     BrowserService) + ComputeMobileRects (capped at 360 wide).
+if ($tilingMath -notmatch 'public const int MobileWidth = 360;') {
+  $errors += 'TilingMath.MobileWidth missing or not 360 (must match BrowserService.MobileWindowWidth)'
 }
-if ($tilingMath -notmatch 'public const int MobileHeight = 844;') {
-  $errors += 'TilingMath.MobileHeight missing or not 844 (must match BrowserService.MobileWindowHeight)'
+if ($tilingMath -notmatch 'public const int MobileHeight = 780;') {
+  $errors += 'TilingMath.MobileHeight missing or not 780 (must match BrowserService.MobileWindowHeight)'
 }
 if ($tilingMath -notmatch 'public static List<Rectangle> ComputeMobileRects\(int count, int hSpace, int vSpace, int margin, Rectangle area\)') {
   $errors += 'TilingMath.ComputeMobileRects(count, hSpace, vSpace, margin, area) missing (creation batch needs portrait rects)'
 }
 if ($tilingMath -notmatch 'Math\.Min\(MobileWidth, usableW / count\)') {
-  $errors += 'TilingMath.ComputeMobileRects does not cap the tile width at MobileWidth (390)'
+  $errors += 'TilingMath.ComputeMobileRects does not cap the tile width at MobileWidth (360)'
 }
 if ($tilingSvc -notmatch 'public List<System\.Drawing\.Rectangle> ComputeMobileRects\(int count, int hSpace, int vSpace, int margin, int screenIndex\)') {
   $errors += 'WindowTilingService.ComputeMobileRects wrapper missing'
@@ -288,21 +288,21 @@ if ($mobileCalls -ne 2) { $errors += "MainWindow passes mobileRects: true at $mo
 if ($mw -notmatch 'var layout = new TilingMath\.Layout\(1, total\);') {
   $errors += 'MainWindow.TileCreationBatch does not use the mobile portrait layout (1 x total) — the old 2x2 / 2x3 grid is wide, not phone-sized'
 }
-# 9f. Built-in default size 390x844, MinWidth at most 390 (a
+# 9f. Built-in default size 360x780, MinWidth at most 360 (a
 #     MinWidth of 700 would force the window wider than a phone),
-#     Loaded caps 390/844, no old 1100/750 cap left.
-if ($bwXaml -notmatch 'Width="390" Height="844"') {
-  $errors += 'Views/BrowserWindow.xaml default size is not 390x844 (built-in must open phone-sized)'
+#     Loaded caps 360/780, no old 1100/750 cap left.
+if ($bwXaml -notmatch 'Width="360" Height="780"') {
+  $errors += 'Views/BrowserWindow.xaml default size is not 360x780 (built-in must open phone-sized)'
 }
 $minW = [regex]::Match($bwXaml, 'MinWidth="(\d+)"')
-if (-not $minW.Success -or [int]$minW.Groups[1].Value -gt 390) {
-  $errors += 'Views/BrowserWindow.xaml MinWidth must be at most 390 (a 700 MinWidth forces the window wider than a phone)'
+if (-not $minW.Success -or [int]$minW.Groups[1].Value -gt 360) {
+  $errors += 'Views/BrowserWindow.xaml MinWidth must be at most 360 (a 700 MinWidth forces the window wider than a phone)'
 }
-if ($bwCs -notmatch 'Math\.Min\(390, wa\.Width \* 0\.95\)') {
-  $errors += 'Views/BrowserWindow.xaml.cs Loaded does not cap the width at 390'
+if ($bwCs -notmatch 'Math\.Min\(360, wa\.Width \* 0\.95\)') {
+  $errors += 'Views/BrowserWindow.xaml.cs Loaded does not cap the width at 360'
 }
-if ($bwCs -notmatch 'Math\.Min\(844, wa\.Height \* 0\.95\)') {
-  $errors += 'Views/BrowserWindow.xaml.cs Loaded does not cap the height at 844'
+if ($bwCs -notmatch 'Math\.Min\(780, wa\.Height \* 0\.95\)') {
+  $errors += 'Views/BrowserWindow.xaml.cs Loaded does not cap the height at 780'
 }
 if ($bwCs -match 'Math\.Min\(1100,') {
   $errors += 'Views/BrowserWindow.xaml.cs still has the old 1100 width cap'
@@ -337,4 +337,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-browser-setup OK (launch flags x4 sites + Firefox user.js prefs x3 sites; engine setup step URL-gated + Continue-first + 3-click cap; both drivers + C# tick + MainWindow x4 wiring; i18n x4; test-browser-setup.js green; mobile size 390x844 on all launch sites + creation-batch portrait rects + built-in default; desktop UA unchanged; ExternalTilingTest green).'
+Write-Host 'check-browser-setup OK (launch flags x4 sites + Firefox user.js prefs x3 sites; engine setup step URL-gated + Continue-first + 3-click cap; both drivers + C# tick + MainWindow x4 wiring; i18n x4; test-browser-setup.js green; mobile size 360x780 on all launch sites + creation-batch portrait rects + built-in default; desktop UA unchanged; ExternalTilingTest green).'

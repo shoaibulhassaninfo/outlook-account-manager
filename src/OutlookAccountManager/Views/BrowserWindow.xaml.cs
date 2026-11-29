@@ -90,6 +90,18 @@ public sealed class TwoFactorCompletedEventArgs : EventArgs
     public TwoFactorCompletedEventArgs(string email, string? recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
 }
 
+/// <summary>v0.25 (Item 10, Update 6 step 3): the wizard showed its
+/// recovery code. Fired once per code (the code stays visible across
+/// ticks); the main window saves it to Windows Credential Manager
+/// immediately. NOT terminal — the wizard still has Next, Next, Finish
+/// to go, and the tick keeps running until 'done'.</summary>
+public sealed class TwoFactorRecoveryCodeEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string RecoveryCode { get; }
+    public TwoFactorRecoveryCodeEventArgs(string email, string recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
+}
+
 // Real built-in browser (WebView2). Each window gets its own user-data
 // folder per account, so sessions stay isolated per account.
 //
@@ -197,6 +209,11 @@ public partial class BrowserWindow : Window
     private int _takenAttempts;
     private bool _takenReported;
     private bool _blockedReported;
+    // v0.25 (Item 11): outcome signal — the last fill step the
+    // engine reported + the block reason, so Outcome (below) can
+    // say what this window DID when it closes.
+    private string _lastFillStep = "";
+    private string _blockedReason = "";
     // v0.18 (Item 2): DOB failure streak — mirror the extension
     // (content.js dobFailStreak): 3 straight failure ticks => report
     // once (banner + FillDobFailed event). _dobBannerShown tracks a
@@ -219,12 +236,25 @@ public partial class BrowserWindow : Window
     // (the durable copy lives in Credential Manager, saved by the main
     // window the moment TwoFactorKeyFound fires); the 6-digit code is
     // generated fresh from it on every verify-code tick and never kept.
-    private readonly bool _twoFactorMode;
+    // v0.25 (Item 10): _twoFactorMode is no longer readonly —
+    // BeginTwoFactorSetup switches a CREATION window (same session,
+    // same cookies) into 2FA mode after FillFinished, instead of
+    // opening a new unsigned-in window. _twoFactorRecoveryReportedCode
+    // remembers which recovery code was already reported, so a code
+    // that stays visible across ticks is saved once, not every tick.
+    private bool _twoFactorMode;
     private string? _twoFactorKey;
     private bool _twoFactorKeyReported;
     private bool _twoFactorCompleted;
+    private string? _twoFactorRecoveryReportedCode;
     private int _twoFactorCodeAttempts;
     private DateTime _twoFactorCodeAt = DateTime.MinValue;
+    // v0.25 (Item 10, Update 2): EnableTfa fallback — the Additional
+    // security page, tried once after 30 s with no wizard step.
+    private string? _twoFactorFallbackUrl;
+    private bool _twoFactorFallbackTried;
+    private bool _twoFactorProgressSeen;
+    private DateTime _twoFactorStartedAt = DateTime.MinValue;
 
     private sealed class TabView
     {
@@ -273,13 +303,20 @@ public partial class BrowserWindow : Window
     /// move on or fail.</summary>
     public event EventHandler<TwoFactorKeyEventArgs>? TwoFactorKeyFound;
     /// <summary>v0.16 (Task 5): two-step verification is ON (the wizard
-    /// reached its recovery-code screen or its done screen). RecoveryCode
-    /// is null when Microsoft showed no recovery code. Fired once per
-    /// window; the main window saves the recovery code (when present)
-    /// and marks the account 2FA-enabled. FillFinished is NOT raised
-    /// for a 2FA window — the account already exists, there is nothing
-    /// to auto-save.</summary>
+    /// reached its done screen). Fired once per window; the main window
+    /// marks the account 2FA-enabled. The recovery code arrives
+    /// separately via TwoFactorRecoveryCodeFound (v0.25) — this event's
+    /// RecoveryCode is always null from a BrowserWindow now (the
+    /// parameter stays so existing subscribers keep compiling).
+    /// FillFinished is NOT raised for a 2FA window — the account
+    /// already exists, there is nothing to auto-save.</summary>
     public event EventHandler<TwoFactorCompletedEventArgs>? TwoFactorCompleted;
+    /// <summary>v0.25 (Item 10, Update 6 step 3): the wizard's recovery
+    /// code, reported the moment it is readable (once per code). The
+    /// main window saves it to Credential Manager immediately; the
+    /// wizard continues to Next, Next, Finish — this event does NOT
+    /// complete anything.</summary>
+    public event EventHandler<TwoFactorRecoveryCodeEventArgs>? TwoFactorRecoveryCodeFound;
     public string AccountEmail => _account.Email;
 
     public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, ResolvedProxy? proxy = null, bool twoFactorSetup = false)
@@ -309,6 +346,44 @@ public partial class BrowserWindow : Window
         }
         Closed += (_, _) => { try { _fillTimer?.Stop(); } catch { } };
         StateChanged += (_, _) => UpdateMaximizeGlyph();
+    }
+
+    // v0.25 (Item 10): switch THIS window — the creation window, same
+    // profile, same signed-in cookies — into 2FA setup mode and
+    // navigate it to the wizard's entry URL. The old design opened a
+    // NEW unsigned-in window (StartTwoFactorSetupAsync built a temp
+    // account), so an external/CDP creation's wizard waited on a
+    // sign-in page forever. Precondition: this is a creation window
+    // (_fill != null) — FinishFill already fired, so _fillDone is
+    // reset and the fill timer restarted; RunFillTickAsync dispatches
+    // to RunTwoFactorTickAsync while _twoFactorMode is on.
+    // fallbackUrl: the Additional security manage page — navigated to
+    // ONCE, after 30 s with no wizard step at all (EnableTfa
+    // redirected elsewhere or never opened the setup). Sign-in is NOT
+    // a fallback trigger — the user signs in and the wizard continues.
+    // Null = no further fallback (the recovery-code fallback restart).
+    public void BeginTwoFactorSetup(string url, string? fallbackUrl = null)
+    {
+        _twoFactorMode = true;
+        _twoFactorCompleted = false;
+        _twoFactorKey = null;
+        _twoFactorKeyReported = false;
+        _twoFactorRecoveryReportedCode = null;
+        _twoFactorCodeAttempts = 0;
+        _twoFactorFallbackUrl = fallbackUrl;
+        _twoFactorFallbackTried = false;
+        _twoFactorProgressSeen = false;
+        _twoFactorStartedAt = DateTime.UtcNow;
+        _fillDone = false;
+        if (_fillTimer == null && _fill != null)
+        {
+            _fillTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _fillTimer.Tick += async (_, _) => await RunFillTickAsync();
+        }
+        if (_challengePaused || _fillPaused) ResumeAutoFill();
+        else _fillTimer?.Start();
+        Navigate(url);
+        try { Activate(); } catch { }
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -349,16 +424,16 @@ public partial class BrowserWindow : Window
     }
 
     // First open must land fully on screen: on a short screen (e.g.
-    // 1366x768) a fixed 390x844 window centered by the OS can start
+    // 1366x768) a fixed 360x780 window centered by the OS can start
     // with its title bar above the visible area. v0.21 (Item 3):
-    // the built-in browser opens mobile portrait (390x844) by
+    // the built-in browser opens mobile portrait (360x780) by
     // default — same size as the external browsers get from the
     // launch flags. The user can still resize / maximise freely.
     private void BrowserWindow_Loaded(object sender, RoutedEventArgs e)
     {
         var wa = SystemParameters.WorkArea;
-        var w = Math.Min(390, wa.Width * 0.95);
-        var h = Math.Min(844, wa.Height * 0.95);
+        var w = Math.Min(360, wa.Width * 0.95);
+        var h = Math.Min(780, wa.Height * 0.95);
         Width = Math.Min(Math.Max(MinWidth, w), wa.Width);
         Height = Math.Min(Math.Max(MinHeight, h), wa.Height);
         Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
@@ -395,13 +470,16 @@ public partial class BrowserWindow : Window
         {
             CornerRadius = new CornerRadius(9, 9, 0, 0), Padding = new Thickness(12, 0, 8, 0),
             Margin = new Thickness(0, 0, 6, 0), Height = 34,
-            // v0.18 (Item 8): live theme brushes, not hardcoded literals —
-            // the tab chips follow the theme like the XAML does.
-            BorderBrush = ThemeService.Brush("LineBrush", "#D8E4F2"),
             BorderThickness = new Thickness(1, 1, 1, 0),
-            Background = ThemeService.Brush("TabChipBrush", "#EDF3FC"),
             Child = inner
         };
+        // v0.18 (Item 8): live theme brushes, not hardcoded literals —
+        // the tab chips follow the theme like the XAML does. v0.25:
+        // live resource REFERENCES, not one-time brush instances — a
+        // direct assignment would keep the old theme's colours after
+        // a theme change.
+        chip.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        chip.SetResourceReference(Border.BackgroundProperty, "TabChipBrush");
         chip.MouseLeftButtonUp += (_, _) => SelectTab(tab);
         tab.Chip = chip;
         _tabs.Add(tab);
@@ -721,13 +799,12 @@ public partial class BrowserWindow : Window
         foreach (var t in _tabs)
         {
             t.View.Visibility = t == tab ? Visibility.Visible : Visibility.Collapsed;
-            t.Chip.Background = t == tab
-                ? ThemeService.Brush("CardBrush", "#FFFFFF")
-                : ThemeService.Brush("TabChipBrush", "#EDF3FC");
+            // v0.25: live resource references (see chip creation) —
+            // direct brush assignments would freeze the tab colours
+            // at the theme that was active when the tab was selected.
+            t.Chip.SetResourceReference(Border.BackgroundProperty, t == tab ? "CardBrush" : "TabChipBrush");
             t.TitleText.FontWeight = t == tab ? FontWeights.SemiBold : FontWeights.Normal;
-            t.TitleText.Foreground = t == tab
-                ? ThemeService.Brush("TextBrush", "#17233B")
-                : ThemeService.Brush("MutedBrush", "#5B6B84");
+            t.TitleText.SetResourceReference(TextBlock.ForegroundProperty, t == tab ? "TextBrush" : "MutedBrush");
         }
         if (tab.View.Source != null) AddressBox.Text = tab.View.Source.ToString();
     }
@@ -785,6 +862,15 @@ public partial class BrowserWindow : Window
         if (!await EnsureBrowserReadyAsync(wv)) return;
         try { wv.Source = new Uri(url); }
         catch { DialogService.Show(L.T("Bw_BadAddress"), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
+    }
+
+    // v0.25 (Item 10, Update 6 step 4): is this tab on the Additional
+    // security manage page? The recovery-code fallback completes there
+    // (no wizard to finish) once the generated code was reported.
+    private bool IsTwoFactorAdditionalPage()
+    {
+        try { return (CurrentWebView?.Source?.ToString() ?? "").IndexOf("/proofs/manage/additional", StringComparison.OrdinalIgnoreCase) >= 0; }
+        catch { return false; }
     }
 
     // Microsoft hosts only — never inject into any other page.
@@ -995,6 +1081,28 @@ public partial class BrowserWindow : Window
         try { FillFinished?.Invoke(this, EventArgs.Empty); } catch { }
     }
 
+    // v0.25 (Item 11): what this window ended as, for
+    // MainWindow.OnBulkWindowClosed — judged by what happened, not
+    // by the fact that it closed. Order matters: a finished 2FA
+    // wizard wins; a Microsoft block is Failed even though the
+    // tick stopped; a finished fill is Created; landing on a
+    // post-creation step (notice / passkey / stay-signed-in / done)
+    // proves creation even if FillFinished never fired (the window
+    // closed first); anything else is Unknown.
+    public CreationOutcome Outcome
+    {
+        get
+        {
+            if (_twoFactorCompleted) return CreationOutcome.TwoFactorDone();
+            if (_blockedReported && !string.IsNullOrEmpty(_blockedReason))
+                return CreationOutcome.Failed(_blockedReason);
+            if (_fillDone) return CreationOutcome.Created();
+            if (_lastFillStep is "notice" or "passkey" or "staysignedin" or "done")
+                return CreationOutcome.Created();
+            return CreationOutcome.Unknown();
+        }
+    }
+
     // v0.16 (Task 5): one tick of the two-step-verification wizard.
     // The engine reports the page's step; C# owns the decisions:
     //  - key found -> TwoFactorKeyFound ONCE (the main window saves
@@ -1006,7 +1114,9 @@ public partial class BrowserWindow : Window
     //  - identity / sign-in / no-Other-option -> PAUSE for the user
     //    (watch mode: the timer keeps ticking; when the step changes,
     //    the flow resumes by itself).
-    //  - recovery code / done -> TwoFactorCompleted once, timer stops.
+    //  - recovery code -> TwoFactorRecoveryCodeFound (save only) and
+    //    keep ticking — the wizard still has Next, Next, Finish.
+    //  - done -> TwoFactorCompleted once, timer stops.
     //  FillFinished is NEVER raised here — the account already exists,
     //  there is nothing to auto-save.
     private async Task RunTwoFactorTickAsync(WebView2 wv)
@@ -1036,7 +1146,39 @@ public partial class BrowserWindow : Window
         }
         if (Flag("done")) { CompleteTwoFactor(null); return; }
         var recoveryCode = Text("recoveryCode");
-        if (!string.IsNullOrEmpty(recoveryCode)) { CompleteTwoFactor(recoveryCode); return; }
+        // v0.25 (Item 10, Update 6 step 4): on the /additional fallback
+        // page there is no wizard to finish — once the generated code
+        // was reported on an EARLIER tick (this tick is a repeat, not
+        // the first report), the setup is done. The one-tick delay
+        // matters: the save handler runs between the two ticks.
+        if (step == "recovery" && !string.IsNullOrEmpty(recoveryCode)
+            && recoveryCode == _twoFactorRecoveryReportedCode && IsTwoFactorAdditionalPage())
+        { CompleteTwoFactor(null); return; }
+        if (!string.IsNullOrEmpty(recoveryCode) && recoveryCode != _twoFactorRecoveryReportedCode)
+        {
+            // v0.25 (Item 10, Update 6 step 3): SAVE ONLY — the wizard
+            // is NOT done when the code shows (Next, Next, Finish
+            // still owed). The old code completed here and the wizard
+            // tail was never driven. Report once per code (it stays
+            // visible across ticks) and keep ticking.
+            _twoFactorRecoveryReportedCode = recoveryCode;
+            try { TwoFactorRecoveryCodeFound?.Invoke(this, new TwoFactorRecoveryCodeEventArgs(_originalEmail, recoveryCode)); } catch { }
+            SetStatus(L.T("Bw_TwoFactorRecoveryFound"));
+        }
+        // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
+        // (redirected elsewhere) — after 30 s with no wizard step at
+        // all, go to the Additional security manage page ONCE. Sign-in
+        // is NOT a trigger: the user signs in and the wizard continues.
+        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done")
+            _twoFactorProgressSeen = true;
+        else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
+            && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
+            && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 30)
+        {
+            _twoFactorFallbackTried = true;
+            Navigate(_twoFactorFallbackUrl);
+            return;
+        }
         var key = Text("key");
         if (!string.IsNullOrEmpty(key) && !_twoFactorKeyReported)
         {
@@ -1160,6 +1302,13 @@ public partial class BrowserWindow : Window
             var recoverySkipped = Flag("recoverySkipped");
             var pageError = Text("pageError");
             var currentEmail = Text("currentEmailValue");
+
+            // v0.25 (Item 11): outcome tracking — remember the last
+            // fill step (a post-creation notice/passkey/stay-signed-in
+            // step proves the account was created even if the window
+            // closes before FillFinished fires) and the block reason.
+            if (!string.IsNullOrEmpty(step)) _lastFillStep = step;
+            if (!string.IsNullOrEmpty(blocked)) _blockedReason = blocked;
 
             if (done) { FinishFill(); return; }
             // v0.21 (Item 2): browser startup-setup screen — same as
@@ -1512,6 +1661,13 @@ if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
 if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
+// v0.25 (Item 10): post-creation landing — after the notice /
+// passkey / stay-signed-in steps the browser lands on the Microsoft
+// account home page, NOT the inbox. That IS done (the account
+// exists); without this FillFinished never fires (no auto-save,
+// no 2FA queue) and the window just sits there. Only '/' —
+// /security and /proofs/* are wizard pages, never done.
+if(host==='account.microsoft.com'&&location.pathname==='/'){R.done=true;return JSON.stringify(R);}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 // v0.08: Microsoft refused the signup — report it and stop filling.
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}

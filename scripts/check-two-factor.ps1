@@ -50,7 +50,21 @@
 #     WaitingTwoFactorHelp, the browser window raises the matching
 #     banner, and the engine reports needIdentity / needSignIn /
 #     needOther.
-# 12. The 31 new keys exist in all 4 languages.
+# 12. The 34 keys exist in all 4 languages (31 Task-5 keys + 3 v0.25
+#    keys: Bw_TwoFactorRecoveryFound, Bulk_Active, Bulk_AccountReady).
+# 13. v0.25 (Item 10) engine pins: EnableTfa primary, /additional
+#    fallback, setup-app step, qr-before-verify order, key+needCode,
+#    recovery-next/finishing, recovery-generate fallback,
+#    session-carrying queue, done-on-account-home, notice/passkey/
+#    stay-signed-in steps, country-fail surfacing, STEP_RULES.
+# 14. v0.25 (Item 11) pins: CreationOutcome + Outcome on both
+#    drivers, OnBulkWindowClosed takes the outcome, Active /
+#    Account-ready statuses + pills, IsBulkDone counts, auto-close
+#    ONLY on 2FA completion, retry stays Failed-only.
+# 15. v0.25 (Item 10) extension path pins: bridge request/code +
+#    markers, host message types, background forwarding + wizard-tab
+#    close on done, content 2FA poll + no-fill guard, marker poll +
+#    120 s fallback, account hosts in the manifests.
 # Negative test: run with -Negative to verify the script FAILS on
 # the pre-Task-5 pattern (no HMACSHA1, no key save, no "different
 # authenticator" detection, no 2FA export column, a key column in
@@ -74,6 +88,13 @@ $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 $csproj = Get-Content -Raw (Join-Path $src 'OutlookAccountManager.csproj')
 $engine = Get-Content -Raw (Join-Path $Root 'extension/fill-engine.js')
 $verify = Get-Content -Raw (Join-Path $src 'Services/VerificationService.cs')
+$cdp = Get-Content -Raw (Join-Path $src 'Services/CdpBrowserService.cs')
+$bridge = Get-Content -Raw (Join-Path $src 'Services/NativeHostBridge.cs')
+$nativeHost = Get-Content -Raw (Join-Path $Root 'src/NativeHost/OutlookAccountManager.NativeHost/Program.cs')
+$bg = Get-Content -Raw (Join-Path $Root 'extension/background.js')
+$content = Get-Content -Raw (Join-Path $Root 'extension/content.js')
+$manifest = Get-Content -Raw (Join-Path $Root 'extension/manifest.json')
+$manifestFf = Get-Content -Raw (Join-Path $Root 'extension/manifest.firefox.json')
 
 if ($Negative) {
   # Simulate the pre-Task-5 patterns: no HMAC, no key save, no
@@ -85,8 +106,17 @@ if ($Negative) {
   $export = $export.Replace('ws.Cell(1, next).Value = "2FA Key";', '// no 2FA column')
   $db = $db.Replace('ADD COLUMN HasTwoFactor INTEGER NOT NULL DEFAULT 0', 'ADD COLUMN HasTwoFactor INTEGER NOT NULL DEFAULT 0, TwoFactorKey TEXT')
   $mwcs = $mwcs.Replace('private void QueueTwoFactorSetup', 'XXXNoQueueXXX')
+  # v0.25 (Item 10/11): break the primary entry URL, the Outcome
+  # signal, the outcome-taking close handler, the extension bridge
+  # and the engine's recovery-generate + STEP_RULES pins.
+  $mwcs = $mwcs.Replace('TwoFactorEnableUrl = "https://account.live.com/proofs/EnableTfa"', 'XXXNoEnableTfaXXX')
+  $bwcs = $bwcs.Replace('public CreationOutcome Outcome', 'XXXNoOutcomeXXX')
+  $mwcs = $mwcs.Replace('OnBulkWindowClosed(BulkEntry entry, CreationOutcome', 'XXXNoOutcomeCloseXXX')
+  $bridge = $bridge.Replace('WriteTwoFactorRequest', 'XXXNoBridgeXXX')
+  $engine = $engine.Replace("'recovery-generate'", 'XXXNoRecoveryGenXXX')
+  $engine = $engine.Replace('STEP_RULES: STEP_RULES', 'XXXNoStepRulesXXX')
+  $mwcs = $mwcs.Replace('_bulkQueue.Count(IsBulkDone)', '_bulkQueue.Count(b => b.Status == "Done")')
 }
-
 # 1. TOTP pure C# — no NuGet.
 if ($totp -notmatch 'using System\.Security\.Cryptography;') {
   $errors += "Services/TotpService.cs : must use System.Security.Cryptography (pure C#, no NuGet)"
@@ -269,9 +299,29 @@ if ($mwcs -notmatch 'SetSetupTwoFactor\.IsChecked = s\.SetupTwoFactorAfterCreati
   $errors += "MainWindow.xaml.cs : Settings load must sync SetSetupTwoFactor from SetupTwoFactorAfterCreation"
 }
 
-# 10. Single + bulk parity, one wizard at a time.
+# 10. Single + bulk parity, one wizard at a time — v0.25 (Item 10):
+# the queue carries the SESSION (TwoFactorTarget with the live
+# window / CDP session), never just the email — a new unsigned-in
+# window was the 0.24 live failure. External kinds (no live session)
+# keep the string overload, and every site that does NOT queue says
+# so in the Logs (LogTwoFactorSkipped).
+if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window))')) {
+  $errors += "MainWindow.xaml.cs : single built-in FillFinished must queue 2FA in the CREATION window (TwoFactorTarget BuiltIn window: window)"
+}
+if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp))')) {
+  $errors += "MainWindow.xaml.cs : single CDP FillFinished must queue 2FA in the CREATION session (TwoFactorTarget Cdp cdp: cdp)"
+}
+if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window))')) {
+  $errors += "MainWindow.xaml.cs : bulk built-in FillFinished must queue 2FA in the CREATION window (TwoFactorTarget BuiltIn window: window)"
+}
+if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp))')) {
+  $errors += "MainWindow.xaml.cs : bulk CDP FillFinished must queue 2FA in the CREATION session (TwoFactorTarget Cdp cdp: cdp)"
+}
 if ($mwcs -notmatch 'private void QueueTwoFactorSetup\(string email\)') {
-  $errors += "MainWindow.xaml.cs : QueueTwoFactorSetup(email) missing"
+  $errors += "MainWindow.xaml.cs : QueueTwoFactorSetup(string) overload missing (manual / external entries — no live session to reuse)"
+}
+if ($mwcs -notmatch 'private void QueueTwoFactorSetup\(TwoFactorTarget target\)') {
+  $errors += "MainWindow.xaml.cs : QueueTwoFactorSetup(TwoFactorTarget) overload missing (session-carrying queue)"
 }
 if ($mwcs -notmatch 'private void PumpTwoFactorQueue\(\)') {
   $errors += "MainWindow.xaml.cs : PumpTwoFactorQueue() missing (one 2FA wizard at a time)"
@@ -279,11 +329,14 @@ if ($mwcs -notmatch 'private void PumpTwoFactorQueue\(\)') {
 if ($mwcs -notmatch 'if \(_twoFactorRunning\) return;') {
   $errors += "MainWindow.xaml.cs : PumpTwoFactorQueue must guard on _twoFactorRunning (no parallel wizards)"
 }
-if ($mwcs -notmatch 'if \(fill\.SetupTwoFactor\) QueueTwoFactorSetup\(effectiveEmail\);') {
-  $errors += "MainWindow.xaml.cs : single Create (built-in + CDP FillFinished) must queue 2FA after the save"
+foreach ($site in @('QueueTwoFactorSetup(pend.Email);', 'QueueTwoFactorSetup(originalEmail);')) {
+  if ($mwcs -notmatch [regex]::Escape($site)) {
+    $errors += "MainWindow.xaml.cs : external completion site '$site' missing (string overload is CORRECT for External kind)"
+  }
 }
-if ($mwcs -notmatch 'if \(entry\.Status == "Done" && entry\.SetupTwoFactor\) QueueTwoFactorSetup\(entry\.Email\);') {
-  $errors += "MainWindow.xaml.cs : bulk entries must queue 2FA per finished account (SetupTwoFactor parity)"
+$skipped = ([regex]::Matches($mwcs, [regex]::Escape('else LogTwoFactorSkipped('))).Count
+if ($skipped -lt 8) {
+  $errors += "MainWindow.xaml.cs : LogTwoFactorSkipped must appear at all 8 completion sites (single built-in + single CDP + bulk built-in + bulk CDP + pending + single external + dashboard + CompleteBulkEntry) — found $skipped"
 }
 
 # 11. Pause states for the user's steps.
@@ -307,13 +360,216 @@ if ($engine -notmatch "if \(out\.step === 'signin'\) \{ out\.needSignIn = true; 
 }
 
 # 12. New keys in all 4 languages.
-$keys = @('Bw_TwoFactorCodeEntered', 'Bw_TwoFactorDone', 'Bw_TwoFactorHelpBanner', 'Bw_TwoFactorIdentityBanner', 'Bw_TwoFactorKeyFound', 'Bw_TwoFactorStepFmt', 'Col_TwoFactor', 'Exp_IncludeTwoFactor', 'Exp_MissingTwoFactorFmt', 'Exp_TwoFactorPlainWarning', 'Msg_CopyFailed', 'Msg_ExportDoneWithTwoFactor', 'Msg_TwoFactorKeySaveFailed', 'Msg_TwoFactorNeedEmail', 'Set_SetupTwoFactor', 'Set_SetupTwoFactorNote', 'Title_TwoFactor', 'TwoFa_CopyKey', 'TwoFa_DoneFmt', 'TwoFa_Enabled', 'TwoFa_KeyCopied', 'TwoFa_KeyLabel', 'TwoFa_NotEnabled', 'TwoFa_QueuedFmt', 'TwoFa_RecoveryLabel', 'TwoFa_SetupAfterCreate', 'TwoFa_SetupAfterCreateNote', 'TwoFa_SetupBtn', 'TwoFa_Title', 'Verify_TwoFactorHelp', 'Verify_TwoFactorIdentity')
+$keys = @('Bulk_AccountReady', 'Bulk_Active', 'Bw_TwoFactorCodeEntered', 'Bw_TwoFactorDone', 'Bw_TwoFactorHelpBanner', 'Bw_TwoFactorIdentityBanner', 'Bw_TwoFactorKeyFound', 'Bw_TwoFactorRecoveryFound', 'Bw_TwoFactorStepFmt', 'Col_TwoFactor', 'Exp_IncludeTwoFactor', 'Exp_MissingTwoFactorFmt', 'Exp_TwoFactorPlainWarning', 'Msg_CopyFailed', 'Msg_ExportDoneWithTwoFactor', 'Msg_TwoFactorKeySaveFailed', 'Msg_TwoFactorNeedEmail', 'Set_SetupTwoFactor', 'Set_SetupTwoFactorNote', 'Title_TwoFactor', 'TwoFa_CopyKey', 'TwoFa_DoneFmt', 'TwoFa_Enabled', 'TwoFa_KeyCopied', 'TwoFa_KeyLabel', 'TwoFa_NotEnabled', 'TwoFa_QueuedFmt', 'TwoFa_RecoveryLabel', 'TwoFa_SetupAfterCreate', 'TwoFa_SetupAfterCreateNote', 'TwoFa_SetupBtn', 'TwoFa_Title', 'Verify_TwoFactorHelp', 'Verify_TwoFactorIdentity')
 foreach ($lang in 'en', 'ur', 'bn', 'es') {
   $dict = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
   foreach ($k in $keys) {
     if ($dict -notmatch [regex]::Escape("x:Key=`"$k`"")) { $errors += "Strings.$lang.xaml : new key '$k' missing" }
   }
 }
+
+# 13. v0.25 (Item 10) engine pins — the wizard sequence as Shoaib
+# dictated it (EnableTfa primary, /additional fallback, different-
+# authenticator link, Set it up, QR -> key, TOTP, recovery, Finish).
+if ($mwcs -notmatch [regex]::Escape('TwoFactorEnableUrl = "https://account.live.com/proofs/EnableTfa"')) {
+  $errors += "MainWindow.xaml.cs : 2FA wizard must start at EnableTfa (primary entry)"
+}
+if ($mwcs -notmatch [regex]::Escape('TwoFactorAdditionalUrl = "https://account.live.com/proofs/manage/additional"')) {
+  $errors += "MainWindow.xaml.cs : /additional must be the 2FA fallback URL"
+}
+if ($engine -notmatch 'function findTwoFactorSetupButton\(\)') {
+  $errors += "extension/fill-engine.js : findTwoFactorSetupButton() missing (Update 4 'Set it up')"
+}
+if ($engine -notmatch "out\.action = 'clickedSetupApp'") {
+  $errors += "extension/fill-engine.js : setup-app step must report clickedSetupApp"
+}
+$qrAt = $engine.IndexOf("if (findTwoFactorCantScan()) return 'qr';")
+$verifyAt = $engine.IndexOf("return 'verify-code';")
+if ($qrAt -lt 0 -or $verifyAt -lt 0 -or $qrAt -gt $verifyAt) {
+  $errors += "extension/fill-engine.js : qr-before-verify order broken — the CantScan check must come BEFORE the verify-code check (Update 5: the QR page also shows a code input)"
+}
+if ($engine -notmatch [regex]::Escape("if (findTwoFactorCodeInput()) out.needCode = true;")) {
+  $errors += "extension/fill-engine.js : key page with a code input must set needCode (Update 5: TOTP entered on the key page)"
+}
+if ($engine -notmatch "out\.action = 'clickedRecoveryNext'") {
+  $errors += "extension/fill-engine.js : recovery step must click Next (Update 6 step 3)"
+}
+if ($engine -notmatch "out\.action = 'clickedFinish'") {
+  $errors += "extension/fill-engine.js : finishing step must click Finish (Update 6 step 3)"
+}
+if ($engine -notmatch "'recovery-generate'") {
+  $errors += "extension/fill-engine.js : recovery-generate step missing (Update 6 step 4: /additional fallback)"
+}
+if ($engine -notmatch "out\.action = 'clickedGenerateRecovery'") {
+  $errors += "extension/fill-engine.js : recovery-generate step must click 'Generate a new code'"
+}
+if ($engine -notmatch [regex]::Escape('if (/\/proofs\/manage\/additional/.test(path) && findTwoFactorGenerateRecovery()')) {
+  $errors += "extension/fill-engine.js : recovery-generate must be gated on the /additional page AND checked before 'done'"
+}
+if ($mwcs -notmatch 'win\.BeginTwoFactorSetup\(TwoFactorEnableUrl') {
+  $errors += "MainWindow.xaml.cs : BuiltIn 2FA must start in the creation window (BeginTwoFactorSetup, EnableTfa)"
+}
+if ($mwcs -notmatch 'await cdp\.BeginTwoFactorSetupAsync\(TwoFactorEnableUrl') {
+  $errors += "MainWindow.xaml.cs : Cdp 2FA must start in the creation session (BeginTwoFactorSetupAsync, EnableTfa)"
+}
+if ($engine -notmatch 'two-step verification \(is on\|turned on') {
+  $errors += "extension/fill-engine.js : done detection must match 'two-step verification is on' (account home page counts as done)"
+}
+if ($engine -notmatch "if \(doneHeading\) return 'done';") {
+  $errors += "extension/fill-engine.js : done step must return 'done' on the account home page"
+}
+foreach ($step in @("'notice'", "'passkey'", "'staysignedin'")) {
+  if ($engine -notmatch [regex]::Escape("return $step;")) {
+    $errors += "extension/fill-engine.js : post-creation step $step missing (Items 7-9: notice / passkey / stay-signed-in)"
+  }
+}
+if ($bwcs -notmatch 'step == "dob" \|\| step == "country"') {
+  $errors += "Views/BrowserWindow.xaml.cs : country-fail surfacing missing (dob/country failure must reach the Logs, Item 6)"
+}
+if ($cdp -notmatch 'step == "dob" \|\| step == "country"') {
+  $errors += "Services/CdpBrowserService.cs : country-fail surfacing missing (dob/country failure must reach the Logs, Item 6)"
+}
+if ($engine -notmatch 'var STEP_RULES = \{') {
+  $errors += "extension/fill-engine.js : STEP_RULES table missing (Item 6 update (c): the AUTO-vs-PAUSE table)"
+}
+if ($engine -notmatch 'STEP_RULES: STEP_RULES') {
+  $errors += "extension/fill-engine.js : STEP_RULES must be exported on the engine API"
+}
+
+# 14. v0.25 (Item 11) pins — auto-close + status signal. The close
+# is judged by what the browser DID (Outcome), and auto-close runs
+# ONLY when 2FA completes (never on a plain window close).
+if ($models -notmatch 'public enum CreationOutcomeKind \{ Unknown, Created, TwoFactorDone, Failed \}') {
+  $errors += "Models/Models.cs : CreationOutcomeKind { Unknown, Created, TwoFactorDone, Failed } missing"
+}
+if ($models -notmatch 'public sealed class CreationOutcome') {
+  $errors += "Models/Models.cs : CreationOutcome type missing (shared by both drivers + MainWindow)"
+}
+foreach ($driver in @(@('Views/BrowserWindow.xaml.cs', $bwcs), @('Services/CdpBrowserService.cs', $cdp))) {
+  if ($driver[1] -notmatch 'public CreationOutcome Outcome') {
+    $errors += "$($driver[0]) : Outcome property missing (CreationOutcome signal)"
+  }
+  if ($driver[1] -notmatch '_lastFillStep') {
+    $errors += "$($driver[0]) : _lastFillStep tracking missing (post-creation step proves creation)"
+  }
+  if ($driver[1] -notmatch '_blockedReason') {
+    $errors += "$($driver[0]) : _blockedReason tracking missing (Failed carries the page error)"
+  }
+}
+if ($mwcs -notmatch 'private void OnBulkWindowClosed\(BulkEntry entry, CreationOutcome\? outcome = null\)') {
+  $errors += "MainWindow.xaml.cs : OnBulkWindowClosed must take the outcome (BulkEntry, CreationOutcome? = null)"
+}
+if ($mwcs -notmatch 'OnBulkWindowClosed\(entry, window\.Outcome\)') {
+  $errors += "MainWindow.xaml.cs : bulk window Closed must pass window.Outcome"
+}
+if ($mwcs -notmatch 'OnBulkWindowClosed\(entry, cdp\.Outcome\)') {
+  $errors += "MainWindow.xaml.cs : bulk CDP Exited must pass cdp.Outcome"
+}
+if ($mwcs -notmatch 'entry\.Status = "Active";') {
+  $errors += "MainWindow.xaml.cs : 2FA-done bulk row must become 'Active' (MarkBulkEntryActive)"
+}
+if ($mwcs -notmatch 'entry\.Status = "Account ready";') {
+  $errors += "MainWindow.xaml.cs : created-then-closed bulk row must become 'Account ready'"
+}
+if ($mwcs -notmatch 'private static bool IsBulkDone\(BulkEntry b\)') {
+  $errors += "MainWindow.xaml.cs : IsBulkDone helper missing (Done + Active + Account ready)"
+}
+$doneCounts = ([regex]::Matches($mwcs, [regex]::Escape('_bulkQueue.Count(IsBulkDone)'))).Count
+if ($doneCounts -lt 2) {
+  $errors += "MainWindow.xaml.cs : done counts must use IsBulkDone in both UpdateBulkProgress and FinishBulk (found $doneCounts)"
+}
+if ($mwcs -match 'Count\(b => b\.Status == "Done"\)') {
+  $errors += "MainWindow.xaml.cs : a Done-only count remains — use IsBulkDone (Done + Active + Account ready)"
+}
+if ($xaml -notmatch 'Value="Active"') {
+  $errors += "MainWindow.xaml : pill trigger for status 'Active' missing"
+}
+if ($xaml -notmatch 'Value="Account ready"') {
+  $errors += "MainWindow.xaml : pill trigger for status 'Account ready' missing"
+}
+foreach ($k in @('Bulk_Active', 'Bulk_AccountReady')) {
+  foreach ($lang in 'en', 'ur', 'bn', 'es') {
+    $dict = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
+    if ($dict -notmatch [regex]::Escape("x:Key=`"$k`"")) { $errors += "Strings.$lang.xaml : key '$k' missing" }
+  }
+}
+$closeAt = $mwcs.IndexOf('private void OnBulkWindowClosed')
+if ($closeAt -ge 0) {
+  $closeBody = $mwcs.Substring($closeAt)
+  $closeEnd = $closeBody.IndexOf("`n    }")
+  if ($closeEnd -ge 0) { $closeBody = $closeBody.Substring(0, $closeEnd) }
+  if ($closeBody -match '\.Close\(') {
+    $errors += "MainWindow.xaml.cs : OnBulkWindowClosed must never close a window itself (auto-close runs ONLY in OnTwoFactorCompleted)"
+  }
+}
+if ($mwcs -notmatch 'target\.Window\?\.Close\(\)') {
+  $errors += "MainWindow.xaml.cs : OnTwoFactorCompleted must auto-close the built-in 2FA window"
+}
+if ($mwcs -notmatch 'public bool IsFailed => Status == "Failed";') {
+  $errors += "MainWindow.xaml.cs : retry must stay Failed-only (IsFailed => Status == 'Failed')"
+}
+
+# 15. v0.25 (Item 10) extension path pins — the wizard in an
+# installed browser reports through marker files (its ONLY outcome
+# signal: no window-close event exists there).
+if ($bridge -notmatch 'public static void WriteTwoFactorRequest\(string email, string url\)') {
+  $errors += "Services/NativeHostBridge.cs : WriteTwoFactorRequest(email, url) missing"
+}
+if ($bridge -notmatch 'public static void WriteTwoFactorCode\(string email, string code\)') {
+  $errors += "Services/NativeHostBridge.cs : WriteTwoFactorCode(email, code) missing"
+}
+foreach ($m in @('TryTakeTwoFactorKey', 'TryTakeTwoFactorRecoveryCode', 'TryTakeTwoFactorDone', 'TryTakeTwoFactorCodeRequest')) {
+  if ($bridge -notmatch $m) {
+    $errors += "Services/NativeHostBridge.cs : $m missing (extension 2FA marker read)"
+  }
+}
+foreach ($t in @('"getTwoFactor"', '"getTwoFactorCode"', '"requestTwoFactorCode"', '"twoFactorKey"', '"twoFactorRecoveryCode"', '"twoFactorDone"')) {
+  if ($nativeHost -notmatch [regex]::Escape("case $t")) {
+    $errors += "NativeHost Program.cs : message type $t missing"
+  }
+}
+if ($bg -notmatch "msg\.type === 'twoFactor'") {
+  $errors += "extension/background.js : host 'twoFactor' reply must be forwarded to the wizard tab"
+}
+if ($bg -notmatch "msg\.type === 'twoFactorCode'") {
+  $errors += "extension/background.js : host 'twoFactorCode' reply must be forwarded to the wizard tab"
+}
+if ($bg -notmatch "msg\.type === 'requestTwoFactorCode'") {
+  $errors += "extension/background.js : content 'requestTwoFactorCode' must be forwarded to the host"
+}
+if ($bg -notmatch 'chrome\.tabs\.remove') {
+  $errors += "extension/background.js : wizard tab must close on twoFactorDone (extension auto-close)"
+}
+if ($content -notmatch 'function twoFactorTick\(\)') {
+  $errors += "extension/content.js : twoFactorTick() missing (2FA poll on account hosts)"
+}
+if ($content -notmatch 'function isTwoFactorPage\(\)') {
+  $errors += "extension/content.js : isTwoFactorPage() guard missing (a 2FA page must not run the signup fill)"
+}
+if ($content -notmatch 'twoFactorEnterCode') {
+  $errors += "extension/content.js : twoFactorCode reply must be entered with twoFactorEnterCode"
+}
+if ($mwcs -notmatch 'private void PollTwoFactorMarkers\(\)') {
+  $errors += "MainWindow.xaml.cs : PollTwoFactorMarkers() missing (extension 2FA marker poll)"
+}
+if ($mwcs -notmatch 'PollTwoFactorMarkers\(\);') {
+  $errors += "MainWindow.xaml.cs : PollTwoFactorMarkers must run on the 2-second resource timer"
+}
+if ($mwcs -notmatch 'TotalSeconds < 120') {
+  $errors += "MainWindow.xaml.cs : 120 s no-activity fallback to the built-in window missing"
+}
+foreach ($mf in @($manifest, $manifestFf)) {
+  if ($mf -notmatch 'account\.microsoft\.com') {
+    $errors += "extension manifest : account.microsoft.com must be a content-script/host match (2FA wizard host)"
+  }
+  if ($mf -notmatch 'account\.live\.com') {
+    $errors += "extension manifest : account.live.com must be a content-script/host match (EnableTfa host)"
+  }
+  if ($mf -notmatch '"tabs"') {
+    $errors += "extension manifest : 'tabs' permission missing (wizard-tab navigate/close)"
+  }
+}
+
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-two-factor NEGATIVE TEST FAILED: script passed on the pre-Task-5 pattern'; exit 1 }
@@ -325,4 +581,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-two-factor FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 31 keys x 4 languages)."
+Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, auto-close only on 2FA completion, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback])."

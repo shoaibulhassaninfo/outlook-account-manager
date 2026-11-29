@@ -1,22 +1,33 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 
 namespace OutlookAccountManager.Services;
 
-// Appearance themes (v0.18 Item 8 — Shoaib, 2026-11-29).
+// Appearance themes (v0.18 Item 8 — Shoaib, 2026-11-29; rebuilt
+// v0.25 — the 0.18 live-mutation design could never work).
 //
-// HOW IT WORKS — read this before touching it. Every colour in the app
-// is a SolidColorBrush instance in Application.Resources (App.xaml).
-// XAML references those brushes with {StaticResource XxxBrush}, which
-// resolves to THE SAME brush object at parse time. So the theme does
-// NOT swap dictionaries (that would leave already-parsed styles
-// pointing at the old brushes) and does NOT need DynamicResource:
-// it MUTATES the shared brush instances' Color. Every element using
-// the brush re-renders live, the moment the user picks a theme —
-// no restart, no re-parse. The two gradients (HeaderGradient,
-// BannerGradient) are mutated the same way, stop by stop.
+// HOW IT WORKS — read this before touching it. Every colour in the
+// app is a SolidColorBrush instance in Application.Resources
+// (App.xaml). XAML references those brushes with {DynamicResource
+// XxxBrush} — the SAME live mechanism FontService already uses for
+// fonts — so replacing the dictionary entry re-resolves every
+// reference the moment the user picks a theme: no restart, no
+// re-parse. Apply() REPLACES each entry with a FRESH brush (and
+// each gradient with a fresh LinearGradientBrush built from the
+// palette stops + the old StartPoint/EndPoint/offsets). It NEVER
+// mutates an existing brush: the 0.18 design mutated the shared
+// instances' .Color, but WPF freezes those instances once the
+// styles/templates that reference them are sealed/applied, so the
+// first theme change after launch threw InvalidOperationException
+// ("Cannot set a property ... because it is in a read-only state",
+// #FFEAF2FB = BgBrush) on EVERY theme — the crash existed since
+// 0.18 and was never proven live until his 0.24 test. A frozen
+// Freezable can never be unfrozen; Clone() does not help either
+// (existing references still point at the frozen original) —
+// replace + DynamicResource is the only live mechanism that works.
 // The Color TOKENS in App.xaml (Bg, Panel, Amber...) are only the
 // parse-time defaults — they keep the LightBlue values, so the
 // default theme is byte-identical to 0.17. Palettes below must list
@@ -30,6 +41,8 @@ namespace OutlookAccountManager.Services;
 // black overlays, and semantic icon reds/greens that keep their
 // meaning in every theme (their brush VALUES still differ per theme
 // where contrast needs it — e.g. GreenLight is brighter on Dark).
+// Fixed brushes stay {StaticResource}: nothing ever replaces or
+// mutates them, so freezing them is harmless.
 public static class ThemeService
 {
     public static readonly string[] Keys = { "LightBlue", "Dark", "Green", "Amber" };
@@ -236,10 +249,20 @@ public static class ThemeService
         return new SolidColorBrush((Color)ColorConverter.ConvertFromString(fallbackHex));
     }
 
-    // Applies the theme LIVE by mutating the shared brush instances.
+    // Applies the theme LIVE by REPLACING the resource entries.
     // Unknown keys fall back to LightBlue (see NormalizeKey). Safe to
     // call before any window exists (Application.Current may be null
     // in unit tests — then it only records Current).
+    //
+    // v0.25 — NEVER mutate a looked-up brush: the shared instances
+    // are frozen once styles seal (the 0.18 mutate design threw
+    // InvalidOperationException on the first theme change, every
+    // theme). Every palette entry is replaced with a FRESH object —
+    // a new SolidColorBrush per brush key, a new LinearGradientBrush
+    // per gradient (stops rebuilt from the palette at the old
+    // offsets, StartPoint/EndPoint copied from the old brush).
+    // References re-resolve because XAML uses {DynamicResource}
+    // for every palette brush/gradient (FontService's font pattern).
     public static void Apply(string? key)
     {
         var norm = NormalizeKey(key);
@@ -247,21 +270,50 @@ public static class ThemeService
         var app = Application.Current;
         if (app == null) return;
         var palette = Palettes[norm];
+        var gradientStops = new Dictionary<string, List<(int Index, Color Color)>>();
         foreach (var kv in palette)
         {
             var color = (Color)ColorConverter.ConvertFromString(kv.Value);
             if (kv.Key.Contains(':'))
             {
-                // Gradient stop: "HeaderGradient:1".
+                // Gradient stop: "HeaderGradient:1" — collected below,
+                // then rebuilt as a fresh brush (never mutated in place).
                 var parts = kv.Key.Split(':');
-                if (app.TryFindResource(parts[0]) is LinearGradientBrush g
-                    && int.TryParse(parts[1], out var idx) && idx < g.GradientStops.Count)
-                    g.GradientStops[idx].Color = color;
+                if (int.TryParse(parts[1], out var idx))
+                {
+                    if (!gradientStops.TryGetValue(parts[0], out var list))
+                        gradientStops[parts[0]] = list = new List<(int, Color)>();
+                    list.Add((idx, color));
+                }
             }
-            else if (app.TryFindResource(kv.Key) is SolidColorBrush b)
+            else
             {
-                b.Color = color;
+                // REPLACE the dictionary entry with a fresh brush —
+                // the old instance may be frozen (style-sealed), and a
+                // frozen Freezable can never be mutated or unfrozen.
+                app.Resources[kv.Key] = new SolidColorBrush(color);
             }
+        }
+        foreach (var (name, stops) in gradientStops)
+        {
+            var old = app.TryFindResource(name) as LinearGradientBrush;
+            var sorted = stops.OrderBy(s => s.Index).ToList();
+            var fresh = new LinearGradientBrush
+            {
+                StartPoint = old?.StartPoint ?? new Point(0, 0),
+                EndPoint = old?.EndPoint ?? new Point(1, 0),
+            };
+            for (var i = 0; i < sorted.Count; i++)
+            {
+                // Offset comes from the old stop at the same index
+                // (HeaderGradient 0/0.55/1, BannerGradient 0/1); if the
+                // old brush is missing, space the stops evenly.
+                var offset = old != null && sorted[i].Index < old.GradientStops.Count
+                    ? old.GradientStops[sorted[i].Index].Offset
+                    : (sorted.Count > 1 ? (double)i / (sorted.Count - 1) : 0);
+                fresh.GradientStops.Add(new GradientStop(sorted[i].Color, offset));
+            }
+            app.Resources[name] = fresh;
         }
     }
 }

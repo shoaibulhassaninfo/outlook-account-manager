@@ -73,6 +73,8 @@
   <system:String x:Key="Br_SepProfile">প্রতিটি অ্যাকাউন্টের জন্য আলাদা ব্রাউজার প্রোফাইল ব্যবহার করুন (প্রস্তাবিত)।</system:String>
   <system:String x:Key="Br_Subtitle">এই PC-তে পাওয়া ব্রাউজার এবং ডিফল্ট লঞ্চ সেটিংস।</system:String>
   <system:String x:Key="Br_Title">Browser Options</system:String>
+  <system:String x:Key="Bulk_AccountReady">অ্যাকাউন্ট প্রস্তুত</system:String>
+  <system:String x:Key="Bulk_Active">সক্রিয়</system:String>
   <system:String x:Key="Bulk_Add">কিউতে যোগ করুন</system:String>
   <system:String x:Key="Bulk_AddedFmt">{0} কিউতে যোগ করা হয়েছে ({1}/5)।</system:String>
   <system:String x:Key="Bulk_BatchFmt">{0}টি অ্যাকাউন্ট একসঙ্গে তৈরি হচ্ছে — প্রতিটি এন্ট্রির CAPTCHA / ফোন / OTP তার নিজের উইন্ডোতে সম্পূর্ণ করুন।</system:String>
@@ -129,6 +131,7 @@
   <system:String x:Key="Bw_TwoFactorHelpBanner">Two-step সেটআপে আপনার সাহায্য দরকার — সাইন ইন করুন, অথবা এই উইন্ডোতে উইজার্ডের নির্দেশনা অনুসরণ করুন, তারপর Resume চাপুন।</system:String>
   <system:String x:Key="Bw_TwoFactorIdentityBanner">পরিচয় যাচাই থেমে আছে: Microsoft আপনার recovery email বা ফোনে কোড পাঠিয়েছে — পেজে কোডটি লিখুন, তারপর Resume চাপুন।</system:String>
   <system:String x:Key="Bw_TwoFactorKeyFound">Authenticator key পাওয়া গেছে — সংরক্ষণ করা হয়েছে, যাচাই ধাপের অপেক্ষায়।</system:String>
+  <system:String x:Key="Bw_TwoFactorRecoveryFound">পুনরুদ্ধারের কোড পাওয়া গেছে — সংরক্ষণ করা হয়েছে, উইজার্ড শেষ হচ্ছে।</system:String>
   <system:String x:Key="Bw_TwoFactorStepFmt">Two-step সেটআপ: {0}</system:String>
   <system:String x:Key="Bw_PressHoldBanner">মানব যাচাই থেমে আছে: পাতায় বোতাম টিপে ধরে রাখুন — শেষ হলে অটো-ফিল নিজে এগিয়ে যাবে।</system:String>
   <system:String x:Key="Bw_RecoveryEmailBanner">পুনরুদ্ধারের ইমেল দরকার: পাতায় আপনার পুনরুদ্ধারের ইমেল লিখুন, তারপর Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
@@ -355,6 +358,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_ProxyReasonNotConfigured">কনফিগার করা হয়নি — হোস্ট/পোর্ট সংরক্ষিত নেই</system:String>
   <system:String x:Key="Ip_ProxyReasonBadFormat">ভুল ফরম্যাট — host:port দেখুন</system:String>
   <system:String x:Key="Ip_ProxyReasonTestFailed">সংযোগ পরীক্ষা ব্যর্থ — প্রক্সি সাড়া দেয়নি</system:String>
+  <system:String x:Key="Ip_ProxyType">প্রক্সির ধরন</system:String>
+  <system:String x:Key="Ip_ProxyPassCarried">সংরক্ষিত — পাসওয়ার্ড নতুন প্রক্সি হোস্টে নেওয়া হয়েছে।</system:String>
+  <system:String x:Key="Ip_NoProxyPassWarn">এই প্রক্সির জন্য কোনো পাসওয়ার্ড সংরক্ষিত নেই — উপরে পাসওয়ার্ড লিখে আবার সংরক্ষণ করুন, নাহলে প্রক্সি প্রমাণীকরণ ব্যর্থ হবে।</system:String>
+  <system:String x:Key="Ip_SocksAuthNote">সংরক্ষিত — ব্যবহারকারীর নাম সহ SOCKS5: Edge/Chrome/বিল্ট-ইন SOCKS5 প্রক্সিতে লগইন করতে পারে না। এই প্রক্সির জন্য Firefox ব্যবহার করুন — এটি একবার জিজ্ঞাসা করে মনে রাখে।</system:String>
+  <system:String x:Key="Ip_ProxyReasonUnsupportedType">প্রক্সির ধরন এখানে সমর্থিত নয় (আপডেটার SOCKS5 ব্যবহার করতে পারে না — ব্রাউজার তবুও এটি ব্যবহার করে)</system:String>
   <system:String x:Key="Ip_ProxyReasonError">প্রক্সি পরীক্ষায় ত্রুটি হয়েছে</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list আনা হচ্ছে...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies পাওয়া গেছে — পরীক্ষা করা হচ্ছে...</system:String>

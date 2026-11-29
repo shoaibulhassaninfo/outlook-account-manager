@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ProxySocksTest</AssemblyName>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <Description>Proxy SOCKS5 + retry test (v0.25, Item 12). Links the REAL ProxyService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Fake SOCKS5 server (no-auth + user/pass), refused-port fast fail, blackhole timeout retry, GetVisibleIpAsync socks guard. Runs on Linux.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\ProxyService.cs" Link="ProxyService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Models\Models.cs" Link="Models.cs" />
+  </ItemGroup>
+</Project>

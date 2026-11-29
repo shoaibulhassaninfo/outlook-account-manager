@@ -73,6 +73,8 @@
   <system:String x:Key="Br_SepProfile">Use a separate browser profile for each account (recommended).</system:String>
   <system:String x:Key="Br_Subtitle">Browsers found on this PC and the default launch settings.</system:String>
   <system:String x:Key="Br_Title">Browser Options</system:String>
+  <system:String x:Key="Bulk_AccountReady">Account ready</system:String>
+  <system:String x:Key="Bulk_Active">Active</system:String>
   <system:String x:Key="Bulk_Add">Add to Queue</system:String>
   <system:String x:Key="Bulk_AddedFmt">Added {0} to the queue ({1}/5).</system:String>
   <system:String x:Key="Bulk_BatchFmt">{0} accounts are being created at the same time — complete each entry's CAPTCHA / phone / OTP in its own window.</system:String>
@@ -129,6 +131,7 @@
   <system:String x:Key="Bw_TwoFactorHelpBanner">Two-step setup needs you — sign in, or follow the wizard's own options in this window, then press Resume.</system:String>
   <system:String x:Key="Bw_TwoFactorIdentityBanner">Identity check paused: Microsoft sent a code to your recovery email or phone — enter it on the page, then press Resume.</system:String>
   <system:String x:Key="Bw_TwoFactorKeyFound">Authenticator key found — saved, waiting for the verification step.</system:String>
+  <system:String x:Key="Bw_TwoFactorRecoveryFound">Recovery code found — saved, finishing the wizard.</system:String>
   <system:String x:Key="Bw_TwoFactorStepFmt">Two-step setup: {0}</system:String>
   <system:String x:Key="Bw_PressHoldBanner">Human check paused: press and hold the button on the page — auto-fill will continue by itself once you finish.</system:String>
   <system:String x:Key="Bw_RecoveryEmailBanner">Recovery email needed: type your recovery email in the page, then press Resume — auto-fill will continue from there.</system:String>
@@ -355,6 +358,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_ProxyReasonNotConfigured">not configured — no host/port saved</system:String>
   <system:String x:Key="Ip_ProxyReasonBadFormat">bad format — check host:port</system:String>
   <system:String x:Key="Ip_ProxyReasonTestFailed">connection test failed — the proxy did not answer</system:String>
+  <system:String x:Key="Ip_ProxyType">Proxy type</system:String>
+  <system:String x:Key="Ip_ProxyPassCarried">Saved — password carried over to the new proxy host.</system:String>
+  <system:String x:Key="Ip_NoProxyPassWarn">No password saved for this proxy — type the password above and save again, or the proxy will fail authentication.</system:String>
+  <system:String x:Key="Ip_SocksAuthNote">Saved — SOCKS5 with a username: Edge/Chrome/built-in cannot log in to a SOCKS5 proxy. Use Firefox for this proxy — it asks once and remembers.</system:String>
+  <system:String x:Key="Ip_ProxyReasonUnsupportedType">proxy type not supported here (SOCKS5 cannot be used by the updater — browsers still use it)</system:String>
   <system:String x:Key="Ip_ProxyReasonError">an error stopped the proxy check</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list fetch ho rahi hai...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies mile — test ho rahe hain...</system:String>

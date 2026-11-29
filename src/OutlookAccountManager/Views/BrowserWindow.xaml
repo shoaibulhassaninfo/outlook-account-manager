@@ -2,9 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="{DynamicResource Bw_Title}" Width="390" Height="844" MinWidth="340" MinHeight="500"
+        Title="{DynamicResource Bw_Title}" Width="360" Height="780" MinWidth="340" MinHeight="500"
         WindowStartupLocation="CenterScreen" WindowStyle="None" Loaded="BrowserWindow_Loaded"
-        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
         FontFamily="{DynamicResource AppFontFamily}" FontSize="{DynamicResource AppFontSize}">
   <!-- Custom title bar (WindowChrome): the OS title bar is gone, so the
        user's red Windows accent colour can never paint this window red.
@@ -16,7 +16,7 @@
     <Style x:Key="TitleBarButton" TargetType="Button">
       <Setter Property="Width" Value="46"/>
       <Setter Property="Height" Value="40"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="13.5"/>
       <Setter Property="Foreground" Value="White"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
@@ -56,18 +56,18 @@
 
     <!-- Title bar: design gradient header, like the main window.
          v0.18 (Item 8): the local copy of the gradient is gone — this
-         uses the shared {StaticResource HeaderGradient} so the theme
+         uses the shared {DynamicResource HeaderGradient} so the theme
          service recolours it (a local copy would stay blue forever). -->
-    <Grid Grid.Row="0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="{StaticResource HeaderGradient}">
+    <Grid Grid.Row="0" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown" Background="{DynamicResource HeaderGradient}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8" Background="#1AFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="12,0,0,0" VerticalAlignment="Center">
-        <TextBlock Text="O" Foreground="White" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <TextBlock Text="O" Foreground="White" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
-      <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal">
         <!-- v0.16: title-bar buttons are drawn Paths (GeoMinimize /
              GeoMaximize / GeoClose) — the old MDL2 TextBlocks rendered
@@ -79,14 +79,14 @@
     </Grid>
 
     <!-- Tab strip (HTML .btabs): chips + the + button right after the last tab -->
-    <Grid Grid.Row="1" Background="{StaticResource TintPanelBrush}">
+    <Grid Grid.Row="1" Background="{DynamicResource TintPanelBrush}">
       <StackPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="8,0,0,0">
-        <Button x:Name="NewTabButton" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"><Path Data="{StaticResource GeoPlus}" Fill="{StaticResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="NewTabButton" Style="{StaticResource TabNewButton}" VerticalAlignment="Bottom" Margin="0,0,0,2" ToolTip="{DynamicResource Bw_TabNew}" Click="NewTabButton_Click"><Path Data="{StaticResource GeoPlus}" Fill="{DynamicResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
       </StackPanel>
     </Grid>
 
     <!-- Toolbar (HTML .btoolbar): back / forward / refresh / home, address pill, fill pill + pause -->
-    <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+    <Border Grid.Row="2" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid Margin="10,7">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
@@ -101,27 +101,27 @@
              four defaulted to column 0 and piled on top of each other
              (Home over Refresh over Forward over Back). Each button now
              has its own column; the address pill stays in column 4. -->
-        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{StaticResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
         <!-- v0.19: address pill radius 5, not 17 — Shoaib's order:
              no fully-round capsule anywhere in the app (the header
              Ready pill + "Today: N entries" pill screenshots). -->
-        <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="5" Background="{StaticResource TintBgBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+        <Border Grid.Column="4" Margin="10,0,8,0" CornerRadius="5" Background="{DynamicResource TintBgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Path Data="{StaticResource GeoLock}" Fill="{StaticResource LabelTextBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="14,0,0,0"/>
+            <Path Data="{StaticResource GeoLock}" Fill="{DynamicResource LabelTextBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="14,0,0,0"/>
             <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
-        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Background="{StaticResource PillGreenBgBrush}" Margin="0,0,8,0">
+        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Background="{DynamicResource PillGreenBgBrush}" Margin="0,0,8,0">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{StaticResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PillGreenFgBrush}"/>
+            <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{DynamicResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource PillGreenFgBrush}"/>
           </StackPanel>
         </Border>
         <Button x:Name="FillPauseBtn" Grid.Column="6" Content="{DynamicResource Bw_Pause}" MinWidth="86" Height="36" Style="{StaticResource SecondaryButton}" Click="FillPauseBtn_Click"/>
@@ -129,18 +129,18 @@
     </Border>
 
     <!-- Loading progress (indeterminate — WebView2 reports no percent) -->
-    <ProgressBar x:Name="LoadingBar" Grid.Row="3" Height="3" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" Foreground="{StaticResource AmberBrush}" Background="{StaticResource HoverBrush}" BorderThickness="0"/>
+    <ProgressBar x:Name="LoadingBar" Grid.Row="3" Height="3" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" Foreground="{DynamicResource AmberBrush}" Background="{DynamicResource HoverBrush}" BorderThickness="0"/>
 
     <!-- CAPTCHA / verification pause banner (HTML .captcha-banner, full width) -->
-    <Border x:Name="CaptchaBanner" Grid.Row="4" Margin="0" CornerRadius="0" Background="{StaticResource NoteAmberBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="0,0,0,1" Padding="14,11" Visibility="Collapsed">
+    <Border x:Name="CaptchaBanner" Grid.Row="4" Margin="0" CornerRadius="0" Background="{DynamicResource NoteAmberBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="0,0,0,1" Padding="14,11" Visibility="Collapsed">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
-        <Path Data="{StaticResource GeoShield}" Fill="{StaticResource PillOrangeFgBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
-        <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.8" Foreground="{StaticResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
+        <Path Data="{StaticResource GeoShield}" Fill="{DynamicResource PillOrangeFgBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
+        <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.5" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
         <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" MinWidth="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
       </Grid>
     </Border>
@@ -149,25 +149,25 @@
     <Grid x:Name="WebViewHost" Grid.Row="5" Background="White"/>
 
     <!-- Status bar (HTML .bstatus): navy, white text, green dot -->
-    <Grid Grid.Row="6" Background="{StaticResource SidebarBrush}">
+    <Grid Grid.Row="6" Background="{DynamicResource SidebarBrush}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <Ellipse Width="9" Height="9" Fill="{StaticResource GreenLightBrush}" VerticalAlignment="Center" Margin="14,0,0,0">
+      <Ellipse Width="9" Height="9" Fill="{DynamicResource GreenLightBrush}" VerticalAlignment="Center" Margin="14,0,0,0">
         <Ellipse.Effect>
           <DropShadowEffect Color="#16A34A" BlurRadius="6" ShadowDepth="0"/>
         </Ellipse.Effect>
       </Ellipse>
       <TextBlock x:Name="StatusLabel" Grid.Column="1" Text="{DynamicResource Bw_StepWaiting}" FontSize="13.5" Foreground="White" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
       <!-- Active proxy (v0.09 Task 7d): exactly what the browser is using -->
-      <TextBlock x:Name="ProxyLabel" Grid.Column="2" FontSize="12.5" Foreground="{StaticResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis"/>
-      <TextBlock x:Name="AccountLabel" Grid.Column="3" FontSize="13.5" Foreground="{StaticResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <TextBlock x:Name="ProxyLabel" Grid.Column="2" FontSize="12.5" Foreground="{DynamicResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="AccountLabel" Grid.Column="3" FontSize="13.5" Foreground="{DynamicResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
     </Grid>
 
     <!-- Note strip -->
-    <TextBlock Grid.Row="7" Text="{DynamicResource Bw_Note}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="14,8,14,10"/>
+    <TextBlock Grid.Row="7" Text="{DynamicResource Bw_Note}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="14,8,14,10"/>
   </Grid>
 </Window>

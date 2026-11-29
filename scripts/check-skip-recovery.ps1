@@ -34,12 +34,14 @@
 #     "Set up later" / "Not right now" + a bare X (Close/Dismiss), and
 #     a "Skip to main content" nav link is never a skip control); the
 #     recovery page is detected under all its headings, and the heading
-#     fallback checks recovery BEFORE email; the recovery branch checks
-#     data.skipRecovery BEFORE any findAddEmailButton call, so skip-ON
-#     can never click "Add email" or fill a recovery address;
-#     no-control pauses with needRecoverySkipManual; skip OFF keeps the
-#     old behaviour (findAddEmailButton + needRecoveryEmail still
-#     present); skip clicks per page: 3.
+#     fallback checks recovery BEFORE email; v0.25 (Item 6 update):
+#     a PROVIDED recovery email is filled FIRST, whatever the skip
+#     setting says — the skip check only decides when NO address was
+#     given at all (skip-ON + address fills; skip-ON + no address
+#     clicks the page skip control or pauses; skip-OFF + no address
+#     reveals the field then pauses, never invents an address);
+#     no-control pauses with needRecoverySkipManual; skip clicks
+#     per page: 3.
 #  7. Extension driver: content.js has the skip-manual pause
 #     (pausedForRecoverySkip + recoverySkipTitle in all 4 packs) and
 #     reports recoverySkipped.
@@ -114,7 +116,13 @@ if ($bw -notmatch 'public event EventHandler\? FillRecoverySkipped;') { $errors 
 if ($bw -notmatch '(?s)if \(recoverySkipped && !_recoverySkippedReported\).*?FillRecoverySkipped\?\.Invoke') { $errors += 'BrowserWindow: recoverySkipped does not fire FillRecoverySkipped once' }
 if ($mw -notmatch '(?s)window\.FillRecoverySkipped \+= .*?CreateStatusText\.Text = L\.T\("Bw_RecoverySkipped"\)') { $errors += 'MainWindow: FillRecoverySkipped is not hooked to the Create status text' }
 
-# 6. Engine: skip control + branch order (skip BEFORE any Add-email touch).
+# 6. Engine: skip control + branch order (v0.25, Item 6 update):
+#    a PROVIDED address is filled FIRST (the address block sits
+#    before the skip check); the skip check sits before the skip-OFF
+#    "Add email" call, so skip-ON with NO address can never click
+#    "Add email" or fill anything. (IndexOf('findAddEmailButton()')
+#    alone would hit the function DEFINITION above the branch, so the
+#    three positions are compared against the branch start instead.)
 #    v0.15 (Task 13): the skip pattern also covers "Remind me later" /
 #    "I'll add it later" / "Continue without adding" / "No thanks" /
 #    "Add later" / "Set up later" / "Not right now" + a bare X
@@ -134,17 +142,15 @@ if (-not $engine.Contains('skip to (main )?content')) { $errors += 'fill-engine:
 if (-not $engine.Contains('add (a |an )?recovery')) { $errors += 'fill-engine: recovery detection does not cover the "Add a recovery email" heading' }
 if (-not $engine.Contains('secure your account')) { $errors += 'fill-engine: recovery detection does not cover the "Help us secure your account" / "Keep your account secure" headings' }
 if (-not $engine.Contains('recoverySkipClicks >= 3')) { $errors += 'fill-engine: skip-click cap is not 3 (slow redirect after the click false-pauses)' }
-# The skip check must sit INSIDE the recovery branch, BEFORE the
-# skip-OFF section's "Add email" call. (IndexOf('findAddEmailButton()')
-# alone would hit the function DEFINITION above the branch, so the
-# three positions are compared against the branch start instead.)
 $idxBranch = $engine.IndexOf("if (step === 'recovery')")
+$idxRec = $engine.IndexOf("var rec = (data.recoveryEmail || '').trim();")
 $idxSkip = $engine.IndexOf('if (data.skipRecovery)')
-$idxAdd = $engine.IndexOf('var addBtn = findAddEmailButton();')
+$idxAdd = $engine.IndexOf('var addBtn2 = findAddEmailButton();')
 if ($idxBranch -lt 0) { $errors += 'fill-engine: recovery branch (if step === ''recovery'') missing' }
-elseif ($idxSkip -lt 0 -or $idxSkip -lt $idxBranch) { $errors += 'fill-engine: recovery branch does not check data.skipRecovery' }
+elseif ($idxRec -lt 0 -or $idxRec -lt $idxBranch) { $errors += 'fill-engine: recovery branch does not read the stored address first (v0.25: address fills before any skip decision)' }
+elseif ($idxSkip -lt 0 -or $idxSkip -lt $idxRec) { $errors += 'fill-engine: recovery branch does not check data.skipRecovery after the address block' }
 elseif ($idxAdd -lt 0) { $errors += 'fill-engine: findAddEmailButton call missing (skip-OFF behaviour lost)' }
-elseif ($idxAdd -lt $idxSkip) { $errors += 'fill-engine: skip check comes AFTER findAddEmailButton — skip-ON could click "Add email"' }
+elseif ($idxAdd -lt $idxSkip) { $errors += 'fill-engine: skip-OFF Add-email call comes BEFORE the skip check — skip-ON with no address could click "Add email"' }
 if ($engine -notmatch 'res\.needRecoverySkipManual = true;') { $errors += 'fill-engine: no-control pause (needRecoverySkipManual) missing' }
 if ($engine -notmatch 'res\.recoverySkipped = true;') { $errors += 'fill-engine: skip click does not report recoverySkipped' }
 if ($engine -notmatch '(?s)if \(step === ''recovery''\).*?res\.needRecoveryEmail = true;') { $errors += 'fill-engine: skip-OFF needRecoveryEmail pause missing (old behaviour lost)' }
@@ -191,4 +197,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-skip-recovery OK (setting default ON + General tab + single/bulk/dashboard parity + bridge + built-in + engine skip-before-Add-email + extension pause + 6 i18n keys x4 + AddRecovery editable; v0.15 Task 13: recovery headings + skip variants + skip-to-content guard + 3-click cap; Task 1 + Task 3 untouched).'
+Write-Host 'check-skip-recovery OK (setting default ON + General tab + single/bulk/dashboard parity + bridge + built-in + engine address-first-then-skip + extension pause + 6 i18n keys x4 + AddRecovery editable; v0.15 Task 13: recovery headings + skip variants + skip-to-content guard + 3-click cap; v0.25 Item 6 update: provided address always fills; Task 1 + Task 3 untouched).'

@@ -88,6 +88,7 @@ if ($Negative) {
   $mwcs = $mwcs.Replace('BlockedContext(browser, ipModeOverride)', 'XXXNoContextXXX')
   $mwcs = $mwcs.Replace('FallbackBuiltInBlockToEdgeSingleAsync(window, ev, fill, displayName, browser, ipModeOverride, resolvedProxy, proxyResolved, warnOnFreeFailure)', 'XXXNoFallbackXXX')
   $mwcs = $mwcs.Replace('entry.Browser = "Edge";', 'XXXNoBulkFallbackXXX')
+  $mwcs = $mwcs.Replace('OnBulkWindowClosed(entry, window.Outcome)', 'OnBulkWindowClosed(entry)')
   $ua = $ua.Replace('public static (string UserAgent, string Version, string Source) Resolve', 'XXXNoResolveMethodXXX')
 }
 
@@ -234,7 +235,7 @@ if ($mwcs -notmatch 'Msg_BuiltinBlockFallbackFmt') {
 if ($mwcs -notmatch 'Title_BuiltinBlockFallback') {
   $errors += "MainWindow.xaml.cs : the fallback dialog must use Title_BuiltinBlockFallback"
 }
-if ($mwcs -notmatch 'if \(_bulkFallbackClosing\.Remove\(window\)\) return; OnBulkWindowClosed\(entry\);') {
+if ($mwcs -notmatch 'if \(_bulkFallbackClosing\.Remove\(window\)\) return; OnBulkWindowClosed\(entry, window\.Outcome\);') {
   $errors += "MainWindow.xaml.cs : a bulk window closed BY the fallback must not run OnBulkWindowClosed (that would mark the entry Failed while its Edge retry is Creating)"
 }
 if ($mwcs -notmatch 'no installed Edge was found, so there is no fallback') {

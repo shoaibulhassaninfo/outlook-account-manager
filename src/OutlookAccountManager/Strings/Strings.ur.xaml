@@ -73,6 +73,8 @@
   <system:String x:Key="Br_SepProfile">Har account ke liye alag browser profile use karein (recommended).</system:String>
   <system:String x:Key="Br_Subtitle">Is PC par mile browsers aur default launch settings.</system:String>
   <system:String x:Key="Br_Title">Browser Options</system:String>
+  <system:String x:Key="Bulk_AccountReady">Account ready</system:String>
+  <system:String x:Key="Bulk_Active">Active</system:String>
   <system:String x:Key="Bulk_Add">Queue mein add karein</system:String>
   <system:String x:Key="Bulk_AddedFmt">{0} queue mein add ho gaya ({1}/5).</system:String>
   <system:String x:Key="Bulk_BatchFmt">{0} accounts ek saath ban rahe hain — har entry ka CAPTCHA / phone / OTP uski apni window mein complete karein.</system:String>
@@ -129,6 +131,7 @@
   <system:String x:Key="Bw_TwoFactorHelpBanner">Two-step setup mein aap ki zaroorat hai — sign in karein, ya is window mein wizard ke apne options follow karein, phir Resume dabayein.</system:String>
   <system:String x:Key="Bw_TwoFactorIdentityBanner">Identity check ruka hua hai: Microsoft ne aap ke recovery email ya phone par code bheja hai — code page par daalein, phir Resume dabayein.</system:String>
   <system:String x:Key="Bw_TwoFactorKeyFound">Authenticator key mil gayi — save ho gayi, verification step ka intezaar hai.</system:String>
+  <system:String x:Key="Bw_TwoFactorRecoveryFound">Recovery code mil gaya — save ho gaya, wizard mukammal ho raha hai.</system:String>
   <system:String x:Key="Bw_TwoFactorStepFmt">Two-step setup: {0}</system:String>
   <system:String x:Key="Bw_PressHoldBanner">Human check ruka hai: page par button ko press karke hold karein — khatam hote hi auto-fill khud aage chalega.</system:String>
   <system:String x:Key="Bw_RecoveryEmailBanner">Recovery email chahiye: page par apni recovery email type karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
@@ -355,6 +358,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_ProxyReasonNotConfigured">set hi nahi hai — host/port save nahi</system:String>
   <system:String x:Key="Ip_ProxyReasonBadFormat">ghalat format — host:port check karo</system:String>
   <system:String x:Key="Ip_ProxyReasonTestFailed">connection test fail ho gaya — proxy ne jawab nahi diya</system:String>
+  <system:String x:Key="Ip_ProxyType">Proxy type</system:String>
+  <system:String x:Key="Ip_ProxyPassCarried">Save ho gaya — password naye proxy host par le jaya gaya.</system:String>
+  <system:String x:Key="Ip_NoProxyPassWarn">Is proxy ke liye password save nahi hai — upar password likh kar dobara save karo, warna proxy auth fail hogi.</system:String>
+  <system:String x:Key="Ip_SocksAuthNote">Save ho gaya — SOCKS5 username ke saath: Edge/Chrome/built-in SOCKS5 par login nahi kar sakte. Is proxy ke liye Firefox use karo — woh ek dafa pooch kar yaad rakhta hai.</system:String>
+  <system:String x:Key="Ip_ProxyReasonUnsupportedType">proxy type yahan support nahi (SOCKS5 updater mein nahi chal sakta — browser phir bhi use karte hain)</system:String>
   <system:String x:Key="Ip_ProxyReasonError">proxy check mein error aaya</system:String>
   <system:String x:Key="Ip_FreeFetching">Free proxy list fetch ho rahi hai...</system:String>
   <system:String x:Key="Ip_FreeFoundFmt">{0} proxies mile — test ho rahe hain...</system:String>

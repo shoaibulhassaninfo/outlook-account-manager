@@ -388,5 +388,130 @@ fIn.value = 'May';
 check('18b controlShowsValue accepts the RIGHT month NAME in .value', E.controlShowsValue(fIn, 'month', 'May') === true);
 check('18c monthNameToNum parses names ("July" -> 7, "may" -> 5, "xx" -> 0)', E.monthNameToNum('July') === 7 && E.monthNameToNum('may') === 5 && E.monthNameToNum('xx') === 0);
 
+// 19. SIGNUP-SEQUENCE REGRESSION GUARD (v0.25, Item 6 update (a)):
+// the start order is email -> password -> name -> country -> dob ->
+// CAPTCHA. The post-creation additions (notice / passkey /
+// stay-signed-in / 2FA wizard, Items 7-11) run ONLY after the account
+// exists — they must never fire mid-signup, and no start step may
+// change order or behaviour.
+var SEQ_DATA = { email: 'emmawilson05@outlook.com', password: 'Xk9#mQ2!vB7', firstName: 'Emma', lastName: 'Wilson', country: 'USA', dob: DOB, recoveryEmail: 'recovery.test@example.com' };
+var seqSteps = [];
+resetDom('Create account');
+var seqEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+seqSteps.push(E.detectStep());
+var r19a = E.fillStep('email', SEQ_DATA);
+check('19a email step detects + fills the FULL address', seqSteps[0] === 'email' && r19a && r19a.filled === true && seqEmail.value === SEQ_DATA.email, { step: seqSteps[0], r: r19a, v: seqEmail.value });
+resetDom('Create a password');
+var seqPass = makeEl('input', '', { type: 'password', name: 'passwd' });
+seqSteps.push(E.detectStep());
+var r19b = E.fillStep('password', SEQ_DATA);
+check('19b password step detects + fills', seqSteps[1] === 'password' && r19b && r19b.filled === true && seqPass.value === SEQ_DATA.password, { step: seqSteps[1], r: r19b, v: seqPass.value });
+resetDom('Create account');
+var seqFirst = makeEl('input', '', { type: 'text', name: 'FirstName' });
+var seqLast = makeEl('input', '', { type: 'text', name: 'LastName' });
+seqSteps.push(E.detectStep());
+var r19c = E.fillStep('name', SEQ_DATA);
+check('19c name step detects + fills first/last', seqSteps[2] === 'name' && r19c && r19c.filled === true && seqFirst.value === 'Emma' && seqLast.value === 'Wilson', { step: seqSteps[2], r: r19c, f: seqFirst.value, l: seqLast.value });
+resetDom('Add some details');
+var seqCountry = mkSelect(['United States', 'United Kingdom', 'Canada'], 'Country');
+seqSteps.push(E.detectStep());
+var r19d = E.fillStep('country', SEQ_DATA);
+check('19d country step detects + fills', seqSteps[3] === 'country' && r19d && r19d.filled === true && seqCountry.value === 'United States', { step: seqSteps[3], r: r19d, v: seqCountry.value });
+resetDom('Add some details');
+mkControl('month', MONTH_NAMES, 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+seqSteps.push(E.detectStep());
+var r19e = tickDob(9);
+check('19e dob step detects + fills', seqSteps[4] === 'dob' && r19e && r19e.filled === true, { step: seqSteps[4], r: r19e });
+check('19f step order is exactly email,password,name,country,dob', seqSteps.join(',') === 'email,password,name,country,dob', seqSteps);
+check('19g no post-creation step fires mid-signup', seqSteps.indexOf('notice') === -1 && seqSteps.indexOf('passkey') === -1 && seqSteps.indexOf('staysignedin') === -1, seqSteps);
+
+// 20. Country will not fill -> reason surfaced AND DOB still filled
+// (v0.25, Item 6): the old code returned bare on a country failure —
+// no reason, DOB never attempted, the driver waited forever.
+resetDom('Add some details');
+mkControl('country', ['Canada', 'Mexico'], 'Country');
+mkControl('month', MONTH_NAMES, 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+var r20 = null;
+for (var t20 = 0; t20 < 15; t20++) { r20 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r20.fields && r20.fields.indexOf('date of birth') !== -1) break; }
+check('20a country failure surfaces a dobFailure reason (no silent stall)', r20 && typeof r20.dobFailure === 'string' && r20.dobFailure.length > 0, r20 && r20.dobFailure);
+check('20b DOB still fills even though the country failed', r20 && r20.fields && r20.fields.indexOf('date of birth') !== -1, r20);
+check('20c a failed country never reports filled (no Next)', r20 && r20.filled !== true, r20);
+
+// 21. Post-creation landing: account.microsoft.com home counts as
+// done (v0.25, Item 10) — the old code never fired FillFinished there.
+resetDom('Microsoft account');
+global.window.location.hostname = 'account.microsoft.com';
+global.window.location.pathname = '/';
+check('21a account home page (/) detects as done', E.detectStep() === 'done', E.detectStep());
+global.window.location.pathname = '/security';
+check('21b /security is NOT done (wizard page)', E.detectStep() !== 'done', E.detectStep());
+global.window.location.pathname = '/proofs/EnableTfa';
+check('21c /proofs/EnableTfa is NOT done (wizard page)', E.detectStep() !== 'done', E.detectStep());
+global.window.location.hostname = 'signup.live.com';
+global.window.location.pathname = '/';
+
+// 22. Post-creation steps (v0.25, Items 7-9): notice OK, passkey
+// Cancel, Stay-signed-in No — all automatic, none a verification.
+resetDom('A quick note about your Microsoft account');
+var okBtn = makeEl('button', 'OK', {});
+check('22a notice step detects', E.detectStep() === 'notice', E.detectStep());
+var r22a = E.fillStep('notice', {});
+check('22b notice clicks OK and waits for the page to advance', r22a && r22a.waiting === true && okBtn.clicked === true, r22a);
+resetDom('Create a passkey');
+var cancelBtn = makeEl('button', 'Cancel', {});
+check('22c passkey step detects', E.detectStep() === 'passkey', E.detectStep());
+var r22c = E.fillStep('passkey', {});
+check('22d passkey clicks the page-level Cancel and waits', r22c && r22c.waiting === true && cancelBtn.clicked === true, r22c);
+resetDom('Create a passkey');
+var r22e = E.fillStep('passkey', {});
+check('22e passkey with NO page-level cancel waits without clicking anything', r22e && r22e.waiting !== true && r22e.filled !== true, r22e);
+resetDom('Stay signed in?');
+var yesBtn = makeEl('button', 'Yes', {});
+var noBtn = makeEl('button', 'No', {});
+check('22f stay-signed-in step detects', E.detectStep() === 'staysignedin', E.detectStep());
+var r22f = E.fillStep('staysignedin', {});
+check('22g stay-signed-in clicks No, never Yes', r22f && r22f.waiting === true && noBtn.clicked === true && yesBtn.clicked !== true, r22f);
+
+// 23. Recovery-email fill (v0.25, Item 6 update (b)): a PROVIDED
+// address is ALWAYS filled — the skip setting only decides what
+// happens when NO address was given at all.
+resetDom('Help protect your account');
+var addBtn23 = makeEl('button', 'Add email', {});
+var recField23 = null;
+addBtn23._onClick = function () { recField23 = makeEl('input', '', { type: 'email', name: 'recoveryEmail' }); };
+var r23a1 = E.fillStep('recovery', { recoveryEmail: 'recovery.test@example.com', skipRecovery: true });
+check('23a1 skip-ON + address: first tick clicks Add email', r23a1 && r23a1.recoveryClicked === true && r23a1.waiting === true, r23a1);
+var r23a2 = E.fillStep('recovery', { recoveryEmail: 'recovery.test@example.com', skipRecovery: true });
+check('23a2 skip-ON + address: second tick FILLS the stored address (the v0.25 fix)', r23a2 && r23a2.filled === true && recField23 && recField23.value === 'recovery.test@example.com', { r: r23a2, v: recField23 && recField23.value });
+resetDom('Help protect your account');
+var skipBtn = makeEl('button', 'Skip for now', {});
+var r23b = E.fillStep('recovery', { recoveryEmail: '', skipRecovery: true });
+check('23b skip-ON + no address: clicks the page skip control', r23b && r23b.recoverySkipped === true && r23b.waiting === true && skipBtn.clicked === true, r23b);
+resetDom('Help protect your account');
+var addBtn23c = makeEl('button', 'Add email', {});
+var recField23c = null;
+addBtn23c._onClick = function () { recField23c = makeEl('input', '', { type: 'email', name: 'recoveryEmail' }); };
+var r23c1 = E.fillStep('recovery', { recoveryEmail: '', skipRecovery: false });
+check('23c1 skip-OFF + no address: first tick clicks Add email (field must appear first)', r23c1 && r23c1.recoveryClicked === true && r23c1.waiting === true, r23c1);
+var r23c2 = E.fillStep('recovery', { recoveryEmail: '', skipRecovery: false });
+check('23c2 skip-OFF + no address: second tick pauses for the user (never invents an address)', r23c2 && r23c2.needRecoveryEmail === true, r23c2);
+resetDom('Help protect your account');
+makeEl('button', 'Add email', {});
+var r23d = E.fillStep('recovery', { recoveryEmail: '', skipRecovery: true });
+check('23d skip-ON + no address + no skip control: pauses for a manual skip', r23d && r23d.needRecoverySkipManual === true, r23d);
+
+// 24. PAUSE RULE table (v0.25, Item 6 update (c)): the flow pauses
+// ONLY for a CAPTCHA / human check, a phone verification, or an OTP.
+// Every other step is automatic.
+var RULES = E.STEP_RULES;
+check('24a table pins the signup start steps auto', RULES && RULES.email === 'auto' && RULES.password === 'auto' && RULES.name === 'auto' && RULES.country === 'auto' && RULES.dob === 'auto', RULES);
+check('24b recovery + post-creation steps are auto', RULES.recovery === 'auto' && RULES.notice === 'auto' && RULES.passkey === 'auto' && RULES.staysignedin === 'auto' && RULES.done === 'auto', RULES);
+check('24c ONLY challenge / identity / 2FA-identity / 2FA-signin pause', RULES.challenge === 'pause' && RULES.identity === 'pause' && RULES['twofactor-identity'] === 'pause' && RULES['twofactor-signin'] === 'pause', RULES);
+check('24d no step is left unlisted (a new step must update the table deliberately)', Object.keys(RULES).sort().join(',') === 'challenge,country,dob,done,email,identity,name,notice,passkey,password,recovery,setup,staysignedin,twofactor-identity,twofactor-signin', Object.keys(RULES).sort().join(','));
+
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (18 cases: native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / dob fills country / ComboBox .value).');
+console.log('test-dob-fill OK (24 cases: native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / dob fills country / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table).');

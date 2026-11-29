@@ -12,14 +12,14 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
-      <Border Width="26" Height="26" CornerRadius="13" Background="{StaticResource TintGreenBrush}" VerticalAlignment="Top">
-        <Path Data="{StaticResource GeoCheck}" Fill="{StaticResource GreenLightBrush}" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource TintGreenBrush}" VerticalAlignment="Top">
+        <Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource GreenLightBrush}" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
       <StackPanel Grid.Column="1" Margin="10,0,0,0">
-        <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource CardTitleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
-        <TextBlock x:Name="ToastMessage" FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+        <TextBlock x:Name="ToastTitle" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource CardTitleBrush}" TextWrapping="Wrap" Visibility="Collapsed"/>
+        <TextBlock x:Name="ToastMessage" FontSize="13" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
       </StackPanel>
-      <Path Grid.Column="2" Data="{StaticResource GeoClose}" Fill="{StaticResource RedBrush}" Width="12" Height="12" Stretch="Uniform" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="CloseText_MouseLeftButtonUp"/>
+      <Path Grid.Column="2" Data="{StaticResource GeoClose}" Fill="{DynamicResource RedBrush}" Width="12" Height="12" Stretch="Uniform" Margin="8,0,0,0" VerticalAlignment="Top" Cursor="Hand" MouseLeftButtonUp="CloseText_MouseLeftButtonUp"/>
     </Grid>
   </Border>
 </Window>

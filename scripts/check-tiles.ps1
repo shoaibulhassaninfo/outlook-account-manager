@@ -46,14 +46,14 @@ $app = Get-Content -Raw (Join-Path $src 'App.xaml')
 if ($Negative) {
   # Old patterns: 112px tiles, Installed subtitle unwrapped, badge overlaid.
   $mw = $mw -replace 'Style="\{StaticResource TileButton\}" Height="148"', 'Style="{StaticResource TileButton}" Height="112"'
-  $mw = $mw -replace 'Text="\{DynamicResource Dash_QAInstalledSub\}" FontSize="12" Foreground="\{StaticResource MutedBrush\}" TextAlignment="Center" TextWrapping="Wrap"',
-    'Text="{DynamicResource Dash_QAInstalledSub}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextAlignment="Center"'
+  $mw = $mw -replace 'Text="\{DynamicResource Dash_QAInstalledSub\}" FontSize="12" Foreground="\{DynamicResource MutedBrush\}" TextAlignment="Center" TextWrapping="Wrap"',
+    'Text="{DynamicResource Dash_QAInstalledSub}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center"'
   # v0.19 (Item 1): the badge radius is 5 now, not 999 — the injected
   # fault here is the POSITION (top-right overlap), not the radius.
   # (The search pattern uses the NoteAmberBorderBrush — the live badge
   # border since v0.18 Item 8, not the literal #F5D48B.)
-  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="5" Background="\{StaticResource PillOrangeBgBrush\}" BorderBrush="\{StaticResource NoteAmberBorderBrush\}" BorderThickness="1" Padding="8,3" Margin="0,8,0,0"',
-    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="5" Background="{StaticResource PillOrangeBgBrush}" BorderBrush="{StaticResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" Margin="0,-8,-6,0"'
+  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="\{DynamicResource NoteAmberBorderBrush\}" BorderThickness="1" Padding="8,3" Margin="0,8,0,0"',
+    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" Margin="0,-8,-6,0"'
 }
 
 $qaStart = $mw.IndexOf('UniformGrid Columns="2"')
@@ -65,16 +65,16 @@ else {
   if ($heights.Count -ne 4 -or ($heights | Select-Object -Unique).Count -ne 1 -or $heights[0] -ne '148') {
     $errors += "Tile heights are not uniform 148 (found: $($heights -join ','))"
   }
-  $icons = [regex]::Matches($qa, 'Data="\{StaticResource (Geo\w+)\}" Fill="(\{StaticResource [A-Za-z]+Brush\})" Width="(\d+)" Height="(\d+)"')
+  $icons = [regex]::Matches($qa, 'Data="\{StaticResource (Geo\w+)\}" Fill="(\{DynamicResource [A-Za-z]+Brush\})" Width="(\d+)" Height="(\d+)"')
   if ($icons.Count -ne 4) { $errors += "Expected 4 tile icons, found $($icons.Count)" }
   foreach ($ic in $icons) {
     if ($ic.Groups[3].Value -ne '28' -or $ic.Groups[4].Value -ne '28') {
       $errors += "Tile icon $($ic.Groups[1].Value) is not 28x28 ($($ic.Groups[3].Value)x$($ic.Groups[4].Value))"
     }
   }
-  $wantFill = @{ GeoGlobe = '{StaticResource AmberBrush}'; GeoDesktop = '{StaticResource GreenLightBrush}'; GeoPhone = '{StaticResource OrangeBrush}'; GeoMinWindow = '{StaticResource PurpleBrush}' }
+  $wantFill = @{ GeoGlobe = '{DynamicResource AmberBrush}'; GeoDesktop = '{DynamicResource GreenLightBrush}'; GeoPhone = '{DynamicResource OrangeBrush}'; GeoMinWindow = '{DynamicResource PurpleBrush}' }
   foreach ($geo in $wantFill.Keys) {
-    $m = [regex]::Match($qa, "Data=`"\{StaticResource $geo\}`" Fill=`"(\{StaticResource [A-Za-z]+Brush\})`"")
+    $m = [regex]::Match($qa, "Data=`"\{StaticResource $geo\}`" Fill=`"(\{DynamicResource [A-Za-z]+Brush\})`"")
     if (-not $m.Success) { $errors += "Tile icon $geo not found in the tile grid" }
     elseif ($m.Groups[1].Value -ne $wantFill[$geo]) {
       $errors += "Tile icon $geo Fill is $($m.Groups[1].Value), want $($wantFill[$geo])"

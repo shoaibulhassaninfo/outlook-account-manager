@@ -2,19 +2,19 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Activation" Width="460" SizeToContent="Height" WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize" Background="{StaticResource BgBrush}">
+        ResizeMode="NoResize" Background="{DynamicResource BgBrush}">
   <Border Padding="22" CornerRadius="12">
     <StackPanel>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-        <Border Width="52" Height="52" CornerRadius="12" Background="{StaticResource BlueBrush}">
-          <TextBlock Text="O" FontSize="28" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <Border Width="52" Height="52" CornerRadius="12" Background="{DynamicResource BlueBrush}">
+          <TextBlock Text="O" FontSize="26" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="{DynamicResource Lic_Title}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-          <TextBlock Text="Outlook Automation Tool" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+          <TextBlock Text="{DynamicResource Lic_Title}" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+          <TextBlock Text="Outlook Automation Tool" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
         </StackPanel>
       </StackPanel>
-      <TextBlock Text="{DynamicResource Lic_Prompt}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" Margin="0,0,0,10"/>
+      <TextBlock Text="{DynamicResource Lic_Prompt}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"/>
       <!-- Key field: REBUILT (v0.24 — Shoaib's 0.23 live test, pixel-
            measured from his screenshot: the key text rendered ~7 rows
            tall while the prompt (13.5pt) in the SAME window measured
@@ -44,7 +44,7 @@
             <Setter Property="CornerRadius" Value="8"/>
             <Style.Triggers>
               <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                <Setter Property="BorderBrush" Value="{StaticResource AmberBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource AmberBrush}"/>
               </Trigger>
             </Style.Triggers>
           </Style>
@@ -74,8 +74,8 @@
           </TextBox.Style>
         </TextBox>
       </Border>
-      <TextBlock Text="{DynamicResource Lic_KeyFormatHint}" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="0,0,0,6"/>
-      <TextBlock x:Name="KeyPreviewText" Text="" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+      <TextBlock Text="{DynamicResource Lic_KeyFormatHint}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,0,0,6"/>
+      <TextBlock x:Name="KeyPreviewText" Text="" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
       <Button x:Name="ActivateBtn" Content="{DynamicResource Lic_Activate}" Style="{StaticResource PrimaryButton}"
               HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="ActivateBtn_Click"/>
       <!-- v0.22: connection test — tries the Supabase root URL via each
@@ -85,12 +85,39 @@
            "Network error". -->
       <Button x:Name="TestConnBtn" Content="{DynamicResource Lic_TestConnection}" Style="{StaticResource SecondaryButton}"
               HorizontalAlignment="Stretch" Margin="0,0,0,10" Click="TestConnBtn_Click"/>
-      <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Foreground="{StaticResource RedBrush}" Margin="0,0,0,10"/>
+      <!-- v0.25: both lines collapse when empty — his 0.24 live test
+           showed ~65px of dead space between "Test connection" and
+           the "Without a key" note: an empty TextBlock still takes a
+           full line height in WPF, so StatusText + DetailText each
+           held a line open even with no text. The inline Style
+           trigger (Text "" -> Collapsed) removes them until a real
+           message appears, so the note sits right under the buttons. -->
+      <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Foreground="{DynamicResource RedBrush}" Margin="0,0,0,10">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers>
+              <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
       <!-- v0.22: sanitized technical detail of the last failure (route +
            real exception text, proxy credentials stripped — v0.12
            lesson). Empty unless a failure left one. -->
-      <TextBlock x:Name="DetailText" Text="" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}" FontSize="12" Margin="0,0,0,10"/>
-      <TextBlock Text="{DynamicResource Lic_CloseNote}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+      <TextBlock x:Name="DetailText" Text="" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" FontSize="12" Margin="0,0,0,10">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers>
+              <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+              </Trigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+      <TextBlock Text="{DynamicResource Lic_CloseNote}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
     </StackPanel>
   </Border>
 </Window>

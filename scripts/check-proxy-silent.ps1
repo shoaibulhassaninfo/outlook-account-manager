@@ -30,6 +30,21 @@
 #     bulk window) into the Logs.
 #  7. Update check logs a failed proxy instead of silently going
 #     direct (the check itself still goes direct by design).
+#  8. SOCKS5 type end to end (v0.25, Item 12): the app assumed HTTP
+#     everywhere — a live SOCKS5 proxy always failed the pre-flight
+#     test (HTTP CONNECT to a SOCKS port) and fell back to System IP.
+#     The type is a setting + a UI selector; the flag carries
+#     socks5://; the test does a real SOCKS5 handshake + CONNECT.
+#  9. Slow-proxy retry (v0.25, Item 12): the connectivity test
+#     retries ONCE on a timeout only — a fast refusal / 407 is still
+#     a real failure, not slowness.
+# 10. Credential carry-over + Firefox proxy (v0.25, Item 12): saving
+#     a new host without re-typing the password carries the old
+#     host's credential forward (and warns when none exists);
+#     Firefox gets the proxy in user.js (replace semantics, cleared
+#     on System IP) on both launch paths; the updater/license
+#     HttpClient skips a SOCKS5 configured proxy (direct instead);
+#     GetVisibleIpAsync never builds "http://socks5://...".
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no FailedReason, generic dialog text, no browser-time
 # event.
@@ -44,6 +59,11 @@ $errors = @()
 $proxy = Get-Content -Raw (Join-Path $src 'Services/ProxyService.cs')
 $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 $bw = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml.cs')
+$bs = Get-Content -Raw (Join-Path $src 'Services/BrowserService.cs')
+$cdp = Get-Content -Raw (Join-Path $src 'Services/CdpBrowserService.cs')
+$lic = Get-Content -Raw (Join-Path $src 'Services/LicenseService.cs')
+$models = Get-Content -Raw (Join-Path $src 'Models/Models.cs')
+$xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 
 if ($Negative) {
   # Simulate the pre-0.18 pattern: no reason/target on the record,
@@ -53,6 +73,17 @@ if ($Negative) {
   $mw = $mw.Replace('ProxyFailDialogText', 'ProxyFailDialogTextOff')
   $mw = $mw.Replace('FillProxyFailed', 'FillProxyFailedOff')
   $bw = $bw.Replace('FillProxyFailed', 'FillProxyFailedOff')
+  # Simulate the pre-0.25 pattern: no proxy type anywhere, no
+  # SOCKS test, no retry, no carry-over, no Firefox proxy prefs.
+  $proxy = $proxy.Replace('ProxyTypes', 'ProxyTypesX')
+  $proxy = $proxy.Replace('TestSocks5ProxyAsync', 'TestSocks5ProxyAsyncX')
+  $proxy = $proxy.Replace('BuildSocks5ConnectRequest', 'BuildSocks5ConnectRequestX')
+  $proxy = $proxy.Replace('IsTimeoutLike', 'IsTimeoutLikeX')
+  $mw = $mw.Replace('SelectedProxyType', 'SelectedProxyTypeX')
+  $mw = $mw.Replace('Proxy password carried over from', 'Proxy password carried over fromX')
+  $bs = $bs.Replace('WriteFirefoxProxyPrefs', 'WriteFirefoxProxyPrefsX')
+  $cdp = $cdp.Replace('WriteFirefoxProxyPrefs', 'WriteFirefoxProxyPrefsX')
+  $lic = $lic.Replace('ProxyTypes.Socks5', 'ProxyTypes.Socks5X')
 }
 
 # 1. Record carries reason + target; reason codes exist.
@@ -75,9 +106,9 @@ foreach ($bad in '_settings.Current.ProxyHost.Trim()', '_settings.Current.ProxyU
   if ($mw.Contains($bad)) { $errors += "MainWindow: unguarded settings read ($bad) — a null from an old settings file throws" }
 }
 
-# 4. Custom pre-test probes signup.live.com; TestProxyAsync takes a probeUrl.
+# 4. Custom pre-test probes signup.live.com; TestProxyAsync takes a probeUrl + proxyType.
 if (-not $mw.Contains('probeUrl: "https://signup.live.com/"')) { $errors += 'MainWindow: Custom proxy is not pre-tested against signup.live.com' }
-if ($proxy -notmatch 'TestProxyAsync\(ProxyEndpoint endpoint, string\? user = null, string\? password = null, CancellationToken ct = default, string\? probeUrl = null\)') { $errors += 'ProxyService: TestProxyAsync does not take an optional probeUrl' }
+if ($proxy -notmatch 'TestProxyAsync\(ProxyEndpoint endpoint, string\? user = null, string\? password = null, CancellationToken ct = default, string\? probeUrl = null, string\? proxyType = null\)') { $errors += 'ProxyService: TestProxyAsync does not take optional probeUrl + proxyType' }
 if (-not $proxy.Contains('HttpStatusCode.ProxyAuthenticationRequired')) { $errors += 'ProxyService: signup probe counts a 407 as alive (a proxy demanding auth the user did not provide is not carrying traffic)' }
 
 # 5. Dialogs name the proxy + the reason.
@@ -102,6 +133,49 @@ if (-not $mw.Contains('Built-in browser proxy failed for {ev.Email}: {ev.ProxyAr
 
 # 7. Update check logs a failed proxy.
 if (-not $mw.Contains('Update check: ')) { $errors += 'MainWindow: update check does not log a failed proxy (it silently goes direct)' }
+
+# 8. SOCKS5 type end to end (v0.25, Item 12).
+if (-not $proxy.Contains('public static class ProxyTypes')) { $errors += 'ProxyService: ProxyTypes (Http/Socks5) missing' }
+if (-not $proxy.Contains('Socks5 = "Socks5"')) { $errors += 'ProxyService: ProxyTypes.Socks5 missing' }
+if ($proxy -notmatch 'BuildProxyArg\(string host, int port, string\? proxyType = null\)') { $errors += 'ProxyService: BuildProxyArg does not take proxyType' }
+if (-not $proxy.Contains('"socks5://" + host + ":" + port')) { $errors += 'ProxyService: BuildProxyArg does not emit socks5:// for SOCKS5' }
+if (-not $proxy.Contains('public static async Task<bool> TestSocks5ProxyAsync')) { $errors += 'ProxyService: SOCKS5 handshake test (TestSocks5ProxyAsync) missing' }
+if (-not $proxy.Contains('internal static byte[] BuildSocks5ConnectRequest')) { $errors += 'ProxyService: SOCKS5 CONNECT builder missing (protocol bytes must be factored out for tests, not inline)' }
+if (-not $proxy.Contains('internal static bool TryParseSocks5ConnectReply')) { $errors += 'ProxyService: SOCKS5 CONNECT reply parser missing' }
+if (-not $proxy.Contains('if (string.Equals(proxyType, ProxyTypes.Socks5, StringComparison.OrdinalIgnoreCase))')) { $errors += 'ProxyService: TestProxyAsync does not dispatch SOCKS5 to the handshake test' }
+if (-not $models.Contains('public string ProxyType { get; set; }')) { $errors += 'Models: AppSettings.ProxyType missing' }
+if (-not $xaml.Contains('x:Name="IpProxyTypeCombo"')) { $errors += 'MainWindow.xaml: IpProxyTypeCombo selector missing' }
+if (-not $xaml.Contains('Content="SOCKS5"')) { $errors += 'MainWindow.xaml: SOCKS5 option missing from the type selector' }
+if (-not $mw.Contains('private string SelectedProxyType()')) { $errors += 'MainWindow: SelectedProxyType helper missing' }
+if (-not $mw.Contains('IpProxyTypeCombo.SelectedIndex = s.ProxyType == ProxyTypes.Socks5 ? 1 : 0;')) { $errors += 'MainWindow: type selector is not loaded from settings' }
+if (-not $mw.Contains('BuildProxyArg(host, port, proxyType)')) { $errors += 'MainWindow: resolver does not pass the type to BuildProxyArg' }
+if (-not $mw.Contains('proxyType: proxyType')) { $errors += 'MainWindow: resolver test does not pass the type to TestProxyAsync' }
+if (-not $mw.Contains('proxyType: SelectedProxyType()')) { $errors += 'MainWindow: Test button does not pass the selected type' }
+
+# 9. Slow-proxy retry (timeout only, v0.25 Item 12).
+if (-not $proxy.Contains('for (var attempt = 0; attempt < 2; attempt++)')) { $errors += 'ProxyService: connectivity test has no retry loop' }
+if (-not $proxy.Contains('internal static bool IsTimeoutLike(Exception ex)')) { $errors += 'ProxyService: IsTimeoutLike helper missing' }
+if (-not $proxy.Contains('IsTimeoutLike(ex) && !ct.IsCancellationRequested')) { $errors += 'ProxyService: retry is not gated on timeout-only (fast failures must not retry)' }
+
+# 10. Credential carry-over + Firefox proxy + license skip + visible-IP guard (v0.25, Item 12).
+if (-not $mw.Contains('Proxy password carried over from')) { $errors += 'MainWindow: saving a new host does not carry the old credential forward' }
+if (-not $mw.Contains('L.T("Ip_NoProxyPassWarn")')) { $errors += 'MainWindow: no warning when no credential exists for the proxy host+user' }
+if (-not $mw.Contains('L.T("Ip_SocksAuthNote")')) { $errors += 'MainWindow: no SOCKS5-auth guidance (Chromium cannot authenticate SOCKS5)' }
+foreach ($key in 'Ip_ProxyType', 'Ip_ProxyPassCarried', 'Ip_NoProxyPassWarn', 'Ip_SocksAuthNote', 'Ip_ProxyReasonUnsupportedType') {
+  foreach ($lang in 'en', 'ur', 'bn', 'es') {
+    $sx = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
+    if (-not $sx.Contains("x:Key=`"$key`"")) { $errors += "Strings.$lang.xaml: $key missing" }
+  }
+}
+if (-not $bs.Contains('public static void WriteFirefoxProxyPrefs(string profileDir, string? proxyArg)')) { $errors += 'BrowserService: WriteFirefoxProxyPrefs missing' }
+if (-not $bs.Contains('WriteFirefoxProxyPrefs(profile, proxyArg)')) { $errors += 'BrowserService: OpenAccount does not write Firefox proxy prefs' }
+if (-not $bs.Contains('WriteFirefoxProxyPrefs(profile, null)')) { $errors += 'BrowserService: shared Default profile does not clear stale Firefox proxy prefs' }
+if (-not $cdp.Contains('WriteFirefoxProxyPrefs(attemptDir, proxyArg)')) { $errors += 'CdpBrowserService: CDP Firefox launch does not write proxy prefs' }
+if (-not $bs.Contains('network.proxy.socks_version')) { $errors += 'BrowserService: Firefox SOCKS5 prefs missing' }
+if (-not $bs.Contains('network.proxy.type\", 0);')) { $errors += 'BrowserService: Firefox proxy prefs are not cleared on System IP' }
+if (-not $lic.Contains('ProxyTypes.Socks5')) { $errors += 'LicenseService: SOCKS5 configured route is not skipped (HttpClient cannot speak SOCKS)' }
+if (-not $lic.Contains('arg.StartsWith("socks5://", StringComparison.OrdinalIgnoreCase)')) { $errors += 'LicenseService: BuildHandler does not guard socks5:// args' }
+if (-not $proxy.Contains('proxyArg.TrimStart().StartsWith("socks5://"')) { $errors += 'ProxyService: GetVisibleIpAsync does not guard socks5:// args (it built http://socks5://...)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-proxy-silent NEGATIVE TEST FAILED: script passed on the old (silent-fallback) pattern'; exit 1 }

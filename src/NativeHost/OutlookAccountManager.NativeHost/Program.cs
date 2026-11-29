@@ -18,6 +18,21 @@
 //   {"type":"fillChallenge","originalEmail":..,"kind":..} -> writes challenge.json, {"type":"ok"}
 //   {"type":"dobFailed","originalEmail":..,"reason":..}  -> writes dob-failed.json, {"type":"ok"}
 //   {"type":"hello","version":..,"browser":..}          -> writes extension-version.json, {"type":"ok"} (v0.18 Item 2)
+//   {"type":"getTwoFactor"}                             -> {"type":"twoFactor","data":<2FA request JSON or null>}
+//                                                           (v0.25 Item 10: the app's WriteTwoFactorRequest
+//                                                           file, served ONCE then deleted — one wizard per
+//                                                           request; a lost request is covered by the app's
+//                                                           120 s fallback to a fresh built-in window)
+//   {"type":"getTwoFactorCode"}                         -> {"type":"twoFactorCode","email":..,"code":..}
+//                                                           (v0.25 Item 10: the app's WriteTwoFactorCode file,
+//                                                           served ONCE then deleted — a 30 s code is never
+//                                                           served twice) or {"type":"twoFactorCode","code":null}
+//   {"type":"requestTwoFactorCode","email":..}          -> writes two-factor-code-request.json, {"type":"ok"}
+//                                                           (v0.25 Item 10: the app polls it, generates a
+//                                                           fresh TOTP from the saved key, writes the code)
+//   {"type":"twoFactorKey","email":..,"key":..}         -> writes two-factor-key.json, {"type":"ok"}
+//   {"type":"twoFactorRecoveryCode","email":..,"code":..} -> writes two-factor-recovery-code.json, {"type":"ok"}
+//   {"type":"twoFactorDone","email":..}                 -> writes two-factor-done.json, {"type":"ok"}
 //   anything else                                        -> {"type":"error","message":"unknown type"}
 //
 // v0.17 (Task 1): per-entry FIFO fill queue. The old ONE shared
@@ -51,6 +66,18 @@
 //                                                    app polls it and logs WHY the DOB did not fill
 //   native-host\extension-version.json                 written here on "hello" (v0.18 Item 2) — the
 //                                                    app polls it and shows the LIVE extension version
+//   native-host\two-factor-request.json                written by the APP (WriteTwoFactorRequest) —
+//                                                    the host serves it on "getTwoFactor", once (v0.25 Item 10)
+//   native-host\two-factor-code.json                    written by the APP (WriteTwoFactorCode) —
+//                                                    the host serves it on "getTwoFactorCode", once (v0.25 Item 10)
+//   native-host\two-factor-code-request.json           written here on "requestTwoFactorCode" —
+//                                                    the app polls it and answers with a fresh TOTP (v0.25 Item 10)
+//   native-host\two-factor-key.json                    written here on "twoFactorKey" —
+//                                                    the app polls it and saves the key (v0.25 Item 10)
+//   native-host\two-factor-recovery-code.json          written here on "twoFactorRecoveryCode" —
+//                                                    the app polls it and saves the code (v0.25 Item 10)
+//   native-host\two-factor-done.json                   written here on "twoFactorDone" —
+//                                                    the app polls it and completes the setup (v0.25 Item 10)
 //
 // The extension ID is STABLE (v0.05): manifest.json carries a "key"
 // (RSA public key); Chrome derives the ID from it, so the ID is known
@@ -177,6 +204,28 @@ internal static class Program
     // manually-installed .xpi is visible instead of silent.
     private static string ExtensionVersionPath =>
         Path.Combine(PendingDir, "extension-version.json");
+
+    // v0.25 (Item 10, extension path): the 2FA wizard in an installed
+    // browser — same marker pattern as completed-creation. The app
+    // writes the request + the TOTP code; the host writes the key /
+    // recovery code / done markers and the code request.
+    private static string TwoFactorRequestPath =>
+        Path.Combine(PendingDir, "two-factor-request.json");
+
+    private static string TwoFactorCodePath =>
+        Path.Combine(PendingDir, "two-factor-code.json");
+
+    private static string TwoFactorCodeRequestPath =>
+        Path.Combine(PendingDir, "two-factor-code-request.json");
+
+    private static string TwoFactorKeyPath =>
+        Path.Combine(PendingDir, "two-factor-key.json");
+
+    private static string TwoFactorRecoveryCodePath =>
+        Path.Combine(PendingDir, "two-factor-recovery-code.json");
+
+    private static string TwoFactorDonePath =>
+        Path.Combine(PendingDir, "two-factor-done.json");
 
     private static int Main(string[] args)
     {
@@ -521,6 +570,139 @@ internal static class Program
                     }
                     return "{\"type\":\"ok\"}";
                 }
+                case "getTwoFactor":
+                {
+                    // v0.25 (Item 10, extension path): the extension
+                    // asks for the 2FA request the app wrote
+                    // (WriteTwoFactorRequest: email + wizard URL).
+                    // Served ONCE — the file is deleted on serve, so
+                    // one request drives exactly one wizard. Null when
+                    // no wizard is queued (the app's 120 s fallback
+                    // covers a request the extension never picked up).
+                    string? dataJson = ReadAndDeleteRaw(TwoFactorRequestPath);
+                    return dataJson is null
+                        ? "{\"type\":\"twoFactor\",\"data\":null}"
+                        : "{\"type\":\"twoFactor\",\"data\":" + dataJson + "}";
+                }
+                case "getTwoFactorCode":
+                {
+                    // v0.25 (Item 10, extension path): the extension
+                    // asks for the TOTP code the app wrote in answer
+                    // to its requestTwoFactorCode. Served ONCE (a 30 s
+                    // code is never served twice); null while the app
+                    // has not answered yet — the extension retries.
+                    string? codeJson = ReadAndDeleteRaw(TwoFactorCodePath);
+                    if (codeJson is null) return "{\"type\":\"twoFactorCode\",\"code\":null}";
+                    try
+                    {
+                        using var codeDoc = JsonDocument.Parse(codeJson);
+                        string email = GetString(codeDoc.RootElement, "email");
+                        string code = GetString(codeDoc.RootElement, "code");
+                        return "{\"type\":\"twoFactorCode\",\"email\":" + JsonSerializer.Serialize(email)
+                            + ",\"code\":" + JsonSerializer.Serialize(code) + "}";
+                    }
+                    catch { return "{\"type\":\"twoFactorCode\",\"code\":null}"; }
+                }
+                case "requestTwoFactorCode":
+                {
+                    // v0.25 (Item 10, extension path): the wizard is
+                    // on its verify-code step and needs a TOTP code.
+                    // Marker only — the CODE is generated by the app
+                    // (TotpService, from the saved key), never here:
+                    // the app polls this marker and answers with
+                    // WriteTwoFactorCode.
+                    string email = GetString(root, "email");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["email"] = email,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(TwoFactorCodeRequestPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] two-factor-code-request write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "twoFactorKey":
+                {
+                    // v0.25 (Item 10, extension path): the wizard
+                    // showed its manual secret key — marker for the
+                    // app poll (it saves the key to Credential
+                    // Manager the moment it reads it).
+                    string email = GetString(root, "email");
+                    string key = GetString(root, "key");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["email"] = email,
+                            ["key"] = key,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(TwoFactorKeyPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] two-factor-key write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "twoFactorRecoveryCode":
+                {
+                    // v0.25 (Item 10, extension path): the wizard
+                    // showed its recovery code — marker for the app
+                    // poll (saved under its own Credential Manager
+                    // target, never mixed with the key).
+                    string email = GetString(root, "email");
+                    string code = GetString(root, "code");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["email"] = email,
+                            ["code"] = code,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(TwoFactorRecoveryCodePath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] two-factor-recovery-code write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "twoFactorDone":
+                {
+                    // v0.25 (Item 10, extension path): the wizard
+                    // finished — two-step verification is ON. Marker
+                    // for the app poll: this is the extension path's
+                    // ONLY outcome signal (no window-close event
+                    // exists there), so it completes the setup the
+                    // same way OnTwoFactorCompleted does.
+                    string email = GetString(root, "email");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["email"] = email,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(TwoFactorDonePath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] two-factor-done write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
                 case "fillDone":
                 {
                     string originalEmail = GetString(root, "originalEmail");
@@ -606,6 +788,24 @@ internal static class Program
             string text = File.ReadAllText(PendingFillPath);
             if (string.IsNullOrWhiteSpace(text)) return null;
             using var _ = JsonDocument.Parse(text); // validate only
+            return text;
+        }
+        catch { return null; }
+    }
+
+    // v0.25 (Item 10, extension path): reads a one-shot marker file
+    // (2FA request / TOTP code) and deletes it, so one request / code
+    // is served exactly once. Null when the file is missing or
+    // malformed — never throws.
+    private static string? ReadAndDeleteRaw(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            string text = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            using var _ = JsonDocument.Parse(text); // validate only
+            try { File.Delete(path); } catch { /* best effort */ }
             return text;
         }
         catch { return null; }

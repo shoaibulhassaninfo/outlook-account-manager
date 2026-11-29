@@ -76,10 +76,19 @@ function makeEl(tag, text, attrs) {
   ALL.push(el);
   return el;
 }
-function resetDom(hostname) {
+// v0.25 (Item 10): controllable clock — the engine's Can't-scan
+// re-click guard (10 s) would otherwise make every QR case after
+// the first see "waiting" instead of a click: the cases run
+// milliseconds apart in one process, while real ticks are 2 s
+// apart. Each resetDom advances the clock past the guard.
+let fakeNow = Date.now();
+Date.now = () => fakeNow;
+
+function resetDom(hostname, pathname) {
   ALL.length = 0;
   BODY_TEXT = '';
-  global.window.location = { hostname: hostname || 'account.microsoft.com', pathname: '/security' };
+  fakeNow += 11000; // past the 10 s Can't-scan re-click guard
+  global.window.location = { hostname: hostname || 'account.microsoft.com', pathname: pathname || '/security' };
   global.document.body.innerText = '';
 }
 global.window = {
@@ -210,12 +219,74 @@ input({ name: 'code', inputmode: 'numeric' });
 r = E.twoFactorStep();
 check(r.step === 'identity' && r.needIdentity === true, 'identity: step detected, needIdentity (pause)');
 
-// 15. Sign-in step (built-in window not signed in): pause for sign-in.
-resetDom('login.live.com'); heading('Sign in');
-bodyText('Sign in to continue');
-input({ type: 'password', name: 'passwd' });
+// 16. Update 3: exact live text "set up a different Authenticator app"
+// is clicked; "Get it now" (Microsoft Authenticator) is NEVER clicked.
+resetDom(); heading('Set up an authenticator app');
+bodyText('How can Microsoft verify your identity');
+const diff3 = link('set up a different Authenticator app'); const getIt3 = btn('Get it now');
 r = E.twoFactorStep();
-check(r.step === 'signin' && r.needSignIn === true, 'signin: login.live.com reports needSignIn');
+check(r.step === 'choose-app' && r.action === 'clickedOther' && diff3.clicked && !getIt3.clicked,
+  'update3: "set up a different Authenticator app" clicked, "Get it now" NOT clicked');
+
+// 17. Update 4: "Set it up" button after the different-app link.
+resetDom(); heading('Set up your authenticator app'); bodyText('Set up your authenticator app');
+const setupBtn = btn('Set it up');
+r = E.twoFactorStep();
+check(r.step === 'setup-app' && r.action === 'clickedSetupApp' && setupBtn.clicked, 'update4: "Set it up" clicked');
+
+// 18. Update 4 fallback: no "Set it up" — the page's own Next is used,
+// but ONLY on the authenticator-setup page (heading-gated).
+resetDom(); heading('Set up your authenticator app'); bodyText('Set up your authenticator app');
+const setupNext = btn('Next');
+r = E.twoFactorStep();
+check(r.step === 'setup-app' && r.action === 'clickedSetupApp' && setupNext.clicked, 'update4: Next fallback clicked on setup page');
+
+// 19. Update 5: QR page WITH a code input — still 'qr' (Can't scan),
+// never mis-detected as 'verify-code'.
+resetDom(); heading('Scan the QR code'); bodyText('Scan the QR code with your authenticator app');
+const cant5 = link("Can't scan the QR code?");
+input({ name: 'verificationCode', inputmode: 'numeric' });
+r = E.twoFactorStep();
+check(r.step === 'qr' && r.action === 'clickedCantScan' && cant5.clicked, 'update5: QR page with code input still qr, Can\'t scan clicked');
+
+// 20. Update 5: key page WITH a code input — 'key' + needCode (the TOTP
+// is entered on THIS page, not on a verify step that never comes).
+resetDom(); heading('Set up your authenticator app');
+bodyText('Enter the secret key manually if you cannot scan the code');
+div('ABCD EFGH IJKL MNOP');
+input({ name: 'verificationCode', inputmode: 'numeric' });
+r = E.twoFactorStep();
+check(r.step === 'key' && r.key === 'ABCDEFGHIJKLMNOP' && r.needCode === true, 'update5: key page with code input returns key + needCode');
+
+// 21. Update 6 step 3: recovery page WITH Next — code reported AND Next
+// clicked (the wizard finishes Next, Next, Finish instead of sitting).
+resetDom(); heading('Save your recovery code');
+bodyText('Save your recovery code somewhere safe');
+div('ABCDE-FGHIJ-KLMNO-PQRST-UVWXY');
+const recNext = btn('Next');
+r = E.twoFactorStep();
+check(r.step === 'recovery' && r.recoveryCode === 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY' && r.action === 'clickedRecoveryNext' && recNext.clicked,
+  'update6: recovery page reports code and clicks Next');
+
+// 22. Update 6 step 3: finishing page (done-heading + Finish) —
+// 'finishing', Finish clicked (not 'done' while a click is still owed).
+resetDom(); heading('Two-step verification is on');
+bodyText('Two-step verification is on for your account');
+const finBtn = btn('Finish');
+r = E.twoFactorStep();
+check(r.step === 'finishing' && r.action === 'clickedFinish' && finBtn.clicked, 'update6: finishing page clicks Finish');
+
+// 23. Update 6 step 4: /additional + "Generate a new code" —
+// 'recovery-generate'. The body ALSO says "Two-step verification is
+// on", so this proves the /additional check runs BEFORE the 'done'
+// check (without that order the page would read as done).
+resetDom('account.live.com', '/proofs/manage/additional');
+heading('Additional security');
+bodyText('Two-step verification is on for your account. Recovery code — Generate a new code');
+const genBtn = btn('Generate a new code');
+r = E.twoFactorStep();
+check(r.step === 'recovery-generate' && r.action === 'clickedGenerateRecovery' && genBtn.clicked,
+  'update6: /additional "Generate a new code" clicked (ordering: not done)');
 
 console.log(`\nTwoFactorEngineTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

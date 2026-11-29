@@ -150,6 +150,13 @@ public partial class MainWindow : Window
             // and the flow resumes, so no entry is failed here.
             try { PollDobFailed(); }
             catch (Exception ex) { CrashLog.Write("DOB-failed poll", ex); }
+            // Extension 2FA markers (v0.25 Item 10, extension path):
+            // the wizard in an installed browser reports its key /
+            // recovery code / done (and asks for TOTP codes) through
+            // marker files — the app polls them here and falls back
+            // to a fresh built-in window after 120 s of silence.
+            try { PollTwoFactorMarkers(); }
+            catch (Exception ex) { CrashLog.Write("Two-factor poll", ex); }
             // Extension live version (v0.18 Item 2): the extension
             // identifies itself ("hello" -> extension-version.json)
             // on every connect — the Browser Options page shows the
@@ -463,8 +470,11 @@ public partial class MainWindow : Window
             if (active)
             {
                 // v0.18 (Item 8): the live AmberBrush, not a hardcoded
-                // blue — the active Settings pill follows the theme accent.
-                buttons[i].Background = ThemeService.Brush("AmberBrush", "#0F6CBD");
+                // blue — the active Settings pill follows the theme
+                // accent. v0.25: a live resource REFERENCE, not a
+                // one-time brush instance — a direct assignment would
+                // keep the old theme's colour after a theme change.
+                buttons[i].SetResourceReference(System.Windows.Controls.Button.BackgroundProperty, "AmberBrush");
                 buttons[i].Foreground = System.Windows.Media.Brushes.White;
             }
             else
@@ -480,7 +490,8 @@ public partial class MainWindow : Window
     }
 
     // v0.18 (Item 8): theme + font apply LIVE the moment the user picks
-    // (ThemeService mutates the shared brushes; FontService swaps the
+    // (ThemeService replaces the resource entries — v0.25, the 0.18
+    // mutate design crashed on frozen brushes; FontService swaps the
     // DynamicResource font values — no restart) and save immediately,
     // so the choice sticks even if Settings is closed without the
     // Save button. Guarded by _initialized: SelectionChanged also
@@ -1211,7 +1222,7 @@ public partial class MainWindow : Window
     // Creation tiling (v0.08): a bulk batch opens N browsers at once —
     // tile JUST that batch in mini windows (same WindowTilingService as
     // Multi-Window). v0.21 (Item 3): the batch tiles MOBILE PORTRAIT —
-    // one row of 390x844 (capped) portrait tiles (layout 1 x total,
+    // one row of 360x780 (capped) portrait tiles (layout 1 x total,
     // TileMixedDetailed with the mobile-rects flag on), so every
     // creation window is a phone-sized mini window, visible at the
     // same time like Multi-Window. Installed browsers move via Win32 on their REAL
@@ -1225,8 +1236,8 @@ public partial class MainWindow : Window
     // rect. Built-in BrowserWindows move via their WPF handles.
     // Single create opens mobile-sized too, but NOT via tiling: one
     // window gets its size from the launch flags (external browsers:
-    // --window-size=390,844 / Firefox -width/-height) or the
-    // BrowserWindow default (built-in: 390x844), so TileCreationBatch
+    // --window-size=360,780 / Firefox -width/-height) or the
+    // BrowserWindow default (built-in: 360x780), so TileCreationBatch
     // still returns early for total < 2. Tiling is
     // best-effort: a failure is logged, creation never stops for it.
     //
@@ -1256,7 +1267,20 @@ public partial class MainWindow : Window
             var visibleWindows = windows.Where(w => w.IsVisible).ToList();
             var handles = visibleWindows.Select(w => new WindowInteropHelper(w).Handle).ToList();
             var handleLabels = visibleWindows.Select(w => "Built-in " + w.AccountEmail).ToList();
-            var (ok, fail, attempts) = _tiling.TileMixedDetailed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, mobileRects: true);
+            // v0.25 (Item 5): per-batch placement memory — ONE pair
+            // of dicts for the first pass AND every re-tile pass
+            // (TileMixedDetailed updates them in place). placedRects
+            // maps a handle to the tile it was VERIFIED on (so the
+            // finder can never steal it for another proc, and a
+            // window the user dragged away is left alone);
+            // seenRects maps a handle to where it was last observed
+            // without being placed. A fresh pair per batch: a handle
+            // value can be reused by Windows for a different window
+            // later, so last batch's memory must never leak into
+            // the next one.
+            var placedRects = new Dictionary<IntPtr, System.Drawing.Rectangle>();
+            var seenRects = new Dictionary<IntPtr, System.Drawing.Rectangle>();
+            var (ok, fail, attempts) = _tiling.TileMixedDetailed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, mobileRects: true, placedRects: placedRects, seenRects: seenRects);
             var placedProcs = new HashSet<System.Diagnostics.Process>();
             var placedHandles = new HashSet<IntPtr>();
             var missStages = new Dictionary<System.Diagnostics.Process, string>();
@@ -1274,7 +1298,7 @@ public partial class MainWindow : Window
             if (ok > 0) _logs.Log("Window Layout Applied", $"Creation batch tiled: {ok} window(s) in a {layout.Rows}x{layout.Cols} layout.");
             if (fail == 0) return;
             LogMissedCreationWindows(attempts, procs, procLabels, handles, handleLabels, 1);
-            _ = RetileCreationBatchAsync(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles, missStages, missHandleStages, 1);
+            _ = RetileCreationBatchAsync(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles, missStages, missHandleStages, 1, placedRects, seenRects);
         }
         catch { }
     }
@@ -1330,7 +1354,7 @@ public partial class MainWindow : Window
     // appear. placeableTotal counts only currently-visible
     // built-in windows, so a closed one cannot hold the loop open.
     // Tiling never breaks creation: everything is guarded.
-    private async System.Threading.Tasks.Task RetileCreationBatchAsync(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore, IReadOnlyList<string>? procLabels, TilingMath.Layout layout, HashSet<System.Diagnostics.Process> placedProcs, HashSet<IntPtr> placedHandles, Dictionary<System.Diagnostics.Process, string> missStages, Dictionary<IntPtr, string> missHandleStages, int attemptsMade)
+    private async System.Threading.Tasks.Task RetileCreationBatchAsync(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore, IReadOnlyList<string>? procLabels, TilingMath.Layout layout, HashSet<System.Diagnostics.Process> placedProcs, HashSet<IntPtr> placedHandles, Dictionary<System.Diagnostics.Process, string> missStages, Dictionary<IntPtr, string> missHandleStages, int attemptsMade, Dictionary<IntPtr, System.Drawing.Rectangle> placedRects, Dictionary<IntPtr, System.Drawing.Rectangle> seenRects)
     {
         try
         {
@@ -1347,7 +1371,7 @@ public partial class MainWindow : Window
                         var vis = windows.Where(w => w.IsVisible).ToList();
                         var hs = vis.Select(w => new WindowInteropHelper(w).Handle).ToList();
                         var hl = vis.Select(w => "Built-in " + w.AccountEmail).ToList();
-                        var r = _tiling.TileMixedDetailed(procs, hs, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true);
+                        var r = _tiling.TileMixedDetailed(procs, hs, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, placedProcs, placedHandles, mobileRects: true, placedRects: placedRects, seenRects: seenRects);
                         pass = (r.Applied, r.Failed, r.Attempts, vis, hs, hl);
                     }
                     catch { /* pass stays empty — the loop still ends on budget */ }
@@ -1708,6 +1732,10 @@ public partial class MainWindow : Window
     private string SelectedIpMode() => IpModeCustom.IsChecked == true ? ProxyModes.Custom
         : IpModeFree.IsChecked == true ? ProxyModes.Free : ProxyModes.System;
 
+    // v0.25 (Item 12): HTTP (default) or SOCKS5 — the type selector
+    // in the Custom panel. Index 1 is SOCKS5; anything else is HTTP.
+    private string SelectedProxyType() => IpProxyTypeCombo != null && IpProxyTypeCombo.SelectedIndex == 1 ? ProxyTypes.Socks5 : ProxyTypes.Http;
+
     private void UpdateIpPanels()
     {
         if (IpCustomPanel == null || IpFreePanel == null) return;
@@ -1743,6 +1771,7 @@ public partial class MainWindow : Window
         IpHostBox.Text = s.ProxyHost;
         IpPortBox.Text = s.ProxyPort > 0 ? s.ProxyPort.ToString() : "";
         IpUserBox.Text = s.ProxyUsername;
+        IpProxyTypeCombo.SelectedIndex = s.ProxyType == ProxyTypes.Socks5 ? 1 : 0;
         IpCountryCombo.SelectedIndex = s.ProxyCountry switch { "US" => 1, "GB" => 2, "BD" => 3, "IN" => 4, _ => 0 };
         UpdateIpPanels();
         UpdateIpStatusAsync();
@@ -1788,7 +1817,7 @@ public partial class MainWindow : Window
             {
                 try { proxyPass = CredentialService.Read("Proxy:" + s.ProxyHost + ":" + proxyUser); } catch { }
             }
-            proxyArg = ProxyService.BuildProxyArg(s.ProxyHost, s.ProxyPort);
+            proxyArg = ProxyService.BuildProxyArg(s.ProxyHost, s.ProxyPort, s.ProxyType);
             modeName = L.T("Ip_Custom");
         }
         else if (s.IpMode == ProxyModes.Free)
@@ -1810,6 +1839,23 @@ public partial class MainWindow : Window
         }
         IpActiveText.Text = L.T("Ip_Verifying");
         IpActiveText.Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush");
+        if (s.IpMode == ProxyModes.Custom && s.ProxyType == ProxyTypes.Socks5)
+        {
+            // v0.25 (Item 12): HttpClient cannot fetch ipify through
+            // SOCKS, so the SOCKS handshake test IS the liveness
+            // proof here — the visible IP is the proxy itself.
+            var socksAlive = await ProxyService.TestProxyAsync(new ProxyEndpoint(s.ProxyHost, s.ProxyPort, ""), proxyUser, proxyPass, proxyType: ProxyTypes.Socks5, probeUrl: "https://signup.live.com/");
+            if (seq != _ipStatusSeq) return; // stale — the user switched mode
+            if (!socksAlive)
+            {
+                IpActiveText.Text = L.T("Ip_ProxyDead");
+                IpActiveText.Foreground = (System.Windows.Media.Brush)FindResource("RedBrush");
+                return;
+            }
+            IpActiveText.Text = L.T("Ip_ActiveFmt", s.ProxyHost + ":" + s.ProxyPort, "SOCKS5");
+            IpActiveText.Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush");
+            return;
+        }
         var seen = await ProxyService.GetVisibleIpAsync(proxyArg, proxyUser, proxyPass);
         if (seq != _ipStatusSeq) return; // stale — the user switched mode
         if (seen == null)
@@ -1839,17 +1885,60 @@ public partial class MainWindow : Window
         else int.TryParse(IpPortBox.Text.Trim(), out port);
         var user = IpUserBox.Text.Trim();
         var pass = IpProxyPassword();
+        // v0.25 (Item 12): the password box is always empty on load
+        // (passwords are never shown) — saving a NEW host without
+        // re-typing the password used to orphan the credential under
+        // the OLD host, so the new proxy 407'd and fell back to
+        // System IP with no hint why. Carry the old host's
+        // credential forward when the field was left untouched.
+        var oldHost = (_settings.Current.ProxyHost ?? "").Trim();
+        var proxyType = SelectedProxyType();
         _settings.Current.IpMode = mode;
         _settings.Current.ProxyHost = host;
         _settings.Current.ProxyPort = port;
         _settings.Current.ProxyUsername = user;
+        _settings.Current.ProxyType = proxyType;
         try { _settings.Save(); } catch (Exception ex) { DialogService.Show(L.T("Msg_SettingsFailed", ex.Message), L.T("Title_SettingsError"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
         // Proxy password: Windows Credential Manager only, never settings/logs.
+        var passwordSaved = false;
         if (mode == ProxyModes.Custom && !string.IsNullOrEmpty(user) && !string.IsNullOrEmpty(pass))
         {
-            try { CredentialService.Save("Proxy:" + host + ":" + user, pass); } catch { }
+            try { CredentialService.Save("Proxy:" + host + ":" + user, pass); passwordSaved = true; } catch { }
         }
-        IpCustomResultText.Text = L.T("Ip_Saved");
+        else if (mode == ProxyModes.Custom && !string.IsNullOrEmpty(user) && string.IsNullOrEmpty(pass)
+            && !string.IsNullOrEmpty(oldHost) && !string.Equals(oldHost, host, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var carried = CredentialService.Read("Proxy:" + oldHost + ":" + user);
+                if (!string.IsNullOrEmpty(carried))
+                {
+                    CredentialService.Save("Proxy:" + host + ":" + user, carried);
+                    passwordSaved = true;
+                    _logs.Log("Application Started", "Proxy password carried over from " + oldHost + " to " + host + " (host changed, password field left empty).");
+                }
+            }
+            catch { }
+        }
+        var passwordKnown = passwordSaved;
+        if (mode == ProxyModes.Custom && !string.IsNullOrEmpty(user) && !passwordKnown)
+        {
+            try { passwordKnown = !string.IsNullOrEmpty(CredentialService.Read("Proxy:" + host + ":" + user)); } catch { }
+        }
+        if (mode == ProxyModes.Custom && !string.IsNullOrEmpty(user) && !passwordKnown)
+        {
+            // No credential exists for this host+user — the proxy WILL
+            // 407 at the next open. Say so now instead of failing
+            // silently there.
+            IpCustomResultText.Text = L.T("Ip_NoProxyPassWarn");
+        }
+        else if (mode == ProxyModes.Custom && proxyType == ProxyTypes.Socks5 && !string.IsNullOrEmpty(user))
+        {
+            // Chromium cannot log in to a SOCKS5 proxy (no flag, no
+            // prompt) — Firefox can (it asks once and remembers).
+            IpCustomResultText.Text = L.T("Ip_SocksAuthNote");
+        }
+        else IpCustomResultText.Text = L.T("Ip_Saved");
         _logs.Log("Application Started", "IP Mode saved: " + mode + (mode == ProxyModes.Custom ? " (" + host + ":" + port + ")" : ""));
         UpdateIpStatusAsync();
     }
@@ -1878,7 +1967,8 @@ public partial class MainWindow : Window
         var ok = await ProxyService.TestProxyAsync(
             new ProxyEndpoint(host, port, ""),
             string.IsNullOrEmpty(user) ? null : user,
-            string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass) ? null : pass);
+            string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass) ? null : pass,
+            proxyType: SelectedProxyType());
         IpTestBtn.IsEnabled = true;
         IpCustomResultText.Text = ok
             ? L.T("Ip_TestOk", host + ":" + port, L.T("Ip_Custom"))
@@ -2372,7 +2462,11 @@ public partial class MainWindow : Window
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
                 // v0.16 (Task 5): creation done — queue the two-step-
                 // verification setup (built-in browser, one at a time).
-                if (fill.SetupTwoFactor) QueueTwoFactorSetup(effectiveEmail);
+                // v0.25 (Item 10): the target carries THIS window, so
+                // the wizard runs in the creation session (same
+                // cookies), not a new unsigned-in window.
+                if (fill.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window));
+                else LogTwoFactorSkipped(effectiveEmail);
             };
         }
         else if (cdp != null)
@@ -2434,7 +2528,12 @@ public partial class MainWindow : Window
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
                 // v0.16 (Task 5): creation done — queue the two-step-
                 // verification setup (built-in browser, one at a time).
-                if (fill.SetupTwoFactor) QueueTwoFactorSetup(effectiveEmail);
+                // v0.25 (Item 10): the target carries THIS CDP session,
+                // so the wizard runs in the creation session (same
+                // cookies) — the 0.24 live failure was a new
+                // unsigned-in window here.
+                if (fill.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp));
+                else LogTwoFactorSkipped(effectiveEmail);
             };
         }
         else
@@ -2538,83 +2637,258 @@ public partial class MainWindow : Window
     }
 
     // ---------- Two-step verification setup (v0.16, Task 5) ----------
-    // After a creation finishes, the 2FA wizard opens in the built-in
-    // browser (account.microsoft.com/security). Setups run ONE AT A
-    // TIME through this queue — a bulk batch that saved 5 accounts
+    // After a creation finishes, the 2FA wizard opens IN THE SESSION
+    // THAT CREATED THE ACCOUNT (v0.25, Item 10): the built-in window
+    // that filled it, the CDP session that filled it, or the external
+    // browser via the extension. Entry is EnableTfa (direct setup),
+    // fallback the Additional security manage page. Setups run ONE AT
+    // A TIME through this queue — a bulk batch that saved 5 accounts
     // must not open 5 wizard windows at once; each account's wizard
     // pauses for ITS identity step while the others wait their turn.
+    // v0.25 (Item 10): the 2FA queue carries the SESSION, not just
+    // the email. The old queue stored only the email and
+    // StartTwoFactorSetupAsync opened a NEW unsigned-in built-in
+    // window — so an external/CDP creation's wizard waited on a
+    // sign-in page forever (the 0.24 live failure: the account was
+    // created, the browser sat on the account home page, no wizard
+    // ever started). Now the wizard runs in the session that created
+    // the account: the built-in window that filled it, the CDP
+    // session that filled it, or the external browser via the
+    // extension (its own session, driven through the native host).
+    // v0.25 (Item 10, Updates 1-2): the wizard starts at EnableTfa
+    // (DIRECT setup, primary); the Additional security manage page
+    // is the fallback when EnableTfa redirects away or never opens
+    // the setup (30 s, no wizard step — see the drivers).
+    private const string TwoFactorEnableUrl = "https://account.live.com/proofs/EnableTfa";
+    private const string TwoFactorAdditionalUrl = "https://account.live.com/proofs/manage/additional";
+
+    private enum TwoFactorKind { BuiltIn, Cdp, External }
+
+    private sealed class TwoFactorTarget
+    {
+        public string Email { get; }
+        public TwoFactorKind Kind { get; }
+        public BrowserWindow? Window { get; }
+        public CdpBrowserService? Cdp { get; }
+        public string? Browser { get; }
+        public string? ProfileDir { get; }
+        public TwoFactorTarget(string email, TwoFactorKind kind, BrowserWindow? window = null,
+            CdpBrowserService? cdp = null, string? browser = null, string? profileDir = null)
+        {
+            Email = email; Kind = kind; Window = window; Cdp = cdp; Browser = browser; ProfileDir = profileDir;
+        }
+    }
+
     // The queue advances when a wizard completes OR its window closes
     // (a closed window is a skipped setup, never a stuck queue).
-    private readonly Queue<string> _twoFactorQueue = new();
+    // v0.25 (Item 10): the running TARGET is kept so OnTwoFactorCompleted
+    // can restart the SAME session on the Additional security page
+    // when the wizard ends with no recovery code (Update 6 step 4).
+    private readonly Queue<TwoFactorTarget> _twoFactorQueue = new();
     private bool _twoFactorRunning;
     // Which email's wizard owns the running slot — a window closing
     // must only free the slot when IT is the running one (an already
     // completed wizard's window closing later must not free the next
     // wizard's slot and let two wizards run at once).
     private string _twoFactorRunningEmail = "";
+    private TwoFactorTarget? _twoFactorRunningTarget;
+    // v0.25 (Item 10, Update 6 step 3): emails whose recovery code was
+    // saved (the code arrives separately from completion now) — used
+    // by OnTwoFactorCompleted to decide the recovery-code fallback.
+    private readonly HashSet<string> _twoFactorRecoverySavedEmails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _twoFactorRecoveryFallbackTried = new(StringComparer.OrdinalIgnoreCase);
+    // v0.25 (Item 10): when the extension 2FA request was written per
+    // email (External kind) — the marker poll falls back to a fresh
+    // built-in window if the extension never reports back (see
+    // PollTwoFactorMarkers).
+    private readonly Dictionary<string, DateTime> _twoFactorRequestAt = new(StringComparer.OrdinalIgnoreCase);
+    // v0.25 (Item 10, extension path): last marker activity per email
+    // (key / recovery code / done / code request / code written) —
+    // the 120 s no-activity fallback below only fires when the
+    // extension has gone quiet, never while it is working.
+    private readonly Dictionary<string, DateTime> _twoFactorLastActivityAt = new(StringComparer.OrdinalIgnoreCase);
+    // v0.25 (Item 10, extension path): emails whose extension wizard
+    // already fell back to a fresh built-in window — further extension
+    // code requests for them are ignored, so two wizards never drive
+    // the same account.
+    private readonly HashSet<string> _twoFactorFallbackStarted = new(StringComparer.OrdinalIgnoreCase);
 
     private void QueueTwoFactorSetup(string email)
     {
-        if (string.IsNullOrWhiteSpace(email)) return;
-        if (_twoFactorQueue.Any(e => string.Equals(e, email, StringComparison.OrdinalIgnoreCase))) return;
-        _twoFactorQueue.Enqueue(email);
+        // Manual entry (Add/Edit form "Set up 2FA", or a creation
+        // whose session is already gone): no live session to reuse —
+        // the wizard opens a fresh built-in window at EnableTfa and
+        // the user signs in there if asked.
+        QueueTwoFactorSetup(new TwoFactorTarget(email, TwoFactorKind.External));
+    }
+
+    private void QueueTwoFactorSetup(TwoFactorTarget target)
+    {
+        if (string.IsNullOrWhiteSpace(target.Email)) return;
+        if (_twoFactorQueue.Any(t => string.Equals(t.Email, target.Email, StringComparison.OrdinalIgnoreCase))) return;
+        _twoFactorQueue.Enqueue(target);
         PumpTwoFactorQueue();
     }
 
     private void PumpTwoFactorQueue()
     {
         if (_twoFactorRunning) return;
-        if (!_twoFactorQueue.TryDequeue(out var email)) return;
+        if (!_twoFactorQueue.TryDequeue(out var target)) return;
         _twoFactorRunning = true;
-        _twoFactorRunningEmail = email;
-        _ = StartTwoFactorSetupAsync(email);
+        _twoFactorRunningEmail = target.Email;
+        _twoFactorRunningTarget = target;
+        _ = StartTwoFactorSetupAsync(target);
     }
 
-    private async Task StartTwoFactorSetupAsync(string email)
+    // v0.25 (Item 10): a creation finished with 2FA setup OFF — say so
+    // plainly in the Logs (the user asked for a clear message, not
+    // silence): the account is fine, 2FA can be set up later from the
+    // Accounts page. Called at every completion site that does NOT
+    // queue a setup.
+    private void LogTwoFactorSkipped(string email)
     {
+        _logs.Log("2FA Setup", "2FA setup is OFF for " + email + " — Accounts page se 'Set up 2FA' dabayein, ya Settings mein 'Set up two-step verification after creation' ON karein.");
+    }
+
+    // v0.25 (Item 10): the wizard runs IN THE SESSION THAT CREATED
+    // THE ACCOUNT — never a new unsigned-in window. BuiltIn: the
+    // creation window itself switches mode (BeginTwoFactorSetup).
+    // Cdp: the creation session navigates to EnableTfa
+    // (BeginTwoFactorSetupAsync). External / manual: no live session
+    // to reuse — the extension drives the original browser through
+    // the native host (WriteTwoFactorRequest); a fresh built-in
+    // window is only the fallback when the extension never reports
+    // back (see PollTwoFactorMarkers).
+    private async Task StartTwoFactorSetupAsync(TwoFactorTarget target)
+    {
+        var email = target.Email;
         try
         {
-            var existing = _accounts.FirstOrDefault(x =>
-                string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
-            var temp = new Account
+            switch (target.Kind)
             {
-                Email = email, BrowserProfile = "Default", Browser = "BuiltIn",
-                AccountName = existing?.AccountName ?? email,
-                ClientName = existing?.ClientName ?? email,
-                IpMode = existing?.IpMode ?? ""
-            };
-            _logs.Log("2FA Setup", "Two-step verification setup opening for " + email + " (built-in browser).");
-            var (win, _) = await OpenAccountAsync(temp, BrowserService.TwoFactorSecurityUrl,
-                new BrowserFillData { Email = email, SetupTwoFactor = true },
-                suppressAutoFill: true, twoFactorSetup: true);
-            if (win == null)
-            {
-                _logs.Log("Error Occurred", "2FA setup window did not open for " + email + ".");
-                FreeTwoFactorSlot(email);
-                return;
+                case TwoFactorKind.BuiltIn:
+                {
+                    var win = target.Window;
+                    if (win == null)
+                    {
+                        _logs.Log("Error Occurred", "2FA setup window missing for " + email + ".");
+                        FreeTwoFactorSlot(email);
+                        return;
+                    }
+                    _logs.Log("2FA Setup", "Two-step verification setup starting in the creation browser for " + email + " (same session, EnableTfa).");
+                    WireTwoFactorWindow(win, email);
+                    win.BeginTwoFactorSetup(TwoFactorEnableUrl, TwoFactorAdditionalUrl);
+                    break;
+                }
+                case TwoFactorKind.Cdp:
+                {
+                    var cdp = target.Cdp;
+                    if (cdp == null)
+                    {
+                        _logs.Log("Error Occurred", "2FA setup session missing for " + email + ".");
+                        FreeTwoFactorSlot(email);
+                        return;
+                    }
+                    _logs.Log("2FA Setup", "Two-step verification setup starting in the creation browser session for " + email + " (same session, EnableTfa).");
+                    WireTwoFactorCdp(cdp, email);
+                    await cdp.BeginTwoFactorSetupAsync(TwoFactorEnableUrl, TwoFactorAdditionalUrl);
+                    break;
+                }
+                default:
+                {
+                    // External browser (or manual "Set up 2FA"): drive
+                    // the ORIGINAL browser through the extension — it
+                    // holds the creation session. The native host
+                    // serves the request; the marker poll watches for
+                    // the key / recovery code / done markers and falls
+                    // back to a fresh built-in window if the extension
+                    // never reports back.
+                    _logs.Log("2FA Setup", "Two-step verification setup starting in the creation browser for " + email + " (extension, EnableTfa).");
+                    _twoFactorRequestAt[email] = DateTime.UtcNow;
+                    try { NativeHostBridge.WriteTwoFactorRequest(email, TwoFactorEnableUrl); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not write the 2FA request for " + email + ": " + ex.Message); }
+                    break;
+                }
             }
-            // The wizard's identity-verify step pauses for the user
-            // (recovery email / phone code) — the pill shows it via
-            // StateForKind("twofactor-identity" / "twofactor-help").
-            win.FillChallenge += (_, ev) =>
-            {
-                RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
-            };
-            win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
-            win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
-            win.Closed += (_, _) =>
-            {
-                // Window closed (done, skipped, or abandoned) — the
-                // pause leaves with it and the next queued setup opens.
-                ClearVerificationFor(email);
-                FreeTwoFactorSlot(email);
-            };
         }
         catch (Exception ex)
         {
             _logs.Log("Error Occurred", "2FA setup failed to start for " + email + ": " + ex.Message);
             FreeTwoFactorSlot(email);
         }
+    }
+
+    // Hooks a built-in window's 2FA events (key / recovery code /
+    // done + challenge pause + close). Shared by the session-reuse
+    // path and the fresh-window fallback.
+    private void WireTwoFactorWindow(BrowserWindow win, string email)
+    {
+        // The wizard's identity-verify step pauses for the user
+        // (recovery email / phone code) — the pill shows it via
+        // StateForKind("twofactor-identity" / "twofactor-help").
+        win.FillChallenge += (_, ev) =>
+        {
+            RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+        };
+        win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
+        win.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
+        win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
+        win.Closed += (_, _) =>
+        {
+            // Window closed (done, skipped, or abandoned) — the
+            // pause leaves with it and the next queued setup opens.
+            // Ownership-guarded: a completed wizard's close frees
+            // nothing once the next wizard owns the slot.
+            ClearVerificationFor(email);
+            FreeTwoFactorSlot(email);
+        };
+    }
+
+    // Hooks a CDP session's 2FA events — same outcomes as the
+    // built-in window, so the same completion path runs.
+    private void WireTwoFactorCdp(CdpBrowserService cdp, string email)
+    {
+        cdp.FillChallenge += (_, ev) =>
+        {
+            RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+        };
+        cdp.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
+        cdp.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
+        cdp.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
+        cdp.Exited += (_, _) =>
+        {
+            // Browser closed (done, skipped, or abandoned) — same as
+            // a window close: the pause leaves, the slot frees.
+            ClearVerificationFor(email);
+            FreeTwoFactorSlot(email);
+        };
+    }
+
+    // Fresh built-in window fallback — used ONLY when there is no
+    // live session to reuse (manual "Set up 2FA", or the extension
+    // never reported back for an external creation). The user signs
+    // in here if Microsoft asks — the creation session is gone.
+    private async Task<bool> OpenTwoFactorFallbackWindowAsync(string email)
+    {
+        var existing = _accounts.FirstOrDefault(x =>
+            string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+        var temp = new Account
+        {
+            Email = email, BrowserProfile = "Default", Browser = "BuiltIn",
+            AccountName = existing?.AccountName ?? email,
+            ClientName = existing?.ClientName ?? email,
+            IpMode = existing?.IpMode ?? ""
+        };
+        _logs.Log("2FA Setup", "Two-step verification setup opening for " + email + " (built-in browser, EnableTfa — no creation session to reuse).");
+        var (win, _) = await OpenAccountAsync(temp, TwoFactorEnableUrl,
+            new BrowserFillData { Email = email, SetupTwoFactor = true },
+            suppressAutoFill: true, twoFactorSetup: true);
+        if (win == null)
+        {
+            _logs.Log("Error Occurred", "2FA setup window did not open for " + email + ".");
+            return false;
+        }
+        WireTwoFactorWindow(win, email);
+        return true;
     }
 
     // Frees the running slot ONLY when this email owns it, then pumps
@@ -2652,22 +2926,88 @@ public partial class MainWindow : Window
         }
     }
 
-    // Two-step verification is ON. The recovery code (when Microsoft
-    // showed one) is a DIFFERENT secret from the TOTP key — saved
-    // under its own Credential Manager target, never mixed with the key.
-    private void OnTwoFactorCompleted(string email, string? recoveryCode)
+    // v0.25 (Item 10, Update 6 step 3): the wizard showed its recovery
+    // code — save it NOW (it is a DIFFERENT secret from the TOTP key,
+    // saved under its own Credential Manager target, never mixed with
+    // the key). NOT terminal: the wizard still has Next, Next, Finish
+    // to go, so nothing is marked and the slot is NOT freed.
+    private void OnTwoFactorRecoveryCodeFound(string email, string recoveryCode)
     {
+        if (string.IsNullOrEmpty(recoveryCode)) return;
         try
         {
-            if (!string.IsNullOrEmpty(recoveryCode))
-            {
-                CredentialService.SaveRecoveryCode(email, recoveryCode);
-                _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
-            }
+            CredentialService.SaveRecoveryCode(email, recoveryCode);
+            _twoFactorRecoverySavedEmails.Add(email);
+            _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
         }
         catch (Exception ex)
         {
             _logs.Log("Error Occurred", "Could not save recovery code for " + email + ": " + ex.Message);
+        }
+    }
+
+    // Two-step verification is ON.
+    private void OnTwoFactorCompleted(string email, string? recoveryCode)
+    {
+        // The drivers pass null here now (the code arrives separately
+        // via OnTwoFactorRecoveryCodeFound) — but save it if one ever
+        // arrives on this path, so no code is ever dropped.
+        if (!string.IsNullOrEmpty(recoveryCode))
+        {
+            try
+            {
+                CredentialService.SaveRecoveryCode(email, recoveryCode);
+                _twoFactorRecoverySavedEmails.Add(email);
+                _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
+            }
+            catch (Exception ex)
+            {
+                _logs.Log("Error Occurred", "Could not save recovery code for " + email + ": " + ex.Message);
+            }
+        }
+        // v0.25 (Item 10, Update 6 step 4): the wizard ended with NO
+        // recovery code shown — do NOT complete yet. Restart the SAME
+        // session on the Additional security manage page and generate
+        // one there ("Generate a new code"). Once per email: if the
+        // fallback also shows no code, the wizard completes with the
+        // honest "(no recovery code shown)" note. No HasTwoFactor, no
+        // toast, no slot free, no auto-close on this path.
+        var target = _twoFactorRunningTarget;
+        if (!_twoFactorRecoverySavedEmails.Contains(email) && !_twoFactorRecoveryFallbackTried.Contains(email)
+            && target != null && string.Equals(target.Email, email, StringComparison.OrdinalIgnoreCase))
+        {
+            _twoFactorRecoveryFallbackTried.Add(email);
+            _logs.Log("2FA Setup", "No recovery code shown for " + email + " — opening the Additional security page to generate one.");
+            try
+            {
+                switch (target.Kind)
+                {
+                    case TwoFactorKind.BuiltIn:
+                        target.Window?.BeginTwoFactorSetup(TwoFactorAdditionalUrl, null);
+                        return;
+                    case TwoFactorKind.Cdp:
+                        if (target.Cdp != null)
+                        {
+                            _ = target.Cdp.BeginTwoFactorSetupAsync(TwoFactorAdditionalUrl, null)
+                                .ContinueWith(t =>
+                                {
+                                    if (t.IsFaulted) _logs.Log("Error Occurred", "2FA recovery-code fallback failed for " + email + ": " + (t.Exception?.GetBaseException().Message ?? "?"));
+                                }, TaskScheduler.Default);
+                            return;
+                        }
+                        break;
+                    default:
+                        _twoFactorRequestAt[email] = DateTime.UtcNow;
+                        try { NativeHostBridge.WriteTwoFactorRequest(email, TwoFactorAdditionalUrl); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not write the 2FA recovery-code fallback request for " + email + ": " + ex.Message); }
+                        return;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logs.Log("Error Occurred", "2FA recovery-code fallback failed for " + email + ": " + ex.Message);
+            }
+            // Fallback could not start — fall through and complete
+            // with the honest note below.
         }
         var a = _accounts.FirstOrDefault(x =>
             string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
@@ -2679,11 +3019,49 @@ public partial class MainWindow : Window
         }
         ClearVerificationFor(email);
         RefreshAddTwoFactor(email);
-        _logs.Log("2FA Setup", "Two-step verification is ON for " + email + (string.IsNullOrEmpty(recoveryCode) ? " (no recovery code shown)." : " (recovery code saved)."));
+        var codeSaved = _twoFactorRecoverySavedEmails.Contains(email);
+        _logs.Log("2FA Setup", "Two-step verification is ON for " + email + (codeSaved ? " (recovery code saved)." : " (no recovery code shown)."));
         DialogService.Toast(L.T("TwoFa_DoneFmt", email));
-        // The wizard is done — the next queued setup opens now (the
-        // window itself stays open for the user to look at).
+        // v0.25 (Item 11): 2FA done — the bulk row becomes "Active"
+        // and the 2FA tab closes ITSELF (his order: only after 2FA
+        // completes; an incomplete wizard never auto-closes). The
+        // slot is freed FIRST, so the Closed handler that follows is
+        // a no-op (ownership guard) and the next queued setup can
+        // already start while this window closes.
+        MarkBulkEntryActive(email);
         FreeTwoFactorSlot(email);
+        try
+        {
+            switch (target?.Kind)
+            {
+                case TwoFactorKind.BuiltIn:
+                    target.Window?.Close();
+                    break;
+                case TwoFactorKind.Cdp:
+                    if (target.Cdp != null) _ = target.Cdp.StopAsync();
+                    break;
+                default:
+                    // External browser: the app cannot close the
+                    // user's tab — the extension closes its own wizard
+                    // tab on done (see background.js). Nothing to do
+                    // here.
+                    break;
+            }
+        }
+        catch { /* a close that fails changes nothing — setup is done */ }
+    }
+
+    // v0.25 (Item 11): a bulk row whose account finished 2FA setup
+    // becomes "Active" (terminal success — never retried, never
+    // Failed). Only a Done row moves; any other status is left alone.
+    private void MarkBulkEntryActive(string email)
+    {
+        var entry = _bulkQueue.FirstOrDefault(b =>
+            string.Equals(b.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (entry == null || entry.Status != "Done") return;
+        entry.Status = "Active";
+        UpdateBulkProgress();
+        if (ActiveBulkCount() == 0) FinishBulk();
     }
 
     // Effective proxy for the updater download. overrideMode: per-account value
@@ -2705,6 +3083,13 @@ public partial class MainWindow : Window
             var port = _settings.Current.ProxyPort;
             var target = string.IsNullOrEmpty(host) ? "" : host + ":" + port;
             if (string.IsNullOrEmpty(host) || port <= 0) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.NotConfigured, target);
+            // v0.25 (Item 12): the SYNC resolver feeds the updater /
+            // license HttpClient, which cannot speak SOCKS — a SOCKS5
+            // proxy goes direct here (the caller logs the reason),
+            // while the browsers still use it via --proxy-server /
+            // Firefox user.js.
+            if (string.Equals(_settings.Current.ProxyType, ProxyTypes.Socks5, StringComparison.OrdinalIgnoreCase))
+                return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.UnsupportedType, target);
             var arg = ProxyService.NormalizeProxyArg(host + ":" + port);
             if (arg == null) return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.BadFormat, target);
             var user = (_settings.Current.ProxyUsername ?? "").Trim();
@@ -2770,7 +3155,9 @@ public partial class MainWindow : Window
                     _logs.Log("Proxy Failed", "Custom proxy is not configured (no host/port saved) — opening with System IP.");
                     return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.NotConfigured, target);
                 }
-                var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port));
+                var proxyType = (_settings.Current.ProxyType ?? "").Trim();
+                if (string.IsNullOrEmpty(proxyType)) proxyType = ProxyTypes.Http;
+                var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port, proxyType));
                 if (arg == null)
                 {
                     _logs.Log("Proxy Failed", $"Custom proxy {target} has a bad format — opening with System IP.");
@@ -2787,12 +3174,19 @@ public partial class MainWindow : Window
                 // v0.18 (Item 7): the probe is the ACTUAL signup host
                 // (signup.live.com), not only ipify — a proxy that
                 // reaches ipify may still be blocked for Microsoft.
-                var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(host, port, ""), user, pass, probeUrl: "https://signup.live.com/");
+                var alive = await ProxyService.TestProxyAsync(new ProxyEndpoint(host, port, ""), user, pass, probeUrl: "https://signup.live.com/", proxyType: proxyType);
                 if (!alive)
                 {
                     _logs.Log("Proxy Failed", $"Custom proxy {target} failed the connection test (signup.live.com did not answer through it) — opening with System IP.");
                     return new ResolvedProxy(null, null, null, null, ProxyModes.Custom, ProxyFailReasons.ConnectionTestFailed, target);
                 }
+                // v0.25 (Item 12): SOCKS5 + username — Chromium
+                // (Edge/Chrome/built-in) cannot log in to a SOCKS5
+                // proxy, so a creation there will fail auth; Firefox
+                // can (it asks once and remembers). The proxy itself
+                // tested alive — this is guidance, not a failure.
+                if (proxyType == ProxyTypes.Socks5 && !string.IsNullOrEmpty(user))
+                    _logs.Log("Application Started", "SOCKS5 proxy " + target + " has a username: use Firefox for this proxy (Chromium browsers cannot authenticate SOCKS5).");
                 return new ResolvedProxy(arg, string.IsNullOrEmpty(user) ? null : user, pass, null, null);
             }
             if (mode == ProxyModes.Free)
@@ -2857,6 +3251,7 @@ public partial class MainWindow : Window
         ProxyFailReasons.NotConfigured => L.T("Ip_ProxyReasonNotConfigured"),
         ProxyFailReasons.BadFormat => L.T("Ip_ProxyReasonBadFormat"),
         ProxyFailReasons.ConnectionTestFailed => L.T("Ip_ProxyReasonTestFailed"),
+        ProxyFailReasons.UnsupportedType => L.T("Ip_ProxyReasonUnsupportedType"),
         ProxyFailReasons.ResolutionError => L.T("Ip_ProxyReasonError"),
         _ => L.T("Ip_ProxyReasonError"),
     };
@@ -3241,12 +3636,18 @@ public partial class MainWindow : Window
 
     private int ActiveBulkCount() => _bulkQueue.Count(b => b.Status == "Creating" || b.Status == "Waiting verification");
 
+    // v0.25 (Item 11): a finished row — Done, 2FA-done Active, or
+    // user-closed Account ready. The progress + completion counts
+    // include all three; "Done" alone undercounted the batch (an
+    // Active row looked unfinished forever).
+    private static bool IsBulkDone(BulkEntry b) => b.Status is "Done" or "Active" or "Account ready";
+
     private BulkEntry? OldestActiveBulkEntry() => _bulkQueue.FirstOrDefault(b => b.Status == "Creating" || b.Status == "Waiting verification");
 
     private void UpdateBulkProgress()
     {
         if (BulkStatusText == null) return;
-        var done = _bulkQueue.Count(b => b.Status == "Done");
+        var done = _bulkQueue.Count(IsBulkDone);
         BulkStatusText.Text = L.T("Bulk_ProgressFmt", ActiveBulkCount(), done, _bulkQueue.Count);
     }
 
@@ -3550,7 +3951,7 @@ public partial class MainWindow : Window
         {
             // v0.16 (Task 8): a window closed BY the Edge fallback is
             // not a failed entry — its Edge retry is still Creating.
-            window.Closed += (_, _) => { if (_bulkFallbackClosing.Remove(window)) return; OnBulkWindowClosed(entry); };
+            window.Closed += (_, _) => { if (_bulkFallbackClosing.Remove(window)) return; OnBulkWindowClosed(entry, window.Outcome); };
             // The fill engine reached the mailbox for THIS entry: save it
             // as Done (per-window precision — not the oldest-active guess).
             window.FillFinished += (_, _) =>
@@ -3568,7 +3969,8 @@ public partial class MainWindow : Window
                 UpdateBulkProgress();
                 // v0.16 (Task 5): saved — queue this entry's 2FA setup
                 // (one window at a time; a Failed entry never queues).
-                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
+                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window));
+                else LogTwoFactorSkipped(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
             // Microsoft refused this signup (v0.08): mark Failed + record
@@ -3636,7 +4038,7 @@ public partial class MainWindow : Window
         }
         else if (cdp != null)
         {
-            cdp.Exited += (_, _) => OnBulkWindowClosed(entry);
+            cdp.Exited += (_, _) => OnBulkWindowClosed(entry, cdp.Outcome);
             // CDP session (v0.14, Task 2): same per-entry precision as
             // the built-in window above — FillFinished saves THIS row.
             cdp.FillFinished += (_, _) =>
@@ -3654,7 +4056,8 @@ public partial class MainWindow : Window
                 UpdateBulkProgress();
                 // v0.16 (Task 5): saved — queue this entry's 2FA setup
                 // (one window at a time; a Failed entry never queues).
-                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
+                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp));
+                else LogTwoFactorSkipped(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
             // v0.18 (Item 2): the DOB would not fill — log the
@@ -3692,16 +4095,69 @@ public partial class MainWindow : Window
         UpdateBulkProgress();
     }
 
-    // A bulk window closed while its entry was still active: the account was
-    // NOT confirmed created, so the entry is Failed (not Done) and the slot
-    // simply frees up. No refill in batch model — the next batch starts on
-    // the user's next Start press.
-    private void OnBulkWindowClosed(BulkEntry entry)
+    // v0.25 (Item 11): a bulk window closed — judged by what it DID
+    // (the driver's Outcome), not by the fact that it closed. The old
+    // code failed EVERY still-active row here, so an account that was
+    // created and then closed by the user showed "Failed":
+    //   TwoFactorDone -> "Active" (MarkBulkEntryActive already ran
+    //     before the auto-close, so this is only a race guard)
+    //   Created -> save if needed + "Account ready"
+    //   Done row closed by the user -> "Account ready" (not Failed,
+    //     not silently staying Done)
+    //   no creation evidence (Unknown/Failed, still Creating /
+    //     Waiting verification) -> "Failed" + reason (unchanged)
+    // No refill in batch model — the next batch starts on the user's
+    // next Start press.
+    private void OnBulkWindowClosed(BulkEntry entry, CreationOutcome? outcome = null)
     {
         if (!_bulkRunning) return;
+        outcome ??= CreationOutcome.Unknown();
+        // Already terminal: a 2FA-completed row is Active, a finished
+        // row the user closed is Account ready — never touched again.
+        if (entry.Status is "Active" or "Account ready") return;
+        if (outcome.Kind == CreationOutcomeKind.TwoFactorDone)
+        {
+            // The wizard finished; the row is Done by now (FillFinished
+            // fired before 2FA started). MarkBulkEntryActive ran in
+            // OnTwoFactorCompleted before the auto-close — this only
+            // covers a close that raced ahead of it (and its FinishBulk
+            // call, so the guard below never double-finishes).
+            if (entry.Status == "Done") MarkBulkEntryActive(entry.Email);
+            ClearVerificationFor(entry.Email);
+            UpdateBulkProgress();
+            if (ActiveBulkCount() == 0 && entry.Status != "Active") FinishBulk();
+            return;
+        }
+        if (outcome.Kind == CreationOutcomeKind.Created || entry.Status == "Done")
+        {
+            // The account WAS created (fill finished, or the driver saw
+            // a post-creation step) — save it if the save never ran,
+            // then the row is done for good.
+            if (entry.Status != "Done")
+            {
+                try { SaveBulkEntry(entry); }
+                catch (Exception ex)
+                {
+                    FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
+                    _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
+                    UpdateBulkProgress();
+                    if (ActiveBulkCount() == 0) FinishBulk();
+                    return;
+                }
+            }
+            entry.Status = "Account ready";
+            _logs.Log("Account Creation Completed", "Bulk queue: browser window closed for " + entry.Email + " after the account was created — Account ready.");
+            ClearVerificationFor(entry.Email);
+            UpdateBulkProgress();
+            if (ActiveBulkCount() == 0) FinishBulk();
+            return;
+        }
         if (entry.Status != "Creating" && entry.Status != "Waiting verification") return;
-        FailBulkEntry(entry, "Browser window closed before completion");
-        _logs.Log("Account Creation Started", "Bulk queue: browser window closed before completion for " + entry.Email + ".");
+        var reason = outcome.Kind == CreationOutcomeKind.Failed && !string.IsNullOrEmpty(outcome.Reason)
+            ? outcome.Reason
+            : "Browser window closed before completion";
+        FailBulkEntry(entry, reason);
+        _logs.Log("Account Creation Started", "Bulk queue: browser window closed before completion for " + entry.Email + " (" + reason + ").");
         // v0.16 (Task 3, F2): the window is gone, its pause goes too.
         ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
@@ -3742,7 +4198,7 @@ public partial class MainWindow : Window
 
     private void FinishBulk()
     {
-        var done = _bulkQueue.Count(b => b.Status == "Done");
+        var done = _bulkQueue.Count(IsBulkDone);
         var pending = _bulkQueue.Count(b => b.Status == "Pending");
         _bulkRunning = false;
         BulkStartBtn.IsEnabled = true; BulkNextBtn.IsEnabled = false; BulkSkipBtn.IsEnabled = false; BulkClearBtn.IsEnabled = true;
@@ -3857,6 +4313,90 @@ public partial class MainWindow : Window
         ApplyCompletedCreation(originalEmail);
     }
 
+    // v0.25 (Item 10, extension path): the 2FA wizard in an installed
+    // browser has no BrowserWindow / CDP session, so its ONLY outcome
+    // signal is the marker files the native host writes (twoFactorKey /
+    // twoFactorRecoveryCode / twoFactorDone / twoFactorCodeRequest —
+    // same pattern as completed-creation). Polled on the 2-second
+    // resource timer, like the other extension markers. A code request
+    // is answered with a fresh TOTP from the key the wizard already
+    // showed (saved in Credential Manager) — the host serves it to
+    // the extension on getTwoFactorCode. 120 s with no marker activity
+    // at all means the extension never reported back: fall back to a
+    // fresh built-in window (OpenTwoFactorFallbackWindowAsync) ONCE
+    // per email, and stop answering that email's extension code
+    // requests, so two wizards never drive the same account.
+    private void PollTwoFactorMarkers()
+    {
+        var key = NativeHostBridge.TryTakeTwoFactorKey();
+        if (key != null)
+        {
+            _twoFactorLastActivityAt[key.Value.Email] = DateTime.UtcNow;
+            OnTwoFactorKeyFound(key.Value.Email, key.Value.Key);
+        }
+        var recovery = NativeHostBridge.TryTakeTwoFactorRecoveryCode();
+        if (recovery != null)
+        {
+            _twoFactorLastActivityAt[recovery.Value.Email] = DateTime.UtcNow;
+            OnTwoFactorRecoveryCodeFound(recovery.Value.Email, recovery.Value.Code);
+        }
+        var done = NativeHostBridge.TryTakeTwoFactorDone();
+        if (done != null)
+        {
+            _twoFactorLastActivityAt[done] = DateTime.UtcNow;
+            OnTwoFactorCompleted(done, null);
+        }
+        var codeRequest = NativeHostBridge.TryTakeTwoFactorCodeRequest();
+        if (codeRequest != null && !_twoFactorFallbackStarted.Contains(codeRequest))
+        {
+            _twoFactorLastActivityAt[codeRequest] = DateTime.UtcNow;
+            var savedKey = CredentialService.ReadTwoFactorKey(codeRequest);
+            if (string.IsNullOrEmpty(savedKey))
+            {
+                // No key saved yet (the wizard has not shown it, or
+                // the key save failed) — nothing to generate from.
+                // The extension keeps asking; the user can also type
+                // the code by hand on the page.
+                _logs.Log("2FA Setup", "Extension asked for a TOTP code for " + codeRequest + " but no 2FA key is saved yet — code page par khud daal dein.");
+            }
+            else
+            {
+                try
+                {
+                    var code = TotpService.GenerateCode(savedKey);
+                    if (string.IsNullOrEmpty(code))
+                    {
+                        _logs.Log("Error Occurred", "TOTP code generate nahi hua " + codeRequest + " ke liye — code page par khud daal dein.");
+                    }
+                    else
+                    {
+                        NativeHostBridge.WriteTwoFactorCode(codeRequest, code);
+                        _twoFactorLastActivityAt[codeRequest] = DateTime.UtcNow;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logs.Log("Error Occurred", "Could not generate a TOTP code for " + codeRequest + ": " + ex.Message);
+                }
+            }
+        }
+        // 120 s silence fallback — only for the RUNNING external
+        // wizard (the request was written for it) and only once.
+        var now = DateTime.UtcNow;
+        foreach (var email in _twoFactorRequestAt.Keys.ToList())
+        {
+            if (_twoFactorFallbackStarted.Contains(email)) continue;
+            if (!string.Equals(_twoFactorRunningEmail, email, StringComparison.OrdinalIgnoreCase)) continue;
+            if (_twoFactorRunningTarget?.Kind != TwoFactorKind.External) continue;
+            var last = _twoFactorLastActivityAt.TryGetValue(email, out var at) ? at : _twoFactorRequestAt[email];
+            if ((now - last).TotalSeconds < 120) continue;
+            _twoFactorFallbackStarted.Add(email);
+            _twoFactorRequestAt.Remove(email);
+            _logs.Log("2FA Setup", "Extension ne 120 s mein 2FA ke liye kuch report nahi kiya (" + email + ") — built-in browser mein wizard khol rahe hain.");
+            _ = OpenTwoFactorFallbackWindowAsync(email);
+        }
+    }
+
     private void ApplyCompletedCreation(string originalEmail)
     {
         // 1. Pending-external record (StartSignupAsync, window == null).
@@ -3870,6 +4410,7 @@ public partial class MainWindow : Window
                 pend.FirstName, pend.LastName, pend.RecoveryEmail, pend.Password);
             // v0.16 (Task 5): external creation done — queue 2FA setup.
             if (pend.SetupTwoFactor) QueueTwoFactorSetup(pend.Email);
+            else LogTwoFactorSkipped(pend.Email);
             // v0.16 (Task 3, F1): the external fill finished — its pause
             // is over (both the original and the possibly-renamed email).
             ClearVerificationFor(originalEmail);
@@ -3889,6 +4430,7 @@ public partial class MainWindow : Window
                 CrFirstName.Text.Trim(), CrLastName.Text.Trim(), CrRecovery.Text.Trim(), GetCrPassword());
             // v0.16 (Task 5): external creation done — queue 2FA setup.
             if (CrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
+            else LogTwoFactorSkipped(originalEmail);
             // v0.16 (Task 3, F1): external fill finished — pause over.
             ClearVerificationFor(originalEmail);
             return;
@@ -3902,6 +4444,7 @@ public partial class MainWindow : Window
                 "", "", DashCrRecovery.Text.Trim(), GetDashCrPassword());
             // v0.16 (Task 5): external creation done — queue 2FA setup.
             if (DashCrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
+            else LogTwoFactorSkipped(originalEmail);
             // v0.16 (Task 3, F1): external fill finished — pause over.
             ClearVerificationFor(originalEmail);
             return;
@@ -3931,6 +4474,7 @@ public partial class MainWindow : Window
         UpdateBulkProgress();
         // v0.16 (Task 5): saved — queue this entry's 2FA setup.
         if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
+        else LogTwoFactorSkipped(entry.Email);
         if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
     }
 
