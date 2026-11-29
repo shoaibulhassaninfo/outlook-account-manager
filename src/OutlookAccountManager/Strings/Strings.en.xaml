@@ -168,6 +168,7 @@
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">Username was taken — new variant accepted: {0}</system:String>
   <system:String x:Key="Cdp_FirefoxFallback">Firefox could not be attached over CDP, so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox could not be attached over CDP ({0}), so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>

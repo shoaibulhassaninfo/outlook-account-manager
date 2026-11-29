@@ -1,0 +1,179 @@
+# DOB auto-fill audit (v0.17, Task 1, part of the local-first gate).
+# Catches regressions in the 0.17 DOB fix at build time instead of on
+# the user's PC. Verified trace (0.16 test, Shoaib's screenshot):
+#   - "Add some details" page (islamartin06@outlook.com): the DOB
+#     never filled. Four causes, all fixed here:
+#   (a) bulk extension path: ONE shared pending-fill.json + a 4s
+#       launch stagger — a browser slower than ~4s to start fetched
+#       the NEXT entry's fill (or none), so data.dob was empty and
+#       fillDobFields returned at once.
+#   (b) the "Add some details" heading matched no dob pattern, so the
+#       step was only found via the custom dropdowns.
+#   (c) a custom-dropdown drive could fail silently (out.filled=false,
+#       engine waited, user never told why).
+#   (d) a month NAME showing ("July") was left alone even when it was
+#       the WRONG month for the DOB.
+#
+# Rules enforced (any hit = ERROR, exit 1):
+#  1. Per-entry fill channel: the app ENQUEUES one fill file per entry
+#     (pending-fills\queue\, claimId + createdAtUtc) — the old single
+#     pending-fill.json overwrite is gone; the host CLAIMS the oldest
+#     unclaimed fill (File.Move) and RECLAIMS by claimId; fillDone
+#     deletes only that entry's claimed fill; expired unclaimed fills
+#     (>30 min) are pruned, never handed out.
+#  2. The 4s bulk launch stagger is GONE (the queue removes its only
+#     reason) and PollDobFailed is wired on the 2-second timer.
+#  3. Heading: "Add some details" detects the dob step.
+#  4. Month-name mismatch: monthNameToNum parses names; a text month
+#     field showing the WRONG name is corrected; the Next gate fails
+#     while any DOB field shows a wrong value; a Fluent ComboBox input
+#     is read via .value, not .textContent.
+#  5. Failure reasons: the engine names the field + why
+#     (control-not-found / option-not-found with what the listbox
+#     showed / dropdown-timeout / no-dob-data), fillStep surfaces it
+#     as dobFailure, the content script pauses with it on the banner
+#     + popup status + dobFailed marker to the app after 3 recurring
+#     failure ticks.
+#  6. i18n: content.js STRINGS packs (en/ur/bn/es) hold IDENTICAL key
+#     sets, including the new dobFailureTitle.
+#  7. Built-in + CDP drivers untouched (still gate Next on
+#     allStepFieldsFilled, no dobFailure handling added there).
+#  8. Node tests: test-dob-fill.js (18 cases incl. the screenshot
+#     markup + wrong-name correction + failure reasons) and
+#     test-fill-queue-race.js (real host, FIFO claims + slow starter
+#     + reclaim + expiry + legacy fallback) both pass.
+# Negative test: run with -Negative to verify the script FAILS on the
+# old pattern - shared single file, no heading, no month-name
+# correction, no failure reason.
+param(
+  [string]$Root = (Split-Path -Parent $PSScriptRoot),
+  [switch]$Negative
+)
+$ErrorActionPreference = 'Stop'
+$src = Join-Path $Root 'src/OutlookAccountManager'
+$errors = @()
+
+$engine = Get-Content -Raw (Join-Path $Root 'extension/fill-engine.js')
+$content = Get-Content -Raw (Join-Path $Root 'extension/content.js')
+$background = Get-Content -Raw (Join-Path $Root 'extension/background.js')
+$nativeHost = Get-Content -Raw (Join-Path $Root 'src/NativeHost/OutlookAccountManager.NativeHost/Program.cs')
+$bridge = Get-Content -Raw (Join-Path $src 'Services/NativeHostBridge.cs')
+$mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
+$bw = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml.cs')
+$cdp = Get-Content -Raw (Join-Path $src 'Services/CdpBrowserService.cs')
+
+if ($Negative) {
+  # Simulate the pre-0.17 pattern: shared single file, no heading,
+  # no month-name correction, no failure reason, no claim queue.
+  $engine = $engine.Replace('add some details', '')
+  $engine = $engine.Replace('monthNameToNum(mv)', '0')
+  $engine = $engine.Replace("res.dobFailure = d.reason", '')
+  $engine = $engine.Replace('monthNameToNum(ev)', '0')
+  $background = $background.Replace('currentClaimId', 'claimIdX')
+  $nativeHost = $nativeHost.Replace('ClaimOldestFill()', 'ReadPendingFillRaw()')
+  $bridge = $bridge.Replace('PendingFillQueueDir', 'PendingDir')
+  $mw = $mw.Replace('PollDobFailed();', '')
+}
+
+# 1. Per-entry fill channel (queue + atomic claim + reclaim + prune).
+foreach ($marker in 'PendingFillQueueDir', 'PendingFillClaimedDir', 'claimId', 'createdAtUtc') {
+  if (-not $bridge.Contains($marker)) { $errors += "NativeHostBridge: WritePendingFill does not enqueue per-entry fills ($marker missing)" }
+}
+if ($bridge.Contains('File.WriteAllText(PendingFillPath, json)')) { $errors += 'NativeHostBridge: WritePendingFill still overwrites the ONE shared pending-fill.json (slow browsers lose their fill)' }
+if (-not $bridge.Contains('DobFailedPath')) { $errors += 'NativeHostBridge: DobFailedPath missing (DOB failure marker has nowhere to go)' }
+if (-not $bridge.Contains('TryTakeDobFailed')) { $errors += 'NativeHostBridge: TryTakeDobFailed missing (app cannot poll the DOB failure marker)' }
+foreach ($marker in 'ClaimOldestFill', 'ReclaimFill', 'DeleteFillForEmail', 'UnclaimedFillTtl', 'PendingFillQueueDir', 'PendingFillClaimedDir', '"dobFailed"') {
+  if (-not $nativeHost.Contains($marker)) { $errors += "NativeHost: FIFO claim queue missing ($marker)" }
+}
+if (-not $nativeHost.Contains('File.Move(path, dest)')) { $errors += 'NativeHost: claim is not an atomic File.Move (two hosts can claim the same fill)' }
+if (-not $nativeHost.Contains('case "getFill":')) { $errors += 'NativeHost: getFill case missing' }
+foreach ($marker in 'currentClaimId', "claimId: pending.claimId", 'requestFill', "type: 'dobFailed'") {
+  if (-not $background.Contains($marker)) { $errors += "background.js: claim tracking missing ($marker)" }
+}
+
+# 2. The 4s stagger is gone; PollDobFailed is wired on the timer.
+if ($mw.Contains('await Task.Delay(4000)')) { $errors += 'MainWindow: bulk still staggers external launches by 4s (the queue removes its only reason)' }
+if (-not $mw.Contains('private void PollDobFailed()')) { $errors += 'MainWindow: PollDobFailed missing' }
+if (-not $mw.Contains('PollDobFailed();')) { $errors += 'MainWindow: PollDobFailed is not called on the resource timer' }
+if (-not $mw.Contains('TryTakeDobFailed()')) { $errors += 'MainWindow: PollDobFailed does not take the dob-failed marker' }
+
+# 3. Heading: "Add some details" detects the dob step.
+if (-not $engine.Contains('add some details')) { $errors += 'fill-engine: detectStep does not recognize the "Add some details" heading as the dob step' }
+
+# 4. Month-name mismatch correction + ComboBox .value read + gate validation.
+foreach ($marker in 'monthNameToNum', 'monthNameToNum(mv)', 'monthNameToNum(ev)', 'ctl.value !== undefined') {
+  if (-not $engine.Contains($marker)) { $errors += "fill-engine: month-name handling missing ($marker)" }
+}
+if (-not $engine.Contains('mNameNum !== 0 && mNameNum !== monthNum')) { $errors += 'fill-engine: fillDobFields does not correct a text month field showing the WRONG month name' }
+if (-not $engine.Contains('evName !== 0 && evName !== mNum2')) { $errors += 'fill-engine: dob Next gate does not fail on a wrong month NAME (a wrong DOB would pass the gate)' }
+
+# 5. Failure reasons: named, surfaced, shown (banner + status + marker).
+foreach ($marker in 'lastDobFailure', "'control-not-found'", "'option-not-found'", "'no-dob-data'", 'dobFailureText') {
+  if (-not $engine.Contains($marker)) { $errors += "fill-engine: DOB failure reason missing ($marker)" }
+}
+if (-not $engine.Contains('res.dobFailure = d.reason')) { $errors += 'fill-engine: fillStep does not surface the DOB failure on the dob step' }
+if (-not $engine.Contains('res.dobFailure = dob.reason')) { $errors += 'fill-engine: fillStep does not surface the DOB failure on the shared country+DOB page' }
+foreach ($marker in 'pausedForDob', 'dobFailStreak', 'dobFailureTitle', "type: 'dobFailed'") {
+  if (-not $content.Contains($marker)) { $errors += "content.js: DOB failure pause/report missing ($marker)" }
+}
+if (-not $content.Contains("showBanner(t('dobFailureTitle')")) { $errors += 'content.js: DOB failure is not shown on the banner' }
+
+# 6. i18n: content.js STRINGS packs hold IDENTICAL key sets.
+$packMatches = [regex]::Matches($content, '(?s)\b(en|ur|bn|es):\s*\{(.*?)\n    \}')
+$packs = @{}
+foreach ($m in $packMatches) {
+  $keys = @([regex]::Matches($m.Groups[2].Value, "(?m)^\s*([A-Za-z]+):") | ForEach-Object { $_.Groups[1].Value })
+  $packs[$m.Groups[1].Value] = ($keys | Sort-Object)
+}
+foreach ($lang in 'en', 'ur', 'bn', 'es') {
+  if (-not $packs.ContainsKey($lang)) { $errors += "content.js: STRINGS pack '$lang' missing" }
+}
+if ($packs.Count -eq 4) {
+  $ref = $packs['en'] -join ','
+  foreach ($lang in 'ur', 'bn', 'es') {
+    if (($packs[$lang] -join ',') -ne $ref) { $errors += "content.js: STRINGS pack '$lang' keys differ from 'en' (i18n keys must be identical across en/ur/bn/es)" }
+  }
+  if ($packs['en'] -notcontains 'dobFailureTitle') { $errors += "content.js: dobFailureTitle missing from the STRINGS packs" }
+}
+
+# 7. Built-in + CDP drivers untouched (shared gate, no dobFailure there).
+foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrowserService'; Text = $cdp })) {
+  if (-not $pair.Text.Contains('allStepFieldsFilled(step')) { $errors += "$($pair.Name): driver no longer gates clickNext() on allStepFieldsFilled" }
+  if ($pair.Text.Contains('dobFailure')) { $errors += "$($pair.Name): dobFailure handling leaked into the built-in/CDP driver (extension-only change)" }
+}
+
+# 8. Node tests (skipped in negative mode — the static replacements
+#    above are in-memory only, the files on disk are unchanged).
+if (-not $Negative) {
+  $dobTest = Join-Path $Root 'scripts/test-dob-fill.js'
+  if (-not (Test-Path $dobTest)) { $errors += 'scripts/test-dob-fill.js missing' }
+  else {
+    & node $dobTest
+    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-dob-fill.js FAILED (see output above)' }
+  }
+  $raceTest = Join-Path $Root 'scripts/test-fill-queue-race.js'
+  if (-not (Test-Path $raceTest)) { $errors += 'scripts/test-fill-queue-race.js missing' }
+  else {
+    $hostDll = Join-Path $Root 'src/NativeHost/OutlookAccountManager.NativeHost/bin/Release/net8.0/OutlookAccountManager.NativeHost.dll'
+    if (-not (Test-Path $hostDll)) {
+      & dotnet build (Join-Path $Root 'src/NativeHost/OutlookAccountManager.NativeHost/OutlookAccountManager.NativeHost.csproj') -c Release --nologo -v q
+      if ($LASTEXITCODE -ne 0) { $errors += 'dotnet build of the native host FAILED (race test needs the built host)' }
+    }
+    if (Test-Path $hostDll) {
+      & node $raceTest
+      if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-fill-queue-race.js FAILED (see output above)' }
+    }
+  }
+}
+
+if ($Negative) {
+  if ($errors.Count -eq 0) { Write-Host 'check-dob-autofill NEGATIVE TEST FAILED: script passed on the old (pre-0.17) pattern'; exit 1 }
+  Write-Host "check-dob-autofill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
+  exit 0
+}
+if ($errors.Count -gt 0) {
+  Write-Host 'check-dob-autofill FAILED:'
+  $errors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + claim/reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP untouched; test-dob-fill.js + test-fill-queue-race.js green).'

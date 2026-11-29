@@ -107,6 +107,20 @@
 // the 6-digit code is generated in C# and auto-entered; identity
 // steps pause for the user). See Services/TotpService.cs.
 //
+// v0.17 (Task 1 — DOB auto-fill, Shoaib's 0.16 test): four fixes.
+// (a) "Add some details" is now a dob heading (detectStep) — the
+// old patterns only knew "date of birth|birthday|when were you
+// born". (b) A month NAME showing the WRONG month is corrected,
+// not left alone — in text fields (monthNameToNum) and in the Next
+// gate (allStepFieldsFilled validates the value, not just that
+// something is there). (c) Custom-dropdown drives report WHY they
+// failed (control-not-found / option-not-found with what the listbox
+// showed / dropdown-timeout) via lastDobFailure, surfaced by
+// fillStep as dobFailure — silent waiting is gone. (d) A Fluent
+// ComboBox input shows its value in .value, not .textContent —
+// controlShowsValue reads .value first. fillStep('dob') also fills
+// the country when it shares the page ("Add some details").
+//
 (function () {
   'use strict';
 
@@ -208,6 +222,23 @@
       if (!v) return 'United States';
       return COUNTRY_NAMES[v] || COUNTRY_NAMES[v.toUpperCase()] || v;
     } catch (e) { return 'United States'; }
+  }
+
+  // v0.17 (Task 1): a month shown as a NAME ("July", "jul", "JULY")
+  // parses back to its number (1-12), or 0 when it is not a month
+  // name. The old code left a name-showing month field alone even
+  // when it named the WRONG month — a name is a value, not a reason
+  // to skip the field.
+  function monthNameToNum(text) {
+    try {
+      var names = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+      var t = String(text || '').trim().toLowerCase();
+      if (!t) return 0;
+      for (var i = 0; i < names.length; i++) {
+        if (t === names[i] || t === names[i].slice(0, 3)) return i + 1;
+      }
+      return 0;
+    } catch (e) { return 0; }
   }
 
   // ---------- DOM helpers ----------
@@ -436,6 +467,44 @@
     } catch (e) { return null; }
   }
 
+  // v0.17 (Task 1): the visible option texts in the open listbox
+  // (first few) — a DOB failure reason names what WAS there, so the
+  // log and the banner say why the wanted option was not picked.
+  function listOpenOptionTexts() {
+    var out = [];
+    try {
+      var box = findOpenListbox();
+      var scope = box || document;
+      var opts = scope.querySelectorAll('[role="option"], li, button, [class*="option" i]');
+      for (var i = 0; i < opts.length && out.length < 8; i++) {
+        var o = opts[i];
+        if (!isVisible(o)) continue;
+        var t = (o.textContent || '').trim();
+        if (t && out.indexOf(t) === -1) out.push(t);
+      }
+    } catch (e) {}
+    return out;
+  }
+
+  // v0.17 (Task 1): WHY the last DOB drive failed — never silent.
+  // {kind, reason, detail} or null. reason: 'control-not-found' |
+  // 'option-not-found' | 'dropdown-timeout' | 'no-dob-data' |
+  // 'write-failed'. fillDobFields sets it per field; fillStep
+  // surfaces it as dobFailure; the content script logs it and shows
+  // it in the banner (and reports it to the app).
+  var lastDobFailure = null;
+  function noteDobFailure(kind, reason, detail) {
+    try { lastDobFailure = { kind: kind || '', reason: reason || '', detail: detail || '' }; } catch (e) {}
+  }
+  function dobFailureText() {
+    try {
+      if (!lastDobFailure) return '';
+      var s = (lastDobFailure.kind ? lastDobFailure.kind + ': ' : '') + lastDobFailure.reason;
+      if (lastDobFailure.detail) s += ' (' + lastDobFailure.detail + ')';
+      return s;
+    } catch (e) { return ''; }
+  }
+
   function pickOption(kind, valueText) {
     // Clicks the option matching valueText inside the open listbox.
     // Returns true when an option was clicked.
@@ -476,7 +545,13 @@
     // re-open it. After a pick, Microsoft's dropdown button shows the
     // selected value (e.g. "May"), not the placeholder ("Month").
     try {
-      var t = (ctl.textContent || '').trim().toLowerCase();
+      // v0.17 (Task 1): a Fluent ComboBox is an INPUT whose shown
+      // value lives in .value, not .textContent — read that first,
+      // or a "July" sitting in the input is never seen at all.
+      var shown = '';
+      try { if (ctl.value !== undefined && ctl.value !== null && String(ctl.value).trim() !== '') shown = String(ctl.value).trim(); } catch (e) {}
+      if (!shown) shown = (ctl.textContent || '').trim();
+      var t = shown.toLowerCase();
       if (!t) return false;
       var want = String(valueText).trim().toLowerCase();
       if (t === want) return true;
@@ -516,17 +591,23 @@
         if (pickOption(kind, valueText)) { pendingDropdown = null; pickedKinds[kind] = valueText; return 'done'; }
         if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 6000) {
           pendingDropdown = null;
+          // v0.17 (Task 1): say WHY it failed — the option is not in
+          // the open listbox (name what was there), or the dropdown
+          // never opened at all. The next tick re-drives from scratch.
+          var seen = listOpenOptionTexts();
+          if (seen.length) noteDobFailure(kind, 'option-not-found', '"' + valueText + '" not in list; saw: ' + seen.join(', '));
+          else noteDobFailure(kind, 'dropdown-timeout', 'listbox never opened for "' + valueText + '"');
           return 'failed';
         }
         return 'waiting';
       }
       var ctl = findCustomControl(kind);
-      if (!ctl) return 'failed';
+      if (!ctl) { noteDobFailure(kind, 'control-not-found', 'no ' + kind + ' dropdown/button on this page'); return 'failed'; }
       if (controlShowsValue(ctl, kind, valueText)) { pickedKinds[kind] = valueText; return 'done'; }
       ctl.click();
       pendingDropdown = { kind: kind, value: valueText, tries: 0, at: Date.now() };
       return 'waiting';
-    } catch (e) { return 'failed'; }
+    } catch (e) { noteDobFailure(kind, 'write-failed', ''); return 'failed'; }
   }
 
   function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; }
@@ -745,7 +826,11 @@
       if (/password/i.test(h)) return 'password';
       if (/your name|what.?s your name/i.test(h)) return 'name';
       if (/country|region|where are you from/i.test(h)) return 'country';
-      if (/date of birth|birthday|when were you born/i.test(h)) return 'dob';
+      // v0.17 (Task 1): "Add some details" is Microsoft's heading for
+      // the country + DOB page (Shoaib's 0.16 screenshot) — it names
+      // no field, so the old patterns missed it and the DOB step was
+      // only found via the dropdowns.
+      if (/date of birth|birthday|when were you born|add some details/i.test(h)) return 'dob';
       if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|secure your account|add security info|more information required/i.test(h)) return 'recovery';
       if (/email|sign.?in|create your/i.test(h)) return 'email';
       if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
@@ -904,71 +989,113 @@
   }
 
   function fillDobFields(data) {
-    // Returns {filled: bool, waiting: bool} — fills month/day/year from
-    // native controls or custom dropdowns, whichever the page uses.
-    var out = { filled: true, waiting: false };
+    // Returns {filled: bool, waiting: bool, failures: [], reason: ''} —
+    // fills month/day/year from native controls or custom dropdowns,
+    // whichever the page uses.
+    // v0.17 (Task 1): a failure names the field + why (never silent);
+    // a month NAME showing the WRONG month is corrected, not left
+    // alone; a date input holding the wrong date is corrected too.
+    var out = { filled: true, waiting: false, failures: [], reason: '' };
+    function fail(field, reason, detail) {
+      out.filled = false;
+      noteDobFailure(field, reason, detail);
+      out.failures.push({ field: field, reason: reason, detail: detail || '' });
+    }
+    function finish() {
+      // v0.17 (Task 1): the reason is this call's failures when there
+      // are any; otherwise — a waiting tick mid-drive — the last
+      // remembered failure, so a missing option is reported on EVERY
+      // tick while the drive is stuck on it, not only on the tick it
+      // happened to fail. A clean finish clears the remembered
+      // failure, so a recovered drive never re-reports it.
+      if (out.failures.length) {
+        out.reason = out.failures.map(function (f) { return f.field + ': ' + f.reason + (f.detail ? ' (' + f.detail + ')' : ''); }).join('; ');
+      } else if (out.filled) {
+        lastDobFailure = null;
+        out.reason = '';
+      } else {
+        out.reason = dobFailureText();
+      }
+      return out;
+    }
     try {
-      if (!data.dob) return { filled: false, waiting: false };
+      if (!data.dob) { fail('dob', 'no-dob-data', 'fill data has no date of birth — the app sent an empty DOB'); return finish(); }
       var parts = String(data.dob).split('-'); // yyyy-MM-dd
-      if (parts.length !== 3) return { filled: false, waiting: false };
-      // A different DOB than the one already picked: forget old picks.
-      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; }
+      if (parts.length !== 3) { fail('dob', 'no-dob-data', 'DOB "' + data.dob + '" is not yyyy-MM-dd'); return finish(); }
+      // A different DOB than the one already picked: forget old picks
+      // (and any failure remembered for the old DOB).
+      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; }
       var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
       var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       var dateEl = findDateInput();
       if (dateEl) {
-        if (!dateEl.value) fillField(dateEl, data.dob);
-        return { filled: !!dateEl.value, waiting: false };
+        // v0.17: a date input holding the WRONG date is corrected,
+        // not trusted — the old code only filled an empty one.
+        if (!dateEl.value || dateEl.value !== data.dob) fillField(dateEl, data.dob);
+        if (dateEl.value !== data.dob) fail('date', 'write-failed', 'date input did not take "' + data.dob + '"');
+        return finish();
       }
       // Month
       var mEl = findMonth();
       if (mEl) {
-        if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) out.filled = false; } }
-        // v0.15 (Task 12): a text month field holding a WRONG number
-        // is corrected, not skipped (the old code only filled empty
-        // fields). A non-numeric value (the month NAME, e.g. "May")
-        // is left alone — the control already shows the right month
-        // in its own format.
+        if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) fail('month', 'write-failed', 'month select did not take ' + monthNum); } }
         else {
           var mv = (mEl.value || '').trim();
           var mNum = parseInt(mv, 10);
-          if (!mv || (!isNaN(mNum) && mNum !== monthNum)) { if (!fillField(mEl, String(monthNum))) out.filled = false; }
+          var mNameNum = isNaN(mNum) ? monthNameToNum(mv) : 0;
+          // v0.17 (Task 1): a month NAME is a value — correct it when
+          // it names the WRONG month (the old code left ANY name
+          // alone, right or wrong: "July" stayed even for a May DOB).
+          // A name for the RIGHT month stays untouched.
+          if (!mv || (!isNaN(mNum) && mNum !== monthNum) || (mNameNum !== 0 && mNameNum !== monthNum)) {
+            fillField(mEl, String(monthNum));
+            var mv2 = (mEl.value || '').trim();
+            var mNum2 = parseInt(mv2, 10);
+            var mName2 = isNaN(mNum2) ? monthNameToNum(mv2) : 0;
+            if ((!mv2 || (!isNaN(mNum2) && mNum2 !== monthNum) || (mName2 !== 0 && mName2 !== monthNum))) fail('month', 'write-failed', 'month still shows "' + mv2 + '" after writing ' + monthNum);
+          }
         }
       } else {
         var rm = fillCustomDropdown('month', monthNames[monthNum - 1]);
-        if (rm === 'waiting') { out.filled = false; out.waiting = true; return out; }
-        if (rm === 'failed') out.filled = false;
+        if (rm === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (rm === 'failed') fail('month', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
       }
       // Day
       var dEl = findDay();
       if (dEl) {
-        if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) out.filled = false; } }
+        if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) fail('day', 'write-failed', 'day select did not take ' + day); } }
         else {
           var dv = (dEl.value || '').trim();
           var dNum = parseInt(dv, 10);
-          if (!dv || (!isNaN(dNum) && dNum !== day)) { if (!fillField(dEl, String(day))) out.filled = false; }
+          if (!dv || (!isNaN(dNum) && dNum !== day)) {
+            fillField(dEl, String(day));
+            if (parseInt((dEl.value || '').trim(), 10) !== day) fail('day', 'write-failed', 'day still shows "' + (dEl.value || '').trim() + '" after writing ' + day);
+          }
         }
       } else {
         var rd = fillCustomDropdown('day', String(day));
-        if (rd === 'waiting') { out.filled = false; out.waiting = true; return out; }
-        if (rd === 'failed') out.filled = false;
+        if (rd === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (rd === 'failed') fail('day', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
       }
       // Year
       var yEl = findYear();
       if (yEl) {
-        if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) out.filled = false; } }
+        if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
         else {
           var yv = (yEl.value || '').trim();
           var yNum = parseInt(yv, 10);
-          if (!yv || (!isNaN(yNum) && yNum !== parseInt(year, 10))) { if (!fillField(yEl, String(year))) out.filled = false; }
+          if (!yv || (!isNaN(yNum) && yNum !== parseInt(year, 10))) {
+            fillField(yEl, String(year));
+            if (parseInt((yEl.value || '').trim(), 10) !== parseInt(year, 10)) fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
+          }
         }
       } else {
         var ry = fillCustomDropdown('year', String(year));
-        if (ry === 'waiting') { out.filled = false; out.waiting = true; return out; }
-        if (ry === 'failed') out.filled = false;
+        if (ry === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (ry === 'failed') fail('year', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
       }
-      return out;
-    } catch (e) { return { filled: false, waiting: false }; }
+      return finish();
+    } catch (e) { fail('dob', 'write-failed', ''); return finish(); }
   }
 
   function fillCountryField(data) {
@@ -1059,17 +1186,33 @@
         if (findMonth() || findDay() || findYear() || findDateInput()
           || findCustomControl('month') || findCustomControl('day') || findCustomControl('year')) {
           var dob = fillDobFields(data);
-          if (dob.waiting) { res.waiting = true; return res; }
-          if (!dob.filled) return res;
+          // v0.17 (Task 1): a waiting tick can still carry a failure
+          // recorded on THIS call (one field failed, another is still
+          // driving) — surface it, or a missing option starves the
+          // other fields forever while the driver sees only "waiting".
+          if (dob.waiting) { res.waiting = true; res.dobFailure = dob.reason; return res; }
+          // v0.17 (Task 1): a DOB failure names the field + why —
+          // the driver logs it and shows it instead of waiting
+          // silently on an unfilled DOB.
+          if (!dob.filled) { res.dobFailure = dob.reason; res.dobFailures = dob.failures; return res; }
           res.fields.push('date of birth');
         }
         res.filled = true;
         return res;
       }
       if (step === 'dob') {
+        // v0.17 (Task 1): country + DOB share one page ("Add some
+        // details") — fill the country too when it is here, so the
+        // flow never clicks Next with an empty country. A country
+        // failure does NOT block the DOB fill below — the next tick
+        // re-detects 'country' and drives it then.
+        if (findCountry() || findCustomControl('country')) {
+          var crc = fillCountryField(data);
+          if (crc === 'waiting') { res.waiting = true; return res; }
+        }
         var d = fillDobFields(data);
-        if (d.waiting) { res.waiting = true; return res; }
-        if (!d.filled) return res;
+        if (d.waiting) { res.waiting = true; res.dobFailure = d.reason; return res; }
+        if (!d.filled) { res.dobFailure = d.reason; res.dobFailures = d.failures; return res; }
         res.filled = true;
         res.fields = ['date of birth'];
         return res;
@@ -1166,8 +1309,12 @@
         // covers engine picks AND values the user picked by hand —
         // and falls back to the engine's pick state for this DOB when
         // the control cannot be found.
+        // v0.17 (Task 1): a value is not enough — it must be the
+        // WANTED value. A month text field showing "July" for a May
+        // DOB, or a day field showing 20 for day 14, fails the gate
+        // instead of letting Next click on a wrong DOB.
         var dt2 = findDateInput();
-        if (dt2) return !!dt2.value;
+        if (dt2) return !!dt2.value && (!data || !data.dob || dt2.value === data.dob);
         if (!data || !data.dob) return false;
         var dp = String(data.dob).split('-');
         if (dp.length !== 3) return false;
@@ -1180,7 +1327,16 @@
         ];
         for (var k = 0; k < kinds.length; k++) {
           var kk = kinds[k];
-          if (kk.el) { if (!kk.el.value) return false; continue; }
+          if (kk.el) {
+            var ev = (kk.el.value || '').trim();
+            if (!ev) return false;
+            if (kk.kind === 'month') {
+              var evNum = parseInt(ev, 10);
+              if (!isNaN(evNum)) { if (evNum !== mNum2) return false; }
+              else { var evName = monthNameToNum(ev); if (evName !== 0 && evName !== mNum2) return false; }
+            } else if (parseInt(ev, 10) !== parseInt(kk.want, 10)) return false;
+            continue;
+          }
           var ctl = findCustomControl(kk.kind);
           if (ctl) { if (!controlShowsValue(ctl, kk.kind, kk.want)) return false; continue; }
           if (pickedDob !== data.dob || pickedKinds[kk.kind] !== kk.want) return false;
@@ -1480,6 +1636,18 @@
     resetDropdownState: resetDropdownState,
     emailValueForStep: emailValueForStep,
     usernameValueForRetry: usernameValueForRetry,
+    // v0.17 (Task 1): DOB diagnostics + custom-dropdown driving,
+    // exported so the content script can report WHY a DOB did not
+    // fill and the Node tests can drive the pieces directly.
+    monthNameToNum: monthNameToNum,
+    fillDobFields: fillDobFields,
+    findCustomControl: findCustomControl,
+    fillCustomDropdown: fillCustomDropdown,
+    controlShowsValue: controlShowsValue,
+    findOpenListbox: findOpenListbox,
+    listOpenOptionTexts: listOpenOptionTexts,
+    lastDobFailure: function () { try { return lastDobFailure; } catch (e) { return null; } },
+    dobFailureText: dobFailureText,
     // v0.16 (Task 5): two-step-verification wizard driver.
     detectTwoFactorStep: detectTwoFactorStep,
     twoFactorStep: twoFactorStep,

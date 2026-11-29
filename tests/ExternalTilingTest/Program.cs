@@ -10,6 +10,10 @@
 //      first free candidate wins, nothing left = IntPtr.Zero, and a
 //      3-window batch with overlapping candidate lists still gets 3
 //      DISTINCT windows (one window per tile, never twice).
+//   4. (v0.17, Task 2) Re-tile policy: every 2 s, up to 60 s (30
+//      attempts), only unplaced windows, stop early when placed —
+//      simulated (slow window appears on pass 4, dead window spends
+//      the budget); failure stages + DescribeMiss log lines.
 // The Win32 half (EnumWindows wait+retry, SW_RESTORE, SetWindowPos,
 // Toolhelp32 descendants) cannot run on Linux and is covered by
 // scripts/check-external-tiling.ps1 instead. Exit 0 only if every
@@ -94,6 +98,57 @@ internal static class Program
         batchClaimed.Add(p3);
         Check(p1 == w1 && p2 == w2 && p3 == w3, "Batch of 3 with overlapping candidates -> 3 distinct windows");
         Check(batchClaimed.Count == 3, "Batch claimed set holds 3 distinct handles");
+
+        // --- 4. Re-tile policy (v0.17, Task 2): one pass + one 4 s
+        // retry was not enough for a slow/cold window — the batch
+        // re-tiles every 2 s for up to 60 s, only the windows still
+        // unplaced, stopping early when all are placed. Simulate
+        // the loop's stop conditions (the Win32 passes themselves
+        // run on the PC; the policy deciding them is pure).
+        Check(TilingMath.RetileIntervalSeconds == 2, "Re-tile every 2 s");
+        Check(TilingMath.RetileWindowSeconds == 60, "Re-tile budget 60 s");
+        Check(TilingMath.MaxRetileAttempts == 30, "Max attempts 30 (= 60 s / 2 s)");
+        Check(TilingMath.MaxRetileAttempts == TilingMath.RetileWindowSeconds / TilingMath.RetileIntervalSeconds, "Attempt budget matches window / interval");
+
+        // Slow window: appears on pass 4 — the loop keeps going
+        // until then and stops at 4, placed, not at 30.
+        var slowAttempts = 0;
+        var slowPlaced = 0;
+        while (TilingMath.ShouldKeepRetiling(slowPlaced, 2, slowAttempts))
+        {
+            slowAttempts++;
+            if (slowAttempts >= 4) slowPlaced = 2; // window finally appeared
+        }
+        Check(slowAttempts == 4 && slowPlaced == 2, "Slow window (appears on pass 4) -> loop stops at pass 4, all placed");
+
+        // Never appears: the loop spends the whole budget, then
+        // stops — bounded, never forever — with the window missed.
+        var deadAttempts = 0;
+        var deadPlaced = 0;
+        while (TilingMath.ShouldKeepRetiling(deadPlaced, 2, deadAttempts)) deadAttempts++;
+        Check(deadAttempts == 30 && deadPlaced == 0, "Window never appears -> loop stops after 30 attempts, still missed");
+
+        // Already placed on the first pass: no re-tile at all.
+        Check(!TilingMath.ShouldKeepRetiling(2, 2, 1), "All placed after pass 1 -> no re-tile");
+        Check(!TilingMath.ShouldKeepRetiling(1, 2, 30), "Budget spent -> no re-tile even with a window missing");
+        Check(TilingMath.ShouldKeepRetiling(1, 2, 29), "One attempt left -> one more re-tile");
+
+        // Failure stages: distinct tags, plain-English cause each.
+        Check(TilingMath.StageNoNewWindowSameExe == "no-new-window-same-exe", "Stage tag no-new-window-same-exe");
+        Check(TilingMath.StageNoChildWindow == "no-child-window", "Stage tag no-child-window");
+        Check(TilingMath.StageNoWindowForPid == "no-window-for-pid", "Stage tag no-window-for-pid");
+        Check(TilingMath.StageProcessExited == "process-exited", "Stage tag process-exited");
+        Check(TilingMath.StageRestoreFailed == "restore-failed", "Stage tag restore-failed");
+        Check(TilingMath.StagePlaceFailed == "place-failed", "Stage tag place-failed");
+        Check(TilingMath.StageText(TilingMath.StageNoNewWindowSameExe).Contains("running browser"), "Stage text explains the absorbed launch");
+        Check(TilingMath.StageText(TilingMath.StageRestoreFailed).Contains("maximized"), "Stage text explains the stuck maximized window");
+        Check(TilingMath.StageText("bogus-stage") == "window not found", "Unknown stage -> generic 'window not found'");
+        Check(TilingMath.DescribeMiss("Chrome alice@outlook.com", 1234, TilingMath.StageNoNewWindowSameExe)
+            == "Chrome alice@outlook.com (pid 1234): no NEW window of the same browser appeared (a running browser may have absorbed the launch) [no-new-window-same-exe]",
+            "DescribeMiss formats browser + account + pid + cause + stage");
+        Check(TilingMath.DescribeMiss("Built-in bob@outlook.com", 0, TilingMath.StageRestoreFailed)
+            == "Built-in bob@outlook.com: the window stayed maximized/minimized and would not restore [restore-failed]",
+            "DescribeMiss omits the pid when there is none (built-in)");
 
         Console.WriteLine(_failures == 0 ? "ExternalTilingTest: ALL PASS" : $"ExternalTilingTest: {_failures} FAILURE(S)");
         return _failures == 0 ? 0 : 1;

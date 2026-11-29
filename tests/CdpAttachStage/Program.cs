@@ -1,0 +1,255 @@
+// CDP attach-stage test (v0.17, Task 3) — drives the REAL
+// Services/CdpBrowserService.cs (linked, not a copy) against stub
+// /json/list endpoints on Linux: no browser, no WPF. Exit 0 = all
+// pass, 1 = any failure.
+//
+// A. TryPickPageTarget (pure /json classifier): empty body,
+//    unparsable body, non-array shape, object-with-targets shape,
+//    empty array, targets but no page, page without a
+//    webSocketDebuggerUrl, page without a "type" but with a ws url
+//    (Firefox tolerance), normal page target.
+// B. DiscoverWebSocketUrlAsync (private, via reflection) against a
+//    minimal TcpListener stub server, kind "Chrome" (30 s deadline):
+//      1. no listener at all -> stage PortListening
+//      2. stub serves [] -> stage JsonTargets, detail "0 targets"
+//      3. stub serves {"status":"ok"} -> stage JsonTargets, bad shape
+//      4. stub accepts TCP but never answers HTTP -> stage
+//         FirstRunStall (fresh-profile first-run stall)
+//      5. stub serves a page target -> returns the ws url (fast)
+//    The four failure cases run in parallel (Task.WhenAll) so the
+//    whole run takes ~30 s, not 2 minutes. NOTE: this Linux sandbox
+//    blocks loopback TCP from .NET processes ("Other TCP connections
+//    is turned off"), so sections B/C SKIP here with that reason
+//    instead of failing — the live stub-endpoint run happens on
+//    Windows CI / the user's PC. The stage MAPPING itself is proven
+//    here without a socket (section A12, ClassifyAttachStage).
+// C. ConnectAndNavigateAsync (private, via reflection) against a
+//    dead ws endpoint -> InvalidOperationException naming
+//    "Stage: WebSocket".
+// D. DescribeFailure: finds a "Stage: ..." line in a wrapped
+//    message, "" when there is none.
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using OutlookAccountManager.Services;
+
+var failures = 0;
+void Check(bool ok, string name)
+{
+    Console.WriteLine((ok ? "PASS " : "FAIL ") + name);
+    if (!ok) failures++;
+}
+
+// --- A. /json classifier ------------------------------------------------
+bool Pick(string body, out string? ws, out string detail) =>
+    CdpBrowserService.TryPickPageTarget(body, out ws, out detail);
+
+Check(!Pick("", out _, out var d1) && d1.Contains("empty body"), "A1 empty body -> no target, 'empty body'");
+Check(!Pick("not json", out _, out var d2) && d2.Contains("unparsable"), "A2 unparsable body -> no target, 'unparsable'");
+Check(!Pick("42", out _, out var d3) && d3.Contains("unexpected shape"), "A3 scalar body -> no target, 'unexpected shape'");
+Check(!Pick("{\"status\":\"ok\"}", out _, out var d4) && d4.Contains("unexpected shape"), "A4 object without targets -> no target, 'unexpected shape'");
+Check(!Pick("{\"targets\":[]}", out _, out var d5) && d5.Contains("0 targets"), "A5 object-with-targets, empty -> '0 targets'");
+Check(!Pick("[]", out _, out var d6) && d6.Contains("0 targets"), "A6 empty array -> '0 targets'");
+Check(!Pick("[{\"type\":\"background\",\"webSocketDebuggerUrl\":\"ws://x/\"}]", out _, out var d7) && d7.Contains("0 page targets"), "A7 non-page targets only -> '0 page targets'");
+Check(!Pick("[{\"type\":\"page\",\"url\":\"https://example.com\"}]", out _, out var d8) && d8.Contains("none with a webSocketDebuggerUrl"), "A8 page target without ws url -> 'none with a webSocketDebuggerUrl'");
+Check(Pick("[{\"url\":\"https://example.com\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/page/1\"}]", out var ws9, out _) && ws9 == "ws://127.0.0.1:9/page/1", "A9 page target without 'type' but with ws url is picked (Firefox tolerance)");
+Check(Pick("[{\"type\":\"page\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/page/1\"}]", out var ws10, out _) && ws10 == "ws://127.0.0.1:9/page/1", "A10 normal page target picked");
+Check(Pick("{\"targets\":[{\"type\":\"page\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/page/2\"}]}", out var ws11, out _) && ws11 == "ws://127.0.0.1:9/page/2", "A11 object-with-targets shape picked");
+Check(!Pick("[{\"type\":5,\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/page/1\"}]", out _, out var d12) && d12.Contains("0 page targets"), "A12 non-string 'type' does not throw, not a page target");
+Check(!Pick("[{\"type\":\"page\",\"webSocketDebuggerUrl\":123}]", out _, out var d13) && d13.Contains("none with a webSocketDebuggerUrl"), "A13 non-string ws url is not usable");
+
+// --- A12. Stage mapping (pure, no socket) -------------------------------
+Check(CdpBrowserService.ClassifyAttachStage(true, false, false, false) == CdpBrowserService.AttachStage.ProcessExited, "A14 exited process -> ProcessExited");
+Check(CdpBrowserService.ClassifyAttachStage(false, false, false, false) == CdpBrowserService.AttachStage.PortListening, "A15 port never listened -> PortListening");
+Check(CdpBrowserService.ClassifyAttachStage(false, true, false, false) == CdpBrowserService.AttachStage.JsonEndpoint, "A16 port open, /json silent, no stall -> JsonEndpoint");
+Check(CdpBrowserService.ClassifyAttachStage(false, true, false, true) == CdpBrowserService.AttachStage.FirstRunStall, "A17 port open, /json silent, stalled -> FirstRunStall");
+Check(CdpBrowserService.ClassifyAttachStage(false, true, true, false) == CdpBrowserService.AttachStage.JsonTargets, "A18 /json answered, no usable target -> JsonTargets");
+Check(CdpBrowserService.ClassifyAttachStage(false, true, true, true) == CdpBrowserService.AttachStage.JsonTargets, "A19 /json answered, no usable target (stall flag irrelevant) -> JsonTargets");
+
+// --- B/C. Live stub-endpoint discovery (reflection) ----------------------
+// Skip flag: this Linux sandbox blocks loopback TCP from .NET
+// processes — a live section that hits that block reports SKIP,
+// not FAIL (see the header note). The skip is loud, never silent.
+var skippedLive = false;
+bool IsSandboxBlocked(string s) => s.Contains("Other TCP connections is turned off");
+
+static int FreePort()
+{
+    var l = new TcpListener(IPAddress.Loopback, 0);
+    l.Start();
+    var p = ((IPEndPoint)l.LocalEndpoint).Port;
+    l.Stop();
+    return p;
+}
+
+static void SetPrivate(object o, string name, object? value) =>
+    typeof(CdpBrowserService).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(o, value);
+
+static Task<string> DiscoverAsync(CdpBrowserService svc, string kind)
+{
+    var m = typeof(CdpBrowserService).GetMethod("DiscoverWebSocketUrlAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    return (Task<string>)m.Invoke(svc, new object[] { kind })!;
+}
+
+static CdpBrowserService ServiceOnPort(int port)
+{
+    var svc = new CdpBrowserService();
+    typeof(CdpBrowserService).GetProperty("Port")!.GetSetMethod(nonPublic: true)!.Invoke(svc, new object[] { port });
+    // NOTE: UseProxy = false — this sandbox sets an egress proxy in
+    // the environment and .NET's HttpClient would route even
+    // 127.0.0.1 through it; the stub server is on loopback and must
+    // be reached directly. The shipped service keeps the plain
+    // `new HttpClient` (on the user's PC the default proxy bypasses
+    // local addresses).
+    SetPrivate(svc, "_http", new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) });
+    return svc;
+}
+
+static string StageOf(Exception ex)
+{
+    var inner = ex is TargetInvocationException tie ? tie.InnerException ?? ex : ex;
+    return CdpBrowserService.DescribeFailure(inner);
+}
+
+// B5 first (fast): a good stub returns the ws url at once.
+const string goodWs = "ws://127.0.0.1:9/devtools/page/ABC";
+using (var good = new StubJsonServer("[{\"type\":\"page\",\"url\":\"https://signup.live.com/signup\",\"webSocketDebuggerUrl\":\"" + goodWs + "\"}]"))
+{
+    var svc = ServiceOnPort(good.Port);
+    try
+    {
+        var ws = await DiscoverAsync(svc, "Chrome");
+        Check(ws == goodWs, "B5 stub page target -> ws url returned");
+    }
+    catch (Exception ex)
+    {
+        var stage = StageOf(ex);
+        if (IsSandboxBlocked(stage)) { skippedLive = true; Console.WriteLine("SKIP B5 stub page target (sandbox blocks loopback TCP from dotnet processes)"); }
+        else Check(false, "B5 stub page target -> ws url returned (got: " + stage + ")");
+    }
+}
+
+// B1-B4 in parallel: each waits out the 30 s Chrome deadline, so the
+// batch takes ~30 s total, not 2 minutes.
+var noListenerPort = FreePort();
+using var emptyServer = new StubJsonServer("[]");
+using var badShapeServer = new StubJsonServer("{\"status\":\"ok\"}");
+using var stallServer = new StubJsonServer(null);
+
+async Task<string> RunDiscoveryAsync(CdpBrowserService svc)
+{
+    try { await DiscoverAsync(svc, "Chrome"); return "<no failure — unexpected success>"; }
+    catch (Exception ex) { return StageOf(ex); }
+}
+
+var batch = await Task.WhenAll(
+    RunDiscoveryAsync(ServiceOnPort(noListenerPort)),
+    RunDiscoveryAsync(ServiceOnPort(emptyServer.Port)),
+    RunDiscoveryAsync(ServiceOnPort(badShapeServer.Port)),
+    RunDiscoveryAsync(ServiceOnPort(stallServer.Port)));
+void CheckBatch(int i, string wantStage, string wantDetail, string name)
+{
+    if (IsSandboxBlocked(batch[i])) { skippedLive = true; Console.WriteLine("SKIP " + name + " (sandbox blocks loopback TCP from dotnet processes)"); return; }
+    Check(batch[i].StartsWith("Stage: " + wantStage, StringComparison.Ordinal) && batch[i].Contains(wantDetail),
+        name + " (got: " + batch[i] + ")");
+}
+CheckBatch(0, "PortListening", "never started listening", "B1 no listener -> Stage: PortListening");
+CheckBatch(1, "JsonTargets", "0 targets", "B2 empty /json -> Stage: JsonTargets, '0 targets'");
+CheckBatch(2, "JsonTargets", "unexpected shape", "B3 bad /json shape -> Stage: JsonTargets, 'unexpected shape'");
+CheckBatch(3, "FirstRunStall", "never answered", "B4 port open, /json silent -> Stage: FirstRunStall");
+
+// --- C. WebSocket stage ---------------------------------------------------
+{
+    var svc = new CdpBrowserService();
+    var m = typeof(CdpBrowserService).GetMethod("ConnectAndNavigateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    string wsStage = "";
+    try
+    {
+        await (Task)m.Invoke(svc, new object[] { "ws://127.0.0.1:1/", "https://signup.live.com/signup" })!;
+        wsStage = "<no failure — unexpected success>";
+    }
+    catch (Exception ex)
+    {
+        var inner = ex is TargetInvocationException tie ? tie.InnerException ?? ex : ex;
+        wsStage = inner.Message;
+    }
+    if (IsSandboxBlocked(wsStage)) { skippedLive = true; Console.WriteLine("SKIP C dead ws endpoint (sandbox blocks loopback TCP from dotnet processes)"); }
+    else Check(wsStage.Contains("Stage: WebSocket"), "C dead ws endpoint -> Stage: WebSocket (got: " + wsStage + ")");
+}
+
+// --- D. DescribeFailure ----------------------------------------------------
+Check(CdpBrowserService.DescribeFailure(new InvalidOperationException("Could not attach (CDP): Stage: WebSocket — boom")) == "Stage: WebSocket — boom",
+    "D1 DescribeFailure finds a Stage line in a wrapped message");
+Check(CdpBrowserService.DescribeFailure(new InvalidOperationException("plain failure")) == "",
+    "D2 DescribeFailure returns empty when there is no stage");
+
+Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
+if (skippedLive) Console.WriteLine("SKIPPED live stub-endpoint stages (B/C): this sandbox blocks loopback TCP from .NET processes (other_tcp denied) — the live run must happen on Windows CI / the user's PC.");
+return failures == 0 ? 0 : 1;
+
+// Minimal stub /json/list server: answers every GET with the fixed
+// body, or (body == null) accepts the TCP connection and never
+// answers — the fresh-profile first-run stall shape. (Declared after
+// all top-level statements: C# requires types to follow them.)
+sealed class StubJsonServer : IDisposable
+{
+    private readonly TcpListener _listener;
+    private readonly string? _body;
+    private readonly CancellationTokenSource _cts = new();
+    public int Port { get; }
+    public StubJsonServer(string? body)
+    {
+        _body = body;
+        _listener = new TcpListener(IPAddress.Loopback, 0);
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _ = AcceptLoopAsync();
+    }
+    private async Task AcceptLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+            catch { return; }
+            _ = HandleAsync(client);
+        }
+    }
+    private async Task HandleAsync(TcpClient client)
+    {
+        using var _ = client;
+        try
+        {
+            var stream = client.GetStream();
+            // Read the request headers (until the blank line).
+            var buf = new byte[4096];
+            var got = new StringBuilder();
+            while (!got.ToString().Contains("\r\n\r\n"))
+            {
+                var n = await stream.ReadAsync(buf, _cts.Token);
+                if (n == 0) return;
+                got.Append(Encoding.ASCII.GetString(buf, 0, n));
+                if (got.Length > 8192) return;
+            }
+            if (_body == null)
+            {
+                // Stall: hold the connection open, never answer.
+                await Task.Delay(Timeout.Infinite, _cts.Token);
+                return;
+            }
+            var payload = Encoding.UTF8.GetBytes(_body);
+            var head = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + payload.Length + "\r\nConnection: close\r\n\r\n");
+            await stream.WriteAsync(head, _cts.Token);
+            await stream.WriteAsync(payload, _cts.Token);
+        }
+        catch { /* client went away / server stopping */ }
+    }
+    public void Dispose() { _cts.Cancel(); _listener.Stop(); }
+}

@@ -124,7 +124,7 @@
             <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource PillGreenFgBrush}"/>
           </StackPanel>
         </Border>
-        <Button x:Name="FillPauseBtn" Grid.Column="6" Content="{DynamicResource Bw_Pause}" Width="86" Height="36" Style="{StaticResource SecondaryButton}" Click="FillPauseBtn_Click"/>
+        <Button x:Name="FillPauseBtn" Grid.Column="6" Content="{DynamicResource Bw_Pause}" MinWidth="86" Height="36" Style="{StaticResource SecondaryButton}" Click="FillPauseBtn_Click"/>
       </Grid>
     </Border>
 
@@ -141,7 +141,7 @@
         </Grid.ColumnDefinitions>
         <Path Data="{StaticResource GeoShield}" Fill="#B45309" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
         <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.8" Foreground="#6B4E00" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
-        <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" Width="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
+        <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" MinWidth="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
       </Grid>
     </Border>
 

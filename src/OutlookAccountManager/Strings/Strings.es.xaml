@@ -168,6 +168,7 @@
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">El nombre de usuario estaba ocupado; se aceptó una nueva variante: {0}</system:String>
   <system:String x:Key="Cdp_FirefoxFallback">No se pudo conectar a Firefox por CDP, así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">No se pudo conectar a Firefox por CDP ({0}), así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>

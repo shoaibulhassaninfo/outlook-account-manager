@@ -48,6 +48,20 @@ public static class NativeHostBridge
 
     public static string PendingFillPath => Path.Combine(PendingDir, "pending-fill.json");
 
+    // v0.17 (Task 1): per-entry FIFO fill queue. WritePendingFill no
+    // longer overwrites ONE shared file — it enqueues one file per
+    // entry under pending-fills\queue\, and the native host hands each
+    // browser the OLDEST unclaimed file (atomic File.Move claim), so
+    // a slow browser still gets its OWN entry's fill. PendingFillPath
+    // (above) stays as the LEGACY single file: the host only reads it
+    // when the queue is empty, so an older app build keeps working.
+    public static string PendingFillQueueDir => Path.Combine(PendingDir, "pending-fills", "queue");
+
+    public static string PendingFillClaimedDir => Path.Combine(PendingDir, "pending-fills", "claimed");
+
+    // Unclaimed fills older than this are abandoned-batch leftovers.
+    private static readonly TimeSpan PendingFillTtl = TimeSpan.FromMinutes(30);
+
     public static string AcceptedPath => Path.Combine(PendingDir, "accepted-username.json");
 
     // v0.08: the extension reports a Microsoft creation block here (same
@@ -68,6 +82,12 @@ public static class NativeHostBridge
     // it on "fillChallenge"; the app polls it on the 2-second resource
     // timer and shows Paused for that kind (StateForKind mapping).
     public static string ChallengePath => Path.Combine(PendingDir, "challenge.json");
+
+    // v0.17 (Task 1): the extension reports a DOB that would not fill
+    // here (same pattern as blocked/completed/challenge), with the
+    // engine's reason. The native host writes it on "dobFailed"; the
+    // app polls it on the 2-second resource timer and logs WHY.
+    public static string DobFailedPath => Path.Combine(PendingDir, "dob-failed.json");
 
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
@@ -92,11 +112,20 @@ public static class NativeHostBridge
     // dob is written as "yyyy-MM-dd" (or "" when unknown); nothing else
     // is included. Passwords come from the form / Credential Manager and
     // are only ever written here as part of the pending fill session.
+    // v0.17 (Task 1): ENQUEUE, not overwrite — one file per entry in
+    // pending-fills\queue\ (claimId + createdAtUtc inside, so the host
+    // can claim the oldest unclaimed fill and reclaim it by claimId
+    // after a service-worker restart). The old single-file overwrite
+    // is exactly what lost slow browsers their fill (or handed them
+    // the next entry's). Expired unclaimed files (>30 min) are pruned
+    // best-effort on enqueue.
     public static void WritePendingFill(BrowserFillData fill, string originalEmail, string lang = "en")
     {
         try
         {
-            Directory.CreateDirectory(PendingDir);
+            Directory.CreateDirectory(PendingFillQueueDir);
+            string claimId = Guid.NewGuid().ToString("N");
+            string createdAtUtc = DateTime.UtcNow.ToString("o");
             var payload = new Dictionary<string, string>
             {
                 ["email"] = fill.Email ?? "",
@@ -111,15 +140,53 @@ public static class NativeHostBridge
                 // "true"/"false" — content.js normalizes both forms.
                 ["skipRecovery"] = fill.SkipRecoveryEmail ? "true" : "false",
                 ["originalEmail"] = originalEmail ?? "",
-                ["lang"] = string.IsNullOrEmpty(lang) ? "en" : lang
+                ["lang"] = string.IsNullOrEmpty(lang) ? "en" : lang,
+                ["claimId"] = claimId,
+                ["createdAtUtc"] = createdAtUtc
             };
             string json = JsonSerializer.Serialize(payload);
-            File.WriteAllText(PendingFillPath, json);
+            string fileName = "fill-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")
+                + "-" + claimId.Substring(0, 8) + ".json";
+            File.WriteAllText(Path.Combine(PendingFillQueueDir, fileName), json);
+            PruneExpiredPendingFills();
         }
         catch (Exception ex)
         {
             throw new IOException("Pending fill data likhte waqt error: " + ex.Message, ex);
         }
+    }
+
+    // Best-effort prune of expired unclaimed queue files (>30 min) —
+    // an abandoned batch must never be claimed by a later signup.
+    // Never throws (a prune failure must not break the enqueue).
+    private static void PruneExpiredPendingFills()
+    {
+        try
+        {
+            if (!Directory.Exists(PendingFillQueueDir)) return;
+            var now = DateTime.UtcNow;
+            foreach (string path in Directory.GetFiles(PendingFillQueueDir, "fill-*.json"))
+            {
+                try
+                {
+                    string json = File.ReadAllText(path);
+                    DateTime createdAt = File.GetCreationTimeUtc(path);
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(json);
+                        if (doc.RootElement.TryGetProperty("createdAtUtc", out var v)
+                            && v.ValueKind == JsonValueKind.String
+                            && DateTime.TryParse(v.GetString(), null,
+                                System.Globalization.DateTimeStyles.RoundtripKind, out var at))
+                            createdAt = DateTime.SpecifyKind(at, DateTimeKind.Utc);
+                    }
+                    catch { /* malformed: fall back to the file time */ }
+                    if (now - createdAt > PendingFillTtl) File.Delete(path);
+                }
+                catch { /* one bad file never blocks the rest */ }
+            }
+        }
+        catch { /* prune is best effort */ }
     }
 
     // If the extension reported an accepted username variant, returns it
@@ -201,6 +268,30 @@ public static class NativeHostBridge
             string kind = GetString(doc.RootElement, "kind");
             if (string.IsNullOrWhiteSpace(originalEmail)) return null;
             return (originalEmail, kind);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // v0.17 (Task 1): if the extension reported a DOB that would not
+    // fill, returns it (and deletes the file so it is only consumed
+    // once). Else null. The reason is the engine's dobFailure text
+    // ("month: option-not-found ...") — the caller logs it so the
+    // user sees WHY instead of a silently unfilled DOB.
+    public static (string OriginalEmail, string Reason)? TryTakeDobFailed()
+    {
+        try
+        {
+            if (!File.Exists(DobFailedPath)) return null;
+            string json = File.ReadAllText(DobFailedPath);
+            try { File.Delete(DobFailedPath); } catch { /* best effort */ }
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            string reason = GetString(doc.RootElement, "reason");
+            if (string.IsNullOrWhiteSpace(originalEmail)) return null;
+            return (originalEmail, reason);
         }
         catch
         {

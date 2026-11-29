@@ -2,6 +2,14 @@
 // Bridges the desktop app (native messaging host) and the content script.
 // If the native host is not registered, the extension still loads —
 // errors are only logged to the console, never thrown.
+//
+// v0.17 (Task 1): per-entry FIFO fill queue. The host no longer hands
+// out ONE shared pending-fill file: each getFill claims the oldest
+// UNCLAIMED queued fill (claimId), so a slow browser still gets its
+// OWN entry's data instead of the next entry's (or none). The claim
+// survives a service-worker restart (stored with the fill, reclaimed
+// by claimId on reconnect) and is only released by fillDone. A second
+// claim while one is held is ignored — one worker, one live fill.
 (function () {
   'use strict';
 
@@ -21,6 +29,11 @@
   var hostError = '';
   var lastPongAt = 0;
   var lastFill = null; // {step, error, url, at}
+  // v0.17 (Task 1): the claimId of the fill this worker currently
+  // holds ('' = none). A worker restart reclaims the same fill by
+  // claimId instead of claiming the NEXT queued entry.
+  var currentClaimId = '';
+  var claimInFlight = false;
 
   function setBadge() {
     try {
@@ -83,6 +96,18 @@
       }
       if (msg.type === 'fill' && msg.data) {
         log('fill data received from host');
+        // v0.17 (Task 1): one worker holds ONE claim. A fill with a
+        // different claimId while one is held is a duplicate claim
+        // (two getFill calls racing) — ignore it, never overwrite
+        // the live session's data with another entry's fill.
+        if (msg.data.claimId) {
+          if (currentClaimId && currentClaimId !== msg.data.claimId) {
+            log('ignoring second fill claim', msg.data.claimId, '(holding', currentClaimId + ')');
+            return;
+          }
+          currentClaimId = msg.data.claimId;
+        }
+        claimInFlight = false;
         // Language follows the app: the pending-fill JSON carries lang
         // ("en"/"ur"/"bn"/"es"); default "en" if absent. It travels with
         // the fill data to the content script, which translates its few
@@ -119,13 +144,31 @@
           setHostState(false, 'Host disconnected');
         }
         port = null;
+        claimInFlight = false;
         scheduleReconnect();
       });
       // Handshake: the host answers {type:'pong'} — if no pong ever
       // arrives, the popup shows "Connected, no answer" instead of a
       // false green. The getFill below also proves the host is alive.
       try { port.postMessage({ type: 'ping' }); } catch (e) {}
-      try { port.postMessage({ type: 'getFill' }); } catch (e) {}
+      // v0.17 (Task 1): reclaim the fill this worker already holds
+      // (service-worker restart) instead of claiming the NEXT queued
+      // entry; a fresh worker claims the oldest unclaimed fill.
+      try {
+        chrome.storage.local.get('pendingFill', function (res) {
+          try {
+            if (!port) return;
+            var pending = res && res.pendingFill;
+            if (pending && pending.claimId) {
+              currentClaimId = pending.claimId;
+              port.postMessage({ type: 'getFill', claimId: pending.claimId });
+            } else {
+              claimInFlight = true;
+              port.postMessage({ type: 'getFill' });
+            }
+          } catch (e) {}
+        });
+      } catch (e) {}
     } catch (e) {
       // Host not registered / native messaging unavailable — extension
       // still works (loads, content script idle). Log only.
@@ -195,6 +238,39 @@
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }
+        if (msg.type === 'requestFill') {
+          // v0.17 (Task 1): a content script loaded with no stored
+          // fill (worker already connected) asks for the next queued
+          // fill. A stored fill is forwarded as-is; otherwise one
+          // getFill claims the oldest unclaimed entry — a second
+          // request while the claim is in flight waits for the
+          // broadcast instead of claiming another entry.
+          try {
+            chrome.storage.local.get('pendingFill', function (res) {
+              try {
+                var pending = res && res.pendingFill;
+                if (pending) { forwardFillToTabs(pending); return; }
+                if (port && !claimInFlight) {
+                  claimInFlight = true;
+                  port.postMessage({ type: 'getFill' });
+                }
+              } catch (e) {}
+            });
+          } catch (e) {}
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
+        if (msg.type === 'dobFailed') {
+          // v0.17 (Task 1): the DOB would not fill — report the
+          // reason to the app (dob-failed.json marker, like the
+          // challenge marker) and show it in the popup status.
+          lastFill = { step: 'dob', error: msg.reason || '', url: '', at: Date.now() };
+          if (port) {
+            try { port.postMessage({ type: 'dobFailed', originalEmail: msg.originalEmail || '', reason: msg.reason || '' }); } catch (e) {}
+          }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
         if (msg.type === 'usernameAccepted') {
           // Forward to the native host so the app can update the record.
           if (port) {
@@ -215,6 +291,10 @@
             try { port.postMessage({ type: 'fillChallenge', originalEmail: msg.originalEmail || '', kind: msg.kind || '' }); } catch (e) {}
           }
         } else if (msg.type === 'fillDone') {
+          // v0.17 (Task 1): the claim is released — the next signup
+          // in this browser claims the next queued entry.
+          currentClaimId = '';
+          claimInFlight = false;
           try {
             chrome.storage.local.get('pendingFill', function (res) {
               try {

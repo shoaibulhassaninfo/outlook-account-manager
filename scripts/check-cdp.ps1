@@ -36,9 +36,10 @@
 #     --load-extension (and has NO remote-debugging-port);
 #     WritePendingFill still writes skipRecovery; the completed-
 #     creation marker poll (PollCompletedCreation) still exists.
-#  8. i18n: the 5 keys exist in all 4 Strings files, and all 4
+#  8. i18n: the 6 keys exist in all 4 Strings files, and all 4
 #     files have identical key counts (3 from v0.14 + 2 from v0.15
-#     Task 8: Cdp_FirefoxFallback + Title_CdpFallback).
+#     Task 8: Cdp_FirefoxFallback + Title_CdpFallback + 1 from
+#     v0.17 Task 3: Cdp_FirefoxFallbackFmt, the staged dialog text).
 #  9. No new NuGet: the csproj still has exactly 4 PackageReferences.
 # 10. Neighbour tasks untouched: Task 3 auto-save (FillFinished ->
 #     AutoSaveSingleCreated + PollCompletedCreation) and Task 1 Low
@@ -186,7 +187,7 @@ if ($mw -notmatch 'NativeHostBridge\.WritePendingFill\(fill, a\.Email') { $error
 $counts = @{}
 foreach ($lang in 'en', 'ur', 'bn', 'es') {
   $sx = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
-  foreach ($key in 'Br_ExternalFillMethod', 'Br_ExternalFillMethodNote', 'Cr_OpenedCdp', 'Cdp_FirefoxFallback', 'Title_CdpFallback') {
+  foreach ($key in 'Br_ExternalFillMethod', 'Br_ExternalFillMethodNote', 'Cr_OpenedCdp', 'Cdp_FirefoxFallback', 'Cdp_FirefoxFallbackFmt', 'Title_CdpFallback') {
     if ($sx -notmatch "x:Key=`"$key`"") { $errors += "Strings.${lang}: $key key missing" }
   }
   $counts[$lang] = ([regex]::Matches($sx, 'x:Key="')).Count
@@ -214,4 +215,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 5 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched).'
+Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched).'

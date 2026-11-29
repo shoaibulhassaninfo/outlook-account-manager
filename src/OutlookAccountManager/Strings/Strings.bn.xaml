@@ -168,6 +168,7 @@
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">Username নেওয়া ছিল — নতুন ভিন্ন নাম গৃহীত হয়েছে: {0}</system:String>
   <system:String x:Key="Cdp_FirefoxFallback">Firefox-কে CDP দিয়ে সংযুক্ত করা যায়নি, তাই এই অ্যাকাউন্টটি পরিবর্তে Extension পদ্ধতিতে খোলা হয়েছে। অটো-ফিল এক্সটেনশনের মাধ্যমে চলবে — নিশ্চিত করুন Outlook Account Manager এক্সটেনশনটি Firefox-এ ইনস্টল করা আছে।</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox-কে CDP দিয়ে সংযুক্ত করা যায়নি ({0}), তাই এই অ্যাকাউন্টটি পরিবর্তে Extension পদ্ধতিতে খোলা হয়েছে। অটো-ফিল এক্সটেনশনের মাধ্যমে চলবে — নিশ্চিত করুন Outlook Account Manager এক্সটেনশনটি Firefox-এ ইনস্টল করা আছে।</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>

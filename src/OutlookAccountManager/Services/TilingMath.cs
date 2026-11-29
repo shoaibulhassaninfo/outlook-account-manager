@@ -64,4 +64,61 @@ public static class TilingMath
         }
         return IntPtr.Zero;
     }
+
+    // --- Bulk re-tile policy (v0.17, Task 2) -------------------------
+    // One TileMixed pass + one 4 s retry is NOT enough: a cold/slow
+    // browser can take longer than that to show a window, and a
+    // window that never appears leaves the batch full-screen. So the
+    // batch re-tiles every RetileIntervalSeconds until every window
+    // is placed or RetileWindowSeconds have passed — bounded, never
+    // forever (MaxRetileAttempts = window / interval). Pure, so the
+    // loop's stop conditions are unit-tested, not just hoped for.
+    public const int RetileIntervalSeconds = 2;
+    public const int RetileWindowSeconds = 60;
+    public const int MaxRetileAttempts = RetileWindowSeconds / RetileIntervalSeconds;
+
+    // Keep re-tiling while a window is still unplaced AND the
+    // attempt budget is not spent. attemptsMade counts passes
+    // already made (first pass = 1).
+    public static bool ShouldKeepRetiling(int placed, int total, int attemptsMade)
+        => placed < total && attemptsMade < MaxRetileAttempts;
+
+    // --- Window-find / place failure stages (v0.17, Task 2) ---------
+    // The finder / placer reports WHERE it died, so a missed window
+    // is logged with its cause instead of silently skipped:
+    // process-exited (launch record gone, no children, no fallback),
+    // no-window-for-pid (own process has no top-level window yet),
+    // no-child-window (launcher handed off, but no child window),
+    // no-new-window-same-exe (a running browser absorbed the launch
+    // — the new window never appeared under a new handle),
+    // restore-failed (window stayed maximized/minimized),
+    // place-failed (SetWindowPos ran but the rect did not move).
+    public const string StageProcessExited = "process-exited";
+    public const string StageNoWindowForPid = "no-window-for-pid";
+    public const string StageNoChildWindow = "no-child-window";
+    public const string StageNoNewWindowSameExe = "no-new-window-same-exe";
+    public const string StageRestoreFailed = "restore-failed";
+    public const string StagePlaceFailed = "place-failed";
+    // Catch-all for an attempt that died somewhere unexpected
+    // (the finder / placer never throw, so this is unreachable in
+    // practice — it only says "the attempt died", never why).
+    public const string StageUnknown = "unknown";
+
+    // Plain-English cause for a stage (log lines, never a secret).
+    public static string StageText(string stage) => stage switch
+    {
+        StageProcessExited => "the launch process exited and no browser window was found",
+        StageNoWindowForPid => "the launched process has no top-level window yet",
+        StageNoChildWindow => "no window in the launcher's child processes",
+        StageNoNewWindowSameExe => "no NEW window of the same browser appeared (a running browser may have absorbed the launch)",
+        StageRestoreFailed => "the window stayed maximized/minimized and would not restore",
+        StagePlaceFailed => "the window would not move to its tile rect",
+        _ => "window not found"
+    };
+
+    // One loggable line for a missed window: who it was (browser +
+    // account, e.g. "Chrome alice@outlook.com", or "Built-in ...")
+    // + pid when known + cause + stage tag.
+    public static string DescribeMiss(string who, int pid, string stage)
+        => (pid > 0 ? who + " (pid " + pid + ")" : who) + ": " + StageText(stage) + " [" + stage + "]";
 }

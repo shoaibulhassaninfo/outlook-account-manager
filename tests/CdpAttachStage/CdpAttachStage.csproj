@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>CdpAttachStage</AssemblyName>
+    <Description>CDP attach-stage test (v0.17 Task 3). Links the REAL Services/CdpBrowserService.cs — no copies — so a pass proves the shipped discovery + stage reporting, not a duplicate of it. Runs on Linux: drives the discovery against stub /json/list endpoints (TcpListener, no browser, no WPF) plus the pure /json classifier and the WebSocket-stage path.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\CdpBrowserService.cs" Link="CdpBrowserService.cs" />
+  </ItemGroup>
+</Project>

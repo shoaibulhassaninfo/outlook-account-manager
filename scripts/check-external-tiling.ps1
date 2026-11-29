@@ -1,4 +1,4 @@
-# External-browser tiling gate (v0.16 Task 7).
+# External-browser tiling gate (v0.16 Task 7, extended v0.17 Task 2).
 # Bulk creation in Edge / Chrome / Firefox opened FULL-SCREEN windows:
 # the old TileMixed path only read Process.MainWindowHandle once (+1
 # x 600 ms retry) and MoveWindow'd it, which fails for external
@@ -17,6 +17,29 @@
 # (their Process object is still the launch record). One layout
 # system only (TilingMath.LayoutForCount), built-in tiling untouched,
 # tiling best-effort (log + continue, never throw).
+#
+# v0.17 (Task 2) — the 0.16 fix was not enough: ONE pass + ONE 4 s
+# retry still left slow/cold windows (and windows absorbed by an
+# already-running browser) full-screen, with no reason logged. So:
+# (a) RE-TILE LOOP: TileCreationBatch re-tiles ONLY the windows
+# still unplaced, every 2 s for up to 60 s (TilingMath policy:
+# RetileIntervalSeconds = 2, RetileWindowSeconds = 60,
+# MaxRetileAttempts = 30), stopping early when all are placed;
+# the layout is computed for the FULL batch every pass, so a
+# retried window keeps its own tile. (b) FAILURE STAGES: the
+# finder / placer report WHERE they died (process-exited /
+# no-window-for-pid / no-child-window / no-new-window-same-exe /
+# restore-failed / place-failed) and every missed window is logged
+# with browser + account + pid + cause — never silently skipped.
+# (c) VERIFIED PLACE: RestoreAndPlace checks the rect after
+# SetWindowPos — a window still ~full-screen is restored once more
+# and placed again before it counts as failed. (d) LAUNCH PATHS
+# VERIFIED: both bulk launches already pass a per-entry profile
+# dir + --new-window (Extension: BrowserService.OpenAccount with
+# ProfileDirFor per email; CDP: LaunchAttemptAsync with the
+# reserved per-window dir, -no-remote for Firefox) — a FRESH dir
+# per window is deliberately NOT used for the Extension path
+# (a fresh profile has no extension installed, so no auto-fill).
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. TilingMath (pure): LayoutForCount table 1->1x1, 2->1x2, 3->1x3,
@@ -51,9 +74,30 @@
 #  9. i18n: no new keys this task — the 4 Strings files have
 #     identical key counts.
 # 10. The code-path test links the REAL TilingMath.cs (no copy).
+# 11. Re-tile loop (v0.17 Task 2): TilingMath policy 2 s / 60 s /
+#     30 attempts + ShouldKeepRetiling; TileCreationBatch calls
+#     TileMixedDetailed on the first pass and hands the unplaced
+#     windows to RetileCreationBatchAsync, which delays
+#     RetileIntervalSeconds, re-tiles with the placed sets as skip
+#     sets, logs each pass ("re-tile pass"), and logs a final
+#     verdict after RetileWindowSeconds. No Task.Delay(4000)
+#     single-retry remains.
+# 12. Failure stages (v0.17 Task 2): FindExternalWindowDetailed
+#     returns (handle, stage) with the furthest step reached;
+#     TileMixedDetailed returns per-window Attempts with a
+#     FailureReason; TileCreationBatch logs every missed window
+#     with browser + account + cause (DescribeMiss).
+# 13. Launch paths verified (v0.17 Task 2): Extension OpenAccount
+#     launches with the per-account profile dir (ProfileDirFor)
+#     + --new-window, CDP LaunchAttemptAsync with its reserved
+#     per-window dir + --new-window (+ -no-remote for Firefox) —
+#     and OpenAccount never takes a fresh throwaway dir per window
+#     (no per-launch Guid dir there).
 # Negative test: run with -Negative to verify the script FAILS on
 # the pre-Task-7 pattern (MainWindowHandle-only, no restore, no
-# snapshot, exited launchers filtered out of the batch).
+# snapshot, exited launchers filtered out of the batch) AND on the
+# pre-Task-2 pattern (single 4 s retry, no re-tile loop, no
+# failure stages, no per-window miss log).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -65,6 +109,8 @@ $errors = @()
 $tilingMath = Get-Content -Raw (Join-Path $src 'Services/TilingMath.cs')
 $tiling = Get-Content -Raw (Join-Path $src 'Services/WindowTilingService.cs')
 $mwcs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
+$browserSvc = Get-Content -Raw (Join-Path $src 'Services/BrowserService.cs')
+$cdp = Get-Content -Raw (Join-Path $src 'Services/CdpBrowserService.cs')
 
 if ($Negative) {
   # Simulate the pre-Task-7 pattern: no finder, no restore, no
@@ -82,6 +128,23 @@ if ($Negative) {
   $mwcs = $mwcs.Replace('var batchProcs = _browserProcesses.Where(p => !beforeProcs.Contains(p)).ToList();',
     'var batchProcs = _browserProcesses.Where(p => !p.HasExited && !beforeProcs.Contains(p)).ToList();')
   $mwcs = $mwcs.Replace('s.ScreenIndex, knownBefore)', 's.ScreenIndex)')
+  # Simulate the pre-Task-2 pattern: single 4 s retry instead of
+  # the re-tile loop, no failure stages, no per-window miss log,
+  # no verified place, launch args without --new-window.
+  $tilingMath = $tilingMath.Replace('ShouldKeepRetiling', 'XXXNoRetileXXX')
+  $tilingMath = $tilingMath.Replace('RetileIntervalSeconds = 2', 'XXXNoIntervalXXX')
+  $tilingMath = $tilingMath.Replace('StageNoNewWindowSameExe = "no-new-window-same-exe"', 'XXXNoStageXXX')
+  $tilingMath = $tilingMath.Replace('public static string DescribeMiss(string who', 'XXXNoDescribeXXX')
+  $tiling = $tiling.Replace('FindExternalWindowDetailed', 'XXXNoDetailedXXX')
+  $tiling = $tiling.Replace('TileMixedDetailed', 'XXXNoDetailedTileXXX')
+  $tiling = $tiling.Replace('RectLooksPlaced', 'XXXNoVerifyXXX')
+  $mwcs = $mwcs.Replace('RetileCreationBatchAsync', 'XXXNoRetileLoopXXX')
+  $mwcs = $mwcs.Replace('LogMissedCreationWindows', 'XXXNoMissLogXXX')
+  $mwcs = $mwcs.Replace('TileMixedDetailed', 'XXXNoDetailedTileXXX')
+  $browserSvc = $browserSvc.Replace('--new-window', 'XXXNoNewWindowXXX')
+  $browserSvc = $browserSvc.Replace('ProfileDirFor(a)', 'XXXNoProfileDirXXX')
+  $cdp = $cdp.Replace('--new-window', 'XXXNoNewWindowXXX')
+  $cdp = $cdp.Replace('-no-remote', 'XXXNoNoRemoteXXX')
 }
 
 # Slices.
@@ -147,14 +210,17 @@ if ($restore -notmatch 'ShowWindow\(hWnd, SW_RESTORE\)') {
 if ($restore -notmatch 'SetWindowPos\(hWnd, IntPtr\.Zero, r\.X, r\.Y, r\.Width, r\.Height, SWP_NOZORDER \| SWP_SHOWWINDOW\)') {
   $errors += "WindowTilingService.cs : RestoreAndPlace must SetWindowPos the tile rect (SWP_NOZORDER | SWP_SHOWWINDOW)"
 }
-if ($tileMixed -notmatch 'FindExternalWindow\(procs\[i\]') {
-  $errors += "WindowTilingService.cs : TileMixed must tile external procs through FindExternalWindow (not MainWindowHandle-only)"
+if ($restore -notmatch 'RectLooksPlaced\(hWnd, r\)') {
+  $errors += "WindowTilingService.cs : RestoreAndPlace must VERIFY the place (RectLooksPlaced) — a window still ~full-screen after SetWindowPos is not placed (v0.17 Task 2)"
+}
+if ($tileMixed -notmatch 'FindExternalWindowDetailed\(procs\[i\]') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must tile external procs through FindExternalWindowDetailed (not MainWindowHandle-only)"
 }
 if ($tileMixed -match 'TryMoveProcess\(procs\[i\]') {
   $errors += "WindowTilingService.cs : TileMixed must NOT use TryMoveProcess for batch procs anymore (MainWindowHandle-only is the bug)"
 }
 
-# 5. Bulk wiring: snapshot before launching, exited launchers kept, knownBefore through both calls, single stays full.
+# 5. Bulk wiring: snapshot before launching, exited launchers kept, knownBefore through the first call, single stays full.
 $snapAt = $bulkStart.IndexOf('SnapshotBrowserWindows')
 $launchAt = $bulkStart.IndexOf('await StartBulkEntry(entry')
 if ($snapAt -lt 0 -or $launchAt -lt 0 -or $snapAt -gt $launchAt) {
@@ -167,17 +233,20 @@ if ($batchProcsLine -match '!p\.HasExited') {
 if ($batchProcsLine -notmatch '!beforeProcs\.Contains\(p\)') {
   $errors += "MainWindow.xaml.cs : batchProcs must still exclude the pre-batch processes (only THIS batch gets tiled)"
 }
-if ($tileBatch -notmatch 'TileMixed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore\)') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must pass knownBefore to the first TileMixed call"
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, handles, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must call TileMixedDetailed on the first pass, passing knownBefore"
 }
-if ($tileBatch -notmatch 'TileMixed\(retryProcs, h2, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore\)') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must pass knownBefore to the 4 s retry TileMixed call too"
+if ($tileBatch -match 'Task\.Delay\(4000\)') {
+  $errors += "MainWindow.xaml.cs : the single 4 s retry is gone — TileCreationBatch must use the re-tile loop (RetileCreationBatchAsync), not Task.Delay(4000)"
 }
 if ($tileBatch -notmatch 'if \(total < 2\) return;') {
   $errors += "MainWindow.xaml.cs : TileCreationBatch must still return early when total < 2 (single create stays full-window)"
 }
-if ($tileBatch -notmatch 'TileCreationBatch\(IReadOnlyList<System\.Diagnostics\.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>\? knownBefore = null\)') {
-  $errors += "MainWindow.xaml.cs : TileCreationBatch must take the knownBefore snapshot parameter"
+if ($tileBatch -notmatch 'private void TileCreationBatch\(IReadOnlyList<System\.Diagnostics\.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>\? knownBefore = null, IReadOnlyList<string>\? procLabels = null\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must take the knownBefore snapshot AND the procLabels (browser + account per proc, for the miss log)"
+}
+if ($bulkStart -notmatch 'TileCreationBatch\(batchProcs, batchWins, beforeHandles, batchLabels\)') {
+  $errors += "MainWindow.xaml.cs : BulkStartBtn_Click must pass the batch labels (browser + email per external entry) to TileCreationBatch"
 }
 
 # 6. Built-in regression: handles still MoveWindow, TileWindowHandles + TileProcesses untouched.
@@ -228,9 +297,96 @@ if ($testCsproj -notmatch 'Services\\TilingMath\.cs') {
   $errors += "tests/ExternalTilingTest : the test project must link the real Services/TilingMath.cs (no copies)"
 }
 
+# 11. Re-tile loop (v0.17 Task 2): 2 s / 60 s / 30 attempts policy
+#     + ShouldKeepRetiling, first pass + loop that retries ONLY the
+#     unplaced windows, per-pass + final logs.
+if ($tilingMath -notmatch 'public const int RetileIntervalSeconds = 2;') {
+  $errors += "TilingMath.cs : RetileIntervalSeconds must be 2 (re-tile every 2 s)"
+}
+if ($tilingMath -notmatch 'public const int RetileWindowSeconds = 60;') {
+  $errors += "TilingMath.cs : RetileWindowSeconds must be 60 (re-tile budget 60 s)"
+}
+if ($tilingMath -notmatch 'public const int MaxRetileAttempts = RetileWindowSeconds / RetileIntervalSeconds;') {
+  $errors += "TilingMath.cs : MaxRetileAttempts must be RetileWindowSeconds / RetileIntervalSeconds (30)"
+}
+if ($tilingMath -notmatch 'public static bool ShouldKeepRetiling\(int placed, int total, int attemptsMade\)') {
+  $errors += "TilingMath.cs : ShouldKeepRetiling(placed, total, attemptsMade) missing (the loop's stop condition, unit-tested)"
+}
+if ($tileBatch -notmatch 'RetileCreationBatchAsync\(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles,') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must hand the unplaced windows to RetileCreationBatchAsync (placed sets travel with it)"
+}
+if ($tileBatch -notmatch 'while \(TilingMath\.ShouldKeepRetiling\(placedProcs\.Count \+ placedHandles\.Count, placeableTotal, attemptsMade\)\)') {
+  $errors += "MainWindow.xaml.cs : the re-tile loop must run while ShouldKeepRetiling(placed, placeableTotal, attemptsMade)"
+}
+if ($tileBatch -notmatch 'Task\.Delay\(TimeSpan\.FromSeconds\(TilingMath\.RetileIntervalSeconds\)\)') {
+  $errors += "MainWindow.xaml.cs : the re-tile loop must delay RetileIntervalSeconds (2 s) between passes"
+}
+if ($tileBatch -notmatch 'TileMixedDetailed\(procs, hs, layout\.Rows, layout\.Cols, s\.HorizontalSpacing, s\.VerticalSpacing, s\.WindowMargin, s\.ScreenIndex, knownBefore, placedProcs, placedHandles\)') {
+  $errors += "MainWindow.xaml.cs : each re-tile pass must call TileMixedDetailed with the placed sets as skip sets (only unplaced windows are retried)"
+}
+if ($tileBatch -notmatch 're-tile pass \{attemptsMade\}/\{TilingMath\.MaxRetileAttempts\}') {
+  $errors += "MainWindow.xaml.cs : each re-tile pass must be logged ('re-tile pass N/30')"
+}
+if ($tileBatch -notmatch 'after \{TilingMath\.RetileWindowSeconds\}s of re-tiling') {
+  $errors += "MainWindow.xaml.cs : the loop must log a final verdict after the full RetileWindowSeconds budget"
+}
+
+# 12. Failure stages (v0.17 Task 2): finder reports the furthest
+#     step reached, TileMixedDetailed reports per-window outcomes,
+#     every missed window is logged with browser + account + cause.
+if ($tiling -notmatch 'public static \(IntPtr Handle, string FailureStage\) FindExternalWindowDetailed\(Process p, TimeSpan timeout, HashSet<IntPtr> claimed, IReadOnlySet<IntPtr>\? knownBefore\)') {
+  $errors += "WindowTilingService.cs : FindExternalWindowDetailed(Process, TimeSpan timeout, claimed, knownBefore) must return (Handle, FailureStage)"
+}
+foreach ($stage in @('StageProcessExited = "process-exited"', 'StageNoWindowForPid = "no-window-for-pid"', 'StageNoChildWindow = "no-child-window"', 'StageNoNewWindowSameExe = "no-new-window-same-exe"', 'StageRestoreFailed = "restore-failed"', 'StagePlaceFailed = "place-failed"')) {
+  if ($tilingMath -notmatch [regex]::Escape($stage)) {
+    $errors += "TilingMath.cs : failure stage missing '$stage' (the finder/placer must say where it died)"
+  }
+}
+if ($tiling -notmatch 'public sealed record TileAttempt\(Process\? Proc, IntPtr Handle, bool Placed, string\? FailureReason\)') {
+  $errors += "WindowTilingService.cs : TileAttempt(Proc, Handle, Placed, FailureReason) missing (per-window outcome for the miss log)"
+}
+if ($tiling -notmatch 'public \(int Applied, int Failed, List<TileAttempt> Attempts\) TileMixedDetailed\(') {
+  $errors += "WindowTilingService.cs : TileMixedDetailed must return (Applied, Failed, Attempts)"
+}
+if ($tilingMath -notmatch 'public static string DescribeMiss\(string who, int pid, string stage\)') {
+  $errors += "TilingMath.cs : DescribeMiss(who, pid, stage) missing (one loggable line per missed window: browser + account + pid + cause)"
+}
+if ($tileBatch -notmatch 'LogMissedCreationWindows\(attempts, procs, procLabels, handles, handleLabels, 1\)') {
+  $errors += "MainWindow.xaml.cs : TileCreationBatch must log the missed windows of the first pass (LogMissedCreationWindows)"
+}
+if ($tileBatch -notmatch 'DescribeMiss\(who, pid,') {
+  $errors += "MainWindow.xaml.cs : the miss log must use TilingMath.DescribeMiss (browser + account + pid + stage)"
+}
+
+# 13. Launch paths verified (v0.17 Task 2): per-entry profile dir
+#     + --new-window on both bulk launches; no fresh throwaway dir
+#     per window on the Extension path.
+$openAccount = $browserSvc.Substring($browserSvc.IndexOf('public Process? OpenAccount'))
+$openAccount = $openAccount.Substring(0, $openAccount.IndexOf("`n    // Opens one installed browser to a URL"))
+if ($openAccount -notmatch 'ProfileDirFor\(a\)') {
+  $errors += "BrowserService.cs : OpenAccount must launch in the per-account profile dir (ProfileDirFor) — a running browser must not absorb the launch"
+}
+if ($openAccount -notmatch '--new-window') {
+  $errors += "BrowserService.cs : OpenAccount must pass --new-window (a separate window, never the running browser's)"
+}
+if ($openAccount -match 'Guid\.NewGuid') {
+  $errors += "BrowserService.cs : OpenAccount must NOT take a fresh throwaway profile per window (a fresh profile has no extension installed — no auto-fill)"
+}
+$launchAttempt = $cdp.Substring($cdp.IndexOf('private async Task<string> LaunchAttemptAsync'))
+$launchAttempt = $launchAttempt.Substring(0, $launchAttempt.IndexOf("`n    // Starts the browser process for one attempt"))
+if ($launchAttempt -notmatch '--user-data-dir' -or $launchAttempt -notmatch 'attemptDir') {
+  $errors += "CdpBrowserService.cs : LaunchAttemptAsync must launch in its reserved per-window profile dir (--user-data-dir=<attemptDir>)"
+}
+if ($launchAttempt -notmatch '--new-window') {
+  $errors += "CdpBrowserService.cs : LaunchAttemptAsync must pass --new-window"
+}
+if ($launchAttempt -notmatch '-no-remote') {
+  $errors += "CdpBrowserService.cs : LaunchAttemptAsync must pass -no-remote for Firefox (a running Firefox absorbs the launch otherwise)"
+}
+
 if ($Negative) {
-  if ($errors.Count -eq 0) { Write-Host 'check-external-tiling NEGATIVE TEST FAILED: script passed on the pre-Task-7 pattern'; exit 1 }
-  Write-Host "check-external-tiling negative test OK (script correctly fails on the pre-Task-7 pattern: $($errors.Count) error(s))."
+  if ($errors.Count -eq 0) { Write-Host 'check-external-tiling NEGATIVE TEST FAILED: script passed on the pre-Task-7 / pre-Task-2 pattern'; exit 1 }
+  Write-Host "check-external-tiling negative test OK (script correctly fails on the pre-Task-7 / pre-Task-2 pattern: $($errors.Count) error(s))."
   exit 0
 }
 
@@ -238,4 +394,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-external-tiling FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos, pre-batch snapshot, exited launchers kept in the batch, knownBefore through both TileMixed calls, single stays full-window, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs)."
+Write-Host "check-external-tiling OK (TilingMath pure layout/rects/claim, one layout system, EnumWindows + Toolhelp32 descendants + same-exe fallback with 5 s wait/retry, SW_RESTORE + SetWindowPos with verified place, pre-batch snapshot, exited launchers kept in the batch, knownBefore through the first TileMixedDetailed call, re-tile loop 2 s / 60 s / 30 attempts retrying only unplaced windows, per-window failure stages + browser/account/pid miss log, launch paths verified per-entry profile + --new-window on both paths, single stays full-window, built-in/Multi-Window untouched, best-effort log + continue, CDP + Extension both feed _browserProcesses, i18n $($counts['en']) keys x 4 identical, test links real TilingMath.cs)."

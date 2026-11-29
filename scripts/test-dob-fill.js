@@ -16,8 +16,19 @@
 //   8. no DOB in the data -> filled=false, gate false, no crash
 //   9. mixed page: month native <select>, day/year custom -> fills + gate
 //  10. country + DOB on one page: fillStep('country') fills both
-//  11. user picked the custom DOB by hand (engine never picked) -> the
-//      gate still passes because the controls SHOW the wanted values
+//  12. "Add some details" heading (v0.17, Task 1): the heading alone
+//      detects the dob step, and the screenshot markup (Month/Day
+//      custom dropdown buttons + Year text input) fills + gates.
+//  13. month NAME in a text input naming the WRONG month ("July" for
+//      a May DOB) is corrected to 5; the gate is FALSE before, TRUE after.
+//  14. a custom dropdown button SHOWING the wrong month NAME ("July")
+//      fails the Next gate until re-driven.
+//  15. the engine re-drives that wrong-name button to the wanted month.
+//  16. DOB failure reasons: control-not-found / option-not-found (with
+//      what the listbox showed) / no-dob-data — surfaced on fillStep.
+//  17. fillStep('dob') also fills the country on a shared page.
+//  18. Fluent ComboBox input: controlShowsValue reads .value, not
+//      .textContent ("July" in the value is seen, "May" counts).
 'use strict';
 
 var ALL = [];
@@ -136,14 +147,14 @@ function check(name, cond, extra) {
 var DOB = '1998-05-14';
 var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function resetDom() {
+function resetDom(heading) {
   ALL.length = 0; listboxOpen = false; listboxOptions = [];
   listboxEl = makeEl('div', '', { role: 'listbox', 'class': 'dropdown open' });
   listboxEl._hidden = true;
   listboxEl.querySelectorAll = function (sel) { return listboxOpen ? matchAll(sel, listboxOptions) : []; };
   listboxEl.getBoundingClientRect = function () { return listboxOpen ? { width: 200, height: 300 } : { width: 0, height: 0 }; };
   E.resetDropdownState();
-  makeEl('h1', 'When were you born?');
+  makeEl('h1', heading || 'When were you born?');
 }
 
 function mkControl(kind, opts, label, ariaLabel) {
@@ -298,5 +309,84 @@ hD.textContent = '14'; hD.innerText = '14';
 hY.textContent = '1998'; hY.innerText = '1998';
 check('11 hand-picked custom DOB passes the Next gate (controls show the values)', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
 
+// 12. "Add some details" heading + screenshot markup.
+resetDom('Add some details');
+check('12a "Add some details" heading alone detects the dob step', E.detectStep() === 'dob', E.detectStep());
+resetDom('Add some details');
+var sM = mkControl('month', MONTH_NAMES, 'Month');
+var sD = mkControl('day', daysList(), 'Day');
+var sY = makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+check('12b screenshot markup detects the dob step', E.detectStep() === 'dob', E.detectStep());
+var r12 = tickDob(9);
+check('12c screenshot markup (Month/Day dropdowns + Year text) fills', r12 && r12.filled === true && sY.value === '1998', { r: r12, y: sY.value });
+check('12d screenshot markup passes the Next gate', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
+
+// 13. Month NAME in a text input naming the WRONG month is corrected.
+resetDom();
+var nM = makeEl('input', '', { type: 'text', 'aria-label': 'Month', value: 'July' });
+var nD = makeEl('input', '', { type: 'text', 'aria-label': 'Day', value: '14' });
+var nY = makeEl('input', '', { type: 'text', 'aria-label': 'Year', value: '1998' });
+check('13a gate is FALSE while the month input shows the wrong NAME "July" for a May DOB', E.allStepFieldsFilled('dob', { dob: DOB }) === false);
+var r13 = E.fillStep('dob', { dob: DOB });
+check('13b wrong month NAME "July" is corrected to 5 (not left alone)', r13 && r13.filled === true && nM.value === '5', { r: r13, m: nM.value });
+check('13c gate is TRUE after the correction', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
+
+// 13d. The RIGHT month name stays untouched.
+resetDom();
+var gM = makeEl('input', '', { type: 'text', 'aria-label': 'Month', value: 'May' });
+makeEl('input', '', { type: 'text', 'aria-label': 'Day', value: '14' });
+makeEl('input', '', { type: 'text', 'aria-label': 'Year', value: '1998' });
+var r13d = E.fillStep('dob', { dob: DOB });
+check('13d right month NAME "May" is left alone', r13d && r13d.filled === true && gM.value === 'May', { r: r13d, m: gM.value });
+
+// 14 + 15. Custom dropdown button SHOWING the wrong month NAME.
+// The button keeps its aria-label ("Month") even while it shows
+// "July" — that is how the engine still finds it (a button whose
+// only label is its text would be unfindable once it shows a name).
+resetDom();
+var wMb = mkControl('month', MONTH_NAMES, 'Month', 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+wMb.textContent = 'July'; wMb.innerText = 'July';
+check('14 gate is FALSE while the month button shows the wrong NAME "July"', E.allStepFieldsFilled('dob', { dob: DOB }) === false);
+var r15 = tickDob(9);
+check('15 engine re-drives the wrong-name button to the wanted month "May"', r15 && r15.filled === true && wMb.textContent === 'May', { r: r15, m: wMb.textContent });
+check('15b gate is TRUE after the re-drive', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
+
+// 16. DOB failure reasons (never silent).
+resetDom('Add some details');
+var r16a = E.fillStep('dob', { dob: DOB });
+check('16a no DOB controls -> dobFailure names month control-not-found', r16a && r16a.filled !== true && typeof r16a.dobFailure === 'string' && r16a.dobFailure.indexOf('month: control-not-found') !== -1, r16a && r16a.dobFailure);
+resetDom();
+mkControl('month', ['January', 'February', 'March'], 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+var r16b = tickDob(9);
+check('16b wanted month missing from the listbox -> dobFailure names option-not-found + what was seen', r16b && r16b.filled !== true && typeof r16b.dobFailure === 'string' && r16b.dobFailure.indexOf('option-not-found') !== -1 && r16b.dobFailure.indexOf('January') !== -1, r16b && r16b.dobFailure);
+resetDom();
+mkControl('month', MONTH_NAMES, 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+var r16c = E.fillStep('dob', {});
+check('16c no DOB in the data -> dobFailure names no-dob-data', r16c && r16c.filled !== true && typeof r16c.dobFailure === 'string' && r16c.dobFailure.indexOf('no-dob-data') !== -1, r16c && r16c.dobFailure);
+
+// 17. fillStep('dob') also fills the country on a shared page.
+resetDom('Add some details');
+var cCb = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country');
+mkControl('month', MONTH_NAMES, 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+var r17 = null;
+for (var t17 = 0; t17 < 12; t17++) { r17 = E.fillStep('dob', { dob: DOB, country: 'USA' }); if (r17.filled) break; }
+check('17 dob step fills the country too on a shared page', r17 && r17.filled === true && cCb.textContent === 'United States', { r: r17, c: cCb.textContent });
+
+// 18. Fluent ComboBox input: controlShowsValue reads .value.
+resetDom();
+var fIn = makeEl('input', '', { type: 'text', 'aria-label': 'Month', value: 'July' });
+check('18a controlShowsValue sees the WRONG month NAME in .value', E.controlShowsValue(fIn, 'month', 'May') === false);
+fIn.value = 'May';
+check('18b controlShowsValue accepts the RIGHT month NAME in .value', E.controlShowsValue(fIn, 'month', 'May') === true);
+check('18c monthNameToNum parses names ("July" -> 7, "may" -> 5, "xx" -> 0)', E.monthNameToNum('July') === 7 && E.monthNameToNum('may') === 5 && E.monthNameToNum('xx') === 0);
+
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (11 cases: native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB).');
+console.log('test-dob-fill OK (18 cases: native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / dob fills country / ComboBox .value).');

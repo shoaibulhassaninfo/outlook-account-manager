@@ -47,6 +47,12 @@ public partial class MainWindow : Window
     // v0.14 (Task 2): live CDP sessions (external browsers driven
     // directly over their debugging port). Stopped on app close.
     private readonly List<CdpBrowserService> _cdpSessions = new();
+    // v0.17 (Task 3): the Firefox CDP -> Extension fallback dialog
+    // shows ONCE per session — every later Firefox CDP failure in
+    // the same run is logged only, never nagged again. The log line
+    // is written every time (the guard is around the dialog, not
+    // the log).
+    private bool _firefoxCdpFallbackShown;
     private readonly DispatcherTimer _resourceTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private int? _editingId;
     private double _lastCpuShown = -1, _lastRamShown = -1;
@@ -110,6 +116,14 @@ public partial class MainWindow : Window
             // fill method (there is no FillChallenge event there).
             try { PollChallenge(); }
             catch (Exception ex) { CrashLog.Write("Challenge poll", ex); }
+            // Extension DOB failure (v0.17 Task 1): the content script
+            // could not fill the date of birth in an installed browser
+            // — the marker carries the engine's reason, so the log
+            // says WHY instead of leaving a silently unfilled DOB.
+            // NOT terminal: the user fills the DOB by hand on the page
+            // and the flow resumes, so no entry is failed here.
+            try { PollDobFailed(); }
+            catch (Exception ex) { CrashLog.Write("DOB-failed poll", ex); }
         };
         _resourceTimer.Start();
         // v0.14 (Task 2): stop any live CDP sessions when the app
@@ -763,12 +777,23 @@ public partial class MainWindow : Window
                     // branch below writes the pending fill and opens
                     // Firefox the extension way, so auto-fill still
                     // runs (through the installed extension). The
-                    // dialog says so plainly; the full reason is in
-                    // the log. Edge/Chrome CDP failures are NOT
-                    // caught here — they still fail with the error
-                    // dialog below (CDP is expected to work there).
+                    // dialog says so plainly, WITH the attach stage
+                    // that failed (v0.17, Task 3 — no more generic
+                    // "could not be attached"); the full reason +
+                    // trace is in the log. Edge/Chrome CDP failures
+                    // are NOT caught here — they still fail with the
+                    // error dialog below (CDP is expected to work
+                    // there). The dialog shows ONCE per session
+                    // (v0.17, Task 3): later failures in the same run
+                    // are logged only, never nagged again.
                     _logs.Log("Error Occurred", "Firefox CDP attach failed for " + a.Email + ", falling back to the Extension method: " + cdpEx.Message);
-                    DialogService.Show(L.T("Cdp_FirefoxFallback"), L.T("Title_CdpFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    if (!_firefoxCdpFallbackShown)
+                    {
+                        _firefoxCdpFallbackShown = true;
+                        var stageLine = CdpBrowserService.DescribeFailure(cdpEx);
+                        DialogService.Show(string.IsNullOrEmpty(stageLine) ? L.T("Cdp_FirefoxFallback") : L.T("Cdp_FirefoxFallbackFmt", stageLine),
+                            L.T("Title_CdpFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    }
                 }
                 if (launched)
                 {
@@ -798,8 +823,9 @@ public partial class MainWindow : Window
             // when it loads (auto-attach). The extension reads the
             // pending fill from the host; without this the external
             // browser is open-only. Firefox shares the SAME host +
-            // pending-fill file (same background.js / fill-engine.js),
-            // so it gets the fill exactly like Edge/Chrome.
+            // pending-fill queue (same background.js / fill-engine.js),
+            // so it gets the fill exactly like Edge/Chrome — its own
+            // queued entry, claimed by the host (v0.17 Task 1).
             if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox"))
             {
                 try { NativeHostBridge.WritePendingFill(fill, a.Email, LanguageService.CurrentCode); }
@@ -977,13 +1003,21 @@ public partial class MainWindow : Window
     // first (SW_RESTORE), then SetWindowPos puts it on its tile
     // rect. Built-in BrowserWindows move via their WPF handles.
     // Single create stays full-window: one window fills the work
-    // area by definition (same as Multi-Window 1x1). A slow
-    // cold-starting browser may have no handle yet — the finder waits
-    // up to 5 s per window, and a failed batch is retried once more
-    // after 4 s; already-tiled windows just move to the same rect
-    // again, so the retry is harmless. Tiling is best-effort: a
-    // failure is logged, creation never stops for it.
-    private void TileCreationBatch(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore = null)
+    // area by definition (same as Multi-Window 1x1). Tiling is
+    // best-effort: a failure is logged, creation never stops for it.
+    //
+    // v0.17 (Task 2): the old single 4 s retry is gone. A slow
+    // cold-starting browser can outlast one pass + one retry and
+    // the batch stayed full-screen with no reason logged — that is
+    // the 0.16 bug (Chrome full-screen, mini tiled nahi). Now the
+    // first pass runs at once, then RetileCreationBatchAsync retries
+    // ONLY the windows still unplaced, every 2 s for up to 60 s
+    // (TilingMath policy), stopping early when all are placed; each
+    // missed window is logged with its browser + account + the step
+    // it died on (finder / place stage). procLabels is parallel to
+    // procs ("Chrome alice@outlook.com") for that log; a missing
+    // label falls back to the process name + pid, never blank.
+    private void TileCreationBatch(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlyList<string>? procLabels = null)
     {
         try
         {
@@ -991,27 +1025,144 @@ public partial class MainWindow : Window
             if (total < 2) return;
             var s = _settings.Current;
             var layout = WindowTilingService.LayoutForCount(total);
-            var handles = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
-            var (ok, fail) = _tiling.TileMixed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
-            if (ok > 0) _logs.Log("Window Layout Applied", $"Creation batch tiled: {ok} window(s) in a {layout.Rows}x{layout.Cols} layout.");
-            if (fail > 0)
+            var visibleWindows = windows.Where(w => w.IsVisible).ToList();
+            var handles = visibleWindows.Select(w => new WindowInteropHelper(w).Handle).ToList();
+            var handleLabels = visibleWindows.Select(w => "Built-in " + w.AccountEmail).ToList();
+            var (ok, fail, attempts) = _tiling.TileMixedDetailed(procs, handles, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
+            var placedProcs = new HashSet<System.Diagnostics.Process>();
+            var placedHandles = new HashSet<IntPtr>();
+            var missStages = new Dictionary<System.Diagnostics.Process, string>();
+            var missHandleStages = new Dictionary<IntPtr, string>();
+            foreach (var a in attempts)
             {
-                _logs.Log("Error Occurred", $"Window positioning failed for {fail} creation window(s) — retrying once in 4s (slow browser start).");
-                _ = System.Threading.Tasks.Task.Delay(4000).ContinueWith(_ =>
-                    Dispatcher.Invoke(() =>
+                if (a.Placed)
+                {
+                    if (a.Proc != null) placedProcs.Add(a.Proc);
+                    else placedHandles.Add(a.Handle);
+                }
+                else if (a.Proc != null) missStages[a.Proc] = a.FailureReason ?? TilingMath.StageUnknown;
+                else missHandleStages[a.Handle] = a.FailureReason ?? TilingMath.StageUnknown;
+            }
+            if (ok > 0) _logs.Log("Window Layout Applied", $"Creation batch tiled: {ok} window(s) in a {layout.Rows}x{layout.Cols} layout.");
+            if (fail == 0) return;
+            LogMissedCreationWindows(attempts, procs, procLabels, handles, handleLabels, 1);
+            _ = RetileCreationBatchAsync(procs, windows, knownBefore, procLabels, layout, placedProcs, placedHandles, missStages, missHandleStages, 1);
+        }
+        catch { }
+    }
+
+    // IReadOnlyList<T> has no IndexOf — linear scan (reference
+    // equality for Process, value equality for handles).
+    private static int IndexOfReadOnly<T>(IReadOnlyList<T> list, T item)
+    {
+        for (int i = 0; i < list.Count; i++) if (EqualityComparer<T>.Default.Equals(list[i], item)) return i;
+        return -1;
+    }
+
+    // One log line per missed window of one tiling pass: browser +
+    // account + pid + the step it died on. procLabels is parallel
+    // to procs; handleLabels is parallel to handles.
+    private void LogMissedCreationWindows(IReadOnlyList<WindowTilingService.TileAttempt> attempts, IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<string>? procLabels, IReadOnlyList<IntPtr> handles, IReadOnlyList<string> handleLabels, int pass)
+    {
+        var lines = new List<string>();
+        foreach (var a in attempts)
+        {
+            if (a.Placed) continue;
+            var stage = a.FailureReason ?? TilingMath.StageUnknown;
+            if (a.Proc != null)
+            {
+                var idx = IndexOfReadOnly(procs, a.Proc);
+                string who;
+                int pid;
+                try { pid = a.Proc.Id; } catch { pid = 0; }
+                if (procLabels != null && idx >= 0 && idx < procLabels.Count && !string.IsNullOrEmpty(procLabels[idx])) who = procLabels[idx];
+                else { string pn; try { pn = a.Proc.ProcessName; } catch { pn = "Browser"; } who = pn; }
+                lines.Add(TilingMath.DescribeMiss(who, pid, stage));
+            }
+            else
+            {
+                var hIdx = IndexOfReadOnly(handles, a.Handle);
+                var who = hIdx >= 0 && hIdx < handleLabels.Count ? handleLabels[hIdx] : "Built-in window";
+                lines.Add(TilingMath.DescribeMiss(who, 0, stage));
+            }
+        }
+        if (lines.Count == 0) return;
+        _logs.Log("Error Occurred", $"Window positioning failed for {lines.Count} creation window(s) (re-tile pass {pass}/{TilingMath.MaxRetileAttempts}) — " + string.Join("; ", lines));
+    }
+
+    // Re-tile loop (v0.17, Task 2): every 2 s, up to 60 s total,
+    // ONLY the windows still unplaced (already-placed windows keep
+    // their tile and are never searched or moved again — the layout
+    // is computed for the FULL batch every pass, so a retried window
+    // keeps its own tile). Stops early when all are placed. A
+    // built-in window closed meanwhile drops out of the pending
+    // set (it is gone, not missed); an external window whose
+    // process is gone stays pending until the budget ends, because
+    // an exited launcher is normal — its real window may still
+    // appear. placeableTotal counts only currently-visible
+    // built-in windows, so a closed one cannot hold the loop open.
+    // Tiling never breaks creation: everything is guarded.
+    private async System.Threading.Tasks.Task RetileCreationBatchAsync(IReadOnlyList<System.Diagnostics.Process> procs, IReadOnlyList<BrowserWindow> windows, IReadOnlySet<IntPtr>? knownBefore, IReadOnlyList<string>? procLabels, TilingMath.Layout layout, HashSet<System.Diagnostics.Process> placedProcs, HashSet<IntPtr> placedHandles, Dictionary<System.Diagnostics.Process, string> missStages, Dictionary<IntPtr, string> missHandleStages, int attemptsMade)
+    {
+        try
+        {
+            var placeableTotal = procs.Count + windows.Count(w => w.IsVisible);
+            while (TilingMath.ShouldKeepRetiling(placedProcs.Count + placedHandles.Count, placeableTotal, attemptsMade))
+            {
+                await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(TilingMath.RetileIntervalSeconds)).ConfigureAwait(false);
+                (int Ok, int Fail, List<WindowTilingService.TileAttempt> Attempts, List<BrowserWindow> Visible, List<IntPtr> Handles, List<string> HandleLabels) pass = (0, 0, new List<WindowTilingService.TileAttempt>(), new List<BrowserWindow>(), new List<IntPtr>(), new List<string>());
+                Dispatcher.Invoke(() =>
+                {
+                    try
                     {
-                        try
-                        {
-                            // v0.16 (Task 7): same as above — no
-                            // !p.HasExited filter; an exited launcher
-                            // is still the launch record the finder
-                            // uses to find the real window.
-                            var retryProcs = procs.ToList();
-                            var h2 = windows.Where(w => w.IsVisible).Select(w => new WindowInteropHelper(w).Handle).ToList();
-                            _tiling.TileMixed(retryProcs, h2, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore);
-                        }
-                        catch { }
-                    }));
+                        var s = _settings.Current;
+                        var vis = windows.Where(w => w.IsVisible).ToList();
+                        var hs = vis.Select(w => new WindowInteropHelper(w).Handle).ToList();
+                        var hl = vis.Select(w => "Built-in " + w.AccountEmail).ToList();
+                        var r = _tiling.TileMixedDetailed(procs, hs, layout.Rows, layout.Cols, s.HorizontalSpacing, s.VerticalSpacing, s.WindowMargin, s.ScreenIndex, knownBefore, placedProcs, placedHandles);
+                        pass = (r.Applied, r.Failed, r.Attempts, vis, hs, hl);
+                    }
+                    catch { /* pass stays empty — the loop still ends on budget */ }
+                });
+                attemptsMade++;
+                foreach (var a in pass.Attempts)
+                {
+                    if (a.Placed)
+                    {
+                        if (a.Proc != null) { placedProcs.Add(a.Proc); missStages.Remove(a.Proc); }
+                        else { placedHandles.Add(a.Handle); missHandleStages.Remove(a.Handle); }
+                    }
+                    else if (a.Proc != null) missStages[a.Proc] = a.FailureReason ?? TilingMath.StageUnknown;
+                    else missHandleStages[a.Handle] = a.FailureReason ?? TilingMath.StageUnknown;
+                }
+                placeableTotal = procs.Count + pass.Visible.Count;
+                var placedNow = placedProcs.Count + placedHandles.Count;
+                if (pass.Ok > 0) _logs.Log("Window Layout Applied", $"Creation batch re-tile pass {attemptsMade}/{TilingMath.MaxRetileAttempts}: placed {pass.Ok} more window(s) ({placedNow}/{placeableTotal}).");
+                if (pass.Fail > 0) LogMissedCreationWindows(pass.Attempts, procs, procLabels, pass.Handles, pass.HandleLabels, attemptsMade);
+                if (placedNow >= placeableTotal) break;
+            }
+            // Final verdict after the full 60 s budget: still missing?
+            var placedEnd = placedProcs.Count + placedHandles.Count;
+            if (placedEnd < placeableTotal)
+            {
+                var parts = new List<string>();
+                foreach (var p in procs.Where(p => !placedProcs.Contains(p)).ToList())
+                {
+                    var idx = IndexOfReadOnly(procs, p);
+                    string who;
+                    int pid;
+                    try { pid = p.Id; } catch { pid = 0; }
+                    if (procLabels != null && idx >= 0 && idx < procLabels.Count && !string.IsNullOrEmpty(procLabels[idx])) who = procLabels[idx];
+                    else { string pn; try { pn = p.ProcessName; } catch { pn = "Browser"; } who = pn; }
+                    parts.Add(TilingMath.DescribeMiss(who, pid, missStages.TryGetValue(p, out var st) ? st : TilingMath.StageUnknown));
+                }
+                foreach (var w in windows.Where(w => w.IsVisible).ToList())
+                {
+                    var h = new WindowInteropHelper(w).Handle;
+                    if (placedHandles.Contains(h)) continue;
+                    parts.Add(TilingMath.DescribeMiss("Built-in " + w.AccountEmail, 0, missHandleStages.TryGetValue(h, out var st) ? st : TilingMath.StageUnknown));
+                }
+                _logs.Log("Error Occurred", $"Window positioning failed for {placeableTotal - placedEnd} creation window(s) after {TilingMath.RetileWindowSeconds}s of re-tiling — still full-screen: " + string.Join("; ", parts) + ". Creation continues; use Tile Windows to place them.");
             }
         }
         catch { }
@@ -2840,17 +2991,21 @@ public partial class MainWindow : Window
         _logs.Log("Account Creation Started", $"Bulk queue: added {username}@outlook.com ({_bulkQueue.Count}/5).");
     }
 
-    // NOTE (bulk + Edge/Chrome/Firefox): the extension shares ONE pending-fill
-    // file with the native host, so two external windows launched at the
-    // same instant would both fetch the LAST written fill. The batch
-    // therefore staggers external launches by 4s — enough for the just
-    // launched browser's extension to connect and fetch its fill before
-    // the next one is written. Firefox shares the same host + file, so
-    // it staggers too. Built-in windows need no stagger (each
-    // carries its own fill data). Residual risk, stated honestly: if a
-    // browser takes longer than ~4s to start, its window may pick up
-    // another entry's fill (or none) — check the filled email before
-    // proceeding. Built-in is the reliable bulk path.
+    // v0.17 (Task 1): the extension NO LONGER shares one pending-fill
+    // file — each entry is enqueued as its own file
+    // (NativeHostBridge.WritePendingFill -> pending-fills\queue\) and
+    // the native host ATOMICALLY CLAIMS the oldest unclaimed fill per
+    // browser (FIFO claim queue, ReclaimFill by claimId). The old 4s
+    // launch stagger existed only because two windows launched at the
+    // same instant would both fetch the LAST written fill; with the
+    // queue a slow browser still gets ITS OWN entry's fill, so the
+    // stagger is gone and the batch really does open all at once.
+    // Built-in windows never used the file (each carries its own
+    // fill data). One honest limit stays: two windows in the SAME
+    // running browser instance share one extension worker + storage,
+    // so they share one claim — the queue is per browser process,
+    // not per tab. (Bulk order Firefox -> Edge -> Chrome -> BuiltIn
+    // is separate browsers, so the batch model is unaffected.)
     private async void BulkStartBtn_Click(object s, RoutedEventArgs e)
     {
         if (_bulkRunning) return;
@@ -2929,10 +3084,6 @@ public partial class MainWindow : Window
                 if (resolved.FailedMode != null) failedModes.Add(resolved.FailedMode);
             }
             await StartBulkEntry(entry, proxies[entry], true);
-            if (entry.Browser is "Edge" or "Chrome" or "Firefox")
-            {
-                try { await Task.Delay(4000); } catch { }
-            }
         }
         // Tile just this batch in mini windows (same mechanism as
         // Multi-Window) — 2 → 1x2, 3 → 1x3, 4 → 2x2, 5 → 2x3.
@@ -2944,7 +3095,13 @@ public partial class MainWindow : Window
         // why external bulk windows were never tiled.
         var batchProcs = _browserProcesses.Where(p => !beforeProcs.Contains(p)).ToList();
         var batchWins = _builtInWindows.Except(beforeWins).ToList();
-        TileCreationBatch(batchProcs, batchWins, beforeHandles);
+        // v0.17 (Task 2): labels parallel to batchProcs for the
+        // tiling failure log ("Chrome alice@outlook.com") — the
+        // external entries in launch order, the same order their
+        // processes were appended in. A count mismatch just falls
+        // back to process name + pid in the log, never a crash.
+        var batchLabels = batch.Where(e => e.Browser != "BuiltIn").Select(e => e.Browser + " " + e.Email).ToList();
+        TileCreationBatch(batchProcs, batchWins, beforeHandles, batchLabels);
         if (failedModes.Count > 0)
             DialogService.Show(L.T(failedModes.Contains(ProxyModes.Free) ? "Ip_FreeFailedOpen" : "Ip_CustomFailedOpen"), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         UpdateBulkProgress();
@@ -3458,6 +3615,19 @@ public partial class MainWindow : Window
         if (challenge == null) return;
         RequireVerification(VerificationService.StateForKind(challenge.Value.Kind), challenge.Value.OriginalEmail);
         _logs.Log("Verification Required", $"Extension paused for {challenge.Value.Kind} for {challenge.Value.OriginalEmail}");
+    }
+
+    // v0.17 (Task 1): the extension's DOB-failure marker, polled on
+    // the 2-second resource timer like the challenge marker. The
+    // reason is the engine's dobFailure text (field + why) — logged
+    // so the user sees WHY the DOB did not fill. NOT terminal: the
+    // user fills the DOB by hand on the page and the flow resumes by
+    // itself, so no bulk entry is failed and no status is changed.
+    private void PollDobFailed()
+    {
+        var failed = NativeHostBridge.TryTakeDobFailed();
+        if (failed == null) return;
+        _logs.Log("Error Occurred", $"DOB auto-fill failed for {failed.Value.OriginalEmail}: {failed.Value.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
     }
 
     // v0.16 (Task 2, R5): the multi-window badge shows the live waiting

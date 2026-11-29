@@ -2,34 +2,34 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-.\scripts\check-version.ps1
-.\scripts\check-xaml.ps1
-.\scripts\check-bindings.ps1
-.\scripts\check-firefox.ps1
-.\scripts\check-webview2.ps1
-.\scripts\check-updater.ps1
-.\scripts\check-updater-reprompt.ps1
-.\scripts\check-updater-threading.ps1
-.\scripts\check-create-proxy.ps1
-.\scripts\check-single-instance.ps1
-.\scripts\check-nav-ink.ps1
-.\scripts\check-env-folder.ps1
-.\scripts\check-installer.ps1
-.\scripts\check-auto-add.ps1
-.\scripts\check-skip-recovery.ps1
-.\scripts\check-cdp.ps1
-.\scripts\check-icons-color.ps1
-.\scripts\check-fillmethod-mirror.ps1
-.\scripts\check-ready-pill-header.ps1
-.\scripts\check-dob-fill.ps1
-.\scripts\check-icons-path.ps1
-.\scripts\check-pills.ps1
-.\scripts\check-paused-pill.ps1
-.\scripts\check-export-password.ps1
-.\scripts\check-two-factor.ps1
-.\scripts\check-bulk-retry.ps1
-.\scripts\check-external-tiling.ps1
-.\scripts\check-builtin-blocking.ps1
+# Gates run as child scripts: a gate that fails via `exit 1` does NOT
+# stop this script on its own (PowerShell 7 lets the parent continue
+# with exit 0 — proven 2026-11-28: check-polish FAILED yet build.ps1
+# kept going), so every gate's $LASTEXITCODE is checked here and a
+# failure throws. Without this, CI could go green with a broken gate.
+function Invoke-Gate([string]$Name) {
+  & (Join-Path $PSScriptRoot $Name)
+  # NOTE: a gate that ends normally WITHOUT an explicit `exit` leaves
+  # $LASTEXITCODE untouched (empty on the first gate, 0 after a gate
+  # that exited 0) — only a non-empty non-zero value means failure.
+  # A gate that throws propagates via $ErrorActionPreference='Stop'.
+  if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Gate failed: $Name (exit $LASTEXITCODE)" }
+}
+foreach ($g in @(
+  'check-version.ps1', 'check-xaml.ps1', 'check-bindings.ps1',
+  'check-firefox.ps1', 'check-webview2.ps1', 'check-updater.ps1',
+  'check-updater-reprompt.ps1', 'check-updater-threading.ps1',
+  'check-create-proxy.ps1', 'check-single-instance.ps1',
+  'check-nav-ink.ps1', 'check-env-folder.ps1', 'check-installer.ps1',
+  'check-auto-add.ps1', 'check-skip-recovery.ps1', 'check-cdp.ps1',
+  'check-cdp-attach-logging.ps1', 'check-icons-color.ps1',
+  'check-fillmethod-mirror.ps1', 'check-ready-pill-header.ps1',
+  'check-dob-fill.ps1', 'check-dob-autofill.ps1', 'check-icons-path.ps1',
+  'check-pills.ps1', 'check-paused-pill.ps1', 'check-export-password.ps1',
+  'check-two-factor.ps1', 'check-bulk-retry.ps1',
+  'check-external-tiling.ps1', 'check-builtin-blocking.ps1',
+  'check-polish.ps1'
+)) { Invoke-Gate $g }
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'
 if (-not (Test-Path $exe)) { throw "Build failed: exe not found at $exe" }

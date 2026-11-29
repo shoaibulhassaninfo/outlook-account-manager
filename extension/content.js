@@ -21,6 +21,12 @@
 // session (poll loop, banner, status reporting, taken-retry state).
 // The built-in browser injects the same engine, so both hosts run the
 // EXACT same flow.
+//
+// v0.17 (Task 1): a DOB that will not fill pauses with its reason
+// (banner + popup status + dobFailed marker to the app) after three
+// failed ticks, and resumes by itself once the user fills it by
+// hand; when no fill is stored at load, the worker is asked to claim
+// the next queued fill (per-entry FIFO queue in the native host).
 (function () {
   'use strict';
 
@@ -47,6 +53,7 @@
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
+      dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused'
     },
     ur: {
@@ -57,6 +64,7 @@
       resumeBtn: 'Resume',
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
+      dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused'
     },
     bn: {
@@ -67,6 +75,7 @@
       resumeBtn: 'Resume',
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
+      dobFailureTitle: 'জন্ম তারিখ পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
       pausedStatus: 'অটো-ফিল থেমে আছে'
     },
     es: {
@@ -77,6 +86,7 @@
       resumeBtn: 'Reanudar',
       takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
+      dobFailureTitle: 'La fecha de nacimiento no se rellenó — complétala y pulsa Reanudar',
       pausedStatus: 'Autocompletado en pausa'
     }
   };
@@ -104,6 +114,15 @@
   // skip control — the user types the recovery email or clicks the
   // page's own skip link; watch mode resumes by itself either way.
   var pausedForRecoverySkip = false;
+  // v0.17 (Task 1): paused because the DOB would not fill (engine
+  // reported a reason after re-driving it) — the user fills it by
+  // hand; watch mode resumes by itself once the DOB holds a value.
+  // dobFailStreak counts straight failed fillStep ticks before the
+  // pause (3 ≈ 5–8 s of re-driving, so a slow dropdown opening does
+  // not false-pause).
+  var pausedForDob = false;
+  var dobFailStreak = 0;
+  var dobFailReason = '';
 
   function t(key) {
     try {
@@ -152,6 +171,9 @@
           pausedKind = '';
           pausedForRecovery = false;
           pausedForRecoverySkip = false;
+          pausedForDob = false;
+          dobFailStreak = 0;
+          dobFailReason = '';
           usernameAttempts = 0; // Resume adopts whatever is in the field now.
           if (fillData) fillData.retryFill = false;
           waitingForTakenCheck = false;
@@ -304,9 +326,24 @@
       // (This is the fix for the stale-banner bug: the old code called
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
-      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip) {
+      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob) {
         var chNow = E.challengePresent();
-        if (pausedForChallenge) {
+        if (pausedForDob) {
+          // v0.17 (Task 1): resume by itself once the DOB is filled
+          // (the user typed/picked it by hand) or the flow moved on
+          // past the DOB page — otherwise keep the banner up.
+          if (step !== 'dob' && step !== 'country') {
+            pausedForDob = false;
+            dobFailStreak = 0;
+            hideBanner();
+            log('DOB step left — auto-resume');
+          } else if (E.allStepFieldsFilled('dob', fillData)) {
+            pausedForDob = false;
+            dobFailStreak = 0;
+            hideBanner();
+            log('DOB filled by hand — auto-resume');
+          } else return; // still unfilled — keep the banner
+        } else if (pausedForChallenge) {
           if (chNow) {
             if (chNow !== pausedKind) {
               pausedKind = chNow;
@@ -377,14 +414,35 @@
       // The engine also handles the signup "Get a new email address"
       // variant: it clicks that link first and reports newEmailClicked
       // — we wait for the form to switch instead of clicking Next.
-      if (step !== lastStep) { lastStep = step; reportStatus(step, ''); }
+      if (step !== lastStep) { lastStep = step; dobFailStreak = 0; reportStatus(step, ''); }
       var res = E.fillStep(step, fillData);
       if (res.newEmailClicked) return;
       // v0.14 (Task 4): the page's own skip control was clicked — the
       // flow advances itself. Report it before the waiting return
       // below (recoverySkipped always comes with waiting=true).
       if (res.recoverySkipped) { reportStatus('recovery', 'skipped'); return; }
+      // v0.17 (Task 1): the DOB would not fill — never wait silently.
+      // A failure that RECURS across ticks (3 straight failure
+      // ticks, waiting or not) pauses with the reason on the banner +
+      // popup status + the app log, so the user fills it by hand;
+      // watch mode above resumes by itself once the DOB holds a
+      // value. One transient failure never pauses: the streak only
+      // grows on ticks that actually carry a failure, and resets when
+      // the step changes or the DOB fills.
+      if ((step === 'dob' || step === 'country') && res.dobFailure && !res.filled) {
+        dobFailStreak++;
+        reportStatus('dob', res.dobFailure);
+        if (dobFailStreak >= 3 && !pausedForDob) {
+          pausedForDob = true;
+          dobFailReason = res.dobFailure;
+          log('DOB fill failed: ' + res.dobFailure);
+          try { chrome.runtime.sendMessage({ type: 'dobFailed', originalEmail: fillData.originalEmail || fillData.email || '', reason: res.dobFailure }); } catch (e) {}
+          showBanner(t('dobFailureTitle') + ': ' + res.dobFailure, true);
+        }
+        return;
+      }
       if (res.waiting) return; // custom dropdown opening — next poll picks the option
+      if (step === 'dob' || step === 'country') dobFailStreak = 0;
       if (res.needRecoverySkipManual) {
         // Skip is ON but the page offers no skip control — NEVER invent
         // an address or click "Add email". Pause with guidance; the
@@ -461,6 +519,9 @@
       usernameAttempts = 0;
       usernameBase = E.sanitizeUsername(data.username || data.email || '');
       waitingForTakenCheck = false;
+      pausedForDob = false;
+      dobFailStreak = 0;
+      dobFailReason = '';
       hideBanner();
       log('fill session started for', data.originalEmail || data.email);
       startPolling();
@@ -476,6 +537,11 @@
         chrome.storage.local.get('pendingFill', function (res) {
           try {
             if (res && res.pendingFill) startSession(res.pendingFill);
+            // v0.17 (Task 1): no stored fill — the background worker
+            // may already be connected (it only claims on connect),
+            // so ask it to claim the next queued fill from the host
+            // instead of sitting idle with no data.
+            else { try { chrome.runtime.sendMessage({ type: 'requestFill' }); } catch (e) {} }
           } catch (e) {}
         });
       } catch (e) {}

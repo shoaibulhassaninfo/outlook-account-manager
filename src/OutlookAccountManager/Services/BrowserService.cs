@@ -90,6 +90,20 @@ public sealed class BrowserService
         if (browser == null)
             throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
         var profile = ProfileDirFor(a);
+        // v0.17 (Task 2) — VERIFIED, not new: every bulk entry
+        // already launches in its OWN persistent per-account
+        // profile dir (ProfileDirFor: one folder per email) with
+        // --new-window. Single-instance is per profile dir, so a
+        // Chrome already running on the user's default profile
+        // cannot absorb this launch into its existing maximized
+        // window, and --new-window forces a separate window even
+        // when this profile is already open. A FRESH dir per window
+        // is deliberately NOT used here: the extension lives in
+        // this persistent profile (forcelist / installed state)
+        // and the account's cookies with it — a throwaway dir
+        // would open with NO extension, i.e. no auto-fill. The
+        // CDP path does the same per-window reservation
+        // (ReserveProfileDirLocked: "<dir>", "<dir>-2", ...).
         var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
             ? $" --proxy-server=\"{proxyArg}\""
             : "";

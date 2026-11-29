@@ -47,9 +47,9 @@
       <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Margin="0,10,0,0" Foreground="{StaticResource AmberBrush}" Visibility="Collapsed"/>
       <TextBlock x:Name="CountdownText" Text="" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"/>
       <StackPanel Orientation="Horizontal" Margin="0,14,0,0" HorizontalAlignment="Right">
-        <Button x:Name="CancelBtn" Content="{DynamicResource Upd_Cancel}" Width="100" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="CancelBtn_Click" Visibility="Collapsed"/>
-        <Button x:Name="LaterBtn" Content="{DynamicResource Upd_Later}" Width="110" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="LaterBtn_Click"/>
-        <Button x:Name="PrimaryBtn" Content="{DynamicResource Upd_Now}" Width="140" Height="34" Style="{StaticResource PrimaryButton}" Click="PrimaryBtn_Click"/>
+        <Button x:Name="CancelBtn" Content="{DynamicResource Upd_Cancel}" MinWidth="100" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="CancelBtn_Click" Visibility="Collapsed"/>
+        <Button x:Name="LaterBtn" Content="{DynamicResource Upd_Later}" MinWidth="110" Height="34" Margin="0,0,8,0" Style="{StaticResource SecondaryButton}" Click="LaterBtn_Click"/>
+        <Button x:Name="PrimaryBtn" Content="{DynamicResource Upd_Now}" MinWidth="140" Height="34" Style="{StaticResource PrimaryButton}" Click="PrimaryBtn_Click"/>
       </StackPanel>
     </StackPanel>
   </Grid>

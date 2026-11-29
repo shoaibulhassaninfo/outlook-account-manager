@@ -8,20 +8,44 @@
 //
 // Protocol (from the extension's background service worker):
 //   {"type":"getFill"}                                   -> {"type":"fill","data":<pending fill JSON or null>}
+//   {"type":"getFill","claimId":..}                      -> the SAME fill again (reclaim after a
+//                                                           service-worker restart), or null when the
+//                                                           claim is gone (already completed)
 //   {"type":"usernameAccepted","originalEmail":..,"username":..} -> writes accepted-username.json, {"type":"ok"}
 //   {"type":"fillDone","originalEmail":..}               -> writes completed-creation.json, then deletes
-//                                                           pending-fill.json if it matches, {"type":"ok"}
+//                                                           the claimed queue fill (or legacy
+//                                                           pending-fill.json) if it matches, {"type":"ok"}
 //   {"type":"fillChallenge","originalEmail":..,"kind":..} -> writes challenge.json, {"type":"ok"}
+//   {"type":"dobFailed","originalEmail":..,"reason":..}  -> writes dob-failed.json, {"type":"ok"}
 //   anything else                                        -> {"type":"error","message":"unknown type"}
+//
+// v0.17 (Task 1): per-entry FIFO fill queue. The old ONE shared
+// pending-fill.json is gone as the live channel: the app enqueues one
+// file per entry under native-host\pending-fills\queue\, and each
+// getFill ATOMICALLY CLAIMS the oldest unclaimed file (File.Move into
+// pending-fills\claimed\) — a browser that starts slower than the old
+// 4s stagger still gets ITS OWN entry's fill instead of the next
+// entry's (or none). A getFill carrying a claimId reclaims that same
+// claimed file (service-worker restart), never a new entry.
+// Unclaimed files expire after 30 minutes (an abandoned batch must
+// never be claimed by a later unrelated signup); claimed files expire
+// after 24 hours. The legacy single pending-fill.json is still read
+// as a fallback when the queue is empty, so an older app build keeps
+// working with this host.
 //
 // Files live under %LocalAppData%\OutlookAccountManager\:
 //   NativeHost\com.outlookaccountmanager.host.json   host manifest (Chrome/Edge read it via the registry)
-//   native-host\pending-fill.json                    written by the main app (WritePendingFill)
+//   native-host\pending-fill.json                    LEGACY single fill (fallback only —
+//                                                    the app now enqueues per-entry files)
+//   native-host\pending-fills\queue\fill-*.json      unclaimed per-entry fills (one per entry)
+//   native-host\pending-fills\claimed\fill-*.json    claimed fills (one per live browser session)
 //   native-host\accepted-username.json               written here when the extension reports an accepted variant
 //   native-host\completed-creation.json              written here on "fillDone" (v0.14) — the app polls it
 //                                                    and auto-saves the completed account into the Manager
 //   native-host\challenge.json                       written here on "fillChallenge" (v0.16 Task 3, F5) —
 //                                                    the app polls it and shows Paused for the challenge
+//   native-host\dob-failed.json                      written here on "dobFailed" (v0.17 Task 1) — the
+//                                                    app polls it and logs WHY the DOB did not fill
 //
 // The extension ID is STABLE (v0.05): manifest.json carries a "key"
 // (RSA public key); Chrome derives the ID from it, so the ID is known
@@ -64,6 +88,26 @@ internal static class Program
     private static string PendingFillPath =>
         Path.Combine(PendingDir, "pending-fill.json");
 
+    // v0.17 (Task 1): per-entry FIFO fill queue (see header). One file
+    // per entry; a getFill atomically moves the oldest unclaimed file
+    // from queue\ to claimed\.
+    private static string PendingFillsDir =>
+        Path.Combine(PendingDir, "pending-fills");
+
+    private static string PendingFillQueueDir =>
+        Path.Combine(PendingFillsDir, "queue");
+
+    private static string PendingFillClaimedDir =>
+        Path.Combine(PendingFillsDir, "claimed");
+
+    // Unclaimed fills older than this are abandoned-batch leftovers —
+    // never hand one to a later unrelated signup.
+    private static readonly TimeSpan UnclaimedFillTtl = TimeSpan.FromMinutes(30);
+
+    // A claimed fill outlives a slow signup (CAPTCHA, user typing) —
+    // a day is the abandonment bound, not a session bound.
+    private static readonly TimeSpan ClaimedFillTtl = TimeSpan.FromHours(24);
+
     private static string AcceptedPath =>
         Path.Combine(PendingDir, "accepted-username.json");
 
@@ -90,6 +134,13 @@ internal static class Program
     // the 2-second resource timer and shows Paused for that kind.
     private static string ChallengePath =>
         Path.Combine(PendingDir, "challenge.json");
+
+    // v0.17 (Task 1): the extension reports a DOB that would not fill
+    // here (same pattern as blocked/completed/challenge) with the
+    // engine's reason — the app polls it on the 2-second resource
+    // timer and logs WHY, so the user is never left guessing.
+    private static string DobFailedPath =>
+        Path.Combine(PendingDir, "dob-failed.json");
 
     private static int Main(string[] args)
     {
@@ -302,7 +353,18 @@ internal static class Program
                 }
                 case "getFill":
                 {
-                    string? dataJson = ReadPendingFillRaw();
+                    // v0.17 (Task 1): FIFO claim, not "whatever the
+                    // single file holds now". With a claimId, hand back
+                    // THAT claimed fill (service-worker restart);
+                    // without one, atomically claim the oldest
+                    // unclaimed queued fill. Legacy single file only
+                    // when the queue is empty.
+                    string claimId = GetString(root, "claimId");
+                    string? dataJson = string.IsNullOrEmpty(claimId)
+                        ? ClaimOldestFill()
+                        : ReclaimFill(claimId);
+                    if (dataJson is null)
+                        dataJson = ReadPendingFillRaw();
                     // data is embedded as raw JSON (or null) — no re-serialization.
                     return dataJson is null
                         ? "{\"type\":\"fill\",\"data\":null}"
@@ -371,6 +433,31 @@ internal static class Program
                     }
                     return "{\"type\":\"ok\"}";
                 }
+                case "dobFailed":
+                {
+                    // v0.17 (Task 1): the DOB would not fill in the
+                    // extension — the engine's reason, for the app log.
+                    // Reporting only, like fillChallenge: the user
+                    // fills the DOB by hand on the page.
+                    string originalEmail = GetString(root, "originalEmail");
+                    string reason = GetString(root, "reason");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["reason"] = reason,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(DobFailedPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] dob-failed write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
                 case "fillDone":
                 {
                     string originalEmail = GetString(root, "originalEmail");
@@ -409,6 +496,13 @@ internal static class Program
                         if (File.Exists(PendingFillPath)
                             && (string.IsNullOrEmpty(originalEmail) || string.IsNullOrEmpty(pendingEmail) || pendingEmail == originalEmail))
                             File.Delete(PendingFillPath);
+                        // v0.17 (Task 1): delete THIS entry's claimed
+                        // queue fill too — the queue, not the legacy
+                        // single file, is where its fill lives now.
+                        // Other entries' queued/claimed fills are
+                        // untouched (their browsers still need them).
+                        if (!string.IsNullOrEmpty(originalEmail))
+                            DeleteFillForEmail(originalEmail);
                     }
                     catch (Exception ex)
                     {
@@ -452,5 +546,184 @@ internal static class Program
             return text;
         }
         catch { return null; }
+    }
+
+    // ---------- v0.17 (Task 1): per-entry FIFO fill queue ----------
+
+    // The "createdAtUtc" a queue file carries ("o" round-trip), or its
+    // file creation time when the field is missing/malformed.
+    private static DateTime FillCreatedAtUtc(string path, string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("createdAtUtc", out var v)
+                && v.ValueKind == JsonValueKind.String
+                && DateTime.TryParse(v.GetString(), null,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out var at))
+                return DateTime.SpecifyKind(at, DateTimeKind.Utc);
+        }
+        catch { /* fall through to the file time */ }
+        try { return File.GetCreationTimeUtc(path); }
+        catch { return DateTime.UtcNow; }
+    }
+
+    private static string FillClaimId(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return GetString(doc.RootElement, "claimId");
+        }
+        catch { return ""; }
+    }
+
+    // Deletes expired queue files: unclaimed older than 30 minutes,
+    // claimed older than 24 hours. Best effort — a prune failure must
+    // never break a claim.
+    private static void PruneExpiredFills()
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            foreach (var (dir, ttl) in new[] { (PendingFillQueueDir, UnclaimedFillTtl), (PendingFillClaimedDir, ClaimedFillTtl) })
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var path in Directory.GetFiles(dir, "fill-*.json"))
+                {
+                    try
+                    {
+                        string json = File.ReadAllText(path);
+                        if (now - FillCreatedAtUtc(path, json) > ttl) File.Delete(path);
+                    }
+                    catch { /* one bad file never blocks the rest */ }
+                }
+            }
+        }
+        catch { /* prune is best effort */ }
+    }
+
+    private static List<(string Path, string Json, DateTime CreatedAt)> ListQueueFills()
+    {
+        var outList = new List<(string Path, string Json, DateTime CreatedAt)>();
+        try
+        {
+            if (!Directory.Exists(PendingFillQueueDir)) return outList;
+            foreach (var path in Directory.GetFiles(PendingFillQueueDir, "fill-*.json"))
+            {
+                try
+                {
+                    string json = File.ReadAllText(path);
+                    using var _ = JsonDocument.Parse(json); // validate only
+                    outList.Add((path, json, FillCreatedAtUtc(path, json)));
+                }
+                catch { /* malformed queue file: skip it */ }
+            }
+            // Oldest first — the slow browser gets the fill that was
+            // enqueued for IT, not the one written after it.
+            outList.Sort((a, b) => a.CreatedAt.CompareTo(b.CreatedAt) != 0
+                ? a.CreatedAt.CompareTo(b.CreatedAt)
+                : string.CompareOrdinal(a.Path, b.Path));
+        }
+        catch { /* no queue = no fill */ }
+        return outList;
+    }
+
+    // Atomically claims the oldest unclaimed fill: File.Move into
+    // claimed\ is the claim — two host processes racing on the same
+    // file: exactly one Move succeeds, the loser tries the next file.
+    // Returns the fill JSON, or null when the queue is empty.
+    private static string? ClaimOldestFill()
+    {
+        try
+        {
+            PruneExpiredFills();
+            foreach (var (path, json, _) in ListQueueFills())
+            {
+                try
+                {
+                    Directory.CreateDirectory(PendingFillClaimedDir);
+                    string dest = Path.Combine(PendingFillClaimedDir, Path.GetFileName(path));
+                    File.Move(path, dest);
+                    return json;
+                }
+                catch (IOException)
+                {
+                    // Another host process claimed this file first —
+                    // try the next oldest.
+                    continue;
+                }
+                catch { continue; }
+            }
+        }
+        catch { /* no queue = no fill */ }
+        return null;
+    }
+
+    // Hands back the fill this claimId already claimed (a service-
+    // worker restart re-asks for its own fill). Null when the claim
+    // is gone — the caller must NOT fall through to a different
+    // entry's fill; the host's getFill only falls back to the legacy
+    // file when there was NO claimId at all.
+    private static string? ReclaimFill(string claimId)
+    {
+        try
+        {
+            PruneExpiredFills();
+            foreach (var dir in new[] { PendingFillClaimedDir, PendingFillQueueDir })
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var path in Directory.GetFiles(dir, "fill-*.json"))
+                {
+                    try
+                    {
+                        string json = File.ReadAllText(path);
+                        if (FillClaimId(json) == claimId)
+                        {
+                            // Still sitting in queue\ (claimed between
+                            // the Move and this read is impossible —
+                            // a queue hit means it was never moved):
+                            // move it to claimed\ now.
+                            if (string.Equals(dir, PendingFillQueueDir, StringComparison.OrdinalIgnoreCase))
+                            {
+                                Directory.CreateDirectory(PendingFillClaimedDir);
+                                string dest = Path.Combine(PendingFillClaimedDir, Path.GetFileName(path));
+                                try { File.Move(path, dest); } catch (IOException) { /* raced: already claimed */ }
+                            }
+                            return json;
+                        }
+                    }
+                    catch { /* one bad file never blocks the reclaim */ }
+                }
+            }
+        }
+        catch { /* no claim = no fill */ }
+        return null;
+    }
+
+    // Deletes every queue/claimed fill for one original email (its
+    // signup is done). Other entries' fills are untouched.
+    private static void DeleteFillForEmail(string originalEmail)
+    {
+        try
+        {
+            foreach (var dir in new[] { PendingFillQueueDir, PendingFillClaimedDir })
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var path in Directory.GetFiles(dir, "fill-*.json"))
+                {
+                    try
+                    {
+                        string json = File.ReadAllText(path);
+                        using var doc = JsonDocument.Parse(json);
+                        if (string.Equals(GetString(doc.RootElement, "originalEmail"), originalEmail,
+                            StringComparison.OrdinalIgnoreCase))
+                            File.Delete(path);
+                    }
+                    catch { /* one bad file never blocks the rest */ }
+                }
+            }
+        }
+        catch { /* best effort */ }
     }
 }

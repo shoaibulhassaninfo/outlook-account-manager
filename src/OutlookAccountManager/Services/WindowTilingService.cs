@@ -146,32 +146,62 @@ public sealed class WindowTilingService
     // unchanged (MoveWindow, as before). Tiling is best-effort: a
     // window that never appears counts as Failed, is logged by the
     // caller, and creation carries on — tiling never throws.
+    //
+    // v0.17 (Task 2): TileMixed delegates to TileMixedDetailed,
+    // which reports per window WHY it missed (finder stage, e.g.
+    // no-new-window-same-exe, or place stage, e.g.
+    // restore-failed) and can skip windows the re-tile loop already
+    // placed — the caller retries only the unplaced ones, every 2 s
+    // for up to 60 s, instead of once after 4 s.
     public (int Applied, int Failed) TileMixed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null)
+    {
+        var (ok, fail, _) = TileMixedDetailed(procs, handles, rows, cols, hSpace, vSpace, margin, screenIndex, knownBefore);
+        return (ok, fail);
+    }
+
+    // One attempt per window: the process (null for a built-in
+    // handle), the handle found (Zero when none appeared), whether
+    // it landed on its tile, and the failure stage when it did not
+    // (TilingMath stage — the step the find / place died on).
+    public sealed record TileAttempt(Process? Proc, IntPtr Handle, bool Placed, string? FailureReason);
+
+    // TileMixed with per-window outcomes. skipProcs / skipHandles
+    // are windows the re-tile loop already placed: their rects
+    // still count (the layout is computed for the FULL batch, so a
+    // retried window keeps its own tile, never the first tile),
+    // but they are not searched or moved again. Attempts only
+    // covers windows actually tried this pass. Never throws.
+    public (int Applied, int Failed, List<TileAttempt> Attempts) TileMixedDetailed(IReadOnlyList<Process> procs, IReadOnlyList<IntPtr> handles, int rows, int cols, int hSpace, int vSpace, int margin, int screenIndex, IReadOnlySet<IntPtr>? knownBefore = null, IReadOnlySet<Process>? skipProcs = null, IReadOnlySet<IntPtr>? skipHandles = null)
     {
         int total = procs.Count + handles.Count;
         var rects = ComputeRects(total, rows, cols, hSpace, vSpace, margin, screenIndex);
         int ok = 0, fail = 0;
+        var attempts = new List<TileAttempt>();
         var claimed = new HashSet<IntPtr>();
         for (int i = 0; i < procs.Count && i < rects.Count; i++)
         {
+            if (skipProcs != null && skipProcs.Contains(procs[i])) continue;
             try
             {
-                var h = FindExternalWindow(procs[i], ExternalWindowTimeout, claimed, knownBefore);
-                if (h == IntPtr.Zero) { fail++; continue; }
+                var (h, stage) = FindExternalWindowDetailed(procs[i], ExternalWindowTimeout, claimed, knownBefore);
+                if (h == IntPtr.Zero) { fail++; attempts.Add(new TileAttempt(procs[i], IntPtr.Zero, false, stage)); continue; }
                 claimed.Add(h);
-                if (RestoreAndPlace(h, rects[i])) ok++; else fail++;
+                if (RestoreAndPlace(h, rects[i], out var placeStage)) { ok++; attempts.Add(new TileAttempt(procs[i], h, true, null)); }
+                else { fail++; attempts.Add(new TileAttempt(procs[i], h, false, placeStage)); }
             }
-            catch { fail++; }
+            catch { fail++; attempts.Add(new TileAttempt(procs[i], IntPtr.Zero, false, TilingMath.StageUnknown)); }
         }
         for (int j = 0; j < handles.Count && procs.Count + j < rects.Count; j++)
         {
+            if (skipHandles != null && skipHandles.Contains(handles[j])) continue;
             try
             {
-                if (MoveWindow(handles[j], rects[procs.Count + j].X, rects[procs.Count + j].Y, rects[procs.Count + j].Width, rects[procs.Count + j].Height, true)) ok++; else fail++;
+                if (MoveWindow(handles[j], rects[procs.Count + j].X, rects[procs.Count + j].Y, rects[procs.Count + j].Width, rects[procs.Count + j].Height, true)) { ok++; attempts.Add(new TileAttempt(null, handles[j], true, null)); }
+                else { fail++; attempts.Add(new TileAttempt(null, handles[j], false, TilingMath.StagePlaceFailed)); }
             }
-            catch { fail++; }
+            catch { fail++; attempts.Add(new TileAttempt(null, handles[j], false, TilingMath.StagePlaceFailed)); }
         }
-        return (ok, fail);
+        return (ok, fail, attempts);
     }
 
     // Browser kind -> process image name (no .exe). BuiltIn has no
@@ -285,27 +315,44 @@ public sealed class WindowTilingService
     // windows out. Returns IntPtr.Zero on timeout; never throws.
     public static IntPtr FindExternalWindow(Process p, TimeSpan timeout, HashSet<IntPtr> claimed, IReadOnlySet<IntPtr>? knownBefore)
     {
+        var (h, _) = FindExternalWindowDetailed(p, timeout, claimed, knownBefore);
+        return h;
+    }
+
+    // Same search, but also says WHERE it died: the returned stage
+    // is "" when a window was found, else the furthest step reached
+    // with no result — process-exited, no-window-for-pid,
+    // no-child-window, or no-new-window-same-exe (TilingMath
+    // stages). The caller logs that stage per window instead of
+    // silently skipping it. Returns (Zero, stage) on timeout;
+    // never throws.
+    public static (IntPtr Handle, string FailureStage) FindExternalWindowDetailed(Process p, TimeSpan timeout, HashSet<IntPtr> claimed, IReadOnlySet<IntPtr>? knownBefore)
+    {
         string procName;
         try { procName = p.ProcessName; } catch { procName = ""; }
         var deadline = DateTime.UtcNow + timeout;
+        var stage = TilingMath.StageProcessExited;
         while (true)
         {
             try
             {
-                try { p.Refresh(); } catch { }
-                if (!p.HasExited)
+                var exited = false;
+                try { p.Refresh(); exited = p.HasExited; } catch { exited = true; }
+                if (!exited)
                 {
                     IntPtr h;
                     try { h = p.MainWindowHandle; } catch { h = IntPtr.Zero; }
                     if (h != IntPtr.Zero)
                     {
                         var pick = TilingMath.PickUnclaimed(new[] { h }, claimed, knownBefore);
-                        if (pick != IntPtr.Zero) return pick;
+                        if (pick != IntPtr.Zero) return (pick, "");
                     }
                     var pickOwn = TilingMath.PickUnclaimed(TopLevelWindowsForPid(p.Id), claimed, knownBefore);
-                    if (pickOwn != IntPtr.Zero) return pickOwn;
+                    if (pickOwn != IntPtr.Zero) return (pickOwn, "");
+                    stage = TilingMath.StageNoWindowForPid;
                 }
                 // Launcher handoff: the real browser is a child process.
+                var sawChild = false;
                 foreach (var childPid in DescendantPids(p.Id))
                 {
                     try
@@ -314,9 +361,12 @@ public sealed class WindowTilingService
                         if (!string.IsNullOrEmpty(procName) && !child.ProcessName.Equals(procName, StringComparison.OrdinalIgnoreCase)) continue;
                     }
                     catch { continue; }
+                    sawChild = true;
                     var pickChild = TilingMath.PickUnclaimed(TopLevelWindowsForPid(childPid), claimed, knownBefore);
-                    if (pickChild != IntPtr.Zero) return pickChild;
+                    if (pickChild != IntPtr.Zero) return (pickChild, "");
                 }
+                if (sawChild) stage = TilingMath.StageNoChildWindow;
+                else if (exited) stage = TilingMath.StageProcessExited;
                 // Firefox remoting: the window lives under a
                 // pre-existing process of the same exe.
                 if (knownBefore != null && !string.IsNullOrEmpty(procName))
@@ -326,14 +376,15 @@ public sealed class WindowTilingService
                         foreach (var other in Process.GetProcessesByName(procName))
                         {
                             var pickOther = TilingMath.PickUnclaimed(TopLevelWindowsForPid(other.Id), claimed, knownBefore);
-                            if (pickOther != IntPtr.Zero) return pickOther;
+                            if (pickOther != IntPtr.Zero) return (pickOther, "");
                         }
                     }
                     catch { }
+                    stage = TilingMath.StageNoNewWindowSameExe;
                 }
             }
             catch { }
-            if (DateTime.UtcNow >= deadline) return IntPtr.Zero;
+            if (DateTime.UtcNow >= deadline) return (IntPtr.Zero, stage);
             Thread.Sleep(ExternalWindowPollMs);
         }
     }
@@ -342,13 +393,69 @@ public sealed class WindowTilingService
     // SetWindowPos on a maximized window has no visible effect),
     // then places it on its tile rect. Never throws.
     private static bool RestoreAndPlace(IntPtr hWnd, System.Drawing.Rectangle r)
+        => RestoreAndPlace(hWnd, r, out _);
+
+    // Same, but says WHY it failed: "" on success, else a
+    // TilingMath place stage (restore-failed / place-failed). The
+    // place is VERIFIED: after SetWindowPos the rect must actually
+    // sit on the tile — a window still ~full-screen after placing
+    // is not placed (that is the reported bug: full-screen instead
+    // of mini tiled). A maximized window ignores SetWindowPos, so
+    // on a bad rect it restores once more and places again before
+    // giving up; the re-tile loop then retries it on the next pass.
+    private static bool RestoreAndPlace(IntPtr hWnd, System.Drawing.Rectangle r, out string stage)
     {
+        stage = "";
         try
         {
             var wp = new WINDOWPLACEMENT { length = (uint)Marshal.SizeOf<WINDOWPLACEMENT>() };
             if (GetWindowPlacement(hWnd, ref wp) && (wp.showCmd == SW_SHOWMAXIMIZED || wp.showCmd == SW_SHOWMINIMIZED))
                 ShowWindow(hWnd, SW_RESTORE);
-            return SetWindowPos(hWnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, SWP_NOZORDER | SWP_SHOWWINDOW);
+            if (!SetWindowPos(hWnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, SWP_NOZORDER | SWP_SHOWWINDOW))
+            {
+                stage = TilingMath.StagePlaceFailed;
+                return false;
+            }
+            if (RectLooksPlaced(hWnd, r)) return true;
+            ShowWindow(hWnd, SW_RESTORE);
+            if (!SetWindowPos(hWnd, IntPtr.Zero, r.X, r.Y, r.Width, r.Height, SWP_NOZORDER | SWP_SHOWWINDOW))
+            {
+                stage = TilingMath.StagePlaceFailed;
+                return false;
+            }
+            if (RectLooksPlaced(hWnd, r)) return true;
+            stage = IsMaximizedOrMinimized(hWnd) ? TilingMath.StageRestoreFailed : TilingMath.StagePlaceFailed;
+            return false;
+        }
+        catch { stage = TilingMath.StagePlaceFailed; return false; }
+    }
+
+    // True when the window still reports maximized/minimized.
+    private static bool IsMaximizedOrMinimized(IntPtr hWnd)
+    {
+        try
+        {
+            var wp = new WINDOWPLACEMENT { length = (uint)Marshal.SizeOf<WINDOWPLACEMENT>() };
+            return GetWindowPlacement(hWnd, ref wp) && (wp.showCmd == SW_SHOWMAXIMIZED || wp.showCmd == SW_SHOWMINIMIZED);
+        }
+        catch { return false; }
+    }
+
+    // True when the window sits on (about) its tile rect: the rect
+    // must exist and must not still be ~full-screen. A mini tile
+    // is at most about half the work area, so a window wider or
+    // taller than its tile by a whole margin is still full-screen,
+    // not placed — the exact symptom this task fixes.
+    private static bool RectLooksPlaced(IntPtr hWnd, System.Drawing.Rectangle r)
+    {
+        try
+        {
+            if (!GetWindowRect(hWnd, out var w)) return false;
+            var ww = w.Right - w.Left;
+            var wh = w.Bottom - w.Top;
+            if (ww <= 0 || wh <= 0) return false;
+            const int slack = 64;
+            return ww <= r.Width + slack && wh <= r.Height + slack;
         }
         catch { return false; }
     }

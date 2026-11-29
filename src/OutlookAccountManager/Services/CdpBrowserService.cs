@@ -67,6 +67,18 @@
 //       instead of failing at once. A still-running browser whose
 //       endpoint never answers is killed and retried once with a
 //       fresh port.
+//   (f) v0.17 (Task 3): the 0.16 Firefox failure came back as a
+//       generic "could not be attached" — nobody could tell whether
+//       the process died, the port never listened, /json/list stayed
+//       silent, the target list was empty / wrongly shaped, or the
+//       WebSocket failed. Every stage of the attach is now named
+//       (AttachStage below) and written to the log AND the fallback
+//       dialog, so the next failure says exactly where it stopped.
+//       Discovery now waits for the TCP port FIRST, then /json/list;
+//       Firefox's /json shape is tolerated (object with a "targets"
+//       array, page targets without a "type"); a fresh-profile
+//       first-run stall (port open, endpoint silent) is its own
+//       stage; and the fallback dialog shows once per session.
 // - The extension path is untouched: this service never writes
 //   pending-fill.json and never touches the native host. Settings >
 //   Browser > "External browser fill method" picks Extension
@@ -185,15 +197,68 @@ public sealed class CdpBrowserService
         lock (LaunchLock) { ReservedPorts.Remove(port); }
     }
 
+    // How long the debugging port may be open while /json/list stays
+    // silent before the attach names it a fresh-profile first-run
+    // stall (v0.17, Task 3): Firefox on a fresh profile can sit on
+    // its first-run page for a while before its debugging server
+    // answers — that is a stall, not a dead port, and it is reported
+    // as its own stage instead of a generic timeout.
+    private static readonly TimeSpan FirstRunStallAfter = TimeSpan.FromSeconds(15);
+
+    // Attach stages (v0.17, Task 3). Every step of a CDP attach has
+    // a name, so a failure reports WHERE it stopped — no more
+    // guessing between a dead process, a silent port, an empty /
+    // wrongly shaped /json/list, or a failed WebSocket. The names
+    // are diagnostic identifiers: they appear in the log and in the
+    // fallback dialog exactly as written here (not localized).
+    public static class AttachStage
+    {
+        public const string Launch = "Launch";
+        public const string ProcessAlive = "ProcessAlive";
+        public const string PortListening = "PortListening";
+        public const string JsonEndpoint = "JsonEndpoint";
+        public const string JsonTargets = "JsonTargets";
+        public const string FirstRunStall = "FirstRunStall";
+        public const string ProcessExited = "ProcessExited";
+        public const string WebSocket = "WebSocket";
+        public const string Attached = "Attached";
+    }
+
     // Thrown by one launch attempt. ProcessStillRunning tells the
     // caller whether the browser is up but its endpoint never
     // answered (retryable once with a fresh port) or the process
-    // exited early (not retryable).
+    // exited early (not retryable). Stage / Detail / Trace name
+    // exactly where the attempt stopped (v0.17, Task 3) — the
+    // message carries "Stage: <stage> — <detail>" plus the trace,
+    // so the log line and the fallback dialog both say it.
     private sealed class AttachFailedException : InvalidOperationException
     {
         public bool ProcessStillRunning { get; }
-        public AttachFailedException(string message, bool processStillRunning, Exception? inner = null)
-            : base(message, inner) { ProcessStillRunning = processStillRunning; }
+        public string Stage { get; }
+        public string Detail { get; }
+        public string Trace { get; }
+        public AttachFailedException(string stage, string detail, string trace, bool processStillRunning, Exception? inner = null)
+            : base("Stage: " + stage + " — " + detail + (string.IsNullOrEmpty(trace) ? "" : " Trace: " + trace), inner)
+        {
+            ProcessStillRunning = processStillRunning;
+            Stage = stage;
+            Detail = detail;
+            Trace = trace;
+        }
+    }
+
+    // One-line stage report for any failure from this service
+    // (v0.17, Task 3): walks the inner-exception chain for an
+    // AttachFailedException, or finds a "Stage: ..." line already
+    // inside the message (the WebSocket stage). "" when the failure
+    // carries no stage (e.g. no browser installed at all).
+    public static string DescribeFailure(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is AttachFailedException a)
+                return "Stage: " + a.Stage + " — " + a.Detail;
+        var i = ex.Message.IndexOf("Stage: ", StringComparison.Ordinal);
+        return i >= 0 ? ex.Message.Substring(i) : "";
     }
 
     // Human-like pacing (v0.13, Task 4): same jittered cadence as the
@@ -231,6 +296,14 @@ public sealed class CdpBrowserService
     private int _attemptId;
     public string BrowserKind { get; private set; } = "";
     public bool IsRunning => Process is { HasExited: false };
+
+    // Last attach attempt's stage report (v0.17, Task 3): the stage
+    // the attach stopped at, what it means, and the timed trace of
+    // the stages it passed. Set on failure (and "Attached" on
+    // success) so the caller can log it and show it in the dialog.
+    public string LastAttachStage { get; private set; } = "";
+    public string LastAttachDetail { get; private set; } = "";
+    public string LastAttachTrace { get; private set; } = "";
 
     private ClientWebSocket? _ws;
     private HttpClient? _http;
@@ -333,6 +406,12 @@ public sealed class CdpBrowserService
         }
         if (wsUrl == null)
         {
+            if (lastError != null)
+            {
+                LastAttachStage = lastError.Stage;
+                LastAttachDetail = lastError.Detail;
+                LastAttachTrace = lastError.Trace;
+            }
             throw new InvalidOperationException("Could not attach to the browser's debugging port" +
                 (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
                     ? " — Firefox CDP support is partial and this Firefox did not answer the debugging endpoint. Use the Extension method for Firefox."
@@ -340,13 +419,9 @@ public sealed class CdpBrowserService
                 " (" + (retried ? "Tried twice with different ports. " : "") + lastError!.Message + ")", lastError);
         }
 
-        _ws = new ClientWebSocket();
         try
         {
-            await _ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
-            await SendCommandAsync("Page.enable", null);
-            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
-            await SendCommandAsync("Page.navigate", navDoc.RootElement);
+            await ConnectAndNavigateAsync(wsUrl, url);
         }
         catch (Exception ex)
         {
@@ -356,6 +431,40 @@ public sealed class CdpBrowserService
 
         _cts = new CancellationTokenSource();
         _fillTask = RunFillLoopAsync(_cts.Token);
+    }
+
+    // Connects the CDP WebSocket and runs Page.enable + Page.navigate.
+    // Split out of LaunchAsync (v0.17, Task 3) so the WebSocket stage
+    // has its own named failure — and so the attach-stage test can
+    // drive it against a dead endpoint on Linux (no browser needed).
+    private async Task ConnectAndNavigateAsync(string wsUrl, string url)
+    {
+        _ws = new ClientWebSocket();
+        try
+        {
+            await _ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LastAttachStage = AttachStage.WebSocket;
+            LastAttachDetail = "WebSocket connect to " + wsUrl + " failed: " + ex.Message;
+            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
+        }
+        try
+        {
+            await SendCommandAsync("Page.enable", null);
+            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
+            await SendCommandAsync("Page.navigate", navDoc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            LastAttachStage = AttachStage.WebSocket;
+            LastAttachDetail = "CDP handshake failed after the WebSocket connected: " + ex.Message;
+            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
+        }
+        LastAttachStage = AttachStage.Attached;
+        LastAttachDetail = "attached over CDP";
+        LastAttachTrace = "";
     }
 
     // One launch attempt: allocate a reserved port and start the
@@ -419,11 +528,18 @@ public sealed class CdpBrowserService
 
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         try { return await DiscoverWebSocketUrlAsync(browser.Kind); }
+        catch (AttachFailedException)
+        {
+            // Already carries its stage + detail + trace — pass it
+            // through untouched so LaunchAsync can report it.
+            await StopAsync();
+            throw;
+        }
         catch (Exception ex)
         {
             var alive = Process is { HasExited: false };
             await StopAsync();
-            throw new AttachFailedException(ex.Message, alive, ex);
+            throw new AttachFailedException(AttachStage.JsonEndpoint, ex.Message, "", alive, ex);
         }
     }
 
@@ -436,17 +552,235 @@ public sealed class CdpBrowserService
         Process? started = null;
         try
         {
-            started = Process.Start(psi) ?? throw new InvalidOperationException("The browser process did not start.");
+            // A null start is a Launch-stage failure too (not a
+            // discovery failure) — throw the staged exception
+            // directly so the attempt catch passes it through.
+            started = Process.Start(psi) ?? throw new AttachFailedException(AttachStage.Launch, "The browser process did not start.", "", processStillRunning: false);
             return started;
         }
         catch (Exception ex) when (ex is not InvalidOperationException)
         {
-            throw new AttachFailedException("Browser launch failed: " + ex.Message, processStillRunning: false, ex);
+            throw new AttachFailedException(AttachStage.Launch, "Browser launch failed: " + ex.Message, "", processStillRunning: false, ex);
         }
         finally
         {
             if (started == null) { ReleasePort(Port); Port = 0; }
         }
+    }
+
+    // True when something is listening on the loopback port (v0.17,
+    // Task 3): a bare TCP connect, no HTTP. Discovery waits for this
+    // FIRST and only then asks /json/list — so "port never opened"
+    // and "port open but the endpoint never answered" are different
+    // stages instead of one generic timeout.
+    private static async Task<bool> IsPortListeningAsync(int port)
+    {
+        try
+        {
+            using var client = new TcpClient();
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+            await client.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // Picks the page target out of a /json/list body. Pure + public
+    // so the attach-stage test can drive it against stub bodies on
+    // Linux (no browser needed). Firefox's /json shape is tolerated:
+    // the body may be a bare array (Chrome/Edge) or an object with a
+    // "targets" array, and a target counts as a page when its type
+    // is "page" OR when it has no "type" but carries a
+    // webSocketDebuggerUrl. Returns false with a detail naming the
+    // shape when nothing usable is there — never throws on a bad
+    // shape, so a wrong shape is a reported stage, not a crash.
+    public static bool TryPickPageTarget(string jsonBody, out string? webSocketUrl, out string detail)
+    {
+        webSocketUrl = null;
+        if (string.IsNullOrWhiteSpace(jsonBody))
+        {
+            detail = "/json/list answered with an empty body";
+            return false;
+        }
+        JsonElement root;
+        try
+        {
+            using var doc = JsonDocument.Parse(jsonBody);
+            root = doc.RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            detail = "/json/list answered with an unparsable body (" + ex.Message + ")";
+            return false;
+        }
+        JsonElement targets = default;
+        var isArray = false;
+        if (root.ValueKind == JsonValueKind.Array) { targets = root; isArray = true; }
+        else if (root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("targets", out var t) && t.ValueKind == JsonValueKind.Array)
+        {
+            targets = t; isArray = true;
+        }
+        if (!isArray)
+        {
+            detail = "/json/list answered with an unexpected shape (" + root.ValueKind + " — expected an array, or an object with a \"targets\" array)";
+            return false;
+        }
+        var targetCount = 0;
+        var pageCount = 0;
+        foreach (var target in targets.EnumerateArray())
+        {
+            targetCount++;
+            var hasType = target.TryGetProperty("type", out var ty);
+            var isPage = (hasType && ty.ValueKind == JsonValueKind.String && ty.GetString() == "page")
+                || (!hasType && target.TryGetProperty("webSocketDebuggerUrl", out _));
+            if (!isPage) continue;
+            pageCount++;
+            if (target.TryGetProperty("webSocketDebuggerUrl", out var w)
+                && w.ValueKind == JsonValueKind.String
+                && !string.IsNullOrEmpty(w.GetString()))
+            {
+                webSocketUrl = w.GetString();
+                detail = targetCount + " target(s), " + pageCount + " page target(s)";
+                return true;
+            }
+        }
+        detail = targetCount == 0
+            ? "/json/list answered with 0 targets"
+            : pageCount == 0
+                ? "/json/list answered with " + targetCount + " target(s), 0 page targets"
+                : "/json/list answered with " + pageCount + " page target(s), none with a webSocketDebuggerUrl";
+        return false;
+    }
+
+    // Discovers the page WebSocket URL, naming the exact stage it
+    // stops at (v0.17, Task 3). Order: process alive? -> TCP port
+    // listening? -> /json/list answers? -> targets usable? Each
+    // transition is timed into the trace, so the failure message
+    // reads like "3.2s PortListening ... 15.0s FirstRunStall" and
+    // the next Firefox report needs no guessing.
+    private async Task<string> DiscoverWebSocketUrlAsync(string kind)
+    {
+        var isFirefox = kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
+        var timeout = isFirefox ? FirefoxDiscoveryTimeout : ChromiumDiscoveryTimeout;
+        var deadline = DateTime.UtcNow + timeout;
+        var startedAt = DateTime.UtcNow;
+        var trace = new List<string>();
+        void Note(string stage) => trace.Add($"{(DateTime.UtcNow - startedAt).TotalSeconds:0.0}s {stage}");
+        Note(AttachStage.Launch + ": process started (pid " + (Process?.Id.ToString() ?? "?") + ", port " + Port + ")");
+        var portListening = false;
+        var jsonAnswered = false;
+        var lastTargetsDetail = "";
+        string? lastError = null;
+        DateTime? exitedNoticedAt = null;
+        var stallNoted = false;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (Process is { HasExited: true })
+            {
+                // v0.15 (Task 9): the spawned process is gone. Edge /
+                // Chrome sometimes hand off on startup — the launcher
+                // exits (code 0) while a relaunched browser takes over
+                // the same arguments + debugging port. Give the
+                // endpoint a short grace window; only when it stays
+                // silent is the browser really gone (profile in use
+                // by another window for this account, or a startup
+                // crash). NOTE: on Windows there is NO SingletonLock
+                // file to check (Chromium uses a named mutex there),
+                // so the Chromium hint below is conditional, not a
+                // file check.
+                exitedNoticedAt ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
+                {
+                    var hint = "";
+                    if (isFirefox && !string.IsNullOrEmpty(_profileDir)
+                        && File.Exists(Path.Combine(_profileDir, "parent.lock")))
+                        hint = " This account's Firefox profile is already in use by another Firefox window — close that window and try again.";
+                    else if (!isFirefox)
+                        hint = " Another window for this account may already be using its browser profile — close that window and try again.";
+                    var exitDetail = "The browser closed (exit code " + Process.ExitCode + ") before its debugging port answered." + hint;
+                    throw new AttachFailedException(AttachStage.ProcessExited, exitDetail, string.Join(" -> ", trace), processStillRunning: false);
+                }
+            }
+            else exitedNoticedAt = null;
+
+            // Stage 1: the TCP port must listen before /json/list is
+            // even asked — a refused GET and a silent port are not
+            // the same failure.
+            if (!portListening && await IsPortListeningAsync(Port))
+            {
+                portListening = true;
+                Note(AttachStage.PortListening + ": TCP port " + Port + " open");
+            }
+
+            if (portListening)
+            {
+                try
+                {
+                    using var res = await _http!.GetAsync($"http://127.0.0.1:{Port}/json/list");
+                    if (!res.IsSuccessStatusCode)
+                    {
+                        lastError = "HTTP " + (int)res.StatusCode + " " + res.StatusCode;
+                    }
+                    else
+                    {
+                        var body = await res.Content.ReadAsStringAsync();
+                        if (!jsonAnswered)
+                        {
+                            jsonAnswered = true;
+                            Note(AttachStage.JsonEndpoint + ": /json/list answered HTTP 200");
+                        }
+                        if (TryPickPageTarget(body, out var wsUrl, out var targetsDetail))
+                            return wsUrl!;
+                        lastTargetsDetail = targetsDetail;
+                    }
+                }
+                catch (Exception ex) { lastError = ex.Message; }
+            }
+
+            // Fresh-profile first-run stall (v0.17, Task 3): the port
+            // is open and the process is alive, but /json/list stays
+            // silent — Firefox on a fresh profile can sit on its
+            // first-run page before its debugging server answers.
+            // Named as its own stage so it stops looking like a dead
+            // port; the loop keeps waiting until the deadline.
+            if (portListening && !jsonAnswered && !stallNoted
+                && DateTime.UtcNow - startedAt >= FirstRunStallAfter)
+            {
+                stallNoted = true;
+                Note(AttachStage.FirstRunStall + ": port open but /json/list silent for " + (int)FirstRunStallAfter.TotalSeconds + " s (fresh-profile first run?)");
+            }
+
+            await Task.Delay(DiscoveryPollMs);
+        }
+        // Deadline — name the stage actually stopped at, with the
+        // trace of the stages that were passed.
+        var traceText = string.Join(" -> ", trace);
+        var stage = ClassifyAttachStage(Process is { HasExited: true }, portListening, jsonAnswered, stallNoted);
+        var detail = stage switch
+        {
+            AttachStage.ProcessExited => "The browser closed before its debugging port answered.",
+            AttachStage.PortListening => "TCP port " + Port + " never started listening within " + (int)timeout.TotalSeconds + " s (process alive, pid " + (Process?.Id.ToString() ?? "?") + ")" +
+                (lastError != null ? " Last error: " + lastError : ""),
+            AttachStage.FirstRunStall or AttachStage.JsonEndpoint => "/json/list never answered within " + (int)timeout.TotalSeconds + " s (port open, process alive)" +
+                (lastError != null ? " Last error: " + lastError : ""),
+            _ => lastTargetsDetail + " within " + (int)timeout.TotalSeconds + " s"
+        };
+        throw new AttachFailedException(stage, detail, traceText, Process is { HasExited: false });
+    }
+
+    // Pure stage decision (v0.17, Task 3): given the discovery state
+    // at the deadline, which stage stopped the attach? Public + pure
+    // so the attach-stage test can prove the mapping without a
+    // browser or a socket (the live stub-endpoint run happens on
+    // Windows — this Linux sandbox blocks loopback TCP from .NET
+    // processes, so it cannot run here).
+    public static string ClassifyAttachStage(bool processExited, bool portListening, bool jsonAnswered, bool stallNoted)
+    {
+        if (processExited) return AttachStage.ProcessExited;
+        if (!portListening) return AttachStage.PortListening;
+        if (!jsonAnswered) return stallNoted ? AttachStage.FirstRunStall : AttachStage.JsonEndpoint;
+        return AttachStage.JsonTargets;
     }
 
     // Stops the fill loop, closes the CDP socket and kills the browser
@@ -484,65 +818,6 @@ public sealed class CdpBrowserService
     }
 
     // --- CDP transport (minimal JSON-RPC over one WebSocket) -----------
-    private async Task<string> DiscoverWebSocketUrlAsync(string kind)
-    {
-        var isFirefox = kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
-        var deadline = DateTime.UtcNow + (isFirefox ? FirefoxDiscoveryTimeout : ChromiumDiscoveryTimeout);
-        Exception? last = null;
-        DateTime? exitedNoticedAt = null;
-        while (DateTime.UtcNow < deadline)
-        {
-            try
-            {
-                using var res = await _http!.GetAsync($"http://127.0.0.1:{Port}/json/list");
-                res.EnsureSuccessStatusCode();
-                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-                foreach (var t in doc.RootElement.EnumerateArray())
-                {
-                    if (t.TryGetProperty("type", out var ty) && ty.GetString() != "page") continue;
-                    if (!t.TryGetProperty("webSocketDebuggerUrl", out var w)) continue;
-                    var wsUrl = w.GetString();
-                    if (!string.IsNullOrEmpty(wsUrl)) return wsUrl;
-                }
-                last = new InvalidOperationException("No page target in the browser's target list yet.");
-            }
-            catch (Exception ex) { last = ex; }
-
-            if (Process is { HasExited: true })
-            {
-                // v0.15 (Task 9): the spawned process is gone. Edge /
-                // Chrome sometimes hand off on startup — the launcher
-                // exits (code 0) while a relaunched browser takes over
-                // the same arguments + debugging port. Give the
-                // endpoint a short grace window; only when it stays
-                // silent is the browser really gone (profile in use
-                // by another window for this account, or a startup
-                // crash). NOTE: on Windows there is NO SingletonLock
-                // file to check (Chromium uses a named mutex there),
-                // so the Chromium hint below is conditional, not a
-                // file check.
-                exitedNoticedAt ??= DateTime.UtcNow;
-                if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
-                {
-                    var hint = "";
-                    if (isFirefox && !string.IsNullOrEmpty(_profileDir)
-                        && File.Exists(Path.Combine(_profileDir, "parent.lock")))
-                        hint = " This account's Firefox profile is already in use by another Firefox window — close that window and try again.";
-                    else if (!isFirefox)
-                        hint = " Another window for this account may already be using its browser profile — close that window and try again.";
-                    throw new InvalidOperationException("The browser closed before its debugging port answered." + hint);
-                }
-            }
-            else exitedNoticedAt = null;
-
-            await Task.Delay(DiscoveryPollMs);
-        }
-        throw new InvalidOperationException("The browser's debugging endpoint did not answer on port " + Port +
-            (isFirefox
-                ? " (Firefox CDP is partial — see the CDP notes)."
-                : "") + " Last error: " + (last?.Message ?? "?"));
-    }
-
     // Sends one CDP command and returns its "result" object. Replies
     // are matched by id; unrelated events are skipped.
     private async Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters)
