@@ -11,12 +11,16 @@ namespace OutlookAccountManager.Views;
 /// keep their existing comparisons. Closing with X returns the same
 /// result a MessageBox would (OK for OK, Cancel for OKCancel/YesNoCancel,
 /// No for YesNo).
+/// v0.27 (Item 5): optional custom button labels (okText/cancelText) —
+/// a pop-up can say "VPN use karo — samajh gaya" / "Baad mein" instead
+/// of the generic OK/Cancel. Null = the standard localized label.
 /// </summary>
 public partial class AppDialog : Window
 {
     public MessageBoxResult Result { get; private set; }
 
-    public AppDialog(string message, string title, MessageBoxButton button, MessageBoxImage image)
+    public AppDialog(string message, string title, MessageBoxButton button, MessageBoxImage image,
+        string? okText = null, string? cancelText = null)
     {
         InitializeComponent();
         TitleText.Text = title;
@@ -51,16 +55,20 @@ public partial class AppDialog : Window
         {
             case MessageBoxButton.OK:
                 Result = MessageBoxResult.OK;
-                OkBtn.Content = L.T("Dlg_OK");
+                // v0.27 (Item 5): custom label, same rule as OKCancel.
+                OkBtn.Content = string.IsNullOrEmpty(okText) ? L.T("Dlg_OK") : okText;
                 OkBtn.Visibility = Visibility.Visible;
                 OkBtn.IsDefault = true;
                 break;
             case MessageBoxButton.OKCancel:
                 Result = MessageBoxResult.Cancel;
-                OkBtn.Content = L.T("Dlg_OK");
+                // v0.27 (Item 5): a custom OK label (e.g. "VPN use karo —
+                // samajh gaya") replaces the generic OK; a custom Cancel
+                // label (e.g. "Baad mein") replaces Cancel. Null = standard.
+                OkBtn.Content = string.IsNullOrEmpty(okText) ? L.T("Dlg_OK") : okText;
                 OkBtn.Visibility = Visibility.Visible;
                 OkBtn.IsDefault = true;
-                CancelBtn.Content = L.T("Dlg_Cancel");
+                CancelBtn.Content = string.IsNullOrEmpty(cancelText) ? L.T("Dlg_Cancel") : cancelText;
                 CancelBtn.Visibility = Visibility.Visible;
                 CancelBtn.IsCancel = true;
                 break;

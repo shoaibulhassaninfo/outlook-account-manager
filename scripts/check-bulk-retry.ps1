@@ -17,24 +17,34 @@
 #  2. XAML: the queue row has a Retry button (Click
 #     BulkRetryBtn_Click, Tag={Binding}, GeoRefresh Path from the
 #     Task 1 library, Bulk_Retry text, Bulk_RetryTip tooltip) that is
-#     Visible ONLY on Failed rows — default Collapsed, one DataTrigger
-#     Status == "Failed" -> Visible, no other status shows it.
+#     Visible ONLY on Failed and Blocked rows — default Collapsed,
+#     one DataTrigger Status == "Failed" -> Visible AND one
+#     Status == "Blocked" -> Visible, no other status shows it.
+#     (v0.27 Item 3e: a Blocked row retries with a rotated IP +
+#     fresh profile, never the same proxy/profile the block was
+#     seen on — the button must be there for it too.)
 #  3. Retry guard: RetryBulkEntryAsync returns at once unless the
-#     entry is Failed (a stale click never restarts a live/finished
-#     entry).
+#     entry is retriable (Failed or Blocked — IsRetriable; a stale
+#     click never restarts a live/finished entry).
 #  4. Failure reason survives the retry IN THE LOG: the retry log
 #     line names the previous failure BEFORE FailureReason is cleared
 #     and the status goes back to Pending.
 #  5. Retry reuses the one creation path: RetryBulkEntryAsync calls
-#     StartBulkEntry(entry, resolved, true) and builds NO
+#     StartBulkEntry(entry, resolved, true, retryIpMode) and builds NO
 #     BrowserFillData, calls NO StartSignupAsync, and reads NO bulk
-#     form field (no re-typed details, no second path).
+#     form field (no re-typed details, no second path). A plain
+#     Failed retry passes retryIpMode = null (same IP as before);
+#     a Blocked retry passes the rotated mode (Custom -> System).
 #  6. Batch running -> Pending only: the _bulkRunning branch sets
 #     the queued status text (Bulk_RetryQueuedFmt) and returns BEFORE
 #     any StartBulkEntry call.
-#  7. Every failure site records its reason: all 9 bulk failure
-#     sites go through FailBulkEntry(entry, reason), and the ONLY
-#     direct 'entry.Status = "Failed"' left is inside that helper.
+#  7. Every failure site records its reason: all 7 bulk failure
+#     sites go through FailBulkEntry(entry, reason) and all 3 bulk
+#     BLOCK sites go through BlockBulkEntry(entry, reason) (v0.27
+#     Item 3e — a Microsoft block is a "Blocked" row, never a
+#     generic "Failed"); the ONLY direct 'entry.Status = "Failed"'
+#     left is inside FailBulkEntry, and the ONLY direct
+#     'entry.Status = "Blocked"' is inside BlockBulkEntry.
 #  8. 2FA parity: StartBulkEntry still queues 2FA per finished entry
 #     (Task 5 flow) and RetryBulkEntryAsync contains NO
 #     QueueTwoFactorSetup of its own (no parallel 2FA path).
@@ -62,7 +72,7 @@ if ($Negative) {
   $xaml = $xaml.Replace('Click="BulkRetryBtn_Click"', 'XXXNoRetryXXX')
   $mwcs = $mwcs.Replace('private void FailBulkEntry', 'XXXNoHelperXXX')
   $mwcs = $mwcs.Replace('(previous failure: ', '(XXXNoReasonXXX ')
-  $mwcs = $mwcs.Replace('await StartBulkEntry(entry, resolved, true);', '// no retry start')
+  $mwcs = $mwcs.Replace('await StartBulkEntry(entry, resolved, true, retryIpMode);', '// no retry start')
 }
 
 # BulkEntry lives inside MainWindow.xaml.cs — slice it out.
@@ -89,7 +99,7 @@ if ($statusSetter -notmatch 'nameof\(IsFailed\)') {
   $errors += "MainWindow.xaml.cs : BulkEntry.Status setter must notify IsFailed (the retry guard / visibility depends on it)"
 }
 
-# 2. XAML Retry button — Failed rows only.
+# 2. XAML Retry button — Failed AND Blocked rows only (v0.27 Item 3e).
 $queue = $xaml.Substring($xaml.IndexOf('x:Name="BulkQueueList"'))
 $queue = $queue.Substring(0, $queue.IndexOf('</ListBox>'))
 if ($queue -notmatch 'Click="BulkRetryBtn_Click"') {
@@ -117,20 +127,23 @@ if ($btnStart -lt 0) {
     $errors += "MainWindow.xaml : Retry button must default to Collapsed (hidden on Pending/Creating/Waiting/Done rows)"
   }
   if ($btn -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Failed"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
-    $errors += "MainWindow.xaml : Retry button must become Visible ONLY on a Status == ""Failed"" DataTrigger"
+    $errors += "MainWindow.xaml : Retry button must become Visible on a Status == ""Failed"" DataTrigger"
+  }
+  if ($btn -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Blocked"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
+    $errors += "MainWindow.xaml : Retry button must become Visible on a Status == ""Blocked"" DataTrigger (v0.27 Item 3e — a blocked row retries with a rotated IP + fresh profile)"
   }
   $visibleTriggers = ([regex]::Matches($btn, 'Value="Visible"')).Count
-  if ($visibleTriggers -ne 1) {
-    $errors += "MainWindow.xaml : Retry button must have exactly ONE Visible trigger (Failed only) — found $visibleTriggers"
+  if ($visibleTriggers -ne 2) {
+    $errors += "MainWindow.xaml : Retry button must have exactly TWO Visible triggers (Failed + Blocked) — found $visibleTriggers"
   }
 }
 
-# 3. Retry guard — Failed rows only.
+# 3. Retry guard — Failed or Blocked rows only (IsRetriable, v0.27 Item 3e).
 if ($retry -notmatch 'private async void BulkRetryBtn_Click') {
   $errors += "MainWindow.xaml.cs : BulkRetryBtn_Click handler missing"
 }
-if ($retry -notmatch 'if \(entry\.Status != "Failed"\) return;') {
-  $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must guard on 'if (entry.Status != ""Failed"") return;' (a stale click must never restart a live/finished entry)"
+if ($retry -notmatch 'if \(!entry\.IsRetriable\) return;') {
+  $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must guard on 'if (!entry.IsRetriable) return;' (Failed or Blocked only — a stale click must never restart a live/finished entry)"
 }
 
 # 4. Failure reason survives the retry IN THE LOG (read before clear).
@@ -148,8 +161,10 @@ if ($clearAt -lt 0 -or $pendingAt -lt 0 -or $clearAt -gt $pendingAt) {
 }
 
 # 5. Retry reuses the ONE creation path (no second path, no re-typing).
-if ($retry -notmatch 'await StartBulkEntry\(entry, resolved, true\);') {
-  $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must call StartBulkEntry(entry, resolved, true) — the same flow as a fresh batch entry"
+# v0.27 Item 3e: the call carries the rotated IP mode (null for a plain
+# Failed retry = same IP as before; "System" for a Blocked Custom retry).
+if ($retry -notmatch 'await StartBulkEntry\(entry, resolved, true, retryIpMode\);') {
+  $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must call StartBulkEntry(entry, resolved, true, retryIpMode) — the same flow as a fresh batch entry, with the rotated IP mode for a blocked retry"
 }
 if ($retry -match 'new BrowserFillData') {
   $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must NOT build its own BrowserFillData (StartBulkEntry builds it from the saved entry)"
@@ -163,7 +178,7 @@ if ($retry -match 'Bulk(FirstName|LastName|Username|Password|Dob|Recovery|Countr
 
 # 6. Batch running -> Pending only (queued for the next Start).
 $queuedAt = $retry.IndexOf('Bulk_RetryQueuedFmt')
-$startAt = $retry.IndexOf('await StartBulkEntry(entry, resolved, true);')
+$startAt = $retry.IndexOf('await StartBulkEntry(entry, resolved, true, retryIpMode);')
 if ($retry -notmatch 'if \(_bulkRunning\)') {
   $errors += "MainWindow.xaml.cs : RetryBulkEntryAsync must branch on _bulkRunning (batch running = queue for the next Start)"
 }
@@ -175,21 +190,33 @@ $runningBranch = $runningBranch.Substring(0, $runningBranch.IndexOf("`n        }
 if ($runningBranch -notmatch 'return;') {
   $errors += "MainWindow.xaml.cs : the _bulkRunning branch must return without starting a window (no refill mid-batch)"
 }
-if ($retry -notmatch 'var resolved = await ResolveProxyArgAsync\(entry\.IpMode\);') {
-  $errors += "MainWindow.xaml.cs : the immediate retry must resolve the proxy fresh from the entry's own IP mode (ResolveProxyArgAsync(entry.IpMode))"
+if ($retry -notmatch 'var resolved = await ResolveProxyArgAsync\(retryIpMode \?\? entry\.IpMode\);') {
+  $errors += "MainWindow.xaml.cs : the immediate retry must resolve the proxy fresh from the rotated mode, or the entry's own IP mode when there is no rotation (ResolveProxyArgAsync(retryIpMode ?? entry.IpMode))"
 }
 
-# 7. Every failure site records its reason via FailBulkEntry.
+# 7. Every failure site records its reason via FailBulkEntry;
+# every BLOCK site records via BlockBulkEntry (v0.27 Item 3e).
 if ($mwcs -notmatch 'private void FailBulkEntry\(BulkEntry entry, string reason\)') {
   $errors += "MainWindow.xaml.cs : FailBulkEntry(BulkEntry entry, string reason) helper missing"
 }
 $failCalls = ([regex]::Matches($mwcs, 'FailBulkEntry\(entry,')).Count
-if ($failCalls -lt 9) {
-  $errors += "MainWindow.xaml.cs : all 9 bulk failure sites must go through FailBulkEntry(entry, reason) — found $failCalls"
+if ($failCalls -lt 7) {
+  $errors += "MainWindow.xaml.cs : all 7 bulk failure sites must go through FailBulkEntry(entry, reason) — found $failCalls"
+}
+if ($mwcs -notmatch 'private void BlockBulkEntry\(BulkEntry entry, string reason\)') {
+  $errors += "MainWindow.xaml.cs : BlockBulkEntry(BulkEntry entry, string reason) helper missing (v0.27 Item 3e — a Microsoft block is a ""Blocked"" row, never a generic ""Failed"")"
+}
+$blockCalls = ([regex]::Matches($mwcs, 'BlockBulkEntry\(entry,')).Count
+if ($blockCalls -ne 3) {
+  $errors += "MainWindow.xaml.cs : all 3 bulk block sites (built-in window, CDP, extension poll) must go through BlockBulkEntry(entry, reason) — found $blockCalls"
 }
 $directFailed = ([regex]::Matches($mwcs, 'entry\.Status = "Failed";')).Count
 if ($directFailed -ne 1) {
   $errors += "MainWindow.xaml.cs : exactly ONE direct 'entry.Status = ""Failed""' may remain (inside FailBulkEntry itself) — found $directFailed"
+}
+$directBlocked = ([regex]::Matches($mwcs, 'entry\.Status = "Blocked";')).Count
+if ($directBlocked -ne 1) {
+  $errors += "MainWindow.xaml.cs : exactly ONE direct 'entry.Status = ""Blocked""' may remain (inside BlockBulkEntry itself) — found $directBlocked"
 }
 
 # 8. 2FA parity — same Task 5 flow, no parallel path in retry.
@@ -224,4 +251,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-bulk-retry FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-bulk-retry OK (Retry button Failed-rows-only with GeoRefresh, guard + Pending reset, previous failure logged before clearing, same StartBulkEntry flow + fresh proxy from entry IP mode, batch-running queues for next Start, all 9 failure sites record a reason, 2FA parity via the same flow, no taken-variant machinery, 4 keys x 4 languages)."
+Write-Host "check-bulk-retry OK (Retry button Failed+Blocked-rows-only with GeoRefresh, IsRetriable guard + Pending reset, previous failure logged before clearing, same StartBulkEntry flow + rotated IP mode, batch-running queues for next Start, all 7 failure sites record a reason + all 3 block sites via BlockBulkEntry, 2FA parity via the same flow, no taken-variant machinery, 4 keys x 4 languages)."

@@ -99,9 +99,10 @@
   <system:String x:Key="Bulk_Failed">ব্যর্থ</system:String>
   <system:String x:Key="Bulk_GenNames">নাম জেনারেট করুন</system:String>
   <system:String x:Key="Bulk_GenPass">নিরাপদ তৈরি করুন</system:String>
-  <system:String x:Key="Bulk_Hint">প্রতিটি এন্ট্রির অবস্থা সরাসরি বদলায়: Pending → Creating → Waiting verification → Done / Failed। কোনো এন্ট্রিতে CAPTCHA বা যাচাইকরণ এলে সেটি থেমে যাবে, বাকি কিউ চলতে থাকবে।</system:String>
+  <system:String x:Key="Bulk_Hint">প্রতিটি এন্ট্রির অবস্থা সরাসরি বদলায়: Pending → Creating → Waiting verification → Done / Blocked / Failed। কোনো এন্ট্রিতে CAPTCHA বা যাচাইকরণ এলে সেটি থেমে যাবে, বাকি কিউ চলতে থাকবে।</system:String>
   <system:String x:Key="Bulk_LowResNote">Low Resource Mode চালু আছে — একসঙ্গে সর্বোচ্চ 2টি।</system:String>
   <system:String x:Key="Bulk_Next">সম্পন্ন — পরের অ্যাকাউন্ট</system:String>
+  <system:String x:Key="Bulk_NextBatchWaitFmt">পরের ব্যাচ {0} সেকেন্ডে শুরু হবে (গত ব্যাচের পরের বিরতি)।</system:String>
   <system:String x:Key="Bulk_NoPending">কোনো pending এন্ট্রি নেই — কিউয়ের সব অ্যাকাউন্ট ইতিমধ্যে done বা failed। একটি নতুন অ্যাকাউন্ট যোগ করুন বা কিউ পরিষ্কার করুন।</system:String>
   <system:String x:Key="Bulk_Pending">Pending</system:String>
   <system:String x:Key="Bulk_ProgressFmt">{0} চলছে — {1} of {2} সম্পন্ন</system:String>
@@ -112,7 +113,9 @@
   <system:String x:Key="Bulk_RetryQueuedFmt">{0} পরবর্তী Start-এ আবার তৈরি হবে — ব্যাচ এখনও চলছে।</system:String>
   <system:String x:Key="Bulk_RetryTip">একই বিবরণ দিয়ে আবার অ্যাকাউন্টটি তৈরি করার চেষ্টা করুন</system:String>
   <system:String x:Key="Bulk_RetryingFmt">{0} একই বিবরণ দিয়ে আবার তৈরি করা হচ্ছে…</system:String>
+  <system:String x:Key="Bulk_Blocked">Blocked</system:String>
   <system:String x:Key="Bulk_BlockedEdgeFallbackFmt">বিল্ট-ইন {0} ব্লক করেছে — ইনস্টল করা Edge-এ আবার চেষ্টা করা হচ্ছে</system:String>
+  <system:String x:Key="Bulk_BlockedFmt">{0} ব্লক হয়ে গেছে: {1}</system:String>
   <system:String x:Key="Bulk_SelectFirst">প্রথমে কিউ থেকে কমপক্ষে একটি এন্ট্রি নির্বাচন করুন।</system:String>
   <system:String x:Key="Bulk_Skip">এই অ্যাকাউন্টটি এড়িয়ে যান</system:String>
   <system:String x:Key="Bulk_Start">Bulk Creation শুরু করুন</system:String>
@@ -161,6 +164,7 @@
   <system:String x:Key="Bw_StepRecovery">পুনরুদ্ধারের ইমেল লেখা হচ্ছে...</system:String>
   <system:String x:Key="Bw_ProxySystem">প্রক্সি: সিস্টেম IP</system:String>
   <system:String x:Key="Bw_ProxyActiveFmt">প্রক্সি: {0}</system:String>
+  <system:String x:Key="Bw_ProxyAuthMissing">প্রক্সি ইউজারনেম ও পাসওয়ার্ড চেয়েছে, কিন্তু কিছু সংরক্ষিত নেই। Settings / Browser Options-এ প্রক্সির পাসওয়ার্ড সংরক্ষণ করুন, তাহলে ব্রাউজার নিজে লগিন করতে পারবে।</system:String>
   <system:String x:Key="Bw_EnvFailedFmt">ব্রাউজার শুরু করা যায়নি — কারণ: {0}</system:String>
   <system:String x:Key="Bw_EnvFailedUnknown">অজানা ত্রুটি</system:String>
   <system:String x:Key="Bw_EnvProxyHint">এটি আবার হলে, এই অ্যাকাউন্টের সব ব্রাউজার উইন্ডো বন্ধ করে আবার খুলুন।</system:String>
@@ -478,6 +482,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Msg_NoAccounts">প্রথমে একটি অ্যাকাউন্ট যোগ করুন — খোলার মতো কিছু নেই।</system:String>
   <system:String x:Key="Msg_NoInstalledBrowser">কোনো ইনস্টল করা ব্রাউজার পাওয়া যায়নি (Edge / Chrome / Firefox)। Built-in browser ব্যবহার করুন।</system:String>
   <system:String x:Key="Msg_PasswordGenerated">পাসওয়ার্ড ক্ষেত্রে একটি নিরাপদ পাসওয়ার্ড তৈরি করা হয়েছে। দেখতে Show চাপুন, এবং চালিয়ে যাওয়ার আগে এটি আপনার পাসওয়ার্ড ম্যানেজারে সংরক্ষণ করুন।</system:String>
+  <system:String x:Key="Msg_ProxyFlagged">এই প্রক্সি ({0}) থেকে আগেও {1} বার ব্লক এসেছে — Microsoft-এর কাছে এটি ফ্ল্যাগড মনে হচ্ছে। অ্যাকাউন্ট বানানোর জন্য System IP বা VPN ভালো। এই প্রক্সি ব্যবহার চালিয়ে যেতে পারেন, তবে আবার ব্লক হতে পারে।</system:String>
   <system:String x:Key="Msg_QueueEmpty">কিউ খালি — প্রথমে কমপক্ষে একটি অ্যাকাউন্ট যোগ করুন।</system:String>
   <system:String x:Key="Msg_QueueFull">কিউ পূর্ণ — একসঙ্গে সর্বোচ্চ 5টি অ্যাকাউন্ট। প্রথমে কিউ শেষ করুন বা পরিষ্কার করুন।</system:String>
   <system:String x:Key="Msg_QueueMax">{0} window(s) খোলা হয়েছে। বাকিগুলি কিউতে আছে কারণ Maximum Concurrent Sessions {1}।</system:String>
@@ -495,6 +500,9 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Msg_SaveFailed">অ্যাকাউন্ট সংরক্ষণ করা যায়নি: {0}</system:String>
   <system:String x:Key="Msg_SavedAccount">অ্যাকাউন্ট সংরক্ষিত হয়েছে। পাসওয়ার্ড (যদি দেওয়া থাকে) শুধুমাত্র Windows Credential Manager-এ সংরক্ষিত হয়।</system:String>
   <system:String x:Key="Msg_SavedCreated">অ্যাকাউন্ট সংরক্ষিত হয়েছে। মেইলবক্স খোলার বিষয়টি নিশ্চিত করার পর এটিকে Active হিসেবে চিহ্নিত করুন।</system:String>
+  <system:String x:Key="Msg_BlockedVpnFmt">VPN ব্যবহার করুন — Microsoft এই অ্যাকাউন্ট তৈরি {0}-এ ব্লক করেছে। প্রক্সি বা system IP থেকে সাইনআপ ব্লক হয়; VPN-এ পরিষ্কার IP পাওয়া যায়।
+
+এটি শুধু একটি পরামর্শ, VPN-এ ব্লক থেমে যাবে এমন কোনো প্রতিশ্রুতি নয়।</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft বিল্ট-ইন ব্রাউজারে এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}। ইনস্টল করা Edge-এ আবার চেষ্টা করা হচ্ছে — সেখানে তৈরি ভালোভাবে হয়। বিল্ট-ইন উইন্ডোটি বন্ধ হয়ে যাবে।</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">অ্যাকাউন্ট {0} Account Manager-এ স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে।</system:String>
   <system:String x:Key="Msg_SelectAccount">প্রথমে একটি অ্যাকাউন্ট নির্বাচন করুন।</system:String>
@@ -516,6 +524,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Msg_UpdateCheckFailed">আপডেট পরীক্ষা ব্যর্থ হয়েছে: {0}</system:String>
   <system:String x:Key="Msg_UpdateLatest">আপনি সর্বশেষ সংস্করণে আছেন ({0})।</system:String>
   <system:String x:Key="Msg_UsernameAccepted">Username নেওয়া ছিল — নতুন ভিন্ন নাম গৃহীত হয়েছে: {0}</system:String>
+  <system:String x:Key="Msg_VpnTip">VPN ব্যবহার করুন অ্যাকাউন্ট বানানোর সময় — যেকোনো VPN ঠিক আছে। প্রক্সি বা system IP থেকে creation ব্লক হলে VPN-এ পরিষ্কার IP পাওয়া যায়।
+
+এটি শুধু একটি পরামর্শ, VPN-এ ব্লক থেমে যাবে এমন কোনো প্রতিশ্রুতি নয়।</system:String>
+  <system:String x:Key="Msg_VpnEdgeLine">অ্যাকাউন্ট তৈরির জন্য Microsoft Edge ব্যবহার করুন — Edge-এ ব্লকের হার সবচেয়ে কম।</system:String>
   <system:String x:Key="Multi_BadgeFmt">কিউ: {0} waiting</system:String>
   <system:String x:Key="Multi_StatusRunning">চলছে</system:String>
   <system:String x:Key="Multi_StatusQueued">কিউতে আছে</system:String>
@@ -626,6 +638,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_WinCount">Default Browser Window Count</system:String>
   <system:String x:Key="Side_LowResource">Low Resource Mode</system:String>
   <system:String x:Key="Side_Sub">আপনার উৎপাদনশীলতার জন্য তৈরি</system:String>
+  <system:String x:Key="Title_BlockedVpn">VPN ব্যবহার করুন — অ্যাকাউন্ট ব্লক হয়ে গেছে</system:String>
   <system:String x:Key="Title_BrowserLaunchFailed">ব্রাউজার চালু করা যায়নি</system:String>
   <system:String x:Key="Title_BrowserOptions">ব্রাউজার অপশন</system:String>
   <system:String x:Key="Title_BuiltinBrowser">Built-in Browser</system:String>
@@ -684,6 +697,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Title_StartupWarning">স্টার্টআপ সতর্কতা</system:String>
   <system:String x:Key="Title_TestLogin">Login পরীক্ষা - ফলাফল নিশ্চিত করুন</system:String>
   <system:String x:Key="Title_UpdateCheck">আপডেট পরীক্ষা</system:String>
+  <system:String x:Key="Title_VpnTip">VPN ব্যবহার করুন — অ্যাকাউন্ট ব্লক এড়ান</system:String>
+  <system:String x:Key="VpnTip_SourceFree">ফ্রি IP</system:String>
+  <system:String x:Key="VpnTip_SourceProxy">আপনার প্রক্সি</system:String>
+  <system:String x:Key="VpnTip_SourceSystem">আপনার system IP</system:String>
   <system:String x:Key="Upd_BodyFmt">Outlook Account Manager-এর একটি নতুন সংস্করণ (v{0}) উপলব্ধ। এখনই আপডেট করবেন?</system:String>
   <system:String x:Key="Upd_Cancel">বাতিল</system:String>
   <system:String x:Key="Upd_Cancelled">ডাউনলোড বাতিল করা হয়েছে।</system:String>
@@ -705,6 +722,9 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Upd_SpeedEtaFmt">{0} • ETA {1}</system:String>
   <system:String x:Key="Upd_Title">আপডেট</system:String>
   <system:String x:Key="Upd_TitleText">আপডেট উপলব্ধ</system:String>
+  <system:String x:Key="Btn_BlockedVpnLater">পরে</system:String>
+  <system:String x:Key="Btn_BlockedVpnOk">VPN ব্যবহার করুন — বুঝেছি</system:String>
+  <system:String x:Key="Btn_VpnTipOk">বুঝেছি — VPN ব্যবহার করব</system:String>
   <system:String x:Key="Dlg_OK">ঠিক আছে</system:String>
   <system:String x:Key="Dlg_Cancel">বাতিল</system:String>
   <system:String x:Key="Dlg_Yes">হ্যাঁ</system:String>

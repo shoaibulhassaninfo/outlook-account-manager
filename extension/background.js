@@ -57,6 +57,116 @@
   var twoFactorCodeRetries = 0;
   var twoFactorCodeTimer = null;
 
+  // v0.27 (Item 4): proxy auth — the saved proxy password (Windows
+  // Credential Manager) answers the browser's proxy login, so the
+  // "Sign in to access this site" dialog never appears on external
+  // Chrome/Edge/Firefox. The challenge fires per request; each waits
+  // at most 10 s for the host's reply, then lets the browser prompt
+  // (cancel:false) — never hangs a request. Credentials travel the
+  // native-messaging pipe only: never logged, never stored, never
+  // sent anywhere else. Loop guard: a bad saved password makes the
+  // browser re-challenge — after 2 credential answers for the same
+  // proxy within 5 minutes, fall back to the dialog instead of
+  // re-supplying the same bad password forever.
+  var pendingProxyAuth = {}; // requestId -> { callback, timer, details }
+  var proxyAuthAttempts = {}; // "host:port" -> { count, at }
+  var PROXY_AUTH_TIMEOUT_MS = 10000;
+  var PROXY_AUTH_MAX_TRIES = 2;
+  var PROXY_AUTH_WINDOW_MS = 5 * 60 * 1000;
+
+  function proxyAuthKey(details) {
+    try {
+      var c = details.challenger || {};
+      return (c.host || '') + ':' + (c.port || '');
+    } catch (e) { return ''; }
+  }
+
+  function proxyAuthAllowed(details) {
+    try {
+      var key = proxyAuthKey(details);
+      if (!key || key === ':') return true;
+      var rec = proxyAuthAttempts[key];
+      var now = Date.now();
+      if (!rec || now - rec.at > PROXY_AUTH_WINDOW_MS) {
+        proxyAuthAttempts[key] = { count: 0, at: now };
+        return true;
+      }
+      return rec.count < PROXY_AUTH_MAX_TRIES;
+    } catch (e) { return true; }
+  }
+
+  function proxyAuthNoteAnswered(details) {
+    try {
+      var key = proxyAuthKey(details);
+      if (!key || key === ':') return;
+      var rec = proxyAuthAttempts[key] || { count: 0, at: Date.now() };
+      rec.count++;
+      proxyAuthAttempts[key] = rec;
+    } catch (e) {}
+  }
+
+  function answerProxyAuth(details, callback) {
+    // Exactly one callback, on every path — the request waits on it.
+    var done = false;
+    function once(res) {
+      if (done) return;
+      done = true;
+      try { callback(res); } catch (e) {}
+    }
+    try {
+      // A website's own login prompt (401) is NEVER answered with
+      // the proxy password — proxy challenges (407, isProxy) only.
+      if (!details || !details.isProxy) { once({ cancel: false }); return; }
+      if (!proxyAuthAllowed(details)) { once({ cancel: false }); return; }
+      if (!port) { once({ cancel: false }); return; }
+      var requestId = details.requestId;
+      var timer = setTimeout(function () {
+        try {
+          if (pendingProxyAuth[requestId]) {
+            delete pendingProxyAuth[requestId];
+            once({ cancel: false });
+          }
+        } catch (e) {}
+      }, PROXY_AUTH_TIMEOUT_MS);
+      pendingProxyAuth[requestId] = { callback: once, timer: timer, details: details };
+      try {
+        port.postMessage({
+          type: 'getProxyCredentials',
+          requestId: requestId,
+          host: (details.challenger && details.challenger.host) || ''
+        });
+      } catch (e) {
+        try { clearTimeout(timer); } catch (e2) {}
+        delete pendingProxyAuth[requestId];
+        once({ cancel: false });
+      }
+    } catch (e) { once({ cancel: false }); }
+  }
+
+  // Top-level registration (MV3): the service worker can be woken
+  // by a challenge, so the listener must exist at load, not inside a
+  // later callback. asyncBlocking hands the listener a callback as
+  // its second argument (Chrome does NOT accept a Promise return
+  // here); Firefox accepts the same form. Filter = the Microsoft
+  // hosts the extension already has permission for — the proxy
+  // challenge fires on requests TO those hosts during signup.
+  try {
+    if (chrome.webRequest && chrome.webRequest.onAuthRequired) {
+      chrome.webRequest.onAuthRequired.addListener(
+        function (details, asyncCallback) { answerProxyAuth(details, asyncCallback); },
+        { urls: [
+          'https://login.live.com/*',
+          'https://signup.live.com/*',
+          'https://outlook.live.com/*',
+          'https://login.microsoftonline.com/*',
+          'https://account.microsoft.com/*',
+          'https://account.live.com/*'
+        ] },
+        ['asyncBlocking']
+      );
+    }
+  } catch (e) {}
+
   function setBadge() {
     try {
       var ok = hostConnected;
@@ -204,6 +314,26 @@
       setHostState(true, '');
       if (msg.type === 'pong') {
         lastPongAt = Date.now();
+        return;
+      }
+      if (msg.type === 'proxyCredentials') {
+        // v0.27 (Item 4): the host served the saved proxy login for
+        // a pending auth challenge (or null — none saved / not
+        // Windows). Answer the waiting request; the credentials are
+        // used once and dropped — never logged, never stored.
+        try {
+          var pending = msg.requestId && pendingProxyAuth[msg.requestId];
+          if (pending) {
+            delete pendingProxyAuth[msg.requestId];
+            try { clearTimeout(pending.timer); } catch (e) {}
+            if (msg.username && msg.password) {
+              proxyAuthNoteAnswered(pending.details);
+              pending.callback({ authCredentials: { username: msg.username, password: msg.password } });
+            } else {
+              pending.callback({ cancel: false });
+            }
+          }
+        } catch (e) {}
         return;
       }
       if (msg.type === 'twoFactor') {

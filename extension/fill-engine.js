@@ -168,6 +168,34 @@
 // stalled on 'key' forever: the key stays visible, the step never
 // changed, no code was ever entered).
 //
+// v0.27 (Items 2 + 3c, Shoaib's 0.26 live test 2026-11-30):
+// (Item 2) the DOB page STOPPED as if it were a CAPTCHA — screenshot
+// "Add some details", Country United Kingdom, Month October, Day 14,
+// Year showing "200" (half a year). Root cause, proven in code:
+// challengePresent() returned 'otp' for ANY visible
+// input[inputmode="numeric"] — and the DOB page's Day/Year Fluent
+// text inputs carry inputmode="numeric". So the drivers paused
+// before fillStep ever ran on that page. A bare numeric input is
+// NOT an OTP signal: it now needs corroboration (name/id/
+// placeholder/autocomplete says otp/code/verification, OR the page
+// shows code-sent text), and when detectStep() reports a fill step
+// (email/password/name/country/dob/recovery/setup/notice/passkey/
+// staysignedin) the bare-numeric check is skipped entirely — a real
+// OTP page detects as no fill step. Press-and-hold, captcha-iframe
+// and tel detection are EXACTLY as before. The year is now verified
+// after writing: partial/wrong -> clear + setNativeValue again (up
+// to 3 times) -> char-by-char keyboard typing -> only then
+// write-failed. Next is never clicked with a partial year
+// (allStepFieldsFilled('dob') already fails on "200" vs "1998").
+// (Item 3c) human-like typing: main text inputs (email, password,
+// first/last name) are typed char by char (key events, 40-120 ms
+// gaps) instead of instant set-value, which looks bot-like.
+// fillStep returns {waiting:true} while a typing chain runs, so no
+// Next click happens mid-type; the drivers' ~2 s polls see it
+// finish on a later tick. Selects and custom dropdowns are
+// unchanged, and the synchronous fill paths keep working exactly
+// as before when typing is off (setHumanTyping(false)).
+//
 (function () {
   'use strict';
 
@@ -395,6 +423,141 @@
       }
       return el.value === value || el.value !== '';
     } catch (e) { return false; }
+  }
+
+  // ---------- human-like typing (v0.27, Item 3c) ----------
+  // Instant set-value filling looks bot-like. The main text inputs
+  // (email, password, first/last name — and the year fallback, see
+  // writeYearField) are typed char by char instead: per-character
+  // key events with 40-120 ms gaps, driven by setTimeout chains, so
+  // the page's own key handlers see real typing. The chain runs on
+  // its own timers — fillStep only STARTS it and reports
+  // {waiting:true} while it runs, so no Next click happens mid-type
+  // and the drivers' ~2 s polls see it finish on a later tick.
+  // Selects and custom dropdowns are unchanged (never typed), and
+  // the synchronous fill paths keep working exactly as before when
+  // typing is off (humanTypingEnabled=false — the Node tests run
+  // the legacy cases that way).
+  var humanTypingEnabled = true;
+  var typingChain = null; // {el, value, index} while a chain runs
+  var typingDoneFor = null; // {el, value} the last COMPLETED chain typed
+  function setHumanTyping(on) {
+    try {
+      humanTypingEnabled = !!on;
+      if (!humanTypingEnabled) cancelTyping();
+    } catch (e) {}
+  }
+  function isTypingActive() {
+    try { return !!(typingChain && !typingChain.done); } catch (e) { return false; }
+  }
+  function cancelTyping() {
+    try {
+      if (typingChain && typingChain.timer) clearTimeout(typingChain.timer);
+    } catch (e) {}
+    typingChain = null;
+  }
+  function dispatchKeyEvent(el, type, key) {
+    // KeyboardEvent where the host has it, plain Event otherwise
+    // (Node's stub DOM has neither KeyboardEvent nor a real
+    // dispatch — both fallbacks are try/catch-guarded and the stub
+    // dispatchEvent ignores the argument entirely).
+    try {
+      var ev = null;
+      if (typeof KeyboardEvent !== 'undefined') {
+        try { ev = new KeyboardEvent(type, { key: key, bubbles: true, cancelable: true }); } catch (e2) { ev = null; }
+      }
+      if (!ev) ev = new Event(type, { bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+    } catch (e) {}
+  }
+  function typeField(el, value) {
+    // Returns 'done' | 'typing' | 'failed'. Starts (or continues)
+    // a char-by-char typing chain for value into el. A chain that
+    // already ran once for this el+value and still did not land the
+    // value is NOT restarted — that would loop forever on a field
+    // that refuses typed input; the caller reports write-failed.
+    try {
+      if (!el || value === undefined || value === null || value === '') return 'failed';
+      value = String(value);
+      if (el.value === value) { typingDoneFor = null; return 'done'; }
+      if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
+      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === value) return 'failed';
+      cancelTyping();
+      typingDoneFor = null;
+      try { el.focus(); } catch (e) {}
+      // Clear first (native setter where it works, direct assign
+      // as the fallback the stub DOM needs), then type from empty.
+      try { setNativeValue(el, ''); } catch (e) {}
+      try { if (el.value) el.value = ''; } catch (e) {}
+      var chain = { el: el, value: value, index: 0, done: false, timer: null };
+      typingChain = chain;
+      var gap = function () { return 40 + Math.floor(Math.random() * 80); }; // 40-120 ms
+      var step = function () {
+        try {
+          if (typingChain !== chain || chain.done) return;
+          if (chain.index >= chain.value.length) {
+            chain.done = true;
+            typingChain = null;
+            typingDoneFor = { el: chain.el, value: chain.value };
+            try { chain.el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+            noteWrite();
+            return;
+          }
+          var ch = chain.value.charAt(chain.index);
+          dispatchKeyEvent(chain.el, 'keydown', ch);
+          dispatchKeyEvent(chain.el, 'keypress', ch);
+          dispatchKeyEvent(chain.el, 'beforeinput', ch);
+          try { chain.el.value = (chain.el.value || '') + ch; } catch (e) {}
+          try { chain.el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+          chain.index++;
+          chain.timer = setTimeout(step, gap());
+        } catch (e) { chain.done = true; typingChain = null; }
+      };
+      chain.timer = setTimeout(step, gap());
+      return 'typing';
+    } catch (e) { return 'failed'; }
+  }
+  function writeTextField(el, value, useTyping) {
+    // One write for a main text input. Returns 'done' | 'typing' |
+    // 'failed'. Typing (when enabled and asked for) is the human-like
+    // path; with typing off this is exactly the old synchronous
+    // fillField path, verified to the exact value.
+    try {
+      if (!el || value === undefined || value === null || value === '') return 'failed';
+      if (el.value === String(value)) return 'done';
+      if (useTyping && humanTypingEnabled) return typeField(el, value);
+      if (!fillField(el, value)) return 'failed';
+      return el.value === String(value) ? 'done' : 'failed';
+    } catch (e) { return 'failed'; }
+  }
+
+  // Year write with verify + retry (v0.27, Item 2): after writing
+  // the year, VERIFY the field holds the full 4-digit year. A
+  // native-set value can be truncated by Microsoft's handlers (the
+  // 0.26 screenshot showed "200") — so a partial/wrong value is
+  // retried (clear + setNativeValue again, up to 3 times), then
+  // falls back to char-by-char keyboard-event typing (typed digits
+  // are accepted where a native-set value is truncated), and only
+  // then reports write-failed. Returns 'done' | 'typing' | 'failed'.
+  var yearNativeAttempts = 0;
+  function writeYearField(el, year) {
+    try {
+      if (!el || !year) return 'failed';
+      year = String(year);
+      if ((el.value || '').trim() === year) { yearNativeAttempts = 0; return 'done'; }
+      if (typingChain && typingChain.el === el) return 'typing';
+      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === year) return 'failed';
+      yearNativeAttempts = 0;
+      for (var a = 0; a < 3; a++) {
+        yearNativeAttempts++;
+        try { setNativeValue(el, ''); } catch (e) {}
+        try { if (el.value) el.value = ''; } catch (e) {}
+        fillField(el, year);
+        if ((el.value || '').trim() === year) { yearNativeAttempts = 0; return 'done'; }
+      }
+      // Native sets truncated 3 times — typed digits are the fallback.
+      return typeField(el, year);
+    } catch (e) { return 'failed'; }
   }
 
   function setSelect(el, value, monthName) {
@@ -1050,6 +1213,13 @@
     return false;
   }
 
+  // Steps that FILL fields — a page on one of these is a fill page,
+  // never an OTP page. A bare input[inputmode="numeric"] on such a
+  // page is the DOB Day/Year field, not a code input.
+  var FILL_STEPS = ['email', 'password', 'name', 'country', 'dob', 'recovery', 'setup', 'notice', 'passkey', 'staysignedin'];
+  // Page text that corroborates a code was actually sent.
+  var OTP_CODE_TEXT_RE = /enter the code|code sent|we sent a code|verification code|enter your code|six-?digit code/i;
+
   function challengePresent() {
     try {
       // Press-and-hold human check (v0.09) — most specific first.
@@ -1057,8 +1227,28 @@
       if (document.querySelector('iframe[src*="captcha" i], .g-recaptcha, [id*="captcha" i], [data-testid*="captcha" i], [class*="hcaptcha" i], [id*="hcaptcha" i]')) return 'captcha';
       var tel = firstVisible(['input[type="tel"]']);
       if (tel) return 'phone';
-      var otp = firstVisible(['input[name*="otp" i]', 'input[name*="code" i]', 'input[inputmode="numeric"]']);
+      // OTP, corroborated only (v0.27, Item 2): an input whose own
+      // name/id/placeholder/autocomplete says otp/code/verification
+      // IS a code input. A bare input[inputmode="numeric"] is NOT —
+      // the DOB page's Day/Year Fluent text inputs carry
+      // inputmode="numeric", and the old bare check paused the whole
+      // flow on the DOB page as if an OTP had been asked.
+      var otp = firstVisible(['input[name*="otp" i]', 'input[name*="code" i]', 'input[name*="verification" i]', 'input[autocomplete="one-time-code"]']);
       if (otp) return 'otp';
+      // Bare numeric: only when this is NOT a fill step at all, AND
+      // the page itself says a code was sent. A real OTP page
+      // detects as no fill step; a DOB page detects as 'dob' and
+      // skips this check entirely.
+      var stepNow = '';
+      try { stepNow = detectStep(); } catch (e) {}
+      if (FILL_STEPS.indexOf(stepNow) === -1) {
+        var bare = firstVisible(['input[inputmode="numeric"]']);
+        if (bare) {
+          var bodyText = '';
+          try { bodyText = document.body ? ((document.body.innerText || '') + ' ' + (document.body.textContent || '')) : ''; } catch (e) {}
+          if (OTP_CODE_TEXT_RE.test(bodyText)) return 'otp';
+        }
+      }
       var alerts = document.querySelectorAll('[role="alert"], [aria-live="assertive"]');
       for (var i = 0; i < alerts.length; i++) {
         if (isVisible(alerts[i]) && /verif|code sent|enter the code|captcha/i.test(alerts[i].textContent || '')) return 'captcha';
@@ -1210,7 +1400,7 @@
       if (parts.length !== 3) { fail('dob', 'no-dob-data', 'DOB "' + data.dob + '" is not yyyy-MM-dd'); return finish(); }
       // A different DOB than the one already picked: forget old picks
       // (and any failure remembered for the old DOB).
-      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; }
+      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; yearNativeAttempts = 0; typingDoneFor = null; }
       var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
       var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       var dateEl = findDateInput();
@@ -1238,6 +1428,16 @@
             var mv2 = (mEl.value || '').trim();
             var mNum2 = parseInt(mv2, 10);
             var mName2 = isNaN(mNum2) ? monthNameToNum(mv2) : 0;
+            // v0.27 (Item 2): same verify discipline as the year —
+            // one native retry (clear + write again) before failing.
+            if ((!mv2 || (!isNaN(mNum2) && mNum2 !== monthNum) || (mName2 !== 0 && mName2 !== monthNum))) {
+              try { setNativeValue(mEl, ''); } catch (e) {}
+              try { if (mEl.value) mEl.value = ''; } catch (e) {}
+              fillField(mEl, String(monthNum));
+              mv2 = (mEl.value || '').trim();
+              mNum2 = parseInt(mv2, 10);
+              mName2 = isNaN(mNum2) ? monthNameToNum(mv2) : 0;
+            }
             if ((!mv2 || (!isNaN(mNum2) && mNum2 !== monthNum) || (mName2 !== 0 && mName2 !== monthNum))) fail('month', 'write-failed', 'month still shows "' + mv2 + '" after writing ' + monthNum);
           }
         }
@@ -1255,6 +1455,13 @@
           var dNum = parseInt(dv, 10);
           if (!dv || (!isNaN(dNum) && dNum !== day)) {
             fillField(dEl, String(day));
+            // v0.27 (Item 2): one native retry (clear + write again)
+            // before failing, same verify discipline as the year.
+            if (parseInt((dEl.value || '').trim(), 10) !== day) {
+              try { setNativeValue(dEl, ''); } catch (e) {}
+              try { if (dEl.value) dEl.value = ''; } catch (e) {}
+              fillField(dEl, String(day));
+            }
             if (parseInt((dEl.value || '').trim(), 10) !== day) fail('day', 'write-failed', 'day still shows "' + (dEl.value || '').trim() + '" after writing ' + day);
           }
         }
@@ -1268,12 +1475,12 @@
       if (yEl) {
         if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
         else {
-          var yv = (yEl.value || '').trim();
-          var yNum = parseInt(yv, 10);
-          if (!yv || (!isNaN(yNum) && yNum !== parseInt(year, 10))) {
-            fillField(yEl, String(year));
-            if (parseInt((yEl.value || '').trim(), 10) !== parseInt(year, 10)) fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
-          }
+          // v0.27 (Item 2): verify + retry + typed fallback (see
+          // writeYearField) — a partial year ("200") must never
+          // count as filled, and Next is never clicked on it.
+          var yw = writeYearField(yEl, year);
+          if (yw === 'typing') { out.filled = false; out.waiting = true; return finish(); }
+          if (yw === 'failed') fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
         }
       } else {
         var ry = fillCustomDropdown('year', String(year));
@@ -1327,6 +1534,15 @@
     // two clicks again.
     if (step !== 'recovery') recoverySkipClicks = 0;
     if (step !== 'setup') { setupClicks = 0; setupNoButtonTicks = 0; }
+    // v0.27 (Item 3c): a typing chain is in progress — report
+    // waiting so no Next click happens mid-type. The chain finishes
+    // on its own timers; the next driver poll (~2 s) sees the
+    // filled value and proceeds. The guard applies ONLY to steps
+    // that type text (email/password/name/dob/recovery): click-only
+    // steps (setup/notice/passkey/staysignedin/country) must NOT
+    // wait — a chain belongs to a previous page's field, and a
+    // stale chain must never block a setup Continue/Skip click.
+    if (isTypingActive() && ['email', 'password', 'name', 'dob', 'recovery'].indexOf(step) !== -1) { res.waiting = true; res.typing = true; return res; }
     // v0.25 (Item 6): leaving the country step forgets a remembered
     // country failure — a later country page drives fresh.
     if (step !== 'country') countryFailedFor = '';
@@ -1367,7 +1583,12 @@
         // username only — the domain was already set by the first FULL
         // fill. First fill stays FULL (emailValueForStep).
         var val = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
-        if (val && !emailEl.value) fillField(emailEl, val);
+        // v0.27 (Item 3c): typed char by char when typing is on.
+        if (val && !emailEl.value) {
+          var ew = writeTextField(emailEl, val, true);
+          if (ew === 'typing') { res.waiting = true; res.typing = true; return res; }
+          if (ew === 'failed') return res;
+        }
         if (!emailEl.value) return res;
         // v0.10 (Task 6): the FULL address is filled above; Microsoft
         // picks the domain from it — but when a domain selector is
@@ -1388,7 +1609,12 @@
       if (step === 'password') {
         var pwEl = findPassword();
         if (!pwEl) return res;
-        if (data.password && !pwEl.value) fillField(pwEl, data.password);
+        // v0.27 (Item 3c): typed char by char when typing is on.
+        if (data.password && !pwEl.value) {
+          var pw = writeTextField(pwEl, data.password, true);
+          if (pw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          if (pw === 'failed') return res;
+        }
         if (!pwEl.value) return res;
         res.filled = true;
         res.fields = ['password'];
@@ -1396,8 +1622,17 @@
       }
       if (step === 'name') {
         var f = findFirst(), l = findLast();
-        if (f && data.firstName && !f.value) fillField(f, data.firstName);
-        if (l && data.lastName && !l.value) fillField(l, data.lastName);
+        // v0.27 (Item 3c): typed char by char when typing is on.
+        if (f && data.firstName && !f.value) {
+          var fw = writeTextField(f, data.firstName, true);
+          if (fw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          if (fw === 'failed') return res;
+        }
+        if (l && data.lastName && !l.value) {
+          var lw = writeTextField(l, data.lastName, true);
+          if (lw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          if (lw === 'failed') return res;
+        }
         if (f && !f.value) return res;
         if (l && !l.value) return res;
         if (!f && !l) return res;
@@ -1538,7 +1773,12 @@
             return res;
           }
           if (!recEl) return res; // nothing to fill yet — wait
-          if (!recEl.value) fillField(recEl, rec);
+          // v0.27 (Item 3c): typed char by char when typing is on.
+          if (!recEl.value) {
+            var rw = writeTextField(recEl, rec, true);
+            if (rw === 'typing') { res.waiting = true; res.typing = true; return res; }
+            if (rw === 'failed') return res;
+          }
           if (!recEl.value) return res;
           res.filled = true;
           res.fields = ['recovery email'];
@@ -2103,6 +2343,12 @@
     findBlockError: findBlockError,
     noteWrite: noteWrite,
     paceReady: paceReady,
+    // v0.27 (Item 3c): human-like char-by-char typing.
+    setHumanTyping: setHumanTyping,
+    isTypingActive: isTypingActive,
+    typeField: typeField,
+    writeTextField: writeTextField,
+    writeYearField: writeYearField,
     clickNext: clickNext,
     fillField: fillField,
     setNativeValue: setNativeValue,

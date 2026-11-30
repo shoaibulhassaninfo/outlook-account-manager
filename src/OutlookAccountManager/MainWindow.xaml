@@ -885,13 +885,18 @@
                                DataTrigger on Status (same pattern as the
                                pill Border below): any other status keeps
                                the button Collapsed, never Visible. Icon
-                               is GeoRefresh from the Task 1 library. -->
+                               is GeoRefresh from the Task 1 library.
+                               v0.27 (Item 3e): also on Blocked rows —
+                               a blocked retry rotates IP + profile
+                               (RetryBulkEntryAsync), never the same
+                               proxy/profile the block was seen on. -->
                           <Button Grid.Column="3" Height="34" Padding="10,0" Margin="0,0,8,0" VerticalAlignment="Center" Tag="{Binding}" ToolTip="{DynamicResource Bulk_RetryTip}" Click="BulkRetryBtn_Click">
                             <Button.Style>
                               <Style TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
                                 <Setter Property="Visibility" Value="Collapsed"/>
                                 <Style.Triggers>
                                   <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                  <DataTrigger Binding="{Binding Status}" Value="Blocked"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
                                 </Style.Triggers>
                               </Style>
                             </Button.Style>
@@ -908,6 +913,11 @@
                                   <DataTrigger Binding="{Binding Status}" Value="Creating"><Setter Property="Background" Value="{DynamicResource PillBlueBgBrush}"/></DataTrigger>
                                   <DataTrigger Binding="{Binding Status}" Value="Waiting verification"><Setter Property="Background" Value="{DynamicResource PillOrangeBgBrush}"/></DataTrigger>
                                   <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Background" Value="{DynamicResource PillRedBgBrush}"/></DataTrigger>
+                                  <!-- v0.27 (Item 3e): Blocked is its own
+                                       status (not Failed) — same red pill,
+                                       different text; the retry rotation
+                                       keys off this status. -->
+                                  <DataTrigger Binding="{Binding Status}" Value="Blocked"><Setter Property="Background" Value="{DynamicResource PillRedBgBrush}"/></DataTrigger>
                                 </Style.Triggers>
                               </Style>
                             </Border.Style>
@@ -923,6 +933,7 @@
                                     <DataTrigger Binding="{Binding Status}" Value="Creating"><Setter Property="Foreground" Value="{DynamicResource PillBlueFgBrush}"/><Setter Property="Text" Value="{DynamicResource Bulk_Creating}"/></DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Waiting verification"><Setter Property="Foreground" Value="{DynamicResource PillOrangeFgBrush}"/><Setter Property="Text" Value="{DynamicResource Bulk_Waiting}"/></DataTrigger>
                                     <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="{DynamicResource PillRedFgBrush}"/><Setter Property="Text" Value="{DynamicResource Bulk_Failed}"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="Blocked"><Setter Property="Foreground" Value="{DynamicResource PillRedFgBrush}"/><Setter Property="Text" Value="{DynamicResource Bulk_Blocked}"/></DataTrigger>
                                   </Style.Triggers>
                                 </Style>
                               </TextBlock.Style>

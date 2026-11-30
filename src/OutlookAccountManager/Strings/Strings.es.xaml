@@ -99,9 +99,10 @@
   <system:String x:Key="Bulk_Failed">Fallido</system:String>
   <system:String x:Key="Bulk_GenNames">Generar nombres</system:String>
   <system:String x:Key="Bulk_GenPass">Generar segura</system:String>
-  <system:String x:Key="Bulk_Hint">El estado de cada entrada cambia en vivo: Pending → Creating → Waiting verification → Done / Failed. Si aparece un CAPTCHA o una verificación en una entrada, se pausa mientras el resto de la cola sigue.</system:String>
+  <system:String x:Key="Bulk_Hint">El estado de cada entrada cambia en vivo: Pending → Creating → Waiting verification → Done / Blocked / Failed. Si aparece un CAPTCHA o una verificación en una entrada, se pausa mientras el resto de la cola sigue.</system:String>
   <system:String x:Key="Bulk_LowResNote">El Low Resource Mode está activado: la concurrencia está limitada a 2.</system:String>
   <system:String x:Key="Bulk_Next">Hecho: siguiente cuenta</system:String>
+  <system:String x:Key="Bulk_NextBatchWaitFmt">El siguiente lote empieza en {0} segundos (esperando el intervalo tras el último lote).</system:String>
   <system:String x:Key="Bulk_NoPending">No hay entradas pendientes: todas las cuentas en cola ya están hechas o fallaron. Añada una cuenta nueva o vacíe la cola.</system:String>
   <system:String x:Key="Bulk_Pending">Pendiente</system:String>
   <system:String x:Key="Bulk_ProgressFmt">{0} en curso: {1} de {2} hechas</system:String>
@@ -112,7 +113,9 @@
   <system:String x:Key="Bulk_RetryQueuedFmt">{0} se creará de nuevo en el próximo Start — el lote sigue en curso.</system:String>
   <system:String x:Key="Bulk_RetryTip">Intentar crear esta cuenta de nuevo con los mismos datos</system:String>
   <system:String x:Key="Bulk_RetryingFmt">Reintentando {0} con los mismos datos…</system:String>
+  <system:String x:Key="Bulk_Blocked">Bloqueado</system:String>
   <system:String x:Key="Bulk_BlockedEdgeFallbackFmt">El navegador integrado bloqueó {0}: reintentando en Edge instalado</system:String>
+  <system:String x:Key="Bulk_BlockedFmt">{0} bloqueado: {1}</system:String>
   <system:String x:Key="Bulk_SelectFirst">Selecciona al menos una entrada de la cola primero.</system:String>
   <system:String x:Key="Bulk_Skip">Omitir esta cuenta</system:String>
   <system:String x:Key="Bulk_Start">Iniciar creación en bloque</system:String>
@@ -161,6 +164,7 @@
   <system:String x:Key="Bw_StepRecovery">Escribiendo el correo de recuperación...</system:String>
   <system:String x:Key="Bw_ProxySystem">Proxy: IP del sistema</system:String>
   <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_ProxyAuthMissing">El proxy pidió usuario y contraseña, pero no hay ninguno guardado. Guarda la contraseña del proxy en Ajustes / Opciones del navegador para que el navegador inicie sesión automáticamente.</system:String>
   <system:String x:Key="Bw_EnvFailedFmt">El navegador no pudo iniciar — motivo: {0}</system:String>
   <system:String x:Key="Bw_EnvFailedUnknown">error desconocido</system:String>
   <system:String x:Key="Bw_EnvProxyHint">Si vuelve a ocurrir, cierra todas las ventanas del navegador de esta cuenta y vuelve a abrirla.</system:String>
@@ -478,6 +482,7 @@ La clave 2FA y el código de recuperación se incluyeron en TEXTO PLANO en este 
   <system:String x:Key="Msg_NoAccounts">Añada primero una cuenta; no hay nada que abrir.</system:String>
   <system:String x:Key="Msg_NoInstalledBrowser">No se detectó ningún navegador instalado (Edge / Chrome / Firefox). Use el Built-in browser.</system:String>
   <system:String x:Key="Msg_PasswordGenerated">Se generó una contraseña segura en el campo de contraseña. Pulse Show para verla y guárdela en su gestor de contraseñas antes de continuar.</system:String>
+  <system:String x:Key="Msg_ProxyFlagged">Este proxy ({0}) ya fue bloqueado {1} vez/veces por Microsoft — parece marcado. Para crear cuentas, la IP del sistema o una VPN funcionan mejor. Puedes seguir usando este proxy, pero podría bloquearse de nuevo.</system:String>
   <system:String x:Key="Msg_QueueEmpty">La cola está vacía; añada al menos una cuenta primero.</system:String>
   <system:String x:Key="Msg_QueueFull">Cola llena: máximo 5 cuentas a la vez. Termine o vacíe la cola primero.</system:String>
   <system:String x:Key="Msg_QueueMax">Se abrieron {0} ventana(s). El resto queda en cola porque el Maximum Concurrent Sessions es {1}.</system:String>
@@ -495,6 +500,9 @@ Esto NO elimina la cuenta real de Microsoft.</system:String>
   <system:String x:Key="Msg_SaveFailed">No se pudo guardar la cuenta: {0}</system:String>
   <system:String x:Key="Msg_SavedAccount">Cuenta guardada. La contraseña (si se introdujo) solo se guarda en el Windows Credential Manager.</system:String>
   <system:String x:Key="Msg_SavedCreated">Cuenta guardada. Márquela como Activa después de confirmar que el buzón se abre.</system:String>
+  <system:String x:Key="Msg_BlockedVpnFmt">Usa una VPN — Microsoft bloqueó la creación de esta cuenta en {0}. Los registros desde un proxy o la IP del sistema se bloquean; una VPN te da una IP limpia.
+
+Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft bloqueó esta creación en el navegador integrado: {0}. Se intentará de nuevo en Edge instalado, donde la creación funciona mejor. La ventana integrada se cerrará.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Cuenta {0} guardada automáticamente en el Administrador de cuentas.</system:String>
   <system:String x:Key="Msg_SelectAccount">Seleccione primero una cuenta.</system:String>
@@ -516,6 +524,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Msg_UpdateCheckFailed">Error en la comprobación de actualizaciones: {0}</system:String>
   <system:String x:Key="Msg_UpdateLatest">Está en la versión más reciente ({0}).</system:String>
   <system:String x:Key="Msg_UsernameAccepted">El nombre de usuario estaba ocupado; se aceptó una nueva variante: {0}</system:String>
+  <system:String x:Key="Msg_VpnTip">Usa una VPN al crear cuentas — cualquier VPN sirve. Si la creación se bloquea con tu proxy o la IP del sistema, una VPN te da una IP limpia.
+
+Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</system:String>
+  <system:String x:Key="Msg_VpnEdgeLine">Usa Microsoft Edge para crear cuentas — Edge tiene la tasa de bloqueo más baja.</system:String>
   <system:String x:Key="Multi_BadgeFmt">Cola: {0} en espera</system:String>
   <system:String x:Key="Multi_StatusRunning">En ejecución</system:String>
   <system:String x:Key="Multi_StatusQueued">En cola</system:String>
@@ -626,6 +638,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_WinCount">Cantidad predeterminada de ventanas del navegador</system:String>
   <system:String x:Key="Side_LowResource">Modo de pocos recursos</system:String>
   <system:String x:Key="Side_Sub">Desarrollado para su productividad</system:String>
+  <system:String x:Key="Title_BlockedVpn">Usa una VPN — cuenta bloqueada</system:String>
   <system:String x:Key="Title_BrowserLaunchFailed">Error al iniciar el navegador</system:String>
   <system:String x:Key="Title_BrowserOptions">Opciones del navegador</system:String>
   <system:String x:Key="Title_BuiltinBrowser">Built-in Browser</system:String>
@@ -684,6 +697,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Title_StartupWarning">Advertencia de inicio</system:String>
   <system:String x:Key="Title_TestLogin">Probar inicio de sesión: confirmar resultado</system:String>
   <system:String x:Key="Title_UpdateCheck">Comprobación de actualizaciones</system:String>
+  <system:String x:Key="Title_VpnTip">Usa una VPN — evita bloqueos de cuenta</system:String>
+  <system:String x:Key="VpnTip_SourceFree">una IP gratuita</system:String>
+  <system:String x:Key="VpnTip_SourceProxy">tu proxy</system:String>
+  <system:String x:Key="VpnTip_SourceSystem">tu IP del sistema</system:String>
   <system:String x:Key="Upd_BodyFmt">Hay una nueva versión de Outlook Account Manager (v{0}) disponible. ¿Actualizar ahora?</system:String>
   <system:String x:Key="Upd_Cancel">Cancelar</system:String>
   <system:String x:Key="Upd_Cancelled">Descarga cancelada.</system:String>
@@ -705,6 +722,9 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Upd_SpeedEtaFmt">{0} • ETA {1}</system:String>
   <system:String x:Key="Upd_Title">Actualización</system:String>
   <system:String x:Key="Upd_TitleText">Actualización disponible</system:String>
+  <system:String x:Key="Btn_BlockedVpnLater">Más tarde</system:String>
+  <system:String x:Key="Btn_BlockedVpnOk">Usar una VPN — entendido</system:String>
+  <system:String x:Key="Btn_VpnTipOk">Entendido — usaré una VPN</system:String>
   <system:String x:Key="Dlg_OK">Aceptar</system:String>
   <system:String x:Key="Dlg_Cancel">Cancelar</system:String>
   <system:String x:Key="Dlg_Yes">Sí</system:String>

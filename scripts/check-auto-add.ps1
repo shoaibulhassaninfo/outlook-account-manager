@@ -58,7 +58,7 @@ if ($Negative) {
 
 # 1. Single built-in auto-save on FillFinished; bulk excluded via isBulk.
 if ($mw -notmatch '(?s)window\.FillFinished \+= .*?if \(isBulk\) return;.*?AutoSaveSingleCreated\(effectiveEmail, displayName, browser, ipModeOverride,') { $errors += "MainWindow: FillFinished handler does not auto-save single creates (AutoSaveSingleCreated with effective email) or does not skip bulk via isBulk" }
-if ($mw -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, entry\.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry\)') { $errors += "MainWindow: StartBulkEntry does not pass isBulk: true + bulkEntry to StartSignupAsync" }
+if ($mw -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, (entry\.IpMode|ipModeOverride \?\? entry\.IpMode), resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry(, freshProfile: freshProfile)?\)') { $errors += "MainWindow: StartBulkEntry does not pass isBulk: true + bulkEntry to StartSignupAsync" }
 if ($mw -notmatch '(?s)private void AutoSaveSingleCreated\(string email.*?_db\.AddAccount\(a\)') { $errors += "MainWindow: AutoSaveSingleCreated helper missing or does not insert the account" }
 if ($mw -notmatch '(?s)private void AutoSaveSingleCreated\(string email.*?Status = LoginStatus\.PendingVerification') { $errors += "MainWindow: auto-saved account is not PendingVerification" }
 

@@ -229,6 +229,12 @@ public sealed class AppSettings
     // (audit trail only) — a dismiss NEVER throttles a re-prompt.
     public DateTime LastUpdateCheckUtc { get; set; } = DateTime.MinValue;
     public DateTime LastUpdateReminderUtc { get; set; } = DateTime.MinValue;
+    // v0.27 (Item 5): the LOCAL date the VPN tip last showed
+    // (DateTime.Today at show time). The tip shows at most once a
+    // day: activation shows it once and stamps today; a later launch
+    // the same day sees the stamp and stays quiet; tomorrow it shows
+    // again. MinValue = never shown (first launch shows it).
+    public DateTime LastVpnTipShownDate { get; set; } = DateTime.MinValue;
     // Settings-page fields from the approved HTML design (0.04).
     public string Language { get; set; } = "English";
     public string StartupBehaviour { get; set; } = "Dashboard se khule";
@@ -285,6 +291,12 @@ public sealed class AppSettings
     // settings file) or "Socks5". The app assumed HTTP everywhere
     // before this; a SOCKS5 proxy could never be used.
     public string ProxyType { get; set; } = "Http";
+    // v0.27 (Item 3a): seconds to wait between bulk batches (and
+    // between a single-create retry and the previous attempt) — a
+    // slower cadence lowers the block rate on Chrome. Default 30.
+    // After a Microsoft block the next batch waits twice as long.
+    // Old settings.json files without this key deserialize to 30.
+    public int CreationGapSeconds { get; set; } = 30;
     // Last working free proxy found via the Free IP panel ("host:port").
     public string LastFreeProxy { get; set; } = "";
     public string LastFreeProxyCountry { get; set; } = "";

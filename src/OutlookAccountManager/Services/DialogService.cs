@@ -23,12 +23,13 @@ public static class DialogService
     private static readonly List<AppToast> _toasts = new();
 
     public static MessageBoxResult Show(string message, string title,
-        MessageBoxButton button = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.Information)
+        MessageBoxButton button = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.Information,
+        string? okText = null, string? cancelText = null)
     {
         var dispatcher = Application.Current?.Dispatcher;
         if (dispatcher != null && !dispatcher.CheckAccess())
-            return dispatcher.Invoke(() => Show(message, title, button, image));
-        var dlg = new AppDialog(message, title, button, image);
+            return dispatcher.Invoke(() => Show(message, title, button, image, okText, cancelText));
+        var dlg = new AppDialog(message, title, button, image, okText, cancelText);
         var owner = ActiveWindow();
         if (owner != null && owner.IsVisible && !ReferenceEquals(owner, dlg)) dlg.Owner = owner;
         dlg.ShowDialog();

@@ -21,6 +21,12 @@
 #     resolvedProxy/proxyResolved to OpenAccountAsync; the BuiltIn branch
 #     constructs BrowserWindow with the resolved `proxy`; bulk
 #     pre-resolves per entry and StartBulkEntry passes proxyResolved=true.
+#     (v0.27 Item 3e: StartBulkEntry also forwards the blocked-retry
+#     ipModeOverride (ipModeOverride ?? entry.IpMode) and the
+#     freshProfile flag; StartSignupAsync forwards freshProfile to
+#     OpenAccountAsync; the BuiltIn branch may pass the `profileDir`
+#     variable (fresh vs persistent) instead of the direct call —
+#     the proxy argument itself never changes.)
 #  2. Retry-before-fallback: the first-navigation failure branch reloads
 #     ONCE with the SAME proxy (wv.Reload, guarded by _proxyRetryDone)
 #     BEFORE the fallback can run; the fallback itself still requires
@@ -49,11 +55,17 @@ if ($Negative) {
 }
 
 # 1. Create plumbing passes the proxy end to end.
-if ($mw -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, entry\.IpMode, resolvedProxy, proxyResolved, false(, isBulk: true, bulkEntry: entry)?\)') { $errors += "MainWindow: StartBulkEntry does not forward the pre-resolved proxy (resolvedProxy/proxyResolved) to StartSignupAsync" }
-if ($mw -notmatch '(?s)StartSignupAsync\(BrowserFillData fill.*?OpenAccountAsync\(temp, BrowserService\.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure\)') { $errors += "MainWindow: StartSignupAsync does not forward resolvedProxy/proxyResolved to OpenAccountAsync" }
-if ($mw -notmatch 'new BrowserWindow\(a, _browsers\.ProfileDirFor\(a\), url, fill, proxy(, twoFactorSetup)?\)') { $errors += "MainWindow: OpenAccountAsync BuiltIn branch does not pass the resolved proxy to BrowserWindow" }
+# v0.27 Item 3e: the StartBulkEntry call may carry ipModeOverride ??
+# entry.IpMode (blocked-retry rotation) + freshProfile; the
+# StartSignupAsync -> OpenAccountAsync call may carry freshProfile;
+# the BuiltIn BrowserWindow call may pass the `profileDir` variable
+# (fresh vs persistent) — the resolved `proxy` argument is what is
+# pinned, and it never changes.
+if ($mw -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, (entry\.IpMode|ipModeOverride \?\? entry\.IpMode), resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry(, freshProfile: freshProfile)?\)') { $errors += "MainWindow: StartBulkEntry does not forward the pre-resolved proxy (resolvedProxy/proxyResolved) to StartSignupAsync" }
+if ($mw -notmatch '(?s)StartSignupAsync\(BrowserFillData fill.*?OpenAccountAsync\(temp, BrowserService\.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure(, freshProfile: freshProfile)?\)') { $errors += "MainWindow: StartSignupAsync does not forward resolvedProxy/proxyResolved to OpenAccountAsync" }
+if ($mw -notmatch 'new BrowserWindow\(a, (_browsers\.ProfileDirFor\(a\)|profileDir), url, fill, proxy(, twoFactorSetup)?\)') { $errors += "MainWindow: OpenAccountAsync BuiltIn branch does not pass the resolved proxy to BrowserWindow" }
 if ($mw -notmatch 'GetWorkingFreeProxiesAsync\(country, freeEntries\.Count\)') { $errors += "MainWindow: bulk batch does not pre-resolve one working free proxy per Free entry" }
-if ($mw -notmatch '(?s)foreach \(var entry in batch\).*?ResolveProxyArgAsync\(entry\.IpMode\)') { $errors += "MainWindow: bulk batch does not resolve a proxy per non-Free entry (per-account override)" }
+if ($mw -notmatch '(?s)foreach \(var entry in batch\).*?ResolveProxyArgAsync\((entry\.IpMode|modeForEntry)\)') { $errors += "MainWindow: bulk batch does not resolve a proxy per non-Free entry (per-account override)" }
 
 # 2. Retry-before-fallback in BrowserWindow.
 if ($bw -notmatch 'private bool _proxyRetryDone;') { $errors += "BrowserWindow: _proxyRetryDone flag missing (no retry-before-fallback)" }

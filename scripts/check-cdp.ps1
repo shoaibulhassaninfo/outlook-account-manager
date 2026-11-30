@@ -66,6 +66,33 @@
 #     a previous session holding the same dir; the resolver probes
 #     the on-disk lock (IsProfileLockLive), clears a stale lock, or
 #     picks a free suffixed dir (check-cdp-attach-logging rule 10).
+# 13. v0.27 (Item 1, Firefox BiDi + temp profile): Firefox CDP
+#     launches run on a FRESH temp profile per launch
+#     (CreateFirefoxTempProfileDir, "OAM-Firefox-<guid>" under the
+#     temp path — NEVER the account's persistent dir); the temp dir
+#     is best-effort deleted on stop/exit; an already-running
+#     Firefox is detected at launch (CountRunningFirefoxProcesses,
+#     count only, no paths); discovery watches stderr for the
+#     "WebDriver BiDi listening on ws://..." line (TryParseBidiUrl)
+#     and probes it with session.new — BiDi first wins, else /json;
+#     the BiDi transport drives the same driver over
+#     browsingContext.getTree + browsingContext.navigate +
+#     script.evaluate, with BidiListening/BidiSession stages.
+# 14. v0.27 (Item 4-CDP, proxy auth over CDP): when proxy
+#     credentials are supplied, LaunchAsync takes optional
+#     proxyUser/proxyPass and the Chromium CDP session enables the
+#     Fetch domain (handleAuthRequests) and answers
+#     Fetch.authRequired with Fetch.continueWithAuth
+#     (ProvideCredentials) — proxy challenges only, never a site's
+#     own basic auth. That needs the persistent receive loop
+#     (StartReceiveLoop + pending-request map + event dispatch);
+#     credentials NEVER reach a log/detail/exception
+#     (RedactProxyCredentials).
+# 15. v0.27 (Item 3a, Chrome pacing): the CDP tick is slower on
+#     Chrome only (~3.0-4.2 s: ChromeTickMinMs 3000 +
+#     ChromeTickJitterMs 1200) — Edge/Firefox keep 1700 + 900.
+#     TickPacingFor decides by browser kind; the fill loop uses
+#     TickDelayMs, never the raw constants.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no debugging port, no FillFinished event, fill JSON
 # hardcoded to skipRecovery = false, no -no-remote, no port/profile
@@ -99,6 +126,14 @@ if ($Negative) {
   $cdp = $cdp.Replace('ReservedPorts', 'ReservedPortsOff')
   $cdp = $cdp.Replace('ReservedProfileDirs', 'ReservedProfileDirsOff')
   $cdp = $cdp.Replace('MaxLaunchAttempts = 2', 'MaxLaunchAttempts = 1')
+  # v0.27 (Item 1 + Item 4-CDP + Item 3a): no BiDi discovery, no
+  # temp profile, no Fetch auth, Chrome paced like the rest.
+  $cdp = $cdp.Replace('CreateFirefoxTempProfileDir', 'CreateFirefoxTempProfileDirOff')
+  $cdp = $cdp.Replace('TryParseBidiUrl', 'TryParseBidiUrlOff')
+  $cdp = $cdp.Replace('Fetch.enable', 'Fetch.enableOff')
+  $cdp = $cdp.Replace('ChromeTickMinMs = 3000', 'ChromeTickMinMs = 1700')
+  $cdp = $cdp.Replace('TickPacingFor', 'TickPacingForOff')
+  $cdp = $cdp.Replace('RedactProxyCredentials', 'RedactProxyCredentialsOff')
   $mw = $mw.Replace('Cdp_FirefoxFallback', 'Cdp_FirefoxFallbackOff')
   $mw = $mw.Replace('OnBulkWindowClosed(entry, cdp.Outcome)', 'OnBulkWindowClosed(entry)')
 }
@@ -172,8 +207,8 @@ if ($mw -notmatch 'st\.ExternalFillMethod = ComboText\(ExternalFillMethodCombo\)
 
 # 6. Wiring: launch branch + auto-save hooks + status.
 if ($mw -notmatch 'ExternalFillMethod, CdpBrowserService\.FillMethodCdp') { $errors += 'MainWindow: OpenAccountAsync does not branch on ExternalFillMethod == CDP' }
-if ($mw -notmatch 'var requestedProfile = _browsers\.ProfileDirFor\(a\);') { $errors += 'MainWindow: CDP branch does not resolve the per-account profile dir first (Task 9)' }
-if ($mw -notmatch 'await session\.LaunchAsync\(a\.Browser, requestedProfile, url, fill, a\.Email, proxy\.Arg\);') { $errors += 'MainWindow: CDP branch does not launch the session with the per-account profile' }
+if ($mw -notmatch 'var requestedProfile = .*_browsers\.ProfileDirFor\(a\);') { $errors += 'MainWindow: CDP branch does not resolve the per-account profile dir first (Task 9)' }
+if ($mw -notmatch 'await session\.LaunchAsync\(a\.Browser, requestedProfile, url, fill, a\.Email, proxy\.Arg(, proxy\.User, proxy\.Pass)?\);') { $errors += 'MainWindow: CDP branch does not launch the session with the per-account profile' }
 if ($mw -notmatch 'session\.EffectiveProfileDir') { $errors += 'MainWindow: CDP open log does not note the effective (possibly suffixed) session profile (Task 9)' }
 if ($mw -notmatch 'catch \(Exception cdpEx\) when \(a\.Browser == "Firefox"\)') { $errors += 'MainWindow: Firefox CDP failure is not caught separately for the Extension fallback (Task 8)' }
 if ($mw -notmatch 'L\.T\("Cdp_FirefoxFallback"\)') { $errors += 'MainWindow: Firefox CDP fallback dialog message (Cdp_FirefoxFallback) missing (Task 8)' }
@@ -213,6 +248,57 @@ if ($mw -notmatch '(?s)window\.FillFinished \+= .*?AutoSaveSingleCreated\(effect
 if ($mwXaml -notmatch 'x:Name="SetLowResource"') { $errors += 'MainWindow.xaml: SetLowResource checkbox missing (Task 1 regression)' }
 if ($bw -notmatch 'skipRecovery = _fill\.SkipRecoveryEmail,') { $errors += 'BrowserWindow: fill JSON lost skipRecovery (Task 4 regression)' }
 
+# 13. v0.27 (Item 1): Firefox BiDi + fresh temp profile per launch.
+if ($cdp -notmatch 'CreateFirefoxTempProfileDir') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir missing (Firefox CDP must use a fresh temp profile, never the account dir)' }
+if ($cdp -notmatch 'OAM-Firefox-') { $errors += 'CdpBrowserService: Firefox temp profile prefix OAM-Firefox- missing' }
+if ($cdp -notmatch 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch does not use the fresh temp profile dir' }
+if ($cdp -notmatch 'TryDeleteFirefoxTempProfileDir') { $errors += 'CdpBrowserService: Firefox temp profile is never cleaned up (TryDeleteFirefoxTempProfileDir missing)' }
+if ($cdp -notmatch 'public static string CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir is not public static (test must drive it)' }
+if ($cdp -notmatch '(?s)if \(!browser\.Kind\.Equals\("Firefox".*?Directory\.CreateDirectory\(profileDir\)') { $errors += 'CdpBrowserService: LaunchAsync still creates the account profile dir for Firefox (temp profile only)' }
+if ($cdp -notmatch 'WriteFirefoxFirstRunPrefs\(attemptDir\)') { $errors += 'CdpBrowserService: Firefox first-run prefs are not written into the launch dir' }
+if ($cdp -notmatch 'WriteFirefoxProxyPrefs\(attemptDir, proxyArg\)') { $errors += 'CdpBrowserService: Firefox proxy prefs are not written into the launch dir' }
+if ($cdp -notmatch 'CountRunningFirefoxProcesses') { $errors += 'CdpBrowserService: already-running Firefox is not detected at launch (CountRunningFirefoxProcesses missing)' }
+if ($cdp -notmatch 'FirefoxAlreadyRunning') { $errors += 'CdpBrowserService: already-running Firefox is not reported in the trace (FirefoxAlreadyRunning missing)' }
+if ($cdp -notmatch 'TryParseBidiUrl') { $errors += 'CdpBrowserService: BiDi URL is not parsed out of stderr (TryParseBidiUrl missing)' }
+if ($cdp -notmatch 'WebDriver BiDi listening on ') { $errors += 'CdpBrowserService: BiDi stderr marker ("WebDriver BiDi listening on ") missing' }
+if ($cdp -notmatch 'session\.new') { $errors += 'CdpBrowserService: BiDi session.new missing (BiDi attach never starts a session)' }
+if ($cdp -notmatch 'browsingContext\.getTree') { $errors += 'CdpBrowserService: BiDi browsingContext.getTree missing (page context never found)' }
+if ($cdp -notmatch 'browsingContext\.navigate') { $errors += 'CdpBrowserService: BiDi browsingContext.navigate missing' }
+if ($cdp -notmatch 'script\.evaluate') { $errors += 'CdpBrowserService: BiDi script.evaluate missing (fill driver has no BiDi transport)' }
+if ($cdp -notmatch 'TryPickBidiContext') { $errors += 'CdpBrowserService: TryPickBidiContext missing (getTree result never picks a page context)' }
+if ($cdp -notmatch 'BidiListening') { $errors += 'CdpBrowserService: AttachStage.BidiListening missing' }
+if ($cdp -notmatch 'BidiSession') { $errors += 'CdpBrowserService: AttachStage.BidiSession missing' }
+if ($cdp -notmatch 'TransportBidi') { $errors += 'CdpBrowserService: BiDi transport marker (TransportBidi) missing' }
+if ($cdp -notmatch '_discoveredTransport') { $errors += 'CdpBrowserService: discovered transport is not tracked (_discoveredTransport missing)' }
+
+# 14. v0.27 (Item 4-CDP): proxy auth over CDP (Chromium only).
+if ($cdp -notmatch 'string\? proxyUser = null, string\? proxyPass = null') { $errors += 'CdpBrowserService: LaunchAsync lacks the optional proxyUser/proxyPass parameters' }
+if ($cdp -notmatch 'Fetch\.enable') { $errors += 'CdpBrowserService: Fetch.enable missing (proxy-auth domain never enabled)' }
+if ($cdp -notmatch 'handleAuthRequests') { $errors += 'CdpBrowserService: Fetch.enable does not set handleAuthRequests' }
+if ($cdp -notmatch 'if \(HasProxyCredentials') { $errors += 'CdpBrowserService: Fetch.enable is not gated on supplied proxy credentials' }
+if ($cdp -notmatch 'Fetch\.authRequired') { $errors += 'CdpBrowserService: Fetch.authRequired is never handled (proxy challenge unanswered)' }
+if ($cdp -notmatch 'Fetch\.continueWithAuth') { $errors += 'CdpBrowserService: Fetch.continueWithAuth missing (challenge never answered)' }
+if ($cdp -notmatch 'ProvideCredentials') { $errors += 'CdpBrowserService: auth answer is not ProvideCredentials' }
+if ($cdp -notmatch 'BuildFetchContinueWithAuthParams') { $errors += 'CdpBrowserService: BuildFetchContinueWithAuthParams missing (auth params builder)' }
+if ($cdp -notmatch 'ShouldAnswerProxyAuth') { $errors += 'CdpBrowserService: ShouldAnswerProxyAuth missing (proxy-only challenge gate)' }
+if ($cdp -notmatch 'StartReceiveLoop') { $errors += 'CdpBrowserService: persistent receive loop missing (StartReceiveLoop) — Fetch events could never be answered' }
+if ($cdp -notmatch '_pendingCommands') { $errors += 'CdpBrowserService: pending-request map missing (_pendingCommands)' }
+if ($cdp -notmatch 'ReceiveLoopAsync') { $errors += 'CdpBrowserService: ReceiveLoopAsync missing' }
+if ($cdp -notmatch 'HandleFetchAuthRequiredAsync') { $errors += 'CdpBrowserService: HandleFetchAuthRequiredAsync missing' }
+if ($cdp -notmatch 'RedactProxyCredentials') { $errors += 'CdpBrowserService: RedactProxyCredentials missing (credentials must never reach a log/detail/exception)' }
+if ($cdp -match '\+ _proxyPass') { $errors += 'CdpBrowserService: proxy password is concatenated into a message (credential leak)' }
+if ($cdp -match '\+ _proxyUser') { $errors += 'CdpBrowserService: proxy username is concatenated into a message (credential leak)' }
+if ($cdp -notmatch 'FirefoxAuthProxyNeedsExtension') { $errors += 'CdpBrowserService: Firefox + auth proxy guidance missing (BiDi has no proxy-auth API — Extension method)' }
+
+# 15. v0.27 (Item 3a): Chrome ticks slower than Edge/Firefox.
+if ($cdp -notmatch 'ChromeTickMinMs = 3000') { $errors += 'CdpBrowserService: Chrome tick base is not 3000 ms (Item 3a)' }
+if ($cdp -notmatch 'ChromeTickJitterMs = 1200') { $errors += 'CdpBrowserService: Chrome tick jitter is not +1200 ms (3.0-4.2 s range, Item 3a)' }
+if ($cdp -notmatch 'TickMinMs = 1700') { $errors += 'CdpBrowserService: default tick base is not 1700 ms (Edge/Firefox must stay 1.7-2.6 s)' }
+if ($cdp -notmatch 'TickJitterMs = 900') { $errors += 'CdpBrowserService: default tick jitter is not +900 ms' }
+if ($cdp -notmatch 'TickPacingFor') { $errors += 'CdpBrowserService: TickPacingFor missing (pacing must decide by browser kind)' }
+if ($cdp -notmatch 'TickDelayMs\(\)') { $errors += 'CdpBrowserService: fill loop does not use TickDelayMs (per-kind pacing)' }
+if ($cdp -match 'Task\.Delay\(TickMinMs \+ Random') { $errors += 'CdpBrowserService: fill loop still uses the raw TickMinMs delay (Chrome would tick at the old pace)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp NEGATIVE TEST FAILED: script passed on the old (no-CDP) pattern'; exit 1 }
   Write-Host "check-cdp negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -223,4 +309,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched).'
+Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched; v0.27: Firefox BiDi + fresh temp profile + already-running detection + Fetch proxy auth over CDP (persistent receive loop, credentials never logged) + Chrome tick slower 3.0-4.2 s).'

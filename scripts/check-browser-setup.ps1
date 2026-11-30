@@ -172,6 +172,12 @@ if ($engine -notmatch 'SETUP_CONTINUE_RE') { $errors += 'fill-engine.js has no C
 if ($engine -notmatch 'SETUP_SKIP_RE') { $errors += 'fill-engine.js has no Skip fallback pattern' }
 if ($engine -notmatch 'isSetupPage: isSetupPage') { $errors += 'fill-engine.js does not export isSetupPage' }
 if ($engine -notmatch 'findSetupButton: findSetupButton') { $errors += 'fill-engine.js does not export findSetupButton' }
+# v0.27 (Item 3c regression guard): the typing-chain wait in fillStep
+# must apply ONLY to steps that type text — a chain from a previous
+# page's field must never block a click-only step. The unscoped
+# `if (isTypingActive()) { ... return res; }` broke every setup click
+# after an email fill (test-browser-setup 2c/3c/4/5/6/7/11/12 failed).
+if ($engine -notmatch "if \(isTypingActive\(\) && \['email', 'password', 'name', 'dob', 'recovery'\]\.indexOf\(step\) !== -1\)") { $errors += "fill-engine.js typing guard must be scoped to typing steps only (email/password/name/dob/recovery) — 'setup' must never wait on a typing chain" }
 
 # 5. Both driver scripts handle step 'setup' before watch mode.
 foreach ($pair in @(@{ Name = 'CdpBrowserService.FillDriverScript'; Text = $cdp }, @{ Name = 'BrowserWindow.FillDriverScript'; Text = $builtIn })) {

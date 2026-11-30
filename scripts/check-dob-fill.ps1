@@ -38,6 +38,9 @@
 #  7. Neighbours untouched: the native-select month path (setSelect
 #     with the month name) and the DOB auto-pick generation
 #     (RandomDob18Plus, 18-45) are still present.
+#  8. v0.27 (Item 2): the Next gate fails on a PARTIAL year
+#     ("200" vs "1998") and the year write verifies + retries +
+#     falls back to typed digits instead of trusting one set.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - aria-label month selector removed, custom-dropdown
 # verification removed from the Next gate.
@@ -60,6 +63,12 @@ if ($Negative) {
   # custom-dropdown verification gone from the Next gate.
   $engine = $engine.Replace('input[aria-label*="month" i]', '')
   $engine = $engine.Replace('controlShowsValue(ctl, kk.kind, kk.want)', 'false')
+  # v0.27 (Item 2): simulate the pre-0.27 year write — no verify,
+  # no retry, no typed fallback. The marker is DELETED (not
+  # X-suffixed: 'writeYearField' is a substring of
+  # 'writeYearFieldX', so a suffix would not trip the Contains()
+  # pin).
+  $engine = $engine.Replace('writeYearField', '')
 }
 
 # 1. Selectors cover Fluent text fields + single bday input.
@@ -99,6 +108,18 @@ if (-not $engine.Contains('setSelect(mEl, monthNum, monthNames[monthNum - 1])'))
 if (-not $mw.Contains('private static DateTime RandomDob18Plus()')) { $errors += 'MainWindow: RandomDob18Plus missing (DOB auto-pick generation lost)' }
 if (-not $mw.Contains('AddYears(-45)')) { $errors += 'MainWindow: RandomDob18Plus no longer picks 18-45 (regression)' }
 
+# 8. v0.27 (Item 2): the Next gate fails on a partial year and the
+# year write verifies + retries + falls back to typed digits.
+if (-not $engine.Contains('writeYearField')) { $errors += 'fill-engine: year write does not verify+retry (writeYearField missing — a partial year like "200" would count as filled)' }
+if (-not $engine.Contains('return typeField(el, year);')) { $errors += 'fill-engine: year write has no char-by-char typed fallback after native retries' }
+if ($engine.Contains('parseInt((yEl.value ||')) { $errors += 'fill-engine: fillDobFields still uses the old single-attempt year write (no writeYearField call in the year branch)' }
+if (Test-Path $dobTest) {
+  $t8 = Get-Content -Raw $dobTest
+  foreach ($marker in 'partial ("200")', 'truncated year retries') {
+    if (-not $t8.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27 partial-year pin)" }
+  }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dob-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.15) pattern'; exit 1 }
   Write-Host "check-dob-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -109,4 +130,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/typed-fallback).'

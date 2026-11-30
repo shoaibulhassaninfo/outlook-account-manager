@@ -142,7 +142,7 @@ if ($mwcs -notmatch 'proxy = await ResolveProxyArgAsync\(ipModeOverride \?\? a\.
 if ($mwcs -notmatch 'StartSignupAsync\(fill, CrFirstName\.Text\.Trim\(\) \+ " " \+ CrLastName\.Text\.Trim\(\), ComboText\(CrBrowserCombo\), ComboText\(CrIpModeCombo\)\)') {
   $errors += "MainWindow.xaml.cs : single create must pass its own IP mode (ComboText(CrIpModeCombo)) into StartSignupAsync"
 }
-if ($mwcs -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, entry\.IpMode,') {
+if ($mwcs -notmatch 'StartSignupAsync\(fill, entry\.DisplayName, entry\.Browser, (ipModeOverride \?\? )?entry\.IpMode,') {
   $errors += "MainWindow.xaml.cs : bulk entries must pass their own IP mode (entry.IpMode) into StartSignupAsync"
 }
 if ($bw -notmatch '"--proxy-server=" \+ _proxyArg') {

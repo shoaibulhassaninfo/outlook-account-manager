@@ -99,9 +99,10 @@
   <system:String x:Key="Bulk_Failed">Failed</system:String>
   <system:String x:Key="Bulk_GenNames">Generate Names</system:String>
   <system:String x:Key="Bulk_GenPass">Generate Secure</system:String>
-  <system:String x:Key="Bulk_Hint">Each entry's status changes live: Pending → Creating → Waiting verification → Done / Failed. If CAPTCHA or verification appears on an entry, it pauses while the rest of the queue keeps going.</system:String>
+  <system:String x:Key="Bulk_Hint">Each entry's status changes live: Pending → Creating → Waiting verification → Done / Blocked / Failed. If CAPTCHA or verification appears on an entry, it pauses while the rest of the queue keeps going.</system:String>
   <system:String x:Key="Bulk_LowResNote">Low Resource Mode is ON — concurrency is capped at 2.</system:String>
   <system:String x:Key="Bulk_Next">Done — Next Account</system:String>
+  <system:String x:Key="Bulk_NextBatchWaitFmt">Next batch starts in {0} seconds (waiting out the gap after the last batch).</system:String>
   <system:String x:Key="Bulk_NoPending">No pending entries — all queued accounts are already done or failed. Add a new account or clear the queue.</system:String>
   <system:String x:Key="Bulk_Pending">Pending</system:String>
   <system:String x:Key="Bulk_ProgressFmt">{0} running — {1} of {2} done</system:String>
@@ -112,7 +113,9 @@
   <system:String x:Key="Bulk_RetryQueuedFmt">{0} will be created again on the next Start — the batch is still running.</system:String>
   <system:String x:Key="Bulk_RetryTip">Try creating this account again with the same details</system:String>
   <system:String x:Key="Bulk_RetryingFmt">Retrying {0} with the same details…</system:String>
+  <system:String x:Key="Bulk_Blocked">Blocked</system:String>
   <system:String x:Key="Bulk_BlockedEdgeFallbackFmt">Built-in blocked {0} — retrying in installed Edge</system:String>
+  <system:String x:Key="Bulk_BlockedFmt">{0} blocked: {1}</system:String>
   <system:String x:Key="Bulk_SelectFirst">Select at least one queue entry first.</system:String>
   <system:String x:Key="Bulk_Skip">Skip This Account</system:String>
   <system:String x:Key="Bulk_Start">Start Bulk Creation</system:String>
@@ -161,6 +164,7 @@
   <system:String x:Key="Bw_StepRecovery">Filling recovery email...</system:String>
   <system:String x:Key="Bw_ProxySystem">Proxy: System IP</system:String>
   <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_ProxyAuthMissing">Proxy asked for a username and password, but none are saved. Save the proxy password in Settings / Browser Options so the browser can log in automatically.</system:String>
   <system:String x:Key="Bw_EnvFailedFmt">Browser could not start — reason: {0}</system:String>
   <system:String x:Key="Bw_EnvFailedUnknown">unknown error</system:String>
   <system:String x:Key="Bw_EnvProxyHint">If this keeps happening, close every browser window for this account and open it again.</system:String>
@@ -478,6 +482,7 @@ Passwords were included in PLAIN TEXT in this file — store it carefully.</syst
   <system:String x:Key="Msg_NoAccounts">Add an account first - there is nothing to open.</system:String>
   <system:String x:Key="Msg_NoInstalledBrowser">No installed browser detected (Edge / Chrome / Firefox). Use the built-in browser.</system:String>
   <system:String x:Key="Msg_PasswordGenerated">A secure password was generated into the password field. Press Show to see it, and save it in your password manager before continuing.</system:String>
+  <system:String x:Key="Msg_ProxyFlagged">This proxy ({0}) has already been blocked {1} time(s) by Microsoft — it looks flagged. For account creation, System IP or a VPN works better. You can keep using this proxy, but it may block again.</system:String>
   <system:String x:Key="Msg_QueueEmpty">Queue is empty — add at least one account first.</system:String>
   <system:String x:Key="Msg_QueueFull">Queue full — maximum 5 accounts at a time. Finish or clear the queue first.</system:String>
   <system:String x:Key="Msg_QueueMax">Opened {0} window(s). The rest are queued because Maximum Concurrent Sessions is {1}.</system:String>
@@ -495,6 +500,9 @@ Continue anyway?</system:String>
   <system:String x:Key="Msg_SaveFailed">Could not save the account: {0}</system:String>
   <system:String x:Key="Msg_SavedAccount">Account saved. Password (if entered) is stored only in Windows Credential Manager.</system:String>
   <system:String x:Key="Msg_SavedCreated">Account saved. Mark it Active after you confirm the mailbox opens.</system:String>
+  <system:String x:Key="Msg_BlockedVpnFmt">Use a VPN — Microsoft blocked this account creation on {0}. Signups from a proxy or system IP get blocked; a VPN gives you a clean IP instead.
+
+This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft blocked this creation in the built-in browser: {0}. Trying again in installed Edge, where creation works better. The built-in window will close.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} auto-saved to Account Manager.</system:String>
   <system:String x:Key="Msg_SelectAccount">Select an account first.</system:String>
@@ -516,6 +524,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Msg_UpdateCheckFailed">Update check failed: {0}</system:String>
   <system:String x:Key="Msg_UpdateLatest">You are on the latest version ({0}).</system:String>
   <system:String x:Key="Msg_UsernameAccepted">Username was taken — new variant accepted: {0}</system:String>
+  <system:String x:Key="Msg_VpnTip">Use a VPN when creating accounts — any VPN is fine. If creation gets blocked on your proxy or system IP, a VPN gives you a clean IP instead.
+
+This is only a suggestion, not a promise that blocks will stop.</system:String>
+  <system:String x:Key="Msg_VpnEdgeLine">Use Microsoft Edge for account creation — Edge has the lowest block rate.</system:String>
   <system:String x:Key="Multi_BadgeFmt">Queue: {0} waiting</system:String>
   <system:String x:Key="Multi_StatusRunning">Running</system:String>
   <system:String x:Key="Multi_StatusQueued">Queued</system:String>
@@ -626,6 +638,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_WinCount">Default Browser Window Count</system:String>
   <system:String x:Key="Side_LowResource">Low Resource Mode</system:String>
   <system:String x:Key="Side_Sub">Developed for Your Productivity</system:String>
+  <system:String x:Key="Title_BlockedVpn">Use a VPN — account blocked</system:String>
   <system:String x:Key="Title_BrowserLaunchFailed">Browser launch failed</system:String>
   <system:String x:Key="Title_BrowserOptions">Browser Options</system:String>
   <system:String x:Key="Title_BuiltinBrowser">Built-in Browser</system:String>
@@ -684,6 +697,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Title_StartupWarning">Startup warning</system:String>
   <system:String x:Key="Title_TestLogin">Test Login - confirm result</system:String>
   <system:String x:Key="Title_UpdateCheck">Update Check</system:String>
+  <system:String x:Key="Title_VpnTip">Use a VPN — avoid account blocks</system:String>
+  <system:String x:Key="VpnTip_SourceFree">a free IP</system:String>
+  <system:String x:Key="VpnTip_SourceProxy">your proxy</system:String>
+  <system:String x:Key="VpnTip_SourceSystem">your system IP</system:String>
   <system:String x:Key="Upd_BodyFmt">A new version of Outlook Account Manager (v{0}) is available. Update now?</system:String>
   <system:String x:Key="Upd_Cancel">Cancel</system:String>
   <system:String x:Key="Upd_Cancelled">Download cancelled.</system:String>
@@ -705,6 +722,9 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Upd_SpeedEtaFmt">{0} • ETA {1}</system:String>
   <system:String x:Key="Upd_Title">Update</system:String>
   <system:String x:Key="Upd_TitleText">Update available</system:String>
+  <system:String x:Key="Btn_BlockedVpnLater">Later</system:String>
+  <system:String x:Key="Btn_BlockedVpnOk">Use a VPN — got it</system:String>
+  <system:String x:Key="Btn_VpnTipOk">Got it — I'll use a VPN</system:String>
   <system:String x:Key="Dlg_OK">OK</system:String>
   <system:String x:Key="Dlg_Cancel">Cancel</system:String>
   <system:String x:Key="Dlg_Yes">Yes</system:String>

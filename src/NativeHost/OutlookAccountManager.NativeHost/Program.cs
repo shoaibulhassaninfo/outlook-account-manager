@@ -33,6 +33,12 @@
 //   {"type":"twoFactorKey","email":..,"key":..}         -> writes two-factor-key.json, {"type":"ok"}
 //   {"type":"twoFactorRecoveryCode","email":..,"code":..} -> writes two-factor-recovery-code.json, {"type":"ok"}
 //   {"type":"twoFactorDone","email":..}                 -> writes two-factor-done.json, {"type":"ok"}
+//   {"type":"getProxyCredentials","requestId":..,"host":..} -> {"type":"proxyCredentials","requestId":..,
+//                                                           "username":..,"password":..} (v0.27 Item 4:
+//                                                           saved proxy password from Windows Credential
+//                                                           Manager for the extension's proxy auth
+//                                                           challenge; username/password null when none
+//                                                           saved or not on Windows — never logged)
 //   anything else                                        -> {"type":"error","message":"unknown type"}
 //
 // v0.17 (Task 1): per-entry FIFO fill queue. The old ONE shared
@@ -84,6 +90,7 @@
 // before the extension is ever loaded. --register with no --extension-id
 // uses that known ID — one click, no "copy the ID and register again".
 // An explicit --extension-id overrides it.
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -101,6 +108,30 @@ internal static class Program
     // Must match the Gecko ID in extension/manifest.firefox.json
     // (and NativeHostBridge.FirefoxGeckoId in the main app).
     private const string FirefoxGeckoId = "outlook-am@shoaibazeez.com";
+
+    // v0.27 (Item 4): Windows Credential Manager, read-only, for the
+    // getProxyCredentials reply (the SAVED proxy password — the
+    // extension's proxy auth challenge). Same P/Invoke shape as the
+    // app's CredentialService (CredRead/CredEnumerate/CredFree);
+    // Windows only — guarded by OperatingSystem.IsWindows() at the
+    // call site, so Linux dev builds never touch advapi32.
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredRead(string target, uint type, uint flags, out IntPtr credPtr);
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CredEnumerate(string? filter, uint flags, out int count, out IntPtr credentials);
+    [DllImport("advapi32.dll")]
+    private static extern void CredFree(IntPtr cred);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct CREDENTIAL
+    {
+        public uint Flags; public uint Type;
+        public string TargetName; public string Comment;
+        public long LastWritten; public uint CredentialBlobSize;
+        public IntPtr CredentialBlob; public uint Persist;
+        public uint AttributeCount; public IntPtr Attributes;
+        public string TargetAlias; public string UserName;
+    }
 
     // Test seam (v0.17 fix — Windows CI): the queue-race test runs the
     // host with an isolated data dir. .NET on Linux resolves
@@ -754,6 +785,77 @@ internal static class Program
                         Console.Error.WriteLine("[NativeHost] fillDone handling failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
+                }
+                case "getProxyCredentials":
+                {
+                    // v0.27 (Item 4): the extension's proxy asked for a
+                    // login (webRequest.onAuthRequired) — serve the
+                    // SAVED proxy password from Windows Credential
+                    // Manager so the browser dialog never appears.
+                    // Target shape (same as the app's
+                    // CredentialService.Save "Proxy:<host>:<user>"):
+                    //   OutlookAccountManager:Proxy:<host>:<user>
+                    // The extension sends the challenger host; the
+                    // host enumerates that prefix and reads the first
+                    // match. Windows only — on Linux (dev builds)
+                    // there is no Credential Manager, so null creds
+                    // (the extension then lets the browser prompt, as
+                    // today). The reply travels over the
+                    // native-messaging pipe only; the credentials are
+                    // NEVER logged, never written to a file, and never
+                    // kept in memory past this reply.
+                    string requestId = GetString(root, "requestId");
+                    string host = GetString(root, "host");
+                    string? user = null;
+                    string? pass = null;
+                    if (OperatingSystem.IsWindows() && !string.IsNullOrEmpty(host))
+                    {
+                        try
+                        {
+                            var prefix = "OutlookAccountManager:Proxy:" + host + ":";
+                            if (CredEnumerate(null, 0, out int count, out IntPtr creds))
+                            {
+                                try
+                                {
+                                    for (int i = 0; i < count; i++)
+                                    {
+                                        var ptr = Marshal.ReadIntPtr(creds, i * IntPtr.Size);
+                                        var cred = Marshal.PtrToStructure<CREDENTIAL>(ptr);
+                                        if (cred.TargetName != null && cred.TargetName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            user = cred.UserName;
+                                            if (CredRead(cred.TargetName, 1, 0, out var readPtr))
+                                            {
+                                                try
+                                                {
+                                                    var rc = Marshal.PtrToStructure<CREDENTIAL>(readPtr);
+                                                    if (rc.CredentialBlob != IntPtr.Zero && rc.CredentialBlobSize > 0)
+                                                    {
+                                                        var bytes = new byte[rc.CredentialBlobSize];
+                                                        Marshal.Copy(rc.CredentialBlob, bytes, 0, bytes.Length);
+                                                        pass = Encoding.Unicode.GetString(bytes);
+                                                        Array.Clear(bytes, 0, bytes.Length);
+                                                    }
+                                                }
+                                                finally { CredFree(readPtr); }
+                                            }
+                                            break;
+                                        }
+                                    }
+                                }
+                                finally { CredFree(creds); }
+                            }
+                        }
+                        catch { user = null; pass = null; }
+                    }
+                    var reply = new Dictionary<string, object?>
+                    {
+                        ["type"] = "proxyCredentials",
+                        ["requestId"] = requestId,
+                        ["username"] = user,
+                        ["password"] = pass
+                    };
+                    return JsonSerializer.Serialize(reply);
                 }
                 default:
                     return "{\"type\":\"error\",\"message\":\"unknown type\"}";

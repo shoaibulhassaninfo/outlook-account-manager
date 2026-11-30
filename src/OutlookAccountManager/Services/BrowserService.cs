@@ -210,6 +210,23 @@ public sealed class BrowserService
         return dir;
     }
 
+    // v0.27 (Item 3e): a FRESH profile for a blocked retry — a new
+    // unique dir under the same account folder (never the persistent
+    // one above), so a retry after a Microsoft block never reuses
+    // the profile the block was seen on. BuiltIn + CDP only: the
+    // EXTENSION path must keep the persistent dir (the extension
+    // lives in it — a fresh dir would lose the installed extension),
+    // so callers pass freshProfile only on those two paths. The old
+    // dir is never deleted (the account's cookies stay for the
+    // Manager's own browser opens).
+    public string ProfileDirForFresh(Account a)
+    {
+        var baseDir = ProfileDirFor(a);
+        var fresh = baseDir + "-fresh-" + Guid.NewGuid().ToString("N")[..8];
+        Directory.CreateDirectory(fresh);
+        return fresh;
+    }
+
     // Opens one account in its own profile. Returns the started process
     // (null for the built-in browser, which is an in-app WebView2 window).
     // proxyArg is "--proxy-server" value ("host:port" or

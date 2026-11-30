@@ -39,6 +39,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using OutlookAccountManager.Services;
@@ -257,6 +258,109 @@ try
     }
 }
 finally { try { Directory.Delete(tmpRoot, true); } catch { } }
+
+// --- F. WebDriver BiDi (v0.27, Item 1) ----------------------------------
+// Pure helpers, no browser: the stderr line from the 2026-11-30
+// screenshot, the getTree context picker, and the new stages.
+Check(CdpBrowserService.TryParseBidiUrl("WebDriver BiDi listening on ws://127.0.0.1:53833", out var bidi1) && bidi1 == "ws://127.0.0.1:53833",
+    "F1 BiDi stderr line -> ws url parsed");
+Check(CdpBrowserService.TryParseBidiUrl("Dynamically enable window occlusion 0, WebDriver BiDi listening on ws://127.0.0.1:53833, [ERROR shell_windows...]", out var bidi2) && bidi2 == "ws://127.0.0.1:53833",
+    "F2 screenshot stderr line (BiDi buried in other text) -> ws url parsed, trailing text cut");
+Check(!CdpBrowserService.TryParseBidiUrl("Dynamically enable window occlusion 0", out _),
+    "F3 stderr without a BiDi line -> no url");
+Check(!CdpBrowserService.TryParseBidiUrl(null, out _) && !CdpBrowserService.TryParseBidiUrl("", out _),
+    "F4 null/empty stderr -> no url");
+Check(!CdpBrowserService.TryParseBidiUrl("WebDriver BiDi listening on http://127.0.0.1:9/", out _),
+    "F5 BiDi line with a non-ws url -> no url");
+
+bool PickCtx(string json, out string? ctx, out string detail)
+{
+    using var doc = JsonDocument.Parse(json);
+    return CdpBrowserService.TryPickBidiContext(doc.RootElement, out ctx, out detail);
+}
+Check(PickCtx("{\"contexts\":[{\"context\":\"abc\",\"url\":\"about:blank\"},{\"context\":\"def\",\"url\":\"https://signup.live.com/signup\"}]}", out var ctx6, out _) && ctx6 == "def",
+    "F6 getTree: about:blank skipped, real page context picked");
+Check(PickCtx("{\"contexts\":[{\"context\":\"only\",\"url\":\"https://signup.live.com/signup\"}]}", out var ctx7, out _) && ctx7 == "only",
+    "F7 getTree: single context picked");
+Check(PickCtx("{\"contexts\":[{\"context\":\"top\",\"url\":\"about:blank\",\"children\":[{\"context\":\"kid\",\"url\":\"https://login.live.com/\"}]}]}", out var ctx8, out _) && ctx8 == "kid",
+    "F8 getTree: page context nested in children picked");
+Check(PickCtx("{\"contexts\":[{\"context\":\"blank\",\"url\":\"about:blank\"}]}", out var ctx9, out _) && ctx9 == "blank",
+    "F9 getTree: only about:blank -> first context as fallback");
+Check(!PickCtx("{\"contexts\":[]}", out _, out var d10) && d10.Contains("0 contexts"),
+    "F10 getTree: empty contexts -> no context, '0 contexts'");
+Check(!PickCtx("{}", out _, out var d11) && d11.Contains("no \"contexts\" array"),
+    "F11 getTree: no contexts array -> no context");
+Check(CdpBrowserService.AttachStage.BidiListening == "BidiListening" && CdpBrowserService.AttachStage.BidiSession == "BidiSession",
+    "F12 AttachStage has BidiListening + BidiSession");
+
+// --- G. Fetch proxy auth (v0.27, Item 4-CDP) ----------------------------
+// Pure builders, no browser: the continueWithAuth params shape,
+// the proxy-only challenge gate, and credential redaction.
+{
+    var pars = CdpBrowserService.BuildFetchContinueWithAuthParams("req-42", "bob", "s3cret");
+    var okG1 = pars.TryGetProperty("requestId", out var rid) && rid.GetString() == "req-42"
+        && pars.TryGetProperty("authChallengeResponse", out var acr)
+        && acr.TryGetProperty("response", out var resp) && resp.GetString() == "ProvideCredentials"
+        && acr.TryGetProperty("username", out var un) && un.GetString() == "bob"
+        && acr.TryGetProperty("password", out var pw) && pw.GetString() == "s3cret";
+    Check(okG1, "G1 Fetch.continueWithAuth params: requestId + ProvideCredentials + username + password");
+}
+Check(CdpBrowserService.ShouldAnswerProxyAuth("Proxy"), "G2 authChallenge source 'Proxy' -> answer");
+Check(!CdpBrowserService.ShouldAnswerProxyAuth("Server"), "G3 authChallenge source 'Server' (site basic auth) -> NEVER answer with the proxy login");
+Check(!CdpBrowserService.ShouldAnswerProxyAuth(null) && !CdpBrowserService.ShouldAnswerProxyAuth(""), "G4 authChallenge source missing -> do not answer");
+Check(CdpBrowserService.ShouldAnswerProxyAuth("proxy"), "G5 authChallenge source 'proxy' (case-insensitive) -> answer");
+{
+    var red = CdpBrowserService.RedactProxyCredentials("407 from http://bob:s3cret@proxy.example:8080 for bob", "bob", "s3cret");
+    Check(!red.Contains("bob") && !red.Contains("s3cret") && red.Contains("proxy.example:8080"),
+        "G6 redaction strips userinfo + stored user/pass from a message, host stays (got: " + red + ")");
+    Check(CdpBrowserService.RedactProxyCredentials(null, "bob", "s3cret") == "",
+        "G7 redaction of null -> empty, no throw");
+}
+Check(CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Firefox", "bob", "s3cret"),
+    "G8 Firefox + auth proxy -> needs the Extension method (BiDi has no proxy-auth API)");
+Check(!CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Chrome", "bob", "s3cret")
+    && !CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Edge", "bob", "s3cret"),
+    "G9 Chromium + auth proxy -> CDP Fetch answers it, no Extension note");
+Check(!CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Firefox", null, null)
+    && !CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Firefox", "bob", null),
+    "G10 Firefox without proxy credentials -> no Extension note");
+
+// --- H. Chrome pacing + Firefox temp profile (v0.27, Items 3a + 1b) -----
+// Pure pacing + file-system checks, no browser.
+{
+    var (chromeMin, chromeJit) = CdpBrowserService.TickPacingFor("Chrome");
+    Check(chromeMin == 3000 && chromeJit == 1200, "H1 Chrome pacing is 3000 ms + 0-1200 ms jitter (3.0-4.2 s per tick)");
+    var (edgeMin, edgeJit) = CdpBrowserService.TickPacingFor("Edge");
+    Check(edgeMin == 1700 && edgeJit == 900, "H2 Edge pacing stays 1700 ms + 0-900 ms (1.7-2.6 s)");
+    var (ffMin, ffJit) = CdpBrowserService.TickPacingFor("Firefox");
+    Check(ffMin == 1700 && ffJit == 900, "H3 Firefox pacing stays 1700 ms + 0-900 ms (1.7-2.6 s)");
+    Check(chromeMin > edgeMin && chromeMin + chromeJit > edgeMin + edgeJit, "H4 Chrome is strictly slower than Edge/Firefox");
+    var (otherMin, _) = CdpBrowserService.TickPacingFor("SomethingElse");
+    Check(otherMin == 1700, "H5 unknown browser kind falls back to the default pacing");
+}
+{
+    var tmpDir = CdpBrowserService.CreateFirefoxTempProfileDir();
+    Check(Directory.Exists(tmpDir) && Path.GetFileName(tmpDir).StartsWith("OAM-Firefox-", StringComparison.Ordinal)
+        && Path.GetFullPath(tmpDir).StartsWith(Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase),
+        "H6 temp profile: fresh dir under temp path with OAM-Firefox- prefix (got: " + tmpDir + ")");
+    Check(CdpBrowserService.TryDeleteFirefoxTempProfileDir(tmpDir) && !Directory.Exists(tmpDir),
+        "H7 temp profile: best-effort delete removes it");
+    Check(CdpBrowserService.TryDeleteFirefoxTempProfileDir(tmpDir),
+        "H8 temp profile: deleting an already-gone dir still returns true, no throw");
+    var notTemp = Path.Combine(Path.GetTempPath(), "oam-not-temp-" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(notTemp);
+    Check(!CdpBrowserService.TryDeleteFirefoxTempProfileDir(notTemp) && Directory.Exists(notTemp),
+        "H9 delete refuses a dir without the OAM-Firefox- prefix (never deletes user data)");
+    Directory.Delete(notTemp, true);
+    Check(!CdpBrowserService.TryDeleteFirefoxTempProfileDir(null) && !CdpBrowserService.TryDeleteFirefoxTempProfileDir(""),
+        "H10 delete of null/empty -> false, no throw");
+}
+{
+    var count = -1;
+    var threw = false;
+    try { count = CdpBrowserService.CountRunningFirefoxProcesses(); } catch { threw = true; }
+    Check(!threw && count >= 0, "H11 already-running Firefox probe returns a count (>= 0), never throws");
+}
 
 Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
 if (skippedLive) Console.WriteLine("SKIPPED live stub-endpoint stages (B/C) and/or live-lock stages (E7-E11): this sandbox blocks loopback TCP from .NET processes (other_tcp denied) or does not enforce FileShare.None — the live run must happen on Windows CI / the user's PC.");

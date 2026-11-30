@@ -249,6 +249,10 @@ public partial class MainWindow : Window
             }
             RefreshLicenseStatus();
             StartHeartbeatTimer();
+            // v0.27 (Item 5): existing user — the VPN tip on the
+            // FIRST launch of the day only (same-day relaunch stays
+            // quiet; the stamp lives in settings).
+            MaybeShowDailyVpnTip();
             return true;
         }
         // v0.21 (Item 4): the REAL failure reason in the log too
@@ -279,6 +283,10 @@ public partial class MainWindow : Window
         _licenseActivated = true;
         RefreshLicenseStatus();
         StartHeartbeatTimer();
+        // v0.27 (Item 5): new user — the key JUST activated, so the
+        // VPN tip shows once right now (and stamps today, so a
+        // same-day relaunch does not repeat it).
+        ShowVpnTipAfterActivation();
         return true;
     }
 
@@ -918,7 +926,7 @@ public partial class MainWindow : Window
     // to hook, so StartSignupAsync registers a pending-external record
     // for the completed-creation marker poll instead.
     // ipModeOverride: per-account IP mode ("Global"/null = global setting).
-    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool twoFactorSetup = false)
+    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool twoFactorSetup = false, bool freshProfile = false)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
         // Login auto-fill: when the caller did not supply fill data
@@ -960,7 +968,12 @@ public partial class MainWindow : Window
         // first (the wizard pauses with guidance, never auto-filled).
         if (a.Browser == "BuiltIn" || twoFactorSetup)
         {
-            var w = new BrowserWindow(a, _browsers.ProfileDirFor(a), url, fill, proxy, twoFactorSetup);
+            // v0.27 (Item 3e): a blocked retry runs on a FRESH profile
+            // dir (never the persistent one the block was seen on).
+            // The extension path never passes freshProfile (it keeps
+            // the persistent profile — the extension lives in it).
+            var profileDir = freshProfile ? _browsers.ProfileDirForFresh(a) : _browsers.ProfileDirFor(a);
+            var w = new BrowserWindow(a, profileDir, url, fill, proxy, twoFactorSetup);
             _builtInWindows.Add(w);
             // v0.16 (Task 3, F2): a closed window cannot be verified
             // anymore — its pause leaves with it (the Test Login pause
@@ -988,10 +1001,20 @@ public partial class MainWindow : Window
             {
                 var session = new CdpBrowserService();
                 var launched = false;
-                var requestedProfile = _browsers.ProfileDirFor(a);
+                // v0.27 (Item 3e): a blocked retry runs on a FRESH
+                // profile dir (same rule as the built-in branch above).
+                var requestedProfile = freshProfile ? _browsers.ProfileDirForFresh(a) : _browsers.ProfileDirFor(a);
                 try
                 {
-                    await session.LaunchAsync(a.Browser, requestedProfile, url, fill, a.Email, proxy.Arg);
+                    // v0.27 (Item 4-CDP): the saved proxy login travels
+                    // with the launch — CDP answers the proxy's auth
+                    // challenge (Fetch.authRequired) instead of the
+                    // browser popping its dialog. Null when no proxy
+                    // credentials are saved (dialog, as today).
+                    // Firefox + auth proxy: BiDi has no proxy-auth
+                    // API — the service logs the guidance to use the
+                    // Extension method (FirefoxAuthProxyNeedsExtension).
+                    await session.LaunchAsync(a.Browser, requestedProfile, url, fill, a.Email, proxy.Arg, proxy.User, proxy.Pass);
                     launched = true;
                 }
                 catch (Exception cdpEx) when (a.Browser == "Firefox")
@@ -1791,6 +1814,17 @@ public partial class MainWindow : Window
     // never a false "System IP" when a proxy is failing. A stale call
     // (user switched mode mid-fetch) is dropped by the sequence guard.
     private int _ipStatusSeq;
+    // v0.27 (Item 3 extension): the flagged-proxy warning dialog
+    // shows at most once per session (the log line fires every time
+    // the flagged proxy is resolved — the dialog would nag on every
+    // create otherwise).
+    private bool _proxyFlaggedWarned;
+    // v0.27 (Item 5): the block pop-up throttle — one pop-up per
+    // block EVENT, never a stack: at most one every 30 minutes (a
+    // batch blocking twice, or an immediate retry blocking again,
+    // does not re-pop). Separate from the daily tip: a block pops
+    // even if the tip already showed today.
+    private DateTime _blockedVpnPopupLastShownUtc = DateTime.MinValue;
     private async void UpdateIpStatusAsync()
     {
         if (IpActiveText == null) return;
@@ -2279,7 +2313,7 @@ public partial class MainWindow : Window
     // NOT also auto-save, or the account would be inserted twice (the
     // duplicate guard would swallow the second insert, but the status
     // text / toast would still be wrong). Single creates auto-save here.
-    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool isBulk = false, BulkEntry? bulkEntry = null)
+    private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> StartSignupAsync(BrowserFillData fill, string displayName, string browser, string? ipModeOverride = null, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool isBulk = false, BulkEntry? bulkEntry = null, bool freshProfile = false)
     {
         var email = UsernameFromFullEmail(fill.Username) + "@outlook.com";
         fill.Email = email;
@@ -2287,7 +2321,7 @@ public partial class MainWindow : Window
         // a free variant (FillUsernameAccepted) changes the real account.
         var effectiveEmail = email;
         var temp = new Account { Email = email, BrowserProfile = "Signup", Browser = browser, AccountName = displayName };
-        var (window, cdp) = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure);
+        var (window, cdp) = await OpenAccountAsync(temp, BrowserService.MicrosoftSignupUrl, fill, ipModeOverride, false, resolvedProxy, proxyResolved, warnOnFreeFailure, freshProfile: freshProfile);
         if (window != null)
         {
             // The fill engine reports a REAL challenge only (never set
@@ -2335,6 +2369,19 @@ public partial class MainWindow : Window
             {
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
                 _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text + BlockedContext(browser, ipModeOverride));
+                // v0.27 (Item 3 extension): a single create has no
+                // bulk row, but the block still goes in the ledger —
+                // the next creation on this proxy warns instead of
+                // silently blocking again.
+                try { ProxyService.RecordProxyBlock(BlockLedgerTargetFor(ipModeOverride, resolvedProxy)); } catch { }
+                // v0.27 (Item 5): block pop-up — but NOT when the
+                // built-in -> Edge fallback is about to run (the
+                // retry may still succeed; the fallback dialog
+                // already reports the block). A bulk entry never pops
+                // here — its own StartBulkEntry handler pops once.
+                // If the Edge retry blocks too, ITS handler pops.
+                if (!isBulk && !(string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase) && IsEdgeInstalled()))
+                    ShowBlockedVpnPopup(ipModeOverride);
                 ClearVerificationFor(ev.Email);
                 if (!isBulk) _ = FallbackBuiltInBlockToEdgeSingleAsync(window, ev, fill, displayName, browser, ipModeOverride, resolvedProxy, proxyResolved, warnOnFreeFailure);
             };
@@ -2413,6 +2460,12 @@ public partial class MainWindow : Window
             {
                 CreateStatusText.Text = L.T("Bw_BlockedFmt", ev.Text);
                 _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + ev.Email + ": " + ev.Text + BlockedContext(browser, ipModeOverride));
+                // v0.27 (Item 3 extension): ledger, same as the
+                // built-in handler above (no bulk row on a single).
+                try { ProxyService.RecordProxyBlock(BlockLedgerTargetFor(ipModeOverride, resolvedProxy)); } catch { }
+                // v0.27 (Item 5): block pop-up on a terminal single
+                // block (bulk entries pop from their own handler).
+                if (!isBulk) ShowBlockedVpnPopup(ipModeOverride);
                 ClearVerificationFor(ev.Email);
             };
             cdp.FillRecoverySkipped += (_, _) =>
@@ -3103,6 +3156,25 @@ public partial class MainWindow : Window
                 // tested alive — this is guidance, not a failure.
                 if (proxyType == ProxyTypes.Socks5 && !string.IsNullOrEmpty(user))
                     _logs.Log("Application Started", "SOCKS5 proxy " + target + " has a username: use Firefox for this proxy (Chromium browsers cannot authenticate SOCKS5).");
+                // v0.27 (Item 3 extension): this proxy is in the block
+                // ledger — Microsoft blocked at least one signup on it
+                // (Shoaib's own test: this proxy blocks, a VPN IP
+                // works — a datacenter/shared IP has a bad reputation).
+                // The proxy is alive, so it still applies — but the
+                // user is warned in the log every time and once per
+                // session in a dialog: creation ke liye System IP ya
+                // VPN behtar hai. The setting is NOT changed (his
+                // choice stays his); the warning is the nudge.
+                if (ProxyService.IsProxyFlagged(target))
+                {
+                    var blocks = ProxyService.ProxyBlockCount(target);
+                    _logs.Log("Proxy Failed", "Proxy " + target + " se pehle " + blocks + " dafa block aaya hai — ye proxy Microsoft ko flagged lagti hai. Creation ke liye System IP ya VPN use karo, ye proxy block kar sakti hai.");
+                    if (!_proxyFlaggedWarned)
+                    {
+                        _proxyFlaggedWarned = true;
+                        DialogService.Show(L.T("Msg_ProxyFlagged", target, blocks), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                }
                 return new ResolvedProxy(arg, string.IsNullOrEmpty(user) ? null : user, pass, null, null);
             }
             if (mode == ProxyModes.Free)
@@ -3441,14 +3513,43 @@ public partial class MainWindow : Window
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FailureReason)));
             }
         }
+        // v0.27 (Item 3e): the proxy this entry actually ran on
+        // ("host:port", from the resolved proxy — never credentials),
+        // recorded at StartBulkEntry time. A block is recorded
+        // against THIS target in the proxy ledger, and a blocked
+        // retry never reuses it. Empty when the entry ran on
+        // System IP (nothing to record, nothing to rotate away from).
+        public string LastProxyTarget { get; set; } = "";
+        // v0.27 (Item 3e): retry this entry in a FRESH browser
+        // profile (set by a blocked retry, consumed once by
+        // StartBulkEntry). BuiltIn + CDP only — the extension path
+        // keeps the persistent profile (the extension lives in it).
+        public bool UseFreshProfile { get; set; }
+        // v0.27 (Item 3e): the IP mode a queued BLOCKED retry must
+        // use (set by RetryBulkEntryAsync, consumed once by the next
+        // Start — "System" when the block was on a Custom proxy).
+        // "" = no override, the entry's own IP mode applies.
+        public string RetryIpMode { get; set; } = "";
         // Retry is a Failed-rows-only action (the XAML button is
         // visible only on Failed rows; the code-behind guard uses
         // this too). A live or finished entry can never be retried.
         public bool IsFailed => Status == "Failed";
+        // v0.27 (Item 3e): a Blocked row retries too — with a
+        // rotated IP + fresh profile (RetryBulkEntryAsync), never
+        // the same proxy/profile the block was seen on.
+        public bool IsRetriable => Status is "Failed" or "Blocked";
         public string Display => $"{Email} — {FirstName} {LastName} ({Country}) — {Status}";
     }
     private readonly ObservableCollection<BulkEntry> _bulkQueue = new();
     private bool _bulkRunning;
+    // v0.27 (Item 3a): batch pacing — the next batch may not start
+    // before this time (CreationGapSeconds after the last batch
+    // finished; doubled when the last batch saw a Microsoft block).
+    // A block is Microsoft-side rate pressure, not a reason to fire
+    // the next batch instantly. Set in FinishBulk, waited out in
+    // BulkStartBtn_Click with a countdown status line.
+    private DateTime _bulkNextStartAt = DateTime.MinValue;
+    private bool _bulkHadBlock;
 
     // v0.14: external-browser creations in flight. StartSignupAsync opens
     // an external browser with NO BrowserWindow, so there is no
@@ -3687,6 +3788,21 @@ public partial class MainWindow : Window
         }
         // Batch: take the first N Pending entries and open them ALL AT ONCE.
         // No refill — whatever is still Pending waits for the next Start press.
+        // v0.27 (Item 3a): batch pacing — after the previous batch (and
+        // twice as long after a Microsoft block) the next batch waits
+        // out the gap instead of firing at once. The countdown shows
+        // in the status line; the wait is skipped on the very first
+        // batch of the session (_bulkNextStartAt is MinValue then).
+        if (DateTime.Now < _bulkNextStartAt)
+        {
+            while (DateTime.Now < _bulkNextStartAt)
+            {
+                var remain = (int)Math.Ceiling((_bulkNextStartAt - DateTime.Now).TotalSeconds);
+                BulkStatusText.Text = L.T("Bulk_NextBatchWaitFmt", remain);
+                await Task.Delay(1000);
+            }
+        }
+        _bulkHadBlock = false;
         var batchSize = Math.Min(EffectiveBulkConcurrency(), pending.Count);
         _bulkRunning = true;
         BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
@@ -3755,7 +3871,11 @@ public partial class MainWindow : Window
         {
             if (!proxies.ContainsKey(entry))
             {
-                var resolved = await ResolveProxyArgAsync(entry.IpMode);
+                // v0.27 (Item 3e): a queued BLOCKED retry carries its
+                // rotated IP mode on the entry — resolve THAT, not
+                // the mode the block was seen on.
+                var modeForEntry = string.IsNullOrEmpty(entry.RetryIpMode) ? entry.IpMode : entry.RetryIpMode;
+                var resolved = await ResolveProxyArgAsync(modeForEntry);
                 proxies[entry] = resolved;
                 if (resolved.FailedMode != null)
                 {
@@ -3763,7 +3883,7 @@ public partial class MainWindow : Window
                     if (resolved.FailedMode == ProxyModes.Custom && firstCustomFailure == null) firstCustomFailure = resolved;
                 }
             }
-            await StartBulkEntry(entry, proxies[entry], true);
+            await StartBulkEntry(entry, proxies[entry], true, string.IsNullOrEmpty(entry.RetryIpMode) ? null : entry.RetryIpMode);
         }
         // Tile just this batch in mini windows (same mechanism as
         // Multi-Window) — 2 → 1x2, 3 → 1x3, 4 → 2x2, 5 → 2x3.
@@ -3807,6 +3927,121 @@ public partial class MainWindow : Window
         entry.Status = "Failed";
     }
 
+    // v0.27 (Item 3e + extension): ONE place that marks a bulk entry
+    // Blocked — Microsoft refused THIS signup ("unusual activity"),
+    // which is not a generic failure: the row shows a "Blocked" pill
+    // (not "Failed"), the proxy target is recorded in the block
+    // ledger (so the next creation on it warns, and this row never
+    // retries on it), and the batch cooldown doubles. Block sites
+    // must not call FailBulkEntry for a block, or the reason + the
+    // rotation are lost. A block is terminal for the entry — its
+    // pause leaves with it (callers clear verification, like the
+    // Failed path does).
+    private void BlockBulkEntry(BulkEntry entry, string reason)
+    {
+        entry.FailureReason = reason;
+        entry.Status = "Blocked";
+        _bulkHadBlock = true;
+        try { ProxyService.RecordProxyBlock(entry.LastProxyTarget); } catch { }
+    }
+
+    // v0.27 (Item 3 extension): the ledger target for a SINGLE create
+    // (no bulk row, so no LastProxyTarget): the resolved proxy when
+    // this attempt resolved one, else the global Custom proxy when
+    // that is the effective mode. "" when nothing was used (System
+    // IP / Free without a resolved target) — nothing is recorded.
+    private string BlockLedgerTargetFor(string? ipModeOverride, ResolvedProxy? resolved)
+    {
+        var t = ProxyService.BlockLedgerKey(resolved?.Arg);
+        if (!string.IsNullOrEmpty(t)) return t;
+        var effective = string.IsNullOrEmpty(ipModeOverride) || ipModeOverride == ProxyModes.Global
+            ? _settings.Current.IpMode : ipModeOverride;
+        if (effective == ProxyModes.Custom)
+            return ProxyService.BlockLedgerKey((_settings.Current.ProxyHost ?? "").Trim() + ":" + _settings.Current.ProxyPort);
+        return "";
+    }
+
+    // v0.27 (Item 5): the VPN tip — the advice Shoaib ordered for
+    // every block AND once a day. One dialog, one OK button
+    // ("Samajh gaya" — custom label, not the generic OK). The Edge
+    // line (Shoaib 2026-11-30 01:26 CST) is appended to every tip:
+    // VPN first (loudest, first line), then Microsoft Edge as the
+    // best browser for creation.
+    private void ShowVpnTip(string message)
+    {
+        DialogService.Show(message + "\n\n" + L.T("Msg_VpnEdgeLine"), L.T("Title_VpnTip"),
+            MessageBoxButton.OK, MessageBoxImage.Information,
+            okText: L.T("Btn_VpnTipOk"));
+    }
+
+    // v0.27 (Item 5): DAILY tip (existing users) — at most once a
+    // day, on the first launch of the day. The stamp is the LOCAL
+    // date (LastVpnTipShownDate); a same-day relaunch sees it and
+    // stays quiet. Never throws — a tip must never break startup.
+    private void MaybeShowDailyVpnTip()
+    {
+        try
+        {
+            if (_settings.Current.LastVpnTipShownDate.Date == DateTime.Today) return;
+            ShowVpnTip(L.T("Msg_VpnTip"));
+            _settings.Current.LastVpnTipShownDate = DateTime.Today;
+            try { _settings.Save(); } catch { }
+        }
+        catch { }
+    }
+
+    // v0.27 (Item 5): ACTIVATION tip (new users) — the moment the
+    // key activates, the tip shows ONCE, and stamps today so the
+    // daily rule does not repeat it on a same-day relaunch.
+    private void ShowVpnTipAfterActivation()
+    {
+        try
+        {
+            ShowVpnTip(L.T("Msg_VpnTip"));
+            _settings.Current.LastVpnTipShownDate = DateTime.Today;
+            try { _settings.Save(); } catch { }
+        }
+        catch { }
+    }
+
+    // v0.27 (Item 5): BLOCK pop-up — the moment Microsoft blocks a
+    // creation (proxy OR System IP), this dialog says so and advises
+    // a VPN (koi bhi VPN theek hai). The Edge line (Shoaib
+    // 2026-11-30 01:26 CST) is appended after the VPN advice:
+    // Microsoft Edge is the best browser for account creation
+    // (lowest block rate). One pop-up per block event:
+    // the 30-minute throttle stops a batch blocking twice, or an
+    // immediate retry blocking again, from stacking dialogs — but a
+    // block still pops even if the daily tip already showed today.
+    // The source is named where known (Apni Proxy / Free IP /
+    // System IP); the proxy host/port is NEVER shown (no identifiers
+    // in dialogs). No guarantee anywhere: VPN is a suggestion, not a
+    // promise that blocks stop.
+    private void ShowBlockedVpnPopup(string? ipMode)
+    {
+        try
+        {
+            if ((DateTime.UtcNow - _blockedVpnPopupLastShownUtc).TotalMinutes < 30) return;
+            _blockedVpnPopupLastShownUtc = DateTime.UtcNow;
+            DialogService.Show(L.T("Msg_BlockedVpnFmt", BlockSourceLabel(ipMode)) + "\n\n" + L.T("Msg_VpnEdgeLine"), L.T("Title_BlockedVpn"),
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                okText: L.T("Btn_BlockedVpnOk"), cancelText: L.T("Btn_BlockedVpnLater"));
+        }
+        catch { }
+    }
+
+    private string BlockSourceLabel(string? ipMode)
+    {
+        var effective = string.IsNullOrEmpty(ipMode) || ipMode == ProxyModes.Global
+            ? _settings.Current.IpMode : ipMode;
+        return effective switch
+        {
+            ProxyModes.Custom => L.T("VpnTip_SourceProxy"),
+            ProxyModes.Free => L.T("VpnTip_SourceFree"),
+            _ => L.T("VpnTip_SourceSystem"),
+        };
+    }
+
     // v0.16 (Task 6): Retry for ONE failed bulk entry — same details,
     // nothing re-typed. The entry's saved fields (name, username,
     // password, DOB, IP mode, recovery email, SkipRecoveryEmail,
@@ -3824,14 +4059,37 @@ public partial class MainWindow : Window
 
     private async Task RetryBulkEntryAsync(BulkEntry entry)
     {
-        // Guard: only a Failed row can retry. The button is only
-        // visible on Failed rows, but a stale click must not restart
-        // a live (Creating / Waiting) or finished (Done) entry.
-        if (entry.Status != "Failed") return;
+        // Guard: only a Failed or Blocked row can retry. The button
+        // is only visible on those rows, but a stale click must not
+        // restart a live (Creating / Waiting) or finished (Done)
+        // entry.
+        if (!entry.IsRetriable) return;
+        var wasBlocked = entry.Status == "Blocked";
         // The failure reason stays in the LOG (this line) — the
         // status clears, the history does not. Read BEFORE clearing.
         var previousFailure = string.IsNullOrEmpty(entry.FailureReason) ? "unknown reason" : entry.FailureReason;
-        _logs.Log("Account Creation Started", "Bulk queue: retrying " + entry.Email + " with the same details (previous failure: " + previousFailure + ").");
+        // v0.27 (Item 3e): a BLOCKED row NEVER retries on the same
+        // IP/profile the block was seen on. Custom -> System IP for
+        // this attempt (the proxy sits in the block ledger); Free ->
+        // a fresh free proxy (ResolveProxyArgAsync fetches a new
+        // one); System -> System IP, but a fresh browser profile.
+        // The rotation is stored on the entry (RetryIpMode) so it
+        // survives a queued retry (batch still running) until the
+        // next Start press. A plain Failed row retries exactly as
+        // before (same details, same IP, same profile).
+        string? retryIpMode = null;
+        if (wasBlocked)
+        {
+            entry.UseFreshProfile = true;
+            var effective = EffectiveIpMode(entry);
+            retryIpMode = effective == ProxyModes.Custom ? ProxyModes.System : effective;
+            entry.RetryIpMode = retryIpMode;
+            _logs.Log("Account Creation Started", "Bulk queue: retrying BLOCKED " + entry.Email + " on " + retryIpMode + " with a fresh browser profile (previous failure: " + previousFailure + ") — the blocked proxy/profile are not reused.");
+        }
+        else
+        {
+            _logs.Log("Account Creation Started", "Bulk queue: retrying " + entry.Email + " with the same details (previous failure: " + previousFailure + ").");
+        }
         entry.FailureReason = "";
         entry.Status = "Pending";
         UpdateBulkProgress();
@@ -3840,6 +4098,8 @@ public partial class MainWindow : Window
             // A batch is still running — the entry waits in the queue
             // for the next Start press (batch model: no refill
             // mid-batch, the retry is just another Pending entry).
+            // RetryIpMode + UseFreshProfile stay on the entry until
+            // that Start consumes them.
             BulkStatusText.Text = L.T("Bulk_RetryQueuedFmt", entry.Email);
             return;
         }
@@ -3851,18 +4111,33 @@ public partial class MainWindow : Window
         _bulkRunning = true;
         BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
         BulkStatusText.Text = L.T("Bulk_RetryingFmt", entry.Email);
-        var resolved = await ResolveProxyArgAsync(entry.IpMode);
+        var resolved = await ResolveProxyArgAsync(retryIpMode ?? entry.IpMode);
         if (resolved.FailedMode != null)
             DialogService.Show(ProxyFailDialogText(resolved), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        await StartBulkEntry(entry, resolved, true);
+        await StartBulkEntry(entry, resolved, true, retryIpMode);
         UpdateBulkProgress();
     }
 
-    private async Task StartBulkEntry(BulkEntry entry, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false)
+    private async Task StartBulkEntry(BulkEntry entry, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, string? ipModeOverride = null)
     {
         entry.Status = "Creating";
+        // v0.27 (Item 3e): remember the proxy THIS attempt runs on
+        // (for the block ledger — a later block is recorded against
+        // this target, never guessed). Only overwrite when this call
+        // actually resolved one: the built-in Edge fallback re-enters
+        // with no proxy, and must not erase the first attempt's target.
+        var targetNow = ProxyService.BlockLedgerKey(resolvedProxy?.Arg);
+        if (!string.IsNullOrEmpty(targetNow)) entry.LastProxyTarget = targetNow;
+        // v0.27 (Item 3e): a blocked retry runs on a FRESH profile —
+        // consumed once here, so a later retry does not keep forcing
+        // fresh dirs (and the extension path never sees it: it keeps
+        // the persistent profile — see OpenAccountAsync). The rotated
+        // IP mode is consumed the same way.
+        var freshProfile = entry.UseFreshProfile;
+        entry.UseFreshProfile = false;
+        entry.RetryIpMode = "";
         var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, SetupTwoFactor = entry.SetupTwoFactor, Password = entry.Password };
-        var (window, cdp) = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, entry.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry);
+        var (window, cdp) = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, ipModeOverride ?? entry.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry, freshProfile: freshProfile);
         if (window != null)
         {
             // v0.16 (Task 8): a window closed BY the Edge fallback is
@@ -3944,7 +4219,14 @@ public partial class MainWindow : Window
                     try { window.Close(); } catch { }
                     return;
                 }
-                FailBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                // v0.27 (Item 3e): a block is a "Blocked" row, not a
+                // generic "Failed" — the pill, the ledger, and the
+                // retry rotation all key off this status.
+                BlockBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                // v0.27 (Item 5): block pop-up — VPN advice, once per
+                // block event (30-min throttle inside).
+                ShowBlockedVpnPopup(entry.IpMode);
+                BulkStatusText.Text = L.T("Bulk_BlockedFmt", entry.Email, ev.Text);
                 _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text + BlockedContext("BuiltIn", entry.IpMode));
                 // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
                 ClearVerificationFor(entry.Email);
@@ -3999,7 +4281,14 @@ public partial class MainWindow : Window
             cdp.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
-                FailBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                // v0.27 (Item 3e): a block is a "Blocked" row, not a
+                // generic "Failed" — the pill, the ledger, and the
+                // retry rotation all key off this status.
+                BlockBulkEntry(entry, string.IsNullOrEmpty(ev.Text) ? "Microsoft blocked account creation" : ev.Text);
+                // v0.27 (Item 5): block pop-up — VPN advice, once per
+                // block event (30-min throttle inside).
+                ShowBlockedVpnPopup(entry.IpMode);
+                BulkStatusText.Text = L.T("Bulk_BlockedFmt", entry.Email, ev.Text);
                 _logs.Log("Account Creation Blocked", "Microsoft blocked account creation for " + entry.Email + ": " + ev.Text + BlockedContext(entry.Browser, entry.IpMode));
                 // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
                 ClearVerificationFor(entry.Email);
@@ -4117,6 +4406,13 @@ public partial class MainWindow : Window
         var done = _bulkQueue.Count(IsBulkDone);
         var pending = _bulkQueue.Count(b => b.Status == "Pending");
         _bulkRunning = false;
+        // v0.27 (Item 3a): the next batch waits out the creation gap
+        // (CreationGapSeconds, doubled when this batch saw a Microsoft
+        // block — rate pressure, not a reason to fire again at once).
+        // The flag is read here, before the next Start clears it.
+        var gapSeconds = Math.Max(0, _settings.Current.CreationGapSeconds);
+        if (_bulkHadBlock) gapSeconds *= 2;
+        _bulkNextStartAt = gapSeconds > 0 ? DateTime.Now.AddSeconds(gapSeconds) : DateTime.MinValue;
         BulkStartBtn.IsEnabled = true; BulkNextBtn.IsEnabled = false; BulkSkipBtn.IsEnabled = false; BulkClearBtn.IsEnabled = true;
         var msg = L.T("Bulk_CompleteFmt", done, _bulkQueue.Count);
         if (pending > 0) msg += " " + L.T("Bulk_CompletePendingFmt", pending);
@@ -4199,7 +4495,14 @@ public partial class MainWindow : Window
         var entry = _bulkQueue.FirstOrDefault(b => string.Equals(b.Email, email, StringComparison.OrdinalIgnoreCase));
         if (entry != null && (entry.Status == "Creating" || entry.Status == "Waiting verification"))
         {
-            FailBulkEntry(entry, string.IsNullOrEmpty(blocked.Value.Text) ? "Microsoft blocked account creation" : blocked.Value.Text);
+            // v0.27 (Item 3e): the extension's block is a "Blocked"
+            // row, not "Failed" — same pill/ledger/rotation as the
+            // built-in + CDP block handlers above.
+            BlockBulkEntry(entry, string.IsNullOrEmpty(blocked.Value.Text) ? "Microsoft blocked account creation" : blocked.Value.Text);
+            // v0.27 (Item 5): block pop-up — VPN advice, once per
+            // block event (30-min throttle inside).
+            ShowBlockedVpnPopup(entry.IpMode);
+            BulkStatusText.Text = L.T("Bulk_BlockedFmt", entry.Email, blocked.Value.Text);
             // v0.16 (Task 3, F2): blocked is terminal for this entry —
             // its pause goes even while the batch keeps running.
             ClearVerificationFor(email);

@@ -537,4 +537,119 @@ public static class ProxyService
         }
         return working;
     }
+
+    // --- Block ledger (v0.27, Item 3 extension) --------------------
+    // Shoaib's own test: the same custom proxy kept blocking while a
+    // VPN IP worked — a datacenter/shared proxy IP has a bad
+    // reputation with Microsoft, so signups from it get blocked. The
+    // app cannot prove an IP is "datacenter" from here (no IP-intel
+    // service), so the ledger records what IS provable: which proxy
+    // targets Microsoft actually blocked, and how many times. A target
+    // with >= 1 block is FLAGGED: the next creation on it warns the
+    // user (Roman Urdu, log + one dialog per session) and a blocked
+    // row never retries on it. The key is "host:port" ONLY — never a
+    // username, password, or full proxy URL. File: %LocalAppData%\
+    // OutlookAccountManager\proxy-blocks.json (best effort, never throws).
+    private static readonly string BlockLedgerPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "OutlookAccountManager", "proxy-blocks.json");
+    private static readonly object BlockLedgerLock = new();
+
+    // "scheme://host:port" or "host:port" -> "host:port" (lowercased
+    // host). "" when nothing usable is there — a bad target is never
+    // recorded under a garbage key.
+    public static string BlockLedgerKey(string? proxyArgOrTarget)
+    {
+        try
+        {
+            var v = (proxyArgOrTarget ?? "").Trim();
+            if (v.Length == 0) return "";
+            var schemeEnd = v.IndexOf("://", StringComparison.Ordinal);
+            if (schemeEnd >= 0) v = v[(schemeEnd + 3)..];
+            var at = v.IndexOf('@');
+            if (at >= 0) v = v[(at + 1)..]; // never keep userinfo
+            var slash = v.IndexOf('/');
+            if (slash >= 0) v = v[..slash];
+            var colon = v.LastIndexOf(':');
+            if (colon <= 0) return "";
+            var host = v[..colon].Trim().Trim('[', ']').ToLowerInvariant();
+            var port = v[(colon + 1)..].Trim();
+            if (host.Length == 0 || !int.TryParse(port, out var p) || p <= 0 || p > 65535) return "";
+            return host + ":" + p;
+        }
+        catch { return ""; }
+    }
+
+    private static Dictionary<string, (int Blocks, string LastBlockUtc)> ReadBlockLedger()
+    {
+        var out_ = new Dictionary<string, (int, string)>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(BlockLedgerPath)) return out_;
+            using var doc = JsonDocument.Parse(File.ReadAllText(BlockLedgerPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return out_;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                var key = BlockLedgerKey(prop.Name);
+                if (key.Length == 0) continue;
+                var blocks = 0;
+                var last = "";
+                if (prop.Value.ValueKind == JsonValueKind.Object)
+                {
+                    if (prop.Value.TryGetProperty("blocks", out var b) && b.ValueKind == JsonValueKind.Number) blocks = b.GetInt32();
+                    if (prop.Value.TryGetProperty("lastBlockUtc", out var l) && l.ValueKind == JsonValueKind.String) last = l.GetString() ?? "";
+                }
+                out_[key] = (blocks, last);
+            }
+        }
+        catch { /* a corrupt ledger reads as empty — never a crash */ }
+        return out_;
+    }
+
+    // Record one Microsoft block against a proxy target. No-op on a
+    // bad/empty target. Thread-safe; file write is best effort.
+    public static void RecordProxyBlock(string? proxyArgOrTarget)
+    {
+        var key = BlockLedgerKey(proxyArgOrTarget);
+        if (key.Length == 0) return;
+        lock (BlockLedgerLock)
+        {
+            try
+            {
+                var ledger = ReadBlockLedger();
+                var prev = ledger.TryGetValue(key, out var cur) ? cur.Blocks : 0;
+                ledger[key] = (prev + 1, DateTime.UtcNow.ToString("o"));
+                Directory.CreateDirectory(Path.GetDirectoryName(BlockLedgerPath)!);
+                using var ms = new MemoryStream();
+                using (var w = new Utf8JsonWriter(ms))
+                {
+                    w.WriteStartObject();
+                    foreach (var kv in ledger)
+                    {
+                        w.WritePropertyName(kv.Key);
+                        w.WriteStartObject();
+                        w.WriteNumber("blocks", kv.Value.Blocks);
+                        w.WriteString("lastBlockUtc", kv.Value.LastBlockUtc);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndObject();
+                }
+                File.WriteAllText(BlockLedgerPath, Encoding.UTF8.GetString(ms.ToArray()));
+            }
+            catch { /* ledger is diagnostic — never break a creation */ }
+        }
+    }
+
+    public static int ProxyBlockCount(string? proxyArgOrTarget)
+    {
+        var key = BlockLedgerKey(proxyArgOrTarget);
+        if (key.Length == 0) return 0;
+        lock (BlockLedgerLock)
+        {
+            return ReadBlockLedger().TryGetValue(key, out var cur) ? cur.Blocks : 0;
+        }
+    }
+
+    // True when Microsoft blocked at least one signup on this target.
+    public static bool IsProxyFlagged(string? proxyArgOrTarget) => ProxyBlockCount(proxyArgOrTarget) > 0;
 }

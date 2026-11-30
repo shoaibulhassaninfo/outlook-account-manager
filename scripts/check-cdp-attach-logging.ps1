@@ -55,6 +55,14 @@
 #     clear a STALE lock and launch, send a LIVE lock to a fresh
 #     suffixed dir, capture stderr, and hint only what the probe
 #     proved in the ProcessExited detail.
+# 11. v0.27 (Item 1): Firefox WebDriver BiDi stages
+#     (BidiListening + BidiSession) + fresh temp profile. Discovery
+#     watches stderr for the BiDi URL (TryParseBidiUrl) and answers
+#     it with session.new; the Firefox launch runs on a fresh temp
+#     profile (CreateFirefoxTempProfileDir, "OAM-Firefox-<guid>"),
+#     never the account dir; an already-running Firefox is detected
+#     at launch (CountRunningFirefoxProcesses) and named in the
+#     trace (FirefoxAlreadyRunning).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no TCP port wait, no /json tolerance, no stage on the
 # exception, no once-per-session guard, no staged dialog text.
@@ -78,8 +86,13 @@ if ($Negative) {
   $cdp = $cdp.Replace('FirstRunStall', 'FirstRunStallOff')
   $cdp = $cdp.Replace('DescribeFailure', 'DescribeFailureOff')
   $cdp = $cdp.Replace('ConnectAndNavigateAsync', 'ConnectAndNavigateOff')
-  # v0.18 (Item 1): simulate the pre-0.18 launch that guessed
-  # "already in use" from a bare parent.lock file.
+  # v0.27 (Item 1): simulate the pre-0.27 launch with no BiDi
+  # discovery and no temp profile (account dir + /json only).
+  $cdp = $cdp.Replace('TryParseBidiUrl', 'TryParseBidiUrlOff')
+  $cdp = $cdp.Replace('CreateFirefoxTempProfileDir', 'CreateFirefoxTempProfileDirOff')
+  $cdp = $cdp.Replace('CountRunningFirefoxProcesses', 'CountRunningFirefoxProcessesOff')
+  $cdp = $cdp.Replace('BidiListening', 'BidiListeningOff')
+  $cdp = $cdp.Replace('BidiSession', 'BidiSessionOff')
   $cdp = $cdp.Replace('ResolveLaunchProfileDirLocked', 'ReserveProfileDirLocked')
   $cdp = $cdp.Replace('IsProfileLockLive', 'IsProfileLockLiveOff')
   $cdp = $cdp.Replace('TryClearStaleProfileLock', 'TryClearStaleProfileLockOff')
@@ -88,7 +101,7 @@ if ($Negative) {
 }
 
 # 1. Stages: every step named.
-foreach ($stage in 'Launch', 'ProcessAlive', 'PortListening', 'JsonEndpoint', 'JsonTargets', 'FirstRunStall', 'ProcessExited', 'WebSocket', 'Attached') {
+foreach ($stage in 'Launch', 'ProcessAlive', 'PortListening', 'JsonEndpoint', 'JsonTargets', 'FirstRunStall', 'ProcessExited', 'WebSocket', 'Attached', 'BidiListening', 'BidiSession') {
   if ($cdp -notmatch "public const string $stage = `"$stage`";") { $errors += "CdpBrowserService: AttachStage.$stage missing" }
 }
 
@@ -170,6 +183,21 @@ if ($cdp -notmatch 'RedirectStandardError = true') { $errors += 'CdpBrowserServi
 if ($cdp -notmatch 'ErrorDataReceived') { $errors += 'CdpBrowserService: stderr is not drained (ErrorDataReceived missing)' }
 if ($cdp -notmatch 'BeginErrorReadLine\(\)') { $errors += 'CdpBrowserService: stderr drain is not started (BeginErrorReadLine missing)' }
 if ($cdp -notmatch 'Browser stderr: ') { $errors += 'CdpBrowserService: ProcessExited detail does not include the captured stderr' }
+
+# 11. v0.27 (Item 1): Firefox WebDriver BiDi stages + fresh temp
+#    profile + already-running detection.
+if ($cdp -notmatch 'public static bool TryParseBidiUrl\(string\? stderrLine, out string\? webSocketUrl\)') { $errors += 'CdpBrowserService: TryParseBidiUrl is not public static (test must drive the real parser)' }
+if ($cdp -notmatch 'WebDriver BiDi listening on ') { $errors += 'CdpBrowserService: BiDi stderr marker ("WebDriver BiDi listening on ") missing' }
+if ($cdp -notmatch 'session\.new') { $errors += 'CdpBrowserService: BiDi session.new missing (BiDi attach never starts a session)' }
+if ($cdp -notmatch 'browsingContext\.getTree') { $errors += 'CdpBrowserService: BiDi browsingContext.getTree missing' }
+if ($cdp -notmatch 'Note\(AttachStage\.BidiListening') { $errors += 'CdpBrowserService: BidiListening is not written to the discovery trace' }
+if ($cdp -notmatch 'Note\(AttachStage\.BidiSession') { $errors += 'CdpBrowserService: BidiSession is not written to the discovery trace' }
+if ($cdp -notmatch 'public static string CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir is not public static (test must drive it)' }
+if ($cdp -notmatch 'OAM-Firefox-') { $errors += 'CdpBrowserService: Firefox temp profile prefix OAM-Firefox- missing' }
+if ($cdp -notmatch 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch does not use the fresh temp profile dir' }
+if ($cdp -notmatch 'TryDeleteFirefoxTempProfileDir') { $errors += 'CdpBrowserService: Firefox temp profile cleanup missing' }
+if ($cdp -notmatch 'CountRunningFirefoxProcesses') { $errors += 'CdpBrowserService: already-running Firefox detection missing (CountRunningFirefoxProcesses)' }
+if ($cdp -notmatch 'FirefoxAlreadyRunning: ') { $errors += 'CdpBrowserService: already-running Firefox is not named in the discovery trace' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp-attach-logging NEGATIVE TEST FAILED: script passed on the old (generic-failure) pattern'; exit 1 }

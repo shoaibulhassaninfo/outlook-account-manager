@@ -728,9 +728,21 @@ public partial class BrowserWindow : Window
             {
                 // NOTE: e.Uri is a string in this WebView2 SDK version
                 // (1.0.2739.15), not a System.Uri — parse it for the host.
-                if (string.IsNullOrEmpty(_proxyUser) || string.IsNullOrEmpty(e.Uri) || string.IsNullOrEmpty(_proxyArg)) return;
+                if (string.IsNullOrEmpty(e.Uri) || string.IsNullOrEmpty(_proxyArg)) return;
                 var uriHost = new Uri(e.Uri).Host;
                 if (!string.Equals(uriHost, ProxyHostOf(_proxyArg), StringComparison.OrdinalIgnoreCase)) return;
+                // v0.27 (Item 4): the proxy asks for a login but no
+                // credentials were stored — WebView2 shows its own
+                // dialog now, and the window says why in plain words
+                // (no username, password, host or port in the text —
+                // nothing sensitive). Fix: save the proxy password in
+                // Settings -> Browser Options (it lands in Windows
+                // Credential Manager, never in a file).
+                if (string.IsNullOrEmpty(_proxyUser))
+                {
+                    SetStatus(L.T("Bw_ProxyAuthMissing"));
+                    return;
+                }
                 e.Response.UserName = _proxyUser;
                 e.Response.Password = _proxyPass ?? "";
             }

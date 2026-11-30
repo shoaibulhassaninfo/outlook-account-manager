@@ -99,9 +99,10 @@
   <system:String x:Key="Bulk_Failed">Fail ho gaya</system:String>
   <system:String x:Key="Bulk_GenNames">Naam Generate Karein</system:String>
   <system:String x:Key="Bulk_GenPass">Secure generate karein</system:String>
-  <system:String x:Key="Bulk_Hint">Har entry ka status live badalta hai: Pending → Creating → Waiting verification → Done / Failed. Agar kisi entry par CAPTCHA ya verification aa jaye to woh ruk jayegi, baaki queue chalti rahegi.</system:String>
+  <system:String x:Key="Bulk_Hint">Har entry ka status live badalta hai: Pending → Creating → Waiting verification → Done / Blocked / Failed. Agar kisi entry par CAPTCHA ya verification aa jaye to woh ruk jayegi, baaki queue chalti rahegi.</system:String>
   <system:String x:Key="Bulk_LowResNote">Low Resource Mode ON hai — concurrency 2 tak limited hai.</system:String>
   <system:String x:Key="Bulk_Next">Ho gaya — Agla Account</system:String>
+  <system:String x:Key="Bulk_NextBatchWaitFmt">Agla batch {0} second mein shuru hoga (pichle batch ke baad ka waqfa).</system:String>
   <system:String x:Key="Bulk_NoPending">Koi pending entry nahi hai — queue wale saare accounts pehle hi done ya failed hain. Naya account add karein ya queue clear karein.</system:String>
   <system:String x:Key="Bulk_Pending">Pending</system:String>
   <system:String x:Key="Bulk_ProgressFmt">{0} chal raha hai — {1} of {2} ho gaye</system:String>
@@ -112,7 +113,9 @@
   <system:String x:Key="Bulk_RetryQueuedFmt">{0} agle Start par dobara banega — batch abhi chal raha hai.</system:String>
   <system:String x:Key="Bulk_RetryTip">Isi details se dobara account banane ki koshish karo</system:String>
   <system:String x:Key="Bulk_RetryingFmt">{0} ko dobara banaya ja raha hai — wohi details…</system:String>
+  <system:String x:Key="Bulk_Blocked">Blocked</system:String>
   <system:String x:Key="Bulk_BlockedEdgeFallbackFmt">Built-in ne {0} block kar diya — installed Edge mein dobara try ho raha hai</system:String>
+  <system:String x:Key="Bulk_BlockedFmt">{0} block ho gaya: {1}</system:String>
   <system:String x:Key="Bulk_SelectFirst">Pehle queue mein se kam az kam ek entry select karo.</system:String>
   <system:String x:Key="Bulk_Skip">Is Account ko skip karein</system:String>
   <system:String x:Key="Bulk_Start">Bulk Creation start karein</system:String>
@@ -161,6 +164,7 @@
   <system:String x:Key="Bw_StepRecovery">Recovery email bhar rahe hain...</system:String>
   <system:String x:Key="Bw_ProxySystem">Proxy: System IP</system:String>
   <system:String x:Key="Bw_ProxyActiveFmt">Proxy: {0}</system:String>
+  <system:String x:Key="Bw_ProxyAuthMissing">Proxy ne username aur password manga hai, lekin koi save nahi hai. Settings / Browser Options mein proxy ka password save karo taake browser khud login kar sake.</system:String>
   <system:String x:Key="Bw_EnvFailedFmt">Browser tayyar nahi ho saka — wajah: {0}</system:String>
   <system:String x:Key="Bw_EnvFailedUnknown">wajah pata nahi</system:String>
   <system:String x:Key="Bw_EnvProxyHint">Agar ye dobara ho to is account ki saari browser windows band karke dobara kholo.</system:String>
@@ -478,6 +482,7 @@ Passwords is file mein PLAIN TEXT mein shamil hain — file ko sambhal kar rakhe
   <system:String x:Key="Msg_NoAccounts">Pehle account add karein — kholne ke liye kuch nahi hai.</system:String>
   <system:String x:Key="Msg_NoInstalledBrowser">Koi installed browser detect nahi hua (Edge / Chrome / Firefox). Built-in browser use karein.</system:String>
   <system:String x:Key="Msg_PasswordGenerated">Password field mein secure password generate kar diya gaya hai. Dekhne ke liye Show dabayein, aur continue karne se pehle isay apne password manager mein save karein.</system:String>
+  <system:String x:Key="Msg_ProxyFlagged">Ye proxy ({0}) se pehle {1} dafa block aaya hai — ye Microsoft ko flagged lagti hai. Account banane ke liye System IP ya VPN behtar hai. Ye proxy use karte reh sakte ho, lekin dobara block ho sakta hai.</system:String>
   <system:String x:Key="Msg_QueueEmpty">Queue khaali hai — pehle kam se kam ek account add karein.</system:String>
   <system:String x:Key="Msg_QueueFull">Queue full hai — ek waqt mein maximum 5 accounts. Pehle queue finish ya clear karein.</system:String>
   <system:String x:Key="Msg_QueueMax">{0} window(s) khul gayi hain. Baaki queue mein hain kyunki Maximum Concurrent Sessions {1} hai.</system:String>
@@ -495,6 +500,9 @@ Phir bhi continue karein?</system:String>
   <system:String x:Key="Msg_SaveFailed">Account save nahi ho saka: {0}</system:String>
   <system:String x:Key="Msg_SavedAccount">Account save ho gaya. Password (agar likha tha) sirf Windows Credential Manager mein store hota hai.</system:String>
   <system:String x:Key="Msg_SavedCreated">Account save ho gaya. Mailbox khulne ki tasdeeq ke baad isay Active mark karein.</system:String>
+  <system:String x:Key="Msg_BlockedVpnFmt">VPN use karo — Microsoft ne is account ki creation {0} par block kar di hai. Proxy ya system IP se signup block ho raha hai; VPN se saaf IP milta hai.
+
+Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft ne built-in browser mein is creation ko block kar diya: {0}. Ab installed Edge mein dobara try ho raha hai — wahan creation behtar chalti hai. Built-in window band ho jayegi.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} Account Manager mein auto-save ho gaya.</system:String>
   <system:String x:Key="Msg_SelectAccount">Pehle account select karein.</system:String>
@@ -516,6 +524,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Msg_UpdateCheckFailed">Update check fail ho gaya: {0}</system:String>
   <system:String x:Key="Msg_UpdateLatest">Aap latest version par hain ({0}).</system:String>
   <system:String x:Key="Msg_UsernameAccepted">Username taken tha — naya variant accept ho gaya: {0}</system:String>
+  <system:String x:Key="Msg_VpnTip">VPN use karo account banate waqt — koi bhi VPN theek hai. Agar proxy ya system IP se creation block ho raha hai to VPN se saaf IP milta hai.
+
+Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
+  <system:String x:Key="Msg_VpnEdgeLine">Account creation ke liye Microsoft Edge use karo — Edge par block ratio sab se kam hai.</system:String>
   <system:String x:Key="Multi_BadgeFmt">Queue: {0} waiting</system:String>
   <system:String x:Key="Multi_StatusRunning">Chal raha hai</system:String>
   <system:String x:Key="Multi_StatusQueued">Queue mein</system:String>
@@ -626,6 +638,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_WinCount">Default Browser Window Count</system:String>
   <system:String x:Key="Side_LowResource">Low Resource Mode</system:String>
   <system:String x:Key="Side_Sub">Aapki Productivity ke liye banaya gaya</system:String>
+  <system:String x:Key="Title_BlockedVpn">VPN use karo — account block ho gaya</system:String>
   <system:String x:Key="Title_BrowserLaunchFailed">Browser launch fail ho gaya</system:String>
   <system:String x:Key="Title_BrowserOptions">Browser ke options</system:String>
   <system:String x:Key="Title_BuiltinBrowser">Built-in Browser</system:String>
@@ -684,6 +697,10 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Title_StartupWarning">Startup warning</system:String>
   <system:String x:Key="Title_TestLogin">Login Test - result confirm karein</system:String>
   <system:String x:Key="Title_UpdateCheck">Update Check</system:String>
+  <system:String x:Key="Title_VpnTip">VPN use karo — account block se bacho</system:String>
+  <system:String x:Key="VpnTip_SourceFree">free IP</system:String>
+  <system:String x:Key="VpnTip_SourceProxy">aapki proxy</system:String>
+  <system:String x:Key="VpnTip_SourceSystem">aapke system IP</system:String>
   <system:String x:Key="Upd_BodyFmt">Outlook Account Manager ki nayi version (v{0}) aa gayi hai. Abhi update karein?</system:String>
   <system:String x:Key="Upd_Cancel">Cancel</system:String>
   <system:String x:Key="Upd_Cancelled">Download cancel ho gaya.</system:String>
@@ -705,6 +722,9 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Upd_SpeedEtaFmt">{0} • ETA {1}</system:String>
   <system:String x:Key="Upd_Title">Update</system:String>
   <system:String x:Key="Upd_TitleText">Update aa gayi hai</system:String>
+  <system:String x:Key="Btn_BlockedVpnLater">Baad mein</system:String>
+  <system:String x:Key="Btn_BlockedVpnOk">VPN use karo — samajh gaya</system:String>
+  <system:String x:Key="Btn_VpnTipOk">Samajh gaya — VPN use karunga</system:String>
   <system:String x:Key="Dlg_OK">OK</system:String>
   <system:String x:Key="Dlg_Cancel">Mansookh</system:String>
   <system:String x:Key="Dlg_Yes">Haan</system:String>

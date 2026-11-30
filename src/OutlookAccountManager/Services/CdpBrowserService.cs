@@ -30,9 +30,33 @@
 //       method for Firefox automatically (v0.15, Task 8). CDP is
 //       never blocked in the UI for Firefox — the fix is tried
 //       first, the fallback is the second line.
+//       v0.27 (Item 1): Firefox's NATIVE protocol is WebDriver
+//       BiDi, not CDP — the 2026-11-30 screenshot proves it:
+//       "WebDriver BiDi listening on ws://127.0.0.1:53833" while
+//       /json never answered and the process exited code 0. So
+//       Firefox discovery now watches stderr for the BiDi URL AND
+//       polls the BiDi websocket directly (session.new); whichever
+//       answers first wins (BiDi or /json). The BiDi transport
+//       drives the SAME FillDriverScript and parses the SAME result
+//       JSON as the CDP path (script.evaluate). Firefox CDP launches
+//       use a FRESH temp profile per launch (never the account's
+//       persistent dir), so no lock conflict and no absorption by
+//       an already-running Firefox.
 //   (c) A proxy can only be applied to Chromium here
 //       (--proxy-server). Firefox has no such launch flag — same
 //       documented limit as BrowserService.OpenAccount.
+//       v0.27 (Item 4-CDP): Chromium + authenticated proxy — the
+//       CDP path now answers the proxy-auth challenge itself
+//       (Fetch domain, handleAuthRequests, Fetch.continueWithAuth
+//       ProvideCredentials) instead of leaving Chrome's own
+//       "Sign in" dialog. That needs the persistent WebSocket
+//       receive loop below (pending-request map + event dispatch).
+//       Firefox + auth proxy: BiDi has NO proxy-auth challenge
+//       API — the launch logs plain guidance to use the Extension
+//       method instead (routing unchanged).
+//   (d) v0.27 (Item 3a): Chrome blocks more than Edge/Firefox, so
+//       the CDP tick is SLOWER on Chrome only (~3.0–4.2 s per
+//       tick vs 1.7–2.6 s elsewhere) — TickPacingFor.
 //   (d) v0.15 (Task 8) root cause, live-tested 2026-11-28 12:01 EST:
 //       Firefox + CDP failed with "The browser closed before its
 //       debugging port answered" while Edge + CDP worked. Cause:
@@ -94,6 +118,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using OutlookAccountManager.Models;
@@ -106,6 +131,13 @@ public sealed class CdpBrowserService
     // Values of AppSettings.ExternalFillMethod.
     public const string FillMethodExtension = "Extension";
     public const string FillMethodCdp = "CDP";
+
+    // Transports this service can drive (v0.27, Item 1): "CDP" for
+    // Edge/Chrome (and Firefox when its /json answers), "BiDi" for
+    // Firefox's native WebDriver BiDi protocol. Same fill driver,
+    // same result JSON — only the wire calls differ.
+    public const string TransportCdp = "CDP";
+    public const string TransportBidi = "BiDi";
 
     // Microsoft hosts only — never inject into any other page
     // (same list as BrowserWindow.FillHosts).
@@ -243,6 +275,176 @@ public sealed class CdpBrowserService
         return hadLock;
     }
 
+    // v0.27 (Item 1b): Firefox CDP launches NEVER use the account's
+    // persistent profile dir — a FRESH temp dir per launch
+    // (Path.GetTempPath()/OAM-Firefox-<guid>). No lock conflicts, no
+    // stale parent.lock, no absorption by a running Firefox. The
+    // account profile dir stays for the Extension method — untouched.
+    // The temp dir is best-effort deleted on StopAsync (and when the
+    // process exits). TryDelete... refuses anything that is not an
+    // OAM-Firefox- dir under the temp path, so a wrong path can
+    // never delete user data.
+    public const string FirefoxTempProfilePrefix = "OAM-Firefox-";
+
+    public static string CreateFirefoxTempProfileDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), FirefoxTempProfilePrefix + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    public static bool TryDeleteFirefoxTempProfileDir(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return false;
+        try
+        {
+            var trimmed = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var name = Path.GetFileName(trimmed);
+            if (!name.StartsWith(FirefoxTempProfilePrefix, StringComparison.Ordinal)) return false;
+            var temp = Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var full = Path.GetFullPath(trimmed);
+            if (!full.StartsWith(temp, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!Directory.Exists(full)) return true;
+            Directory.Delete(full, true);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // v0.27 (Item 1a): how many firefox.exe processes are already
+    // running when a Firefox CDP launch starts. A count only — no
+    // paths, no usernames, nothing sensitive. 0 when the probe
+    // itself fails (never a launch blocker).
+    public static int CountRunningFirefoxProcesses()
+    {
+        try { return Process.GetProcessesByName("firefox").Length; }
+        catch { return 0; }
+    }
+
+    // v0.27 (Item 1): parse the "WebDriver BiDi listening on
+    // ws://..." line out of Firefox's stderr. Pure + public so the
+    // test can drive it against the exact 2026-11-30 screenshot
+    // line. The BiDi port is Firefox's OWN port (NOT the
+    // --remote-debugging-port) — that is why /json on the debugging
+    // port stayed silent while BiDi was already listening.
+    public static bool TryParseBidiUrl(string? stderrLine, out string? webSocketUrl)
+    {
+        webSocketUrl = null;
+        if (string.IsNullOrEmpty(stderrLine)) return false;
+        const string marker = "WebDriver BiDi listening on ";
+        var i = stderrLine.IndexOf(marker, StringComparison.Ordinal);
+        if (i < 0) return false;
+        var rest = stderrLine[(i + marker.Length)..].Trim();
+        if (!rest.StartsWith("ws://", StringComparison.OrdinalIgnoreCase)) return false;
+        var end = rest.IndexOfAny(new[] { ' ', '\t', '\r', '\n' });
+        webSocketUrl = end >= 0 ? rest[..end] : rest;
+        // The screenshot line runs the URL straight into a comma
+        // ("...53833, [ERROR ...") — strip trailing punctuation.
+        webSocketUrl = webSocketUrl.TrimEnd(',', ';', ']');
+        return webSocketUrl.Length > "ws://".Length;
+    }
+
+    // v0.27 (Item 1): pick the page browsing context out of a BiDi
+    // browsingContext.getTree result. Pure + public so the test can
+    // drive it without a browser. Depth-first, first context whose
+    // URL is a real page (not about:blank) wins; otherwise the first
+    // context at all. False + detail when there is no usable context.
+    public static bool TryPickBidiContext(JsonElement getTreeResult, out string? contextId, out string detail)
+    {
+        contextId = null;
+        detail = "";
+        if (getTreeResult.ValueKind != JsonValueKind.Object
+            || !getTreeResult.TryGetProperty("contexts", out var contexts)
+            || contexts.ValueKind != JsonValueKind.Array)
+        {
+            detail = "browsingContext.getTree returned no \"contexts\" array";
+            return false;
+        }
+        var flat = new List<(string Id, string Url)>();
+        void Walk(JsonElement arr)
+        {
+            foreach (var ctx in arr.EnumerateArray())
+            {
+                if (ctx.ValueKind != JsonValueKind.Object) continue;
+                if (ctx.TryGetProperty("context", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                {
+                    var url = ctx.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String
+                        ? u.GetString() ?? "" : "";
+                    flat.Add((idEl.GetString()!, url));
+                }
+                if (ctx.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+                    Walk(children);
+            }
+        }
+        Walk(contexts);
+        foreach (var (id, url) in flat)
+        {
+            if (!string.IsNullOrEmpty(url) && !url.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+            {
+                contextId = id;
+                detail = flat.Count + " browsing context(s), page context " + id;
+                return true;
+            }
+        }
+        if (flat.Count > 0)
+        {
+            contextId = flat[0].Id;
+            detail = flat.Count + " browsing context(s), first context " + flat[0].Id;
+            return true;
+        }
+        detail = "browsingContext.getTree returned 0 contexts";
+        return false;
+    }
+
+    // v0.27 (Item 4-CDP): Firefox + an authenticated proxy has NO
+    // working route over CDP/BiDi — BiDi has no proxy-auth challenge
+    // API. Pure + public so the test can prove the routing note:
+    // true means "log the guidance, use the Extension method".
+    // Routing itself is unchanged (the caller still decides).
+    public static bool FirefoxAuthProxyNeedsExtensionFor(string? browserKind, string? proxyUser, string? proxyPass)
+        => string.Equals(browserKind, "Firefox", StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(proxyUser) && proxyPass != null;
+
+    // v0.27 (Item 4-CDP): the params object for
+    // Fetch.continueWithAuth answering a proxy challenge. Pure +
+    // public so the test can prove the shape (ProvideCredentials +
+    // the supplied login) without a browser. The credentials live
+    // ONLY in this object, on its way to the browser — never in a
+    // log, detail or exception (see RedactProxyCredentials).
+    public static JsonElement BuildFetchContinueWithAuthParams(string requestId, string username, string password)
+    {
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            requestId,
+            authChallengeResponse = new { response = "ProvideCredentials", username, password }
+        }));
+        return doc.RootElement.Clone();
+    }
+
+    // v0.27 (Item 4-CDP): answer ONLY proxy challenges. A site's own
+    // basic-auth prompt (source "Server") must NEVER receive the
+    // proxy login — the browser shows its own dialog instead.
+    public static bool ShouldAnswerProxyAuth(string? authChallengeSource)
+        => string.Equals(authChallengeSource, "Proxy", StringComparison.OrdinalIgnoreCase);
+
+    // v0.27 (Item 4-CDP): strip proxy credentials from any text
+    // before it reaches a log, detail or exception — same rule as
+    // UpdateService.SanitizeProxyMessage (userinfo in a URI) PLUS
+    // the stored user/pass themselves, in case a CDP error ever
+    // echoes a param back. Local copy (not a call into
+    // UpdateService) so the attach-stage test project — which links
+    // only this file + TotpService — still compiles.
+    public static string RedactProxyCredentials(string? text, string? proxyUser, string? proxyPass)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        var clean = Regex.Replace(text, @"://[^/\s@]+@", "://");
+        if (!string.IsNullOrEmpty(proxyUser)) clean = clean.Replace(proxyUser, "***");
+        if (!string.IsNullOrEmpty(proxyPass)) clean = clean.Replace(proxyPass, "***");
+        return clean;
+    }
+
+    private string RedactProxyCredentials(string? text) => RedactProxyCredentials(text, _proxyUser, _proxyPass);
+
     // Resolves the dir to launch in — call while holding
     // LaunchLock. The requested dir when it is free (in-process
     // reservation + on-disk probe), else the first suffixed dir
@@ -330,6 +532,14 @@ public sealed class CdpBrowserService
         public const string ProcessExited = "ProcessExited";
         public const string WebSocket = "WebSocket";
         public const string Attached = "Attached";
+        // v0.27 (Item 1): Firefox WebDriver BiDi stages — the BiDi
+        // websocket announced itself in stderr (BidiListening) and
+        // answered session.new (BidiSession). They appear in the
+        // discovery trace/detail, not in ClassifyAttachStage (its
+        // signature is pinned by the gate — BiDi is a discovery
+        // WIN, not a deadline stage).
+        public const string BidiListening = "BidiListening";
+        public const string BidiSession = "BidiSession";
     }
 
     // Thrown by one launch attempt. ProcessStillRunning tells the
@@ -371,8 +581,30 @@ public sealed class CdpBrowserService
 
     // Human-like pacing (v0.13, Task 4): same jittered cadence as the
     // built-in driver and the extension driver — 1.7–2.6 s per tick.
+    // v0.27 (Item 3a): Chrome blocks more than Edge/Firefox, so the
+    // CDP tick is SLOWER on Chrome only — ~3.0–4.2 s per tick.
+    // Edge/Firefox keep the 1.7–2.6 s cadence. TickPacingFor is the
+    // single place that decides; RunFillLoopAsync uses TickDelayMs.
     private const int TickMinMs = 1700;
     private const int TickJitterMs = 900;
+    private const int ChromeTickMinMs = 3000;
+    private const int ChromeTickJitterMs = 1200;
+
+    // Pure + public so the attach-stage test can prove the pacing
+    // without a browser: Chrome is slower, everything else keeps
+    // the original 1700–2600 ms range.
+    public static (int MinMs, int JitterMs) TickPacingFor(string? browserKind)
+    {
+        if (string.Equals(browserKind, "Chrome", StringComparison.OrdinalIgnoreCase))
+            return (ChromeTickMinMs, ChromeTickJitterMs);
+        return (TickMinMs, TickJitterMs);
+    }
+
+    private int TickDelayMs()
+    {
+        var (min, jitter) = TickPacingFor(BrowserKind);
+        return min + Random.Shared.Next(0, jitter);
+    }
 
     private static string? _fillEngineSource;
 
@@ -406,8 +638,55 @@ public sealed class CdpBrowserService
     // v0.18 (Item 1): the launched browser's stderr (capped), for
     // the failure detail — Firefox may print its own reason there.
     // Appended on a thread-pool thread; _stderrLock guards it.
+    // v0.27 (Item 1): the same stderr line that carries the BiDi URL
+    // is also parsed here (TryParseBidiUrl) into _bidiWsUrl.
     private StringBuilder _lastStderr = new();
     private readonly object _stderrLock = new();
+    // v0.27 (Item 1): which transport this attempt discovered —
+    // TransportCdp (default) or TransportBidi (Firefox's BiDi
+    // websocket answered first). Set by DiscoverWebSocketUrlAsync,
+    // read by ConnectAndNavigateAsync.
+    private string _discoveredTransport = TransportCdp;
+    public string TransportKind => _discoveredTransport;
+    // v0.27 (Item 1): the BiDi websocket URL parsed out of stderr
+    // (Firefox's own port, NOT the --remote-debugging-port), the
+    // probed-open socket + session id (session.new already done by
+    // the discovery probe), and the page browsing context id.
+    private string? _bidiWsUrl;
+    private ClientWebSocket? _bidiWs;
+    private string _bidiSessionId = "";
+    private string? _bidiContextId;
+    private bool _bidiListeningNoted;
+    private DateTime _lastBidiProbe = DateTime.MinValue;
+    // v0.27 (Item 1a): what the launch-time firefox.exe probe found
+    // (a count only — no paths). Read by the ProcessExited hint so
+    // it names a proven fact, never a guess.
+    private bool _firefoxAlreadyRunning;
+    private int _firefoxAlreadyRunningCount;
+    // v0.27 (Item 1b): the fresh temp profile this Firefox launch
+    // runs on ("" for Chromium, which keeps its resolved dir).
+    private bool _isFirefoxTempProfile;
+    private string _firefoxTempProfileDir = "";
+    // v0.27 (Item 4-CDP): proxy login for the Fetch auth answer.
+    // Stored ONLY for the session's lifetime, cleared on StopAsync,
+    // NEVER written to a log/detail/exception (Redact... above).
+    private string? _proxyUser;
+    private string? _proxyPass;
+    private bool HasProxyCredentials => !string.IsNullOrWhiteSpace(_proxyUser) && _proxyPass != null;
+    // v0.27 (Item 1): Firefox + auth proxy has no CDP/BiDi route —
+    // the launch logs the Extension-method guidance instead.
+    public bool FirefoxAuthProxyNeedsExtension { get; private set; }
+    // v0.27 (Item 4-CDP): the persistent WebSocket receive loop.
+    // One reader owns the socket: replies complete their pending
+    // TaskCompletionSource by id, Fetch.authRequired events are
+    // dispatched to the proxy-auth handler, everything else is
+    // ignored. Without this loop the Fetch domain could never
+    // answer a challenge (the old SendCommandAsync read inline
+    // and skipped every event).
+    private readonly Dictionary<int, (TaskCompletionSource<JsonElement> Tcs, string Method)> _pendingCommands = new();
+    private readonly object _pendingLock = new();
+    private Task? _receiveTask;
+    private CancellationTokenSource? _receiveCts;
     // Launch attempt counter: the Exited handler of an old attempt
     // must not release the retry's port/profile reservations (the
     // killed process's exit event can fire after the retry already
@@ -549,15 +828,28 @@ public sealed class CdpBrowserService
     // over CDP, navigates to the URL and starts the fill loop.
     // proxyArg is the clean "--proxy-server" value (Chromium only —
     // Firefox opens without one, same limit as BrowserService).
+    // proxyUser/proxyPass (v0.27, Item 4-CDP, optional): when
+    // supplied on a Chromium launch, the CDP Fetch domain answers
+    // the proxy-auth challenge itself (no Chrome "Sign in" dialog).
+    // On Firefox they are stored only so the launch can log the
+    // guidance that BiDi cannot answer proxy auth — use the
+    // Extension method for Firefox + auth proxy. The credentials
+    // NEVER appear in a log, detail or exception.
+    // Firefox (v0.27, Item 1): launches on a FRESH temp profile
+    // (never the account's persistent dir) and attaches over BiDi
+    // when it answers first, else CDP /json as before.
     // Throws InvalidOperationException with a plain message on failure;
     // the caller shows it (same as the extension launch path). For
     // Firefox the caller (MainWindow.OpenAccountAsync) falls back to
     // the Extension method automatically instead of failing (v0.15,
     // Task 8).
     public async Task LaunchAsync(string browserKind, string profileDir, string url,
-        BrowserFillData fill, string originalEmail, string? proxyArg = null)
+        BrowserFillData fill, string originalEmail, string? proxyArg = null,
+        string? proxyUser = null, string? proxyPass = null)
     {
         _uiCtx = SynchronizationContext.Current;
+        _proxyUser = proxyUser;
+        _proxyPass = proxyPass;
         var browsers = new BrowserService().DetectInstalled();
         var browser = browsers.FirstOrDefault(b => b.Kind.Equals(browserKind, StringComparison.OrdinalIgnoreCase))
                       ?? browsers.FirstOrDefault();
@@ -568,7 +860,13 @@ public sealed class CdpBrowserService
         _originalEmail = originalEmail;
         _currentUsername = fill.Username ?? "";
         _baseUsername = _currentUsername;
-        Directory.CreateDirectory(profileDir);
+        // v0.27 (Item 1b): Firefox never touches the account's
+        // persistent profile dir — its temp dir is created per
+        // launch inside LaunchAttemptAsync. Creating the account
+        // dir here would leave an empty dir behind for nothing.
+        if (!browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
+            Directory.CreateDirectory(profileDir);
+        FirefoxAuthProxyNeedsExtension = FirefoxAuthProxyNeedsExtensionFor(browser.Kind, proxyUser, proxyPass);
 
         // v0.15 (Task 9): one retry when the browser is up but its
         // endpoint never answered (port stolen by an outside
@@ -582,7 +880,7 @@ public sealed class CdpBrowserService
         {
             try
             {
-                wsUrl = await LaunchAttemptAsync(browser, profileDir, url, proxyArg);
+                wsUrl = await LaunchAttemptAsync(browser, profileDir, url, proxyArg, proxyUser, proxyPass);
                 break;
             }
             catch (AttachFailedException ex)
@@ -625,8 +923,18 @@ public sealed class CdpBrowserService
     // Split out of LaunchAsync (v0.17, Task 3) so the WebSocket stage
     // has its own named failure — and so the attach-stage test can
     // drive it against a dead endpoint on Linux (no browser needed).
+    // v0.27 (Item 1): when discovery answered over BiDi, this
+    // branches to ConnectBidiAsync instead (same stages, same
+    // Attached outcome). v0.27 (Item 4-CDP): the persistent receive
+    // loop starts BEFORE the first command, so Fetch.authRequired
+    // events can be answered while commands are in flight.
     private async Task ConnectAndNavigateAsync(string wsUrl, string url)
     {
+        if (string.Equals(_discoveredTransport, TransportBidi, StringComparison.OrdinalIgnoreCase))
+        {
+            await ConnectBidiAsync(wsUrl, url);
+            return;
+        }
         _ws = new ClientWebSocket();
         try
         {
@@ -635,24 +943,136 @@ public sealed class CdpBrowserService
         catch (Exception ex)
         {
             LastAttachStage = AttachStage.WebSocket;
-            LastAttachDetail = "WebSocket connect to " + wsUrl + " failed: " + ex.Message;
+            LastAttachDetail = "WebSocket connect to " + wsUrl + " failed: " + RedactProxyCredentials(ex.Message);
             throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
         }
+        StartReceiveLoop();
         try
         {
             await SendCommandAsync("Page.enable", null);
+            // v0.27 (Item 4-CDP): Chromium + proxy credentials — the
+            // Fetch domain answers the proxy-auth challenge itself
+            // (Fetch.continueWithAuth, ProvideCredentials) instead
+            // of Chrome showing its own "Sign in" dialog. No
+            // patterns: only auth challenges are reported, normal
+            // requests are never paused by this.
+            if (HasProxyCredentials && !BrowserKind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
+            {
+                using var fetchDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { handleAuthRequests = true }));
+                await SendCommandAsync("Fetch.enable", fetchDoc.RootElement);
+            }
             using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
             await SendCommandAsync("Page.navigate", navDoc.RootElement);
         }
         catch (Exception ex)
         {
             LastAttachStage = AttachStage.WebSocket;
-            LastAttachDetail = "CDP handshake failed after the WebSocket connected: " + ex.Message;
+            LastAttachDetail = "CDP handshake failed after the WebSocket connected: " + RedactProxyCredentials(ex.Message);
             throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
         }
         LastAttachStage = AttachStage.Attached;
         LastAttachDetail = "attached over CDP";
         LastAttachTrace = "";
+    }
+
+    // v0.27 (Item 1): the BiDi connect — reuses the socket + session
+    // the discovery probe already opened (session.new done there),
+    // starts the receive loop, finds the page browsing context with
+    // browsingContext.getTree and navigates it with
+    // browsingContext.navigate. The fill driver then runs over
+    // script.evaluate (see EvaluateAsync) — the SAME script and the
+    // SAME result JSON as the CDP path.
+    private async Task ConnectBidiAsync(string wsUrl, string url)
+    {
+        if (_bidiWs == null)
+        {
+            var probed = await TryProbeBidiAsync(wsUrl);
+            if (probed == null)
+            {
+                LastAttachStage = AttachStage.WebSocket;
+                LastAttachDetail = "WebDriver BiDi websocket at " + wsUrl + " did not answer session.new.";
+                throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail);
+            }
+            _bidiWs = probed.Value.Ws;
+            _bidiSessionId = probed.Value.SessionId;
+        }
+        _ws = _bidiWs;
+        _bidiWs = null;
+        StartReceiveLoop();
+        try
+        {
+            using var treeDoc = JsonDocument.Parse("{}");
+            var tree = await SendBidiCommandAsync("browsingContext.getTree", treeDoc.RootElement);
+            if (!TryPickBidiContext(tree, out var contextId, out var ctxDetail))
+                throw new InvalidOperationException("BiDi browsingContext.getTree returned no page context: " + ctxDetail);
+            _bidiContextId = contextId;
+            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { context = contextId, url, wait = "none" }));
+            await SendBidiCommandAsync("browsingContext.navigate", navDoc.RootElement);
+        }
+        catch (Exception ex)
+        {
+            LastAttachStage = AttachStage.WebSocket;
+            LastAttachDetail = "BiDi handshake failed after the WebSocket connected: " + RedactProxyCredentials(ex.Message);
+            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
+        }
+        LastAttachStage = AttachStage.Attached;
+        LastAttachDetail = "attached over WebDriver BiDi";
+        LastAttachTrace = "";
+    }
+
+    // v0.27 (Item 1): one BiDi probe — connect to the websocket URL
+    // Firefox announced in stderr and run session.new against it.
+    // Returns the open socket + session id when BiDi answers, null
+    // when it does not (connect refused, timeout, error reply).
+    // The socket is left OPEN for ConnectBidiAsync to reuse; the
+    // caller disposes it on failure. Inline receive here — the
+    // persistent loop has not started yet.
+    private async Task<(ClientWebSocket Ws, string SessionId)?> TryProbeBidiAsync(string bidiUrl)
+    {
+        var ws = new ClientWebSocket();
+        try
+        {
+            using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            await ws.ConnectAsync(new Uri(bidiUrl), connectCts.Token);
+            var id = Interlocked.Increment(ref _nextId);
+            var payload = Encoding.UTF8.GetBytes("{\"id\":" + id + ",\"method\":\"session.new\",\"params\":{\"capabilities\":{}}}");
+            await ws.SendAsync(payload, WebSocketMessageType.Text, true, CancellationToken.None);
+            using var recvCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var text = await ReceiveOneTextMessageAsync(ws, recvCts.Token);
+            if (text == null) { ws.Dispose(); return null; }
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "error")
+            { ws.Dispose(); return null; }
+            if (!root.TryGetProperty("result", out var res)
+                || !res.TryGetProperty("sessionId", out var sid)
+                || sid.ValueKind != JsonValueKind.String
+                || string.IsNullOrEmpty(sid.GetString()))
+            { ws.Dispose(); return null; }
+            return (ws, sid.GetString()!);
+        }
+        catch { try { ws.Dispose(); } catch { } return null; }
+    }
+
+    // Reads ONE complete text message off a websocket (fragmented
+    // frames joined). Null on close / timeout / cancellation — the
+    // caller treats that as "did not answer".
+    private static async Task<string?> ReceiveOneTextMessageAsync(ClientWebSocket ws, CancellationToken ct)
+    {
+        try
+        {
+            var buf = new byte[65536];
+            using var acc = new MemoryStream();
+            WebSocketReceiveResult r;
+            do
+            {
+                r = await ws.ReceiveAsync(buf, ct);
+                if (r.MessageType == WebSocketMessageType.Close) return null;
+                if (r.MessageType == WebSocketMessageType.Text) acc.Write(buf, 0, r.Count);
+            } while (!r.EndOfMessage);
+            return Encoding.UTF8.GetString(acc.ToArray());
+        }
+        catch { return null; }
     }
 
     // One launch attempt: allocate a reserved port and start the
@@ -661,9 +1081,32 @@ public sealed class CdpBrowserService
     // discover the page WebSocket URL. On failure the attempt
     // cleans up after itself (StopAsync) and throws
     // AttachFailedException so LaunchAsync can decide on a retry.
-    private async Task<string> LaunchAttemptAsync(BrowserService.InstalledBrowser browser, string profileDir, string url, string? proxyArg)
+    private async Task<string> LaunchAttemptAsync(BrowserService.InstalledBrowser browser, string profileDir, string url, string? proxyArg, string? proxyUser = null, string? proxyPass = null)
     {
         var attemptId = ++_attemptId;
+        _discoveredTransport = TransportCdp;
+        _bidiWsUrl = null;
+        _bidiSessionId = "";
+        _bidiContextId = null;
+        _bidiListeningNoted = false;
+        _lastBidiProbe = DateTime.MinValue;
+        _isFirefoxTempProfile = false;
+        _firefoxTempProfileDir = "";
+        var isFirefox = browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
+        // v0.27 (Item 1a): detect an already-running Firefox BEFORE
+        // the launch — a count only, logged in the discovery trace.
+        // The launch itself can never be swallowed: temp profile
+        // (below) + -no-remote.
+        if (isFirefox)
+        {
+            _firefoxAlreadyRunningCount = CountRunningFirefoxProcesses();
+            _firefoxAlreadyRunning = _firefoxAlreadyRunningCount > 0;
+        }
+        else
+        {
+            _firefoxAlreadyRunning = false;
+            _firefoxAlreadyRunningCount = 0;
+        }
         var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
             ? $" --proxy-server=\"{proxyArg}\""
             : "";
@@ -692,14 +1135,32 @@ public sealed class CdpBrowserService
         lock (LaunchLock)
         {
             Port = AllocatePortLocked();
-            // v0.18 (Item 1): resolve the dir with a real lock probe —
-            // a stale parent.lock (killed process) is cleared and the
-            // launch goes ahead; a LIVE holder gets a fresh dir. The
-            // probe outcome is kept for the failure detail.
-            attemptDir = ResolveLaunchProfileDirLocked(profileDir, out var liveLocked, out var staleCleared);
-            _profileDirWasLiveLocked = liveLocked;
-            _profileDirStaleCleared = staleCleared;
-            _profileDir = attemptDir;
+            // v0.27 (Item 1b): Firefox CDP launches run on a FRESH
+            // temp profile per launch — NEVER the account's
+            // persistent dir (no lock conflicts, no stale
+            // parent.lock, no absorption by a running Firefox).
+            // The first-run + proxy prefs go into the temp dir.
+            // Chromium keeps the resolved per-window dir as before.
+            if (isFirefox)
+            {
+                attemptDir = CreateFirefoxTempProfileDir();
+                _isFirefoxTempProfile = true;
+                _firefoxTempProfileDir = attemptDir;
+                _profileDirWasLiveLocked = false;
+                _profileDirStaleCleared = false;
+                _profileDir = attemptDir;
+            }
+            else
+            {
+                // v0.18 (Item 1): resolve the dir with a real lock probe —
+                // a stale parent.lock (killed process) is cleared and the
+                // launch goes ahead; a LIVE holder gets a fresh dir. The
+                // probe outcome is kept for the failure detail.
+                attemptDir = ResolveLaunchProfileDirLocked(profileDir, out var liveLocked, out var staleCleared);
+                _profileDirWasLiveLocked = liveLocked;
+                _profileDirStaleCleared = staleCleared;
+                _profileDir = attemptDir;
+            }
             // v0.21 (Item 2): Firefox first-run prefs (user.js) in the
             // reserved dir before the launch — same suppression as the
             // extension path. Chromium gets the first-run flags in
@@ -727,6 +1188,13 @@ public sealed class CdpBrowserService
             proc.ErrorDataReceived += (_, e) =>
             {
                 if (e.Data == null) return;
+                // v0.27 (Item 1): Firefox announces its BiDi websocket
+                // on stderr ("WebDriver BiDi listening on ws://...") —
+                // parse it out here so discovery can poll it directly.
+                if (TryParseBidiUrl(e.Data, out var bidiUrl))
+                {
+                    lock (_stderrLock) { _bidiWsUrl ??= bidiUrl; }
+                }
                 lock (_stderrLock) { if (attemptStderr.Length < 2000) attemptStderr.AppendLine(e.Data); }
             };
             proc.BeginErrorReadLine();
@@ -741,7 +1209,7 @@ public sealed class CdpBrowserService
         // retry already re-reserved the same port/dir.
         var attemptPort = Port;
         proc.EnableRaisingEvents = true;
-        proc.Exited += (_, _) => { if (attemptId == _attemptId) { ReleasePort(attemptPort); ReleaseProfileDir(attemptDir); } try { _cts?.Cancel(); } catch { } Raise(() => Exited?.Invoke(this, EventArgs.Empty)); };
+        proc.Exited += (_, _) => { if (attemptId == _attemptId) { ReleasePort(attemptPort); ReleaseProfileDir(attemptDir); if (_isFirefoxTempProfile) TryDeleteFirefoxTempProfileDir(_firefoxTempProfileDir); } try { _cts?.Cancel(); } catch { } Raise(() => Exited?.Invoke(this, EventArgs.Empty)); };
 
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         try { return await DiscoverWebSocketUrlAsync(browser.Kind); }
@@ -885,6 +1353,15 @@ public sealed class CdpBrowserService
         var trace = new List<string>();
         void Note(string stage) => trace.Add($"{(DateTime.UtcNow - startedAt).TotalSeconds:0.0}s {stage}");
         Note(AttachStage.Launch + ": process started (pid " + (Process?.Id.ToString() ?? "?") + ", port " + Port + ")");
+        // v0.27 (Item 1a): an already-running Firefox is a proven
+        // fact in the trace — and the launch cannot be swallowed by
+        // it (fresh temp profile + -no-remote, see LaunchAttempt).
+        if (isFirefox && _firefoxAlreadyRunning)
+            Note("FirefoxAlreadyRunning: " + _firefoxAlreadyRunningCount + " firefox.exe process(es) already running — launch uses a fresh temp profile + -no-remote, so it cannot be swallowed");
+        // v0.27 (Item 4-CDP): Firefox + auth proxy has no BiDi/CDP
+        // answer for the challenge — plain guidance in the trace.
+        if (isFirefox && FirefoxAuthProxyNeedsExtension)
+            Note("FirefoxAuthProxy: BiDi has no proxy-auth challenge API — Firefox + an authenticated proxy should use the Extension method");
         var portListening = false;
         var jsonAnswered = false;
         var lastTargetsDetail = "";
@@ -917,12 +1394,19 @@ public sealed class CdpBrowserService
                     // requested profile) still showed it, blaming
                     // the wrong cause.
                     var hint = "";
-                    if (isFirefox && _profileDirWasLiveLocked)
+                    if (isFirefox && _firefoxAlreadyRunning)
+                        hint = " A Firefox window was already running when this launch started (" + _firefoxAlreadyRunningCount + " process(es)) — this launch used a fresh temp profile + -no-remote, so the running copy did not swallow it; the exit has another cause.";
+                    else if (isFirefox && _profileDirWasLiveLocked)
                         hint = " The requested profile was already in use by a live Firefox window, so this launch used a fresh profile dir — the browser still closed, so the profile was not the cause.";
                     else if (isFirefox && _profileDirStaleCleared)
                         hint = " A stale profile lock from a killed Firefox was cleared before launch, so the profile itself was not the cause.";
                     else if (!isFirefox)
                         hint = " Another window for this account may already be using its browser profile — close that window and try again.";
+                    // v0.27 (Item 1): BiDi announced itself but the
+                    // session never answered — that is a proven
+                    // fact, not a guess, and it belongs in the hint.
+                    if (isFirefox && _bidiWsUrl != null)
+                        hint += " WebDriver BiDi announced itself (" + _bidiWsUrl + ") but the session did not answer before the process exited.";
                     string stderrText;
                     lock (_stderrLock) { stderrText = _lastStderr.ToString().Trim(); }
                     if (!string.IsNullOrEmpty(stderrText))
@@ -935,6 +1419,37 @@ public sealed class CdpBrowserService
                 }
             }
             else exitedNoticedAt = null;
+
+            // v0.27 (Item 1c): Firefox BiDi discovery — Firefox
+            // announces "WebDriver BiDi listening on ws://..." on
+            // stderr (its OWN port, not --remote-debugging-port).
+            // Poll that websocket directly with session.new; if it
+            // answers first, BiDi wins and /json is never needed
+            // (the 2026-11-30 screenshot: BiDi listening while
+            // /json stayed silent). Probed at most once a second so
+            // a slow BiDi start does not spin the loop.
+            string? bidiUrl = null;
+            lock (_stderrLock) { bidiUrl = _bidiWsUrl; }
+            if (isFirefox && bidiUrl != null && !_bidiListeningNoted)
+            {
+                _bidiListeningNoted = true;
+                Note(AttachStage.BidiListening + ": " + bidiUrl);
+            }
+            if (isFirefox && bidiUrl != null
+                && DateTime.UtcNow - _lastBidiProbe >= TimeSpan.FromSeconds(1))
+            {
+                _lastBidiProbe = DateTime.UtcNow;
+                var probed = await TryProbeBidiAsync(bidiUrl);
+                if (probed != null)
+                {
+                    _bidiWs = probed.Value.Ws;
+                    _bidiSessionId = probed.Value.SessionId;
+                    _discoveredTransport = TransportBidi;
+                    Note(AttachStage.BidiSession + ": session.new answered on " + bidiUrl);
+                    return bidiUrl;
+                }
+                lastError = "BiDi probe to " + bidiUrl + " did not answer yet";
+            }
 
             // Stage 1: the TCP port must listen before /json/list is
             // even asked — a refused GET and a silent port are not
@@ -1022,6 +1537,11 @@ public sealed class CdpBrowserService
     public async Task StopAsync()
     {
         try { _cts?.Cancel(); } catch { }
+        // v0.27 (Item 4-CDP): stop the receive loop first — it owns
+        // the socket reads. Faulting the pending commands unblocks
+        // any SendCommandAsync still waiting on a reply.
+        try { _receiveCts?.Cancel(); } catch { }
+        FaultPendingCommands(new InvalidOperationException("The browser session was stopped."));
         try
         {
             if (_ws != null && _ws.State == WebSocketState.Open)
@@ -1030,6 +1550,15 @@ public sealed class CdpBrowserService
         catch { }
         try { _ws?.Dispose(); } catch { }
         _ws = null;
+        try { _bidiWs?.Dispose(); } catch { }
+        _bidiWs = null;
+        _bidiSessionId = "";
+        _bidiContextId = null;
+        _discoveredTransport = TransportCdp;
+        // v0.27 (Item 4-CDP): the proxy login lives only for the
+        // session — clear it on stop, never keep it around.
+        _proxyUser = null;
+        _proxyPass = null;
         try { _http?.Dispose(); } catch { }
         _http = null;
         // Kill FIRST, release second (v0.15, Task 9): releasing the
@@ -1046,13 +1575,160 @@ public sealed class CdpBrowserService
         catch { }
         ReleasePort(Port);
         ReleaseProfileDir(_profileDir);
+        // v0.27 (Item 1b): best-effort delete of the Firefox temp
+        // profile dir — it is a per-launch throwaway, never user data.
+        if (_isFirefoxTempProfile)
+        {
+            TryDeleteFirefoxTempProfileDir(_firefoxTempProfileDir);
+            _isFirefoxTempProfile = false;
+            _firefoxTempProfileDir = "";
+        }
         try { if (_fillTask != null) await _fillTask.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
     }
 
-    // --- CDP transport (minimal JSON-RPC over one WebSocket) -----------
-    // Sends one CDP command and returns its "result" object. Replies
-    // are matched by id; unrelated events are skipped.
-    private async Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters)
+    // --- CDP / BiDi transport (JSON-RPC over one WebSocket) --------
+    // v0.27 (Item 4-CDP): one persistent receive loop owns the
+    // socket (StartReceiveLoop). SendMessageAsync registers the
+    // command in the pending map BEFORE sending, then awaits its
+    // TaskCompletionSource — the loop completes it when the reply
+    // arrives by id. Events arriving in between are dispatched,
+    // not skipped: Fetch.authRequired is answered with the proxy
+    // login (Chromium only), everything else is ignored. The old
+    // inline-receive SendCommandAsync could never see an event
+    // while waiting for a reply — that is why proxy auth was
+    // unanswerable before this.
+    private void StartReceiveLoop()
+    {
+        if (_ws == null) return;
+        if (_receiveTask is { IsCompleted: false }) return;
+        try { _receiveCts?.Cancel(); } catch { }
+        _receiveCts = new CancellationTokenSource();
+        var ct = _receiveCts.Token;
+        _receiveTask = Task.Run(() => ReceiveLoopAsync(ct));
+    }
+
+    private async Task ReceiveLoopAsync(CancellationToken ct)
+    {
+        var ws = _ws;
+        if (ws == null) return;
+        var buf = new byte[65536];
+        try
+        {
+            while (!ct.IsCancellationRequested && ws.State == WebSocketState.Open)
+            {
+                string text;
+                using (var acc = new MemoryStream())
+                {
+                    WebSocketReceiveResult r;
+                    do
+                    {
+                        r = await ws.ReceiveAsync(buf, ct);
+                        if (r.MessageType == WebSocketMessageType.Close)
+                            throw new InvalidOperationException("The browser closed the debugging connection.");
+                        if (r.MessageType == WebSocketMessageType.Text) acc.Write(buf, 0, r.Count);
+                    } while (!r.EndOfMessage);
+                    text = Encoding.UTF8.GetString(acc.ToArray());
+                }
+                DispatchMessage(text);
+            }
+        }
+        catch (OperationCanceledException) { /* StopAsync stopped the loop */ }
+        catch { /* socket closed or failed — fault the pending below */ }
+        finally { FaultPendingCommands(new InvalidOperationException("The browser closed the debugging connection.")); }
+    }
+
+    private void FaultPendingCommands(Exception ex)
+    {
+        List<TaskCompletionSource<JsonElement>> pending;
+        lock (_pendingLock)
+        {
+            pending = _pendingCommands.Values.Select(v => v.Tcs).ToList();
+            _pendingCommands.Clear();
+        }
+        foreach (var tcs in pending) tcs.TrySetException(ex);
+    }
+
+    // One incoming websocket message: a reply completes its pending
+    // command (CDP "error" / BiDi "type":"error" both fail it, with
+    // the method name kept so the error reads like before); an
+    // event is dispatched (Fetch.authRequired only — BiDi/CDP page
+    // events are ignored).
+    private void DispatchMessage(string text)
+    {
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(text); }
+        catch { return; }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number
+                && idEl.TryGetInt32(out var id))
+            {
+                (TaskCompletionSource<JsonElement> Tcs, string Method)? pending = null;
+                lock (_pendingLock)
+                {
+                    if (_pendingCommands.TryGetValue(id, out var p)) { pending = p; _pendingCommands.Remove(id); }
+                }
+                if (pending != null)
+                {
+                    var cmd = pending.Value;
+                    if (root.TryGetProperty("error", out var err))
+                    {
+                        cmd.Tcs.TrySetException(new InvalidOperationException("CDP " + cmd.Method + " failed: " + RedactProxyCredentials(err.GetRawText())));
+                    }
+                    else if (root.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String
+                        && typeEl.GetString() == "error")
+                    {
+                        var msg = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
+                            ? m.GetString() ?? "" : root.TryGetProperty("error", out var be) ? be.GetRawText() : "unknown BiDi error";
+                        cmd.Tcs.TrySetException(new InvalidOperationException("BiDi " + cmd.Method + " failed: " + RedactProxyCredentials(msg)));
+                    }
+                    else
+                    {
+                        cmd.Tcs.TrySetResult(root.TryGetProperty("result", out var res) ? res.Clone() : default);
+                    }
+                    return;
+                }
+            }
+            if (root.TryGetProperty("method", out var methodEl) && methodEl.ValueKind == JsonValueKind.String
+                && methodEl.GetString() == "Fetch.authRequired")
+            {
+                // Fire-and-forget: the loop must keep reading while
+                // the auth answer is in flight.
+                _ = HandleFetchAuthRequiredAsync(root.Clone());
+            }
+        }
+    }
+
+    // v0.27 (Item 4-CDP): answer a proxy-auth challenge with the
+    // stored proxy login — Chromium only, proxy challenges only.
+    // A site's own basic-auth prompt (source "Server") never gets
+    // the proxy login. Best-effort: any failure just leaves the
+    // browser to show its own dialog, as before.
+    private async Task HandleFetchAuthRequiredAsync(JsonElement ev)
+    {
+        try
+        {
+            if (!HasProxyCredentials) return;
+            if (string.Equals(BrowserKind, "Firefox", StringComparison.OrdinalIgnoreCase)) return;
+            if (!ev.TryGetProperty("params", out var p)) return;
+            if (!p.TryGetProperty("requestId", out var rid) || rid.ValueKind != JsonValueKind.String) return;
+            var requestId = rid.GetString()!;
+            string? source = null;
+            if (p.TryGetProperty("authChallenge", out var ch)
+                && ch.TryGetProperty("source", out var src) && src.ValueKind == JsonValueKind.String)
+                source = src.GetString();
+            if (!ShouldAnswerProxyAuth(source)) return;
+            var pars = BuildFetchContinueWithAuthParams(requestId, _proxyUser!, _proxyPass ?? "");
+            await SendCommandAsync("Fetch.continueWithAuth", pars);
+        }
+        catch { /* best-effort — the browser falls back to its own dialog */ }
+    }
+
+    // Sends one command and returns its "result" object. Replies are
+    // matched by id through the pending map (see StartReceiveLoop);
+    // unrelated events are dispatched, not skipped.
+    private async Task<JsonElement> SendMessageAsync(string method, JsonElement? parameters, bool bidi)
     {
         if (_ws == null) throw new InvalidOperationException("CDP is not connected.");
         var id = Interlocked.Increment(ref _nextId);
@@ -1061,6 +1737,9 @@ public sealed class CdpBrowserService
         {
             w.WriteStartObject();
             w.WriteNumber("id", id);
+            // BiDi commands after session.new carry the session id;
+            // CDP commands must NOT (the endpoint would reject it).
+            if (bidi && !string.IsNullOrEmpty(_bidiSessionId)) w.WriteString("sessionId", _bidiSessionId);
             w.WriteString("method", method);
             if (parameters.HasValue)
             {
@@ -1070,45 +1749,77 @@ public sealed class CdpBrowserService
             w.WriteEndObject();
         }
         var payload = ms.ToArray();
-        await _sendLock.WaitAsync();
-        try { await _ws.SendAsync(payload, WebSocketMessageType.Text, true, CancellationToken.None); }
-        finally { _sendLock.Release(); }
-
-        var buf = new byte[65536];
-        using var acc = new MemoryStream();
-        while (true)
+        var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_pendingLock) { _pendingCommands[id] = (tcs, method); }
+        try
         {
-            acc.SetLength(0);
-            WebSocketReceiveResult r;
-            do
-            {
-                r = await _ws.ReceiveAsync(buf, CancellationToken.None);
-                if (r.MessageType == WebSocketMessageType.Close) throw new InvalidOperationException("The browser closed the debugging connection.");
-                acc.Write(buf, 0, r.Count);
-            } while (!r.EndOfMessage);
-            using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(acc.ToArray()));
-            var root = doc.RootElement;
-            if (!root.TryGetProperty("id", out var rid) || rid.GetInt32() != id) continue; // event, not our reply
-            if (root.TryGetProperty("error", out var err))
-                throw new InvalidOperationException("CDP " + method + " failed: " + err.GetRawText());
-            return root.TryGetProperty("result", out var res) ? res.Clone() : default;
+            await _sendLock.WaitAsync();
+            try { await _ws.SendAsync(payload, WebSocketMessageType.Text, true, CancellationToken.None); }
+            finally { _sendLock.Release(); }
         }
+        catch (Exception ex)
+        {
+            lock (_pendingLock) { _pendingCommands.Remove(id); }
+            throw new InvalidOperationException("CDP " + method + " failed: " + RedactProxyCredentials(ex.Message), ex);
+        }
+        return await tcs.Task;
+    }
+
+    private Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters) =>
+        SendMessageAsync(method, parameters, bidi: false);
+
+    private Task<JsonElement> SendBidiCommandAsync(string method, JsonElement? parameters) =>
+        SendMessageAsync(method, parameters, bidi: true);
+
+    // Navigates the page on whichever transport this session uses
+    // (v0.27, Item 1): CDP Page.navigate, BiDi
+    // browsingContext.navigate on the discovered page context.
+    private async Task NavigateAsync(string url)
+    {
+        if (string.Equals(_discoveredTransport, TransportBidi, StringComparison.OrdinalIgnoreCase))
+        {
+            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { context = _bidiContextId, url, wait = "none" }));
+            await SendBidiCommandAsync("browsingContext.navigate", navDoc.RootElement);
+            return;
+        }
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
+        await SendCommandAsync("Page.navigate", doc.RootElement);
     }
 
     // Evaluates JS in the page and returns the value as a string
     // (Runtime.evaluate, returnByValue). Returns null when the page
     // has no value / the call fails — the tick treats that as "not
     // ready yet", never as a crash.
+    // v0.27 (Item 1): on a BiDi session this is script.evaluate
+    // against the discovered page context (awaitPromise, no result
+    // ownership). The return shape is the same as CDP's —
+    // result.result.value — so the driver and the tick parse the
+    // SAME result JSON on both transports.
     private async Task<string?> EvaluateAsync(string expression)
     {
         try
         {
-            using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new
+            if (string.Equals(_discoveredTransport, TransportBidi, StringComparison.OrdinalIgnoreCase))
+            {
+                using var doc = JsonDocument.Parse(JsonSerializer.Serialize(new
+                {
+                    expression,
+                    target = new { context = _bidiContextId },
+                    awaitPromise = true,
+                    resultOwnership = "none"
+                }));
+                var bidiResult = await SendBidiCommandAsync("script.evaluate", doc.RootElement);
+                if (!bidiResult.TryGetProperty("result", out var bres)) return null;
+                if (bres.TryGetProperty("value", out var bv))
+                    return bv.ValueKind == JsonValueKind.String ? bv.GetString() : bv.GetRawText();
+                return null;
+            }
+            using var cdpDoc = JsonDocument.Parse(JsonSerializer.Serialize(new
             {
                 expression,
                 returnByValue = true
             }));
-            var result = await SendCommandAsync("Runtime.evaluate", doc.RootElement);
+            var result = await SendCommandAsync("Runtime.evaluate", cdpDoc.RootElement);
             if (!result.TryGetProperty("result", out var res)) return null;
             if (res.TryGetProperty("value", out var v))
                 return v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText();
@@ -1142,7 +1853,9 @@ public sealed class CdpBrowserService
             try { await RunFillTickAsync(); }
             catch { /* a failed tick never breaks the session */ }
             if (_fillDone || ct.IsCancellationRequested) break;
-            try { await Task.Delay(TickMinMs + Random.Shared.Next(0, TickJitterMs), ct); }
+            // v0.27 (Item 3a): Chrome ticks slower (3.0–4.2 s) —
+            // TickDelayMs decides by BrowserKind, the rest unchanged.
+            try { await Task.Delay(TickDelayMs(), ct); }
             catch (OperationCanceledException) { break; }
         }
     }
@@ -1407,8 +2120,7 @@ public sealed class CdpBrowserService
             && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 30)
         {
             _twoFactorFallbackTried = true;
-            using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url = _twoFactorFallbackUrl }));
-            await SendCommandAsync("Page.navigate", navDoc.RootElement);
+            await NavigateAsync(_twoFactorFallbackUrl);
             return;
         }
         var key = Text("key");
@@ -1494,8 +2206,7 @@ public sealed class CdpBrowserService
         _twoFactorStartedAt = DateTime.UtcNow;
         _challengePaused = false;
         _fillDone = false;
-        using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
-        await SendCommandAsync("Page.navigate", navDoc.RootElement);
+        await NavigateAsync(url);
         try { _cts?.Cancel(); } catch { }
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
