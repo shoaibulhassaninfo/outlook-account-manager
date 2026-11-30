@@ -362,6 +362,58 @@ Check(!CdpBrowserService.FirefoxAuthProxyNeedsExtensionFor("Firefox", null, null
     Check(!threw && count >= 0, "H11 already-running Firefox probe returns a count (>= 0), never throws");
 }
 
+// --- I. DuckDuckGo alias launch (v0.38) ---------------------------------
+// Pure helpers + stub mirrors, no browser: the alias-launch routing,
+// the DDG launch args (debugging port, NO Chrome-only switches),
+// the per-browser failure text, and the already-running fast-fail.
+Check(BrowserService.IsAliasLaunchedBrowser("DuckDuckGo"), "I1 DuckDuckGo is alias-launched");
+Check(BrowserService.IsAliasLaunchedBrowser("duckduckgo"), "I2 alias check is case-insensitive");
+Check(!BrowserService.IsAliasLaunchedBrowser("Edge")
+    && !BrowserService.IsAliasLaunchedBrowser("Chrome")
+    && !BrowserService.IsAliasLaunchedBrowser("Firefox")
+    && !BrowserService.IsAliasLaunchedBrowser("BuiltIn")
+    && !BrowserService.IsAliasLaunchedBrowser(null)
+    && !BrowserService.IsAliasLaunchedBrowser(""), "I3 Edge/Chrome/Firefox/BuiltIn/null/empty are NOT alias-launched");
+{
+    var ddgArgs = CdpBrowserService.BuildDuckDuckGoLaunchArgs(61251, "https://signup.live.com/signup", null);
+    Check(ddgArgs.Contains("--remote-debugging-port=61251") && ddgArgs.Contains("https://signup.live.com/signup"),
+        "I4 DDG args carry the debugging port + the URL (got: " + ddgArgs + ")");
+    Check(!ddgArgs.Contains("--user-data-dir") && !ddgArgs.Contains("--new-window") && !ddgArgs.Contains("--load-extension"),
+        "I5 DDG args carry NO Chrome-only switches (--user-data-dir / --new-window / --load-extension)");
+    Check(ddgArgs.Contains("--window-size=360,780"),
+        "I6 DDG args keep the mobile window size");
+    var ddgArgsProxy = CdpBrowserService.BuildDuckDuckGoLaunchArgs(61251, "https://signup.live.com/signup", "http://1.2.3.4:8080");
+    Check(ddgArgsProxy.Contains("--proxy-server=\"http://1.2.3.4:8080\""),
+        "I7 DDG args carry --proxy-server when a proxy is set");
+    Check(!ddgArgs.Contains("--proxy-server"),
+        "I8 DDG args carry NO --proxy-server when no proxy is set");
+}
+{
+    var ddg = CdpBrowserService.BuildAttachFailureMessage("DuckDuckGo", "Stage: ProcessExited — The browser closed (exit code 0) before its debugging port answered.", false);
+    Check(ddg.Contains("DuckDuckGo") && ddg.Contains("debugging port") && ddg.Contains("Store app"),
+        "I9 DDG failure names DuckDuckGo + the Store alias + the debugging port (got: " + ddg + ")");
+    Check(!ddg.Contains("another copy of the browser already running on this profile"),
+        "I10 DDG failure NEVER says 'another copy already running on this profile'");
+    var chrome = CdpBrowserService.BuildAttachFailureMessage("Chrome", "Stage: ProcessExited — boom", false);
+    Check(chrome.Contains("another copy of the browser already running on this profile"),
+        "I11 Chrome failure keeps the profile text");
+    var ff = CdpBrowserService.BuildAttachFailureMessage("Firefox", "Stage: ProcessExited — boom", false);
+    Check(ff.Contains("Firefox CDP support is partial"),
+        "I12 Firefox failure keeps the partial-support text");
+    var retried = CdpBrowserService.BuildAttachFailureMessage("Edge", "Stage: ProcessExited — boom", true);
+    Check(retried.Contains("Tried twice with different ports."),
+        "I13 retried failure notes the second attempt");
+}
+{
+    var count = -1;
+    var threw = false;
+    try { count = CdpBrowserService.CountRunningDuckDuckGoProcesses(); } catch { threw = true; }
+    Check(!threw && count >= 0, "I14 already-running DuckDuckGo probe returns a count (>= 0), never throws");
+}
+Check(CdpBrowserService.AliasLaunchShouldFailFast(true, TimeSpan.FromSeconds(6)), "I15 already running + 6 s silent -> fail fast");
+Check(!CdpBrowserService.AliasLaunchShouldFailFast(true, TimeSpan.FromSeconds(4)), "I16 already running + 4 s silent -> NOT yet (grace is 5 s)");
+Check(!CdpBrowserService.AliasLaunchShouldFailFast(false, TimeSpan.FromSeconds(60)), "I17 NOT already running + 60 s silent -> NEVER fail fast (fresh launch gets the whole deadline)");
+
 Console.WriteLine(failures == 0 ? "ALL PASS" : failures + " FAILURE(S)");
 if (skippedLive) Console.WriteLine("SKIPPED live stub-endpoint stages (B/C) and/or live-lock stages (E7-E11): this sandbox blocks loopback TCP from .NET processes (other_tcp denied) or does not enforce FileShare.None — the live run must happen on Windows CI / the user's PC.");
 return failures == 0 ? 0 : 1;

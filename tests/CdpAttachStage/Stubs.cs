@@ -130,6 +130,13 @@ namespace OutlookAccountManager.Services
         public record InstalledBrowser(string Name, string ExePath, string Kind);
         public List<InstalledBrowser> DetectInstalled() => new();
 
+        // v0.38: mirror of the REAL BrowserService.IsAliasLaunchedBrowser —
+        // DuckDuckGo is launched through a Store execution alias, so the
+        // linked CdpBrowserService.cs treats its launcher exit as a
+        // handoff, not a failure. Same value, same case-insensitivity.
+        public static bool IsAliasLaunchedBrowser(string? browserKind) =>
+            string.Equals(browserKind, "DuckDuckGo", StringComparison.OrdinalIgnoreCase);
+
         // v0.21 (Item 2): mirror of the REAL BrowserService members
         // the linked CdpBrowserService.cs uses — same flag spelling
         // and same three user.js prefs, so the test compiles the real

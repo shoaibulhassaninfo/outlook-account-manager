@@ -93,6 +93,17 @@
 #     ChromeTickJitterMs 1200) — Edge/Firefox keep 1700 + 900.
 #     TickPacingFor decides by browser kind; the fill loop uses
 #     TickDelayMs, never the raw constants.
+# 16. v0.38 (DuckDuckGo CDP via the Store alias): the alias exits at
+#     once by design and forwards its args to the real CEF browser,
+#     so CDP is attempted through it — the launcher exit is never a
+#     failure, the port is polled until the deadline, and a
+#     DuckDuckGo that was already running (no debugging port) fails
+#     fast with its own message — never "another copy already
+#     running". Chrome switches CEF does not know (--user-data-dir,
+#     --new-window, --load-extension) are never passed to DDG; the
+#     failure text names DuckDuckGo + the Store alias; the silent
+#     Create default never picks an alias-launched browser; the
+#     extension loader refuses DuckDuckGo honestly.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no debugging port, no FillFinished event, fill JSON
 # hardcoded to skipRecovery = false, no -no-remote, no port/profile
@@ -134,6 +145,18 @@ if ($Negative) {
   $cdp = $cdp.Replace('ChromeTickMinMs = 3000', 'ChromeTickMinMs = 1700')
   $cdp = $cdp.Replace('TickPacingFor', 'TickPacingForOff')
   $cdp = $cdp.Replace('RedactProxyCredentials', 'RedactProxyCredentialsOff')
+  # v0.38 (DuckDuckGo alias launch): no alias routing, no DDG args
+  # builder, no per-browser failure text, no already-running probe.
+  $cdp = $cdp.Replace('IsAliasLaunchedBrowser', 'IsAliasLaunchedBrowserOff')
+  $cdp = $cdp.Replace('BuildDuckDuckGoLaunchArgs', 'BuildDuckDuckGoLaunchArgsOff')
+  $cdp = $cdp.Replace('BuildAttachFailureMessage', 'BuildAttachFailureMessageOff')
+  $cdp = $cdp.Replace('DuckDuckGo is a Store app launched through its execution alias', 'DuckDuckGo is a Store app')
+  $cdp = $cdp.Replace('CountRunningDuckDuckGoProcesses', 'CountRunningDuckDuckGoProcessesOff')
+  $cdp = $cdp.Replace('DuckDuckGoAlreadyRunning: ', 'DuckDuckGoAlreadyRunningOff: ')
+  $cdp = $cdp.Replace('AliasLaunchShouldFailFast', 'AliasLaunchShouldFailFastOff')
+  $browserSvc = $browserSvc.Replace('IsAliasLaunchedBrowser', 'IsAliasLaunchedBrowserOff')
+  $browserSvc = $browserSvc.Replace('cannot load this extension', 'cannot load this add-on')
+  $mw = $mw.Replace('IsAliasLaunchedBrowser', 'IsAliasLaunchedBrowserOff')
   $mw = $mw.Replace('Cdp_FirefoxFallback', 'Cdp_FirefoxFallbackOff')
   $mw = $mw.Replace('OnBulkWindowClosed(entry, cdp.Outcome)', 'OnBulkWindowClosed(entry)')
 }
@@ -299,6 +322,19 @@ if ($cdp -notmatch 'TickPacingFor') { $errors += 'CdpBrowserService: TickPacingF
 if ($cdp -notmatch 'TickDelayMs\(\)') { $errors += 'CdpBrowserService: fill loop does not use TickDelayMs (per-kind pacing)' }
 if ($cdp -match 'Task\.Delay\(TickMinMs \+ Random') { $errors += 'CdpBrowserService: fill loop still uses the raw TickMinMs delay (Chrome would tick at the old pace)' }
 
+# 16. v0.38 (DuckDuckGo CDP via the Store alias).
+if ($browserSvc -notmatch 'public static bool IsAliasLaunchedBrowser\(') { $errors += 'BrowserService: IsAliasLaunchedBrowser missing (DuckDuckGo is alias-launched, v0.38)' }
+if ($cdp -notmatch 'IsAliasLaunchedBrowser\(browser\.Kind\)') { $errors += 'CdpBrowserService: alias-launch branch missing (IsAliasLaunchedBrowser never consulted on the launch path, v0.38)' }
+if ($cdp -notmatch 'public static string BuildDuckDuckGoLaunchArgs\(') { $errors += 'CdpBrowserService: BuildDuckDuckGoLaunchArgs missing (DDG launch args builder, v0.38)' }
+if ($cdp -notmatch '(?s)BuildDuckDuckGoLaunchArgs\(int port.*?--remote-debugging-port=\{port\}') { $errors += 'CdpBrowserService: DDG launch args lack the debugging port (v0.38)' }
+if ($cdp -notmatch 'public static string BuildAttachFailureMessage\(') { $errors += 'CdpBrowserService: BuildAttachFailureMessage missing (per-browser attach failure text, v0.38)' }
+if ($cdp -notmatch 'DuckDuckGo is a Store app launched through its execution alias') { $errors += 'CdpBrowserService: DDG failure text does not name the Store alias (v0.38)' }
+if ($cdp -notmatch 'public static int CountRunningDuckDuckGoProcesses\(\)') { $errors += 'CdpBrowserService: CountRunningDuckDuckGoProcesses missing (already-running DDG detection, v0.38)' }
+if ($cdp -notmatch 'DuckDuckGoAlreadyRunning: ') { $errors += 'CdpBrowserService: already-running DuckDuckGo is not reported in the trace (v0.38)' }
+if ($cdp -notmatch 'public static bool AliasLaunchShouldFailFast\(') { $errors += 'CdpBrowserService: AliasLaunchShouldFailFast missing (already-running DDG fails fast, v0.38)' }
+if ($mw -notmatch 'IsAliasLaunchedBrowser\(k\)') { $errors += 'MainWindow: RecommendedCreateBrowser never skips alias-launched browsers (v0.38)' }
+if ($browserSvc -notmatch 'DuckDuckGo cannot load this extension') { $errors += 'BrowserService: OpenBrowserWithExtension does not refuse DuckDuckGo honestly (v0.38)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp NEGATIVE TEST FAILED: script passed on the old (no-CDP) pattern'; exit 1 }
   Write-Host "check-cdp negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -309,4 +345,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched; v0.27: Firefox BiDi + fresh temp profile + already-running detection + Fetch proxy auth over CDP (persistent receive loop, credentials never logged) + Chrome tick slower 3.0-4.2 s).'
+Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched; v0.27: Firefox BiDi + fresh temp profile + already-running detection + Fetch proxy auth over CDP (persistent receive loop, credentials never logged) + Chrome tick slower 3.0-4.2 s; v0.38: DuckDuckGo CDP via the Store alias (alias exit ignored, port polled to deadline, already-running fails fast, per-browser failure text, no Chrome-only switches for DDG, silent Create default never picks an alias browser).'

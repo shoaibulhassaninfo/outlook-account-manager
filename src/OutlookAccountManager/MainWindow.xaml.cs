@@ -1704,6 +1704,14 @@ public partial class MainWindow : Window
         try
         {
             var kinds = _browsers.DetectInstalled().Select(b => b.Kind).ToList();
+            // v0.38: an alias-launched browser (DuckDuckGo) is NEVER
+            // the silent default for an automated create — its CDP
+            // attach needs a fresh start (a running copy has no
+            // debugging port) and it runs on one shared profile.
+            // The user can still pick it by hand in the combo; the
+            // silent default is the first non-alias browser, else
+            // BuiltIn.
+            kinds = kinds.Where(k => !BrowserService.IsAliasLaunchedBrowser(k)).ToList();
             if (kinds.Contains("Firefox")) return "Firefox";
             if (kinds.Contains("Edge")) return "Edge";
             if (kinds.Contains("Chrome")) return "Chrome";

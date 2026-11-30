@@ -282,6 +282,24 @@ public sealed class BrowserService
         !string.IsNullOrWhiteSpace(browser) &&
         !string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase);
 
+    // v0.38: TRUE when the browser is launched through a Microsoft
+    // Store execution alias instead of a classic exe — today only
+    // DuckDuckGo (%LocalAppData%\Microsoft\WindowsApps\
+    // DuckDuckGo.exe, a 0-byte alias). Launching the alias activates
+    // the Store app and forwards the command-line args to it
+    // (Microsoft: "Any command-line arguments are forwarded to the
+    // application"), but the alias process itself exits at once by
+    // design — so callers must NEVER treat its exit as the browser
+    // closing, and must NEVER pass Chrome-only switches the app's
+    // engine does not know (--user-data-dir, --new-window,
+    // --load-extension). DuckDuckGo for Windows is CEF-based (DDG's
+    // own help page: "We migrated our Windows browser from using
+    // WebView2 to CEF"), and CEF honours the debugging-port switch
+    // from the command line by default — so the CDP route goes
+    // through the alias, it is not given up to a manual open.
+    public static bool IsAliasLaunchedBrowser(string? browserKind) =>
+        string.Equals(browserKind, "DuckDuckGo", StringComparison.OrdinalIgnoreCase);
+
     // Exe filename -> (display name, Kind). Anything else is an
     // UNKNOWN Chromium browser: Kind = sanitized exe name, engine
     // Chromium. Only firefox.exe is the Firefox engine — a Firefox
@@ -753,9 +771,15 @@ public sealed class BrowserService
         // --proxy-server flag, so without user.js the proxy was
         // silently ignored on this path.
         if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) { WriteFirefoxFirstRunPrefs(profile); WriteFirefoxProxyPrefs(profile, proxyArg); }
+        // v0.38: DuckDuckGo (alias launch) gets NO --user-data-dir /
+        // --new-window — its CEF engine does not know those Chrome
+        // switches, and there is no per-account profile dir for it
+        // (DDG runs on its own single profile). The bare URL arg is
+        // what the Store app opens; the proxy switch still applies.
         var args = browser.Kind switch
         {
             "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            _ when IsAliasLaunchedBrowser(browser.Kind) => $"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} \"{url}\"{proxy}",
             _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\"{proxy}"
         };
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
@@ -782,14 +806,19 @@ public sealed class BrowserService
             throw new InvalidOperationException("No browser is installed. Install one, or use the built-in browser.");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "Profiles", browser.Kind, "Default");
-        Directory.CreateDirectory(profile);
+        // v0.38: no profile dir for an alias-launched browser
+        // (DuckDuckGo) — it never uses one, so no empty folder.
+        if (!IsAliasLaunchedBrowser(browser.Kind)) Directory.CreateDirectory(profile);
         // v0.21 (Item 2): same first-run suppression as OpenAccount.
         // v0.25 (Item 12): clear any stale proxy prefs on this shared
         // Default profile — this helper opens on System IP by design.
         if (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)) { WriteFirefoxFirstRunPrefs(profile); WriteFirefoxProxyPrefs(profile, null); }
+        // v0.38: DuckDuckGo — same plain-args shape as OpenAccount
+        // (no --user-data-dir / --new-window; CEF ignores them).
         var args = browser.Kind switch
         {
             "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            _ when IsAliasLaunchedBrowser(browser.Kind) => $"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} \"{url}\"",
             _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\""
         };
         var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false };
@@ -806,9 +835,19 @@ public sealed class BrowserService
     // are not in place — NOT a permanent install.
     public Process? OpenBrowserWithExtension(string kind)
     {
+        // v0.38: DuckDuckGo can NEVER load this extension — it only
+        // supports Bitwarden and LastPass, from its own Settings >
+        // Password Manager Extensions (DDG help page: "most
+        // extensions aren't compatible with our browser as-is").
+        // Say so plainly instead of launching it with a dead
+        // --load-extension flag; the CDP method is the automated
+        // route for DuckDuckGo. No silent fallback to another
+        // browser when DuckDuckGo was explicitly asked for, either.
+        if (IsAliasLaunchedBrowser(kind))
+            throw new InvalidOperationException("DuckDuckGo cannot load this extension — it only supports Bitwarden and LastPass from its own Settings > Password Manager Extensions. Use the CDP method for DuckDuckGo, or pick Edge or Chrome for the extension.");
         var installed = DetectInstalled();
-        var browser = installed.FirstOrDefault(b => (b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) || b.Name.Equals(kind, StringComparison.OrdinalIgnoreCase)) && !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
-                      ?? installed.FirstOrDefault(b => !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase));
+        var browser = installed.FirstOrDefault(b => (b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) || b.Name.Equals(kind, StringComparison.OrdinalIgnoreCase)) && !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase) && !IsAliasLaunchedBrowser(b.Kind))
+                      ?? installed.FirstOrDefault(b => !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase) && !IsAliasLaunchedBrowser(b.Kind));
         if (browser == null)
             throw new InvalidOperationException("No Chromium browser install found.");
         var extDir = NativeHostBridge.InstalledExtensionDir;

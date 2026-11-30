@@ -103,6 +103,41 @@
 //       array, page targets without a "type"); a fresh-profile
 //       first-run stall (port open, endpoint silent) is its own
 //       stage; and the fallback dialog shows once per session.
+//   (g) v0.38 (DuckDuckGo CDP — live-tested 2026-11-30 16:00 EST):
+//       "Could not attach to the browser's debugging port — is
+//       another copy of the browser already running on this
+//       profile?" with Trace "0.0s Launch: process started (pid
+//       18968, port 64979)" — TWICE, browsers CLOSED. Root cause:
+//       DuckDuckGo is a Store (MSIX) app, launched ONLY through
+//       its execution alias — and the alias process exits code 0
+//       at once BY DESIGN (it activates the app and returns), so
+//       the old code declared ProcessExited inside the 5 s grace
+//       before the real browser could ever answer. The fix is NOT
+//       a profile-lock probe (that theory was checked and dropped
+//       the same day): the alias FORWARDS its args to the real app
+//       (Microsoft: "Any command-line arguments are forwarded to
+//       the application"), and DuckDuckGo for Windows is CEF-based
+//       (DDG help: "We migrated our Windows browser from using
+//       WebView2 to CEF") — CEF honours --remote-debugging-port
+//       from the command line by default. So DuckDuckGo IS driven
+//       over CDP through the alias: the launcher exit is ignored
+//       and the port is polled until the full 30 s deadline. The
+//       ONE case that still cannot work is a DuckDuckGo that was
+//       ALREADY running when the launch started — it was started
+//       without a debugging port, so the activation is handed to
+//       it and no port ever opens; that is detected at launch
+//       (CountRunningDuckDuckGoProcesses) and fails fast with its
+//       own message (close all DuckDuckGo windows, including a
+//       background DDG.exe). HONEST LIMITS: (1) DDG's code is
+//       proprietary — the switch cannot be verified in source, the
+//       live launch on his PC is the proof. (2) CEF does not know
+//       --user-data-dir / --new-window, so DuckDuckGo runs on its
+//       OWN single profile — no per-account profile isolation on
+//       this browser (cookies are shared across accounts created
+//       through it). (3) The tool cannot kill the real DuckDuckGo
+//       process on stop — Process is the dead alias; the window
+//       stays open until the user closes it (or Browser.close
+//       over the CDP socket, not implemented here).
 // - The extension path is untouched: this service never writes
 //   pending-fill.json and never touches the native host. Settings >
 //   Browser > "External browser fill method" picks Extension
@@ -170,6 +205,18 @@ public sealed class CdpBrowserService
     // arguments + debugging port. Discovery waits this long for the
     // endpoint to answer before declaring the browser really gone.
     private static readonly TimeSpan LauncherHandoffGrace = TimeSpan.FromSeconds(5);
+
+    // v0.38: same length, different meaning — for an alias launch
+    // (DuckDuckGo) whose browser was ALREADY running before this
+    // launch started. A running DuckDuckGo swallows the activation
+    // (single instance, started without a debugging port), so the
+    // port can never open; once it has stayed silent this long
+    // after the alias exited, discovery fails fast with the
+    // already-running reason instead of burning the whole 30 s
+    // deadline. Only consulted when the port never listened at all
+    // (AliasLaunchShouldFailFast) — a port that opens in time
+    // attaches normally.
+    private static readonly TimeSpan AliasRunningInstanceGrace = TimeSpan.FromSeconds(5);
 
     // Max CDP launch attempts per window (v0.15, Task 9): one retry
     // when the browser is up but its endpoint never answered. An
@@ -324,6 +371,61 @@ public sealed class CdpBrowserService
         try { return Process.GetProcessesByName("firefox").Length; }
         catch { return 0; }
     }
+
+    // v0.38: how many DDG.exe processes are running right now (a
+    // count only — no paths). Mirror of CountRunningFirefoxProcesses.
+    // A DuckDuckGo that is already running swallows the alias
+    // activation, so this is read BEFORE the launch.
+    public static int CountRunningDuckDuckGoProcesses()
+    {
+        try { return Process.GetProcessesByName("DDG").Length; }
+        catch { return 0; }
+    }
+
+    // v0.38: the DuckDuckGo launch args, pure + public so the
+    // attach-stage test can prove them without a browser. ONLY the
+    // switches DuckDuckGo's CEF engine knows: the debugging port,
+    // the mobile window size, the first-run suppressions, the bare
+    // URL arg (what the Store app opens), and --proxy-server when
+    // a proxy is set. Chrome switches CEF does not know are NEVER
+    // here: no --user-data-dir (no per-account profile exists for
+    // DDG — one shared DDG profile), no --new-window, no
+    // --load-extension.
+    public static string BuildDuckDuckGoLaunchArgs(int port, string url, string? proxyArg)
+    {
+        var proxy = !string.IsNullOrEmpty(proxyArg) ? $" --proxy-server=\"{proxyArg}\"" : "";
+        return $"--remote-debugging-port={port}{BrowserService.ChromiumMobileSizeFlags}{BrowserService.ChromiumFirstRunFlags} \"{url}\"{proxy}";
+    }
+
+    // v0.38: the per-browser attach-failure text, extracted from
+    // LaunchAsync so the attach-stage test can prove it without a
+    // browser. Firefox keeps its partial-support text; an
+    // alias-launched browser (DuckDuckGo) NEVER gets the
+    // "another copy already running on this profile" line — its
+    // launcher exits at once by design, so that guess is always
+    // wrong for it; the message names the alias + the real reason
+    // (no debugging port opened) + the already-running close-out.
+    // Every other Chromium browser keeps the profile text.
+    public static string BuildAttachFailureMessage(string browserKind, string attachDetail, bool retried)
+    {
+        var reason = browserKind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
+            ? " — Firefox CDP support is partial and this Firefox did not answer the debugging endpoint. Use the Extension method for Firefox."
+            : BrowserService.IsAliasLaunchedBrowser(browserKind)
+                ? " — DuckDuckGo is a Store app launched through its execution alias: the alias exits at once by design, and the browser never opened a debugging port. If DuckDuckGo is already running, close all its windows (and any background DDG.exe in Task Manager) and try again."
+                : " — is another copy of the browser already running on this profile? Close it and try again.";
+        return "Could not attach to the browser's debugging port" + reason +
+            " (" + (retried ? "Tried twice with different ports. " : "") + attachDetail + ")";
+    }
+
+    // v0.38: fail-fast decision for an alias launch (DuckDuckGo),
+    // pure + public so the test can prove it. TRUE only when the
+    // browser was ALREADY running at launch AND the port has stayed
+    // silent past the grace — the running copy has no debugging
+    // port, so waiting out the deadline would only waste 30 s.
+    // A fresh launch (not already running) NEVER fails fast: the
+    // port gets the whole deadline.
+    public static bool AliasLaunchShouldFailFast(bool alreadyRunning, TimeSpan silentFor) =>
+        alreadyRunning && silentFor >= AliasRunningInstanceGrace;
 
     // v0.27 (Item 1): parse the "WebDriver BiDi listening on
     // ws://..." line out of Firefox's stderr. Pure + public so the
@@ -667,6 +769,14 @@ public sealed class CdpBrowserService
     // it names a proven fact, never a guess.
     private bool _firefoxAlreadyRunning;
     private int _firefoxAlreadyRunningCount;
+    // v0.38: same pattern for DuckDuckGo — what the launch-time
+    // DDG.exe probe found (a count only — no paths). A running
+    // DuckDuckGo was started WITHOUT a debugging port, so the alias
+    // activation is handed to it and no port will open; the
+    // discovery hint + fast-fail name this proven fact instead of
+    // guessing a profile conflict.
+    private bool _duckDuckGoAlreadyRunning;
+    private int _duckDuckGoAlreadyRunningCount;
     // v0.27 (Item 1b): the fresh temp profile this Firefox launch
     // runs on ("" for Chromium, which keeps its resolved dir).
     private bool _isFirefoxTempProfile;
@@ -892,7 +1002,11 @@ public sealed class CdpBrowserService
         // persistent profile dir — its temp dir is created per
         // launch inside LaunchAttemptAsync. Creating the account
         // dir here would leave an empty dir behind for nothing.
-        if (!browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
+        // v0.38: same for an alias launch (DuckDuckGo) — its CEF
+        // engine ignores --user-data-dir, so the account dir would
+        // stay empty forever.
+        if (!browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
+            && !BrowserService.IsAliasLaunchedBrowser(browser.Kind))
             Directory.CreateDirectory(profileDir);
         FirefoxAuthProxyNeedsExtension = FirefoxAuthProxyNeedsExtensionFor(browser.Kind, proxyUser, proxyPass);
 
@@ -926,11 +1040,10 @@ public sealed class CdpBrowserService
                 LastAttachDetail = lastError.Detail;
                 LastAttachTrace = lastError.Trace;
             }
-            throw new InvalidOperationException("Could not attach to the browser's debugging port" +
-                (browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
-                    ? " — Firefox CDP support is partial and this Firefox did not answer the debugging endpoint. Use the Extension method for Firefox."
-                    : " — is another copy of the browser already running on this profile? Close it and try again.") +
-                " (" + (retried ? "Tried twice with different ports. " : "") + lastError!.Message + ")", lastError);
+            // v0.38: per-browser failure text (BuildAttachFailureMessage)
+            // — DuckDuckGo never gets the "another copy already
+            // running" guess; its launcher exits by design.
+            throw new InvalidOperationException(BuildAttachFailureMessage(browser.Kind, lastError!.Message, retried), lastError);
         }
 
         try
@@ -1135,6 +1248,23 @@ public sealed class CdpBrowserService
             _firefoxAlreadyRunning = false;
             _firefoxAlreadyRunningCount = 0;
         }
+        // v0.38: detect an already-running DuckDuckGo BEFORE the
+        // launch — same pattern, same reason: a running DuckDuckGo
+        // was started WITHOUT a debugging port, so the alias
+        // activation is handed to it and no port will open. The
+        // count is logged in the discovery trace and drives the
+        // fast-fail there.
+        var isAliasLaunch = BrowserService.IsAliasLaunchedBrowser(browser.Kind);
+        if (isAliasLaunch)
+        {
+            _duckDuckGoAlreadyRunningCount = CountRunningDuckDuckGoProcesses();
+            _duckDuckGoAlreadyRunning = _duckDuckGoAlreadyRunningCount > 0;
+        }
+        else
+        {
+            _duckDuckGoAlreadyRunning = false;
+            _duckDuckGoAlreadyRunningCount = 0;
+        }
         var proxy = !string.IsNullOrEmpty(proxyArg) && !browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
             ? $" --proxy-server=\"{proxyArg}\""
             : "";
@@ -1178,6 +1308,18 @@ public sealed class CdpBrowserService
                 _profileDirStaleCleared = false;
                 _profileDir = attemptDir;
             }
+            else if (isAliasLaunch)
+            {
+                // v0.38: DuckDuckGo has NO per-account profile dir to
+                // reserve — its CEF engine ignores --user-data-dir
+                // and always runs on its own single profile. No lock
+                // probe, no suffixed dir; the requested dir is kept
+                // only so EffectiveProfileDir / logging stay sane.
+                attemptDir = profileDir;
+                _profileDirWasLiveLocked = false;
+                _profileDirStaleCleared = false;
+                _profileDir = attemptDir;
+            }
             else
             {
                 // v0.18 (Item 1): resolve the dir with a real lock probe —
@@ -1200,6 +1342,10 @@ public sealed class CdpBrowserService
             var args = browser.Kind switch
             {
                 "Firefox" => $"-no-remote -profile \"{attemptDir}\" --remote-debugging-port={Port}{BrowserService.FirefoxMobileSizeFlags} -new-window \"{url}\"",
+                // v0.38: DuckDuckGo — ONLY what its CEF engine knows
+                // (BuildDuckDuckGoLaunchArgs: debugging port + bare
+                // URL + proxy; NO --user-data-dir / --new-window).
+                _ when isAliasLaunch => BuildDuckDuckGoLaunchArgs(Port, url, proxyArg),
                 _ => $"--user-data-dir=\"{attemptDir}\"{BrowserService.ChromiumMobileSizeFlags}{BrowserService.ChromiumFirstRunFlags} --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
             };
             // v0.18 (Item 1): capture stderr — Firefox may print its
@@ -1375,6 +1521,10 @@ public sealed class CdpBrowserService
     private async Task<string> DiscoverWebSocketUrlAsync(string kind)
     {
         var isFirefox = kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
+        // v0.38: an alias launch (DuckDuckGo) — the Store alias exits
+        // at once by design, so the discovery loop must never treat
+        // its exit as the browser closing.
+        var isAliasLaunch = BrowserService.IsAliasLaunchedBrowser(kind);
         var timeout = isFirefox ? FirefoxDiscoveryTimeout : ChromiumDiscoveryTimeout;
         var deadline = DateTime.UtcNow + timeout;
         var startedAt = DateTime.UtcNow;
@@ -1386,6 +1536,13 @@ public sealed class CdpBrowserService
         // it (fresh temp profile + -no-remote, see LaunchAttempt).
         if (isFirefox && _firefoxAlreadyRunning)
             Note("FirefoxAlreadyRunning: " + _firefoxAlreadyRunningCount + " firefox.exe process(es) already running — launch uses a fresh temp profile + -no-remote, so it cannot be swallowed");
+        // v0.38: the alias fact belongs in the trace too — the alias
+        // exit is NOT a failure, and an already-running DuckDuckGo
+        // is the one case where no port can ever open.
+        if (isAliasLaunch)
+            Note("AliasLauncher: DuckDuckGo is launched through its Store execution alias — the alias exits at once by design and forwards its args to the real browser; the debugging port is polled until the deadline, the launcher exit is NOT a failure");
+        if (isAliasLaunch && _duckDuckGoAlreadyRunning)
+            Note("DuckDuckGoAlreadyRunning: " + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es) already running — a running DuckDuckGo was started without a debugging port, so this launch is handed to it and no port will open unless it closes first");
         // v0.27 (Item 4-CDP): Firefox + auth proxy has no BiDi/CDP
         // answer for the challenge — plain guidance in the trace.
         if (isFirefox && FirefoxAuthProxyNeedsExtension)
@@ -1412,7 +1569,29 @@ public sealed class CdpBrowserService
                 // so the Chromium hint below is conditional, not a
                 // file check.
                 exitedNoticedAt ??= DateTime.UtcNow;
-                if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
+                if (isAliasLaunch)
+                {
+                    // v0.38: the alias launcher exits at once BY
+                    // DESIGN — its exit proves nothing about the real
+                    // browser, so discovery NEVER fails on it here;
+                    // the port keeps being polled until the deadline.
+                    // EXCEPTION: a DuckDuckGo that was ALREADY
+                    // running swallows the activation (single
+                    // instance, started without a debugging port) —
+                    // if the port stays silent past the short grace,
+                    // fail fast with that exact reason instead of
+                    // burning the whole 30 s. A port that opens in
+                    // time still attaches (portListening guard).
+                    if (!portListening && AliasLaunchShouldFailFast(_duckDuckGoAlreadyRunning, DateTime.UtcNow - exitedNoticedAt.Value))
+                    {
+                        var ddgHint = " DuckDuckGo was already running when this launch started (" + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es)) — the running copy was started without a debugging port, so this launch was handed to it and no port opened. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again.";
+                        var ddgDetail = "The browser closed (exit code " + Process.ExitCode + ") before its debugging port answered." + ddgHint;
+                        throw new AttachFailedException(AttachStage.ProcessExited, ddgDetail, string.Join(" -> ", trace), processStillRunning: false);
+                    }
+                    // Otherwise: not a failure yet — fall through
+                    // and keep polling the port.
+                }
+                else if (DateTime.UtcNow - exitedNoticedAt.Value >= LauncherHandoffGrace)
                 {
                     // v0.18 (Item 1): the hint names only what the
                     // pre-launch probe PROVED. The old text guessed
@@ -1534,7 +1713,16 @@ public sealed class CdpBrowserService
         var stage = ClassifyAttachStage(Process is { HasExited: true }, portListening, jsonAnswered, stallNoted);
         var detail = stage switch
         {
-            AttachStage.ProcessExited => "The browser closed before its debugging port answered.",
+            // v0.38: the alias-launch deadline detail never blames a
+            // profile conflict — the alias exits by design, so the
+            // only named causes are the port never opening (fresh
+            // start too slow, or the CEF switch not honoured) and an
+            // already-running DuckDuckGo swallowing the activation.
+            AttachStage.ProcessExited => isAliasLaunch
+                ? "DuckDuckGo's Store-alias launcher exits at once by design, and the browser never opened its debugging port within " + (int)timeout.TotalSeconds + " s." + (_duckDuckGoAlreadyRunning
+                    ? " DuckDuckGo was already running (" + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es)) — the running copy was started without a debugging port, so this launch was handed to it. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again."
+                    : " If DuckDuckGo is already running, close all its windows first — a running copy has no debugging port, so a new launch is handed to it.")
+                : "The browser closed before its debugging port answered.",
             AttachStage.PortListening => "TCP port " + Port + " never started listening within " + (int)timeout.TotalSeconds + " s (process alive, pid " + (Process?.Id.ToString() ?? "?") + ")" +
                 (lastError != null ? " Last error: " + lastError : ""),
             AttachStage.FirstRunStall or AttachStage.JsonEndpoint => "/json/list never answered within " + (int)timeout.TotalSeconds + " s (port open, process alive)" +

@@ -108,9 +108,9 @@ if ($browserSvc -notmatch 'public const string ChromiumFirstRunFlags\s*=\s*"\s*-
   $errors += 'BrowserService.ChromiumFirstRunFlags const missing or wrong (expected --no-first-run + --no-default-browser-check + --disable-default-browser-check)'
 }
 $bsFlagCount = ([regex]::Matches($browserSvc, '\{ChromiumFirstRunFlags\}')).Count
-if ($bsFlagCount -ne 3) { $errors += "BrowserService references ChromiumFirstRunFlags at $bsFlagCount site(s), expected 3 (OpenAccount + OpenBrowserToUrl + OpenBrowserWithExtension)" }
+if ($bsFlagCount -ne 5) { $errors += "BrowserService references ChromiumFirstRunFlags at $bsFlagCount site(s), expected 5 (OpenAccount alias + OpenAccount default + OpenBrowserToUrl alias + OpenBrowserToUrl default + OpenBrowserWithExtension)" }
 $cdpFlagCount = ([regex]::Matches($cdp, '\{BrowserService\.ChromiumFirstRunFlags\}')).Count
-if ($cdpFlagCount -ne 1) { $errors += "CdpBrowserService references BrowserService.ChromiumFirstRunFlags at $cdpFlagCount site(s), expected 1 (LaunchAttemptAsync, between --user-data-dir and --remote-debugging-port)" }
+if ($cdpFlagCount -ne 2) { $errors += "CdpBrowserService references BrowserService.ChromiumFirstRunFlags at $cdpFlagCount site(s), expected 2 (LaunchAttemptAsync + BuildDuckDuckGoLaunchArgs, v0.38)" }
 
 # 2. Firefox prefs: helper + three prefs + all three call sites.
 if ($browserSvc -notmatch 'public static void WriteFirefoxFirstRunPrefs\(string profileDir\)') {
@@ -239,9 +239,9 @@ if ($browserSvc -notmatch 'public const string FirefoxMobileSizeFlags\s*=\s*"\s*
 # 9b. Count-based: the size flags must appear at ALL launch sites
 #     (a plain -match would pass if only ONE site kept them).
 $bsSizeCount = ([regex]::Matches($browserSvc, '\{ChromiumMobileSizeFlags\}')).Count
-if ($bsSizeCount -ne 3) { $errors += "BrowserService references ChromiumMobileSizeFlags at $bsSizeCount site(s), expected 3 (OpenAccount + OpenBrowserToUrl + OpenBrowserWithExtension)" }
+if ($bsSizeCount -ne 5) { $errors += "BrowserService references ChromiumMobileSizeFlags at $bsSizeCount site(s), expected 5 (OpenAccount alias + OpenAccount default + OpenBrowserToUrl alias + OpenBrowserToUrl default + OpenBrowserWithExtension)" }
 $cdpSizeCount = ([regex]::Matches($cdp, '\{BrowserService\.ChromiumMobileSizeFlags\}')).Count
-if ($cdpSizeCount -ne 1) { $errors += "CdpBrowserService references BrowserService.ChromiumMobileSizeFlags at $cdpSizeCount site(s), expected 1 (LaunchAttemptAsync)" }
+if ($cdpSizeCount -ne 2) { $errors += "CdpBrowserService references BrowserService.ChromiumMobileSizeFlags at $cdpSizeCount site(s), expected 2 (LaunchAttemptAsync + BuildDuckDuckGoLaunchArgs, v0.38)" }
 $bsFfSizeCount = ([regex]::Matches($browserSvc, '\{FirefoxMobileSizeFlags\}')).Count
 if ($bsFfSizeCount -ne 2) { $errors += "BrowserService references FirefoxMobileSizeFlags at $bsFfSizeCount site(s), expected 2 (OpenAccount + OpenBrowserToUrl)" }
 if ($cdp -notmatch '\{BrowserService\.FirefoxMobileSizeFlags\}') {
