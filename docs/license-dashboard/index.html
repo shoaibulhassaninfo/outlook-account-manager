@@ -381,6 +381,16 @@
         </div>
       </div>
 
+      <div class="card" style="margin-top:16px">
+        <div class="card-h"><div><h2>Usage per Key</h2><p>Har key ka software usage alag se — aaj, pichhle 7 din aur total</p></div></div>
+        <div class="card-b" style="padding-top:6px">
+          <table class="keys" id="usagePerKeyTable">
+            <thead><tr><th>Key</th><th>Devices</th><th>Aaj</th><th>Pichhle 7 din</th><th>Total</th><th>Sessions</th><th>Last active</th></tr></thead>
+            <tbody id="usagePerKeyBody"><tr><td colspan="7"><div class="loading-note">Usage load ho rahi hai…</div></td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
     </div>
   </div>
 </section>
@@ -721,10 +731,12 @@
       sb.from('devices').select('*').order('last_seen', { ascending: false }),
       sb.from('installs').select('install_id, has_key, last_seen').gte('last_seen', since30),
       sb.from('usage_daily').select('install_id, license_id, seconds_used, sessions').eq('day', today).order('seconds_used', { ascending: false }),
-      sb.from('usage_daily').select('day, seconds_used').gte('day', weekStart)
+      sb.from('usage_daily').select('day, seconds_used').gte('day', weekStart),
+      /* Per-key usage: saari rows (limit 10000 — is dashboard ke scale par saalon ka data) */
+      sb.from('usage_daily').select('license_id, day, seconds_used, sessions').order('day', { ascending: false }).limit(10000)
     ]).then(function(results){
       refreshBtn.disabled = false; refreshBtn.textContent = '↻ Refresh';
-      var names = ['Licenses', 'Devices', 'Installs', 'Aaj ki usage', '7 din ki usage'];
+      var names = ['Licenses', 'Devices', 'Installs', 'Aaj ki usage', '7 din ki usage', 'Usage per key'];
       for(var i = 0; i < results.length; i++){
         if(results[i].error){
           if(isPermError(results[i].error)){
@@ -736,14 +748,14 @@
           return;
         }
       }
-      renderAll(results[0].data || [], results[1].data || [], results[2].data || [], results[3].data || [], results[4].data || [], today);
+      renderAll(results[0].data || [], results[1].data || [], results[2].data || [], results[3].data || [], results[4].data || [], results[5].data || [], today);
     }).catch(function(err){
       refreshBtn.disabled = false; refreshBtn.textContent = '↻ Refresh';
       showDashError('Data load nahi ho saka: ' + (err && err.message ? err.message : String(err)));
     });
   }
 
-  function renderAll(licenses, devices, installs, usageToday, usageWeek, today){
+  function renderAll(licenses, devices, installs, usageToday, usageWeek, usageAll, today){
     licensesCache = licenses;
     devicesByLicense = {};
     devices.forEach(function(d){
@@ -772,6 +784,7 @@
     renderKeys();
     renderTopUsers(usageToday);
     renderChart(usageWeek, today);
+    renderUsagePerKey(usageAll);
   }
 
   /* ---------- keys table ---------- */
@@ -969,6 +982,83 @@
         '<span class="bar-day">' + esc(x.label) + '</span>';
       chart.appendChild(col);
     });
+  }
+
+  /* ---------- usage per key ---------- */
+  /* Chhota format: "2h 14m", "38m", "0m" (fmtDur "0h 0m" deta hai — ye section ke liye hai) */
+  function fmtDurShort(totalSeconds){
+    var s = Math.max(0, Math.round(totalSeconds || 0));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    if(h > 0) return m > 0 ? h + 'h ' + m + 'm' : h + 'h';
+    return m + 'm';
+  }
+  function fmtDayLabel(isoDay){
+    /* 'YYYY-MM-DD' ko seedha parse karo — new Date() timezone shift se bachaao */
+    if(!isoDay) return '—';
+    var parts = String(isoDay).split('-');
+    if(parts.length !== 3) return String(isoDay);
+    var y = parseInt(parts[0], 10), mo = parseInt(parts[1], 10), d = parseInt(parts[2], 10);
+    if(isNaN(y) || isNaN(mo) || isNaN(d) || mo < 1 || mo > 12) return String(isoDay);
+    return d + ' ' + MONTHS[mo - 1] + ' ' + y;
+  }
+  function renderUsagePerKey(usageAll){
+    var body = document.getElementById('usagePerKeyBody');
+    body.innerHTML = '';
+    var rows = usageAll || [];
+    var today = dayStr(0), weekStart = dayStr(-6);
+    var agg = {}; /* license_id -> {today, week, total, sessions, lastDay} */
+    var unkeyed = { today: 0, week: 0, total: 0, sessions: 0, lastDay: null };
+    rows.forEach(function(u){
+      var secs = u.seconds_used || 0, sess = u.sessions || 0;
+      var b;
+      if(u.license_id){
+        if(!agg[u.license_id]) agg[u.license_id] = { today: 0, week: 0, total: 0, sessions: 0, lastDay: null };
+        b = agg[u.license_id];
+      } else {
+        b = unkeyed;
+      }
+      b.total += secs; b.sessions += sess;
+      if(u.day >= weekStart) b.week += secs;
+      if(u.day === today) b.today += secs;
+      if(u.day && (!b.lastDay || u.day > b.lastDay)) b.lastDay = u.day;
+    });
+
+    if(licensesCache.length === 0 && rows.length === 0){
+      body.innerHTML = '<tr><td colspan="7"><div class="empty-note">No usage recorded yet — jab koi tool use karega to yahan har key ki usage alag se dikhegi.</div></td></tr>';
+      return;
+    }
+
+    var list = licensesCache.map(function(lic){
+      var a = agg[lic.id] || { today: 0, week: 0, total: 0, sessions: 0, lastDay: null };
+      return { lic: lic, a: a, devs: (devicesByLicense[lic.id] || []).length };
+    });
+    list.sort(function(x, y){ return (y.a.today - x.a.today) || (y.a.total - x.a.total); });
+
+    list.forEach(function(item){
+      var lic = item.lic, a = item.a;
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td data-label="Key"><div class="key-cell"><span class="key-code">' + esc(maskKey(lic.key_code)) + '</span></div><div style="font-size:12px;color:var(--muted);margin-top:2px">' + esc(lic.note || '—') + '</div></td>' +
+        '<td data-label="Devices"><b>' + item.devs + '/' + esc(lic.device_limit) + '</b></td>' +
+        '<td data-label="Aaj"><b>' + esc(fmtDurShort(a.today)) + '</b></td>' +
+        '<td data-label="Pichhle 7 din">' + esc(fmtDurShort(a.week)) + '</td>' +
+        '<td data-label="Total">' + esc(fmtDurShort(a.total)) + '</td>' +
+        '<td data-label="Sessions">' + (a.sessions || 0) + '</td>' +
+        '<td data-label="Last active">' + esc(fmtDayLabel(a.lastDay)) + '</td>';
+      body.appendChild(tr);
+    });
+
+    /* Bina key wali usage — hamesha apni alag row, kisi key mein mix nahi */
+    var uk = document.createElement('tr');
+    uk.innerHTML =
+      '<td data-label="Key"><b>Without key</b><div style="font-size:12px;color:var(--muted);margin-top:2px">Bina activation key ke tool use</div></td>' +
+      '<td data-label="Devices">—</td>' +
+      '<td data-label="Aaj"><b>' + esc(fmtDurShort(unkeyed.today)) + '</b></td>' +
+      '<td data-label="Pichhle 7 din">' + esc(fmtDurShort(unkeyed.week)) + '</td>' +
+      '<td data-label="Total">' + esc(fmtDurShort(unkeyed.total)) + '</td>' +
+      '<td data-label="Sessions">' + (unkeyed.sessions || 0) + '</td>' +
+      '<td data-label="Last active">' + esc(fmtDayLabel(unkeyed.lastDay)) + '</td>';
+    body.appendChild(uk);
   }
 
   /* ---------- session bootstrap ---------- */
