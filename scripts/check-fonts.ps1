@@ -4,7 +4,7 @@
 # chhote karo, KHAAS taur par sidebar nav (tabs) — display clean, neat,
 # premium ho. Measured, consistent scale-down, hierarchy barkarar
 # (titles > card titles > body/nav > captions):
-#   nav labels 14.5 -> 13.5 (11 labels + Emu coming text)
+#   nav labels 14.5 -> 13.5 (11 labels + Mob coming text)
 #   card titles 16 -> 15, section title 15 -> 14, headings 14 -> 13.5
 #   display titles 22 -> 20, 21 -> 19, 20 -> 18, 18 -> 17 (titles only)
 #   logo "O" 32 -> 30, 28 -> 26, 26 -> 24; stat numbers 26 -> 24
@@ -59,7 +59,7 @@ foreach ($f in $xamlTexts.Keys) {
 }
 
 # ---- Rule 2: all 11 nav labels are 13.5 ----
-$navKeys = @('Nav_Dashboard','Nav_Manager','Nav_Add','Nav_Create','Nav_Multi','Nav_Browser','Nav_Builtin','Nav_Emulator','Nav_Export','Nav_Logs','Nav_Settings')
+$navKeys = @('Nav_Dashboard','Nav_Manager','Nav_Add','Nav_Create','Nav_Multi','Nav_Browser','Nav_Builtin','Nav_MobileTab','Nav_Export','Nav_Logs','Nav_Settings')
 foreach ($k in $navKeys) {
   $m = [regex]::Match($mw, "Text=`"\{DynamicResource $k\}`" FontSize=`"([\d.]+)`"")
   if (-not $m.Success) { $errors += "Rule 2: nav label $k not found with an explicit FontSize" }

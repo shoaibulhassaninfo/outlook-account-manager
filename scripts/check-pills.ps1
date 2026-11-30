@@ -56,7 +56,7 @@
 #     XAML file; (b) the 14 pill sites + the address pill carry
 #     CornerRadius 5 (header Ready/Paused pill, the 5 header badges,
 #     the 3 row pills, ExtStatusPill, FillPill, StatusPillTemplate,
-#     the emulator-tile badge, the address pill); (c) CornerRadius
+#     the mobile-tab tile badge, the address pill); (c) CornerRadius
 #     >= 14 survives ONLY on square icon borders (52x52 / 96x96 /
 #     60x60 tiles, dialog/toast/update circles) — a capsule Border
 #     may never hide behind a big radius. The one exception is the
@@ -321,14 +321,22 @@ foreach ($list in 'BulkQueueList', 'QueueList', 'LogsList') {
 }
 if ($bw -notmatch 'Grid.Column="4"[^>]*CornerRadius="5"') { $errors += "Views/BrowserWindow.xaml : address pill must be CornerRadius 5 (v0.19)" }
 # (c) CornerRadius >= 14 survives ONLY on square icon borders.
+#     The one v0.26 exception is the Mobile Tab phone frame
+#     (x:Name="MobPhoneFrame", 390x844, CornerRadius 28): a device
+#     frame is not a capsule pill, and its radius is the phone shape.
+#     The overlay inside it carries no radius (the outer frame's
+#     ClipToBounds cuts it to the same shape).
 foreach ($f in $allXaml) {
   $t = $f.Text
   $circleStart = $t.IndexOf('x:Key="CircleNavButton"')
   $circleEnd = if ($circleStart -ge 0) { $t.IndexOf('</Style>', $circleStart) } else { -1 }
+  $mobStart = $t.IndexOf('x:Name="MobPhoneFrame"')
+  $mobEnd = if ($mobStart -ge 0) { $t.IndexOf('>', $mobStart) } else { -1 }
   foreach ($m in [regex]::Matches($t, 'CornerRadius="(\d+)"')) {
     $r = [int]$m.Groups[1].Value
     if ($r -lt 14) { continue }
     if ($circleStart -ge 0 -and $m.Index -gt $circleStart -and $m.Index -lt $circleEnd) { continue } # CircleNavButton template — 34x34 comes from style setters
+    if ($mobStart -ge 0 -and $m.Index -gt $mobStart -and $m.Index -lt $mobEnd) { continue } # v0.26 Mobile Tab phone frame — 390x844 device frame, not a capsule pill
     $tagStart = $t.LastIndexOf('<Border', $m.Index)
     if ($tagStart -lt 0) { $errors += "$($f.File) : CornerRadius $r is not on a Border — v0.19"; continue }
     $tag = $t.Substring($tagStart, ($m.Index + $m.Length) - $tagStart)

@@ -18,7 +18,7 @@
 #     clips, as on the screenshot).
 #  4. No negative-margin badge anywhere in the tile grid (the old
 #     overlaid badge, Margin 0,-8,-6,0, sat on the phone icon), and
-#     the badge Border follows the Emulator subtitle inside the same
+#     the badge Border follows the Mobile Tab subtitle inside the same
 #     StackPanel (in-flow, cannot overlap).
 #  5. Icon fills are the HTML palette, one each in the tile grid:
 #     GeoGlobe AmberBrush, GeoDesktop GreenLightBrush, GeoPhone
@@ -86,7 +86,7 @@ else {
     if ($s.Value -notmatch 'TextWrapping="Wrap"') { $errors += "Tile subtitle does not wrap: $($s.Value.Substring(0, [Math]::Min(80, $s.Value.Length)))" }
   }
   if ($qa -match 'Margin="0,-') { $errors += 'Negative-margin badge still in the tile grid (overlaid badge overlaps the icon)' }
-  if ($qa -notmatch 'Dash_QAEmulatorSub[\s\S]*?Dash_QAEmulatorBadge') { $errors += 'Emulator badge does not follow the subtitle (not in-flow)' }
+  if ($qa -notmatch 'Dash_QAMobileTabSub[\s\S]*?Dash_QAMobileTabBadge') { $errors += 'Mobile Tab badge does not follow the subtitle (not in-flow)' }
 }
 
 $tileStyle = [regex]::Match($app, '<Style x:Key="TileButton"[\s\S]*?</Style>')

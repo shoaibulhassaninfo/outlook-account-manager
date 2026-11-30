@@ -29,7 +29,7 @@
 #  Tag and is not in the ShowPage loop (window, not a page).
 #
 # v0.19 (Item 2 — Shoaib, 2026-11-29: live icons mock-up jaise nahi):
-#  (a) Multi / Builtin / Emulator ke thin-frame outlines SOLID filled
+#  (a) Multi / Builtin / MobileTab ke thin-frame outlines SOLID filled
 #  shapes bane (mock-up ka filled set); (b) NavBuiltin ab accent loop
 #  MEIN hai — ApplyNavAccent helper covers ALL 11 buttons (ShowPage
 #  finds its button by Tag and calls it; NavBuiltin_Click calls it
@@ -92,7 +92,7 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
   $errors = @()
 
   # 1. All 11 buttons, one template.
-  $names = 'NavDashboard','NavAccounts','NavAdd','NavCreate','NavMulti','NavBrowser','NavBuiltin','NavEmulator','NavExport','NavLogs','NavSettings'
+  $names = 'NavDashboard','NavAccounts','NavAdd','NavCreate','NavMulti','NavBrowser','NavBuiltin','NavMobileTab','NavExport','NavLogs','NavSettings'
   foreach ($n in $names) {
     if ($xaml -notmatch [regex]::Escape("x:Name=`"$n`"")) { $errors += "MainWindow: nav button $n missing" }
   }

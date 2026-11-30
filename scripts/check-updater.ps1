@@ -48,12 +48,23 @@
 #     to Upd_Cancelled. A real user cancel (token cancelled) still
 #     propagates as cancel (UpdateWindow's OperationCanceledException
 #     catch + Upd_Cancelled stay).
+# 12. (v0.26 — "Update check failed (GitHub returned 403)") The check
+#     READS the failure body: a GitHub rate-limit 403 carries "API rate
+#     limit exceeded" + an X-RateLimit-Reset header (Unix epoch) and
+#     throws UpdateRateLimitException (ResetAt); any other 403 keeps the
+#     old bare message. A proxy HTTP error (e.g. the proxy's own 403 on
+#     api.github.com) is the PROXY's verdict, not GitHub's — the proxy
+#     attempt catches InvalidOperationException and retries direct.
+#     MainWindow SOFT-fails a rate limit: a friendly Toast (never an
+#     error dialog), no check-time stamp, so the next check retries.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old (v0.09) pattern — a direct File.OpenRead inside DownloadUpdateAsync —
 # and on the old (v0.11) pattern — no proxy Credentials, no sanitizer —
 # and on the old (v0.14) patterns — a parameterless CheckForUpdateAsync
 # (system-proxy check, no fallback) and no timeout catch (hanging proxy
-# kills the update and is misreported as "cancelled").
+# kills the update and is misreported as "cancelled") — and on the old
+# (v0.25) patterns — no body read on a failed check, no rate-limit
+# exception, no proxy InvalidOperationException catch, no soft-fail.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -87,6 +98,16 @@ if ($Negative) {
     'public async Task<UpdateInfo> CheckForUpdateAsync()'
   $upd = $upd -replace 'catch \(OperationCanceledException\) when \(!ct\.IsCancellationRequested\)',
     '// timeout catch removed (v0.14 bug)'
+  # Simulate the v0.25 bugs: the check never reads the failure body,
+  # has no rate-limit exception, the proxy attempt never retries an
+  # HTTP error direct, and MainWindow has no rate-limit soft-fail —
+  # Rule 12 must then fail.
+  $upd = $upd -replace 'body\.Contains\("rate limit", StringComparison\.OrdinalIgnoreCase\)', 'false'
+  $upd = $upd -replace 'X-RateLimit-Reset', 'X-RateLimit-Reset_REMOVED'
+  $upd = $upd -replace 'throw new UpdateRateLimitException\("Update check rate-limited by GitHub \(403\)\.", reset\);',
+    'throw new InvalidOperationException("Update check failed (GitHub returned 403).");'
+  $upd = $upd -replace 'catch \(InvalidOperationException\) \{ /\* v0\.26', '// proxy HTTP-error catch removed (v0.25 bug)'
+  $main = $main -replace 'catch \(UpdateRateLimitException ex\)', 'catch (Exception ex) /* rate-limit soft-fail removed (v0.25 bug) */'
 }
 
 # 1. File.OpenRead exactly once, inside the retry helper only.
@@ -150,9 +171,33 @@ if ($timeoutCatches -lt 2) { $errors += "UpdateService: timeout catch (Operation
 if ($upd -notmatch '(?s)catch \(OperationCanceledException\) when \(!ct\.IsCancellationRequested\)\s*\{[^}]*Upd_NetworkFailed') { $errors += "UpdateService: direct-attempt timeout is not mapped to Upd_NetworkFailed — a stalled download would surface as 'cancelled'" }
 if ($uw -notmatch 'catch \(OperationCanceledException\)') { $errors += "UpdateWindow: user-cancel catch missing — a real user cancel must still show Upd_Cancelled" }
 if ($uw -notmatch 'Upd_Cancelled') { $errors += "UpdateWindow: Upd_Cancelled missing — a real user cancel must still be reported as cancelled" }
+# 12. (v0.26, 403 fix) A GitHub rate limit is told apart from a proxy block.
+if ($upd -notmatch 'class UpdateRateLimitException : InvalidOperationException') { $errors += "UpdateService: UpdateRateLimitException missing — a GitHub rate limit cannot soft-fail (v0.26)" }
+if ($upd -notmatch 'DateTimeOffset\? ResetAt') { $errors += "UpdateService: UpdateRateLimitException has no ResetAt — the reset time never reaches the user (v0.26)" }
+if ($checkStart -lt 0 -or $downloadStart -le $checkStart) { $errors += "UpdateService: CheckForUpdateAsync body not found for the rate-limit checks (v0.26)" }
+else {
+  $checkBody12 = $upd.Substring($checkStart, $downloadStart - $checkStart)
+  if ($checkBody12 -notmatch 'ReadAsStringAsync') { $errors += "UpdateService: failed check never reads the response body — a rate limit and a proxy block look identical (v0.26)" }
+  if ($checkBody12 -notmatch 'rate limit') { $errors += "UpdateService: failed check never looks for 'rate limit' in the body (v0.26)" }
+  if ($checkBody12 -notmatch 'X-RateLimit-Reset') { $errors += "UpdateService: rate-limit reset header (X-RateLimit-Reset) never read (v0.26)" }
+  if ($checkBody12 -notmatch 'throw new UpdateRateLimitException') { $errors += "UpdateService: rate-limit 403 does not throw UpdateRateLimitException (v0.26)" }
+  if ($checkBody12 -notmatch 'catch \(InvalidOperationException\)') { $errors += "UpdateService: proxy attempt does not catch InvalidOperationException — a proxy 403 never retries direct (v0.26)" }
+}
+$rlStart = $main.IndexOf('catch (UpdateRateLimitException ex)')
+if ($rlStart -lt 0) { $errors += "MainWindow: no UpdateRateLimitException catch — a rate-limited check shows the scary error dialog (v0.26)" }
+else {
+  $rlEnd = $main.IndexOf('catch (Exception ex)', $rlStart)
+  if ($rlEnd -lt 0) { $errors += "MainWindow: rate-limit catch block not found (v0.26)" }
+  else {
+    $rlBlock = $main.Substring($rlStart, $rlEnd - $rlStart)
+    if ($rlBlock -notmatch 'DialogService\.Toast') { $errors += "MainWindow: rate-limit soft-fail must use a Toast, not a dialog (v0.26)" }
+    if ($rlBlock -match 'DialogService\.Show') { $errors += "MainWindow: rate-limit soft-fail must never show an error dialog (v0.26)" }
+    if ($rlBlock -notmatch 'Upd_RateLimited') { $errors += "MainWindow: rate-limit soft-fail does not use the Upd_RateLimited message (v0.26)" }
+  }
+}
 
 if ($errors.Count -gt 0) {
   Write-Host "check-updater FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths; check uses the app proxy with direct fallback, never the system proxy; timeout is a network failure, never 'cancelled')."
+Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths; check uses the app proxy with direct fallback, never the system proxy; timeout is a network failure, never 'cancelled'; 403 body is read, rate limit soft-fails with reset time, proxy 403 retries direct)."

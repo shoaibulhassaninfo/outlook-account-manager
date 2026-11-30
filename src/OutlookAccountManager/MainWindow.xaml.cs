@@ -24,7 +24,6 @@ public partial class MainWindow : Window
     private readonly LogService _logs;
     private readonly BrowserService _browsers = new();
     private readonly WindowTilingService _tiling = new();
-    private readonly EmulatorService _emulators = new();
     private readonly ResourceMonitorService _resources = new();
     private readonly VerificationService _verification = new();
     private readonly UpdateService _updates = new();
@@ -87,7 +86,6 @@ public partial class MainWindow : Window
         SafeStartupStep("LoadAccounts", LoadAccounts);
         SafeStartupStep("LoadSettingsIntoUi", LoadSettingsIntoUi);
         SafeStartupStep("RefreshBrowsers", RefreshBrowsers);
-        SafeStartupStep("RefreshEmulators", RefreshEmulators);
         SafeStartupStep("ExportFolder", () =>
         {
             ExportFolderBox.Text = _settings.Current.ExportFolder;
@@ -395,7 +393,7 @@ public partial class MainWindow : Window
             _pages["Dashboard"] = PageDashboard; _pages["AccountManager"] = PageAccountManager;
             _pages["AddAccount"] = PageAddAccount; _pages["CreateAccount"] = PageCreateAccount;
             _pages["MultiWindow"] = PageMultiWindow; _pages["BrowserOptions"] = PageBrowserOptions;
-            _pages["EmulatorManager"] = PageEmulatorManager; _pages["Export"] = PageExport;
+            _pages["MobileTab"] = PageMobileTab; _pages["Export"] = PageExport;
             _pages["Logs"] = PageLogs; _pages["Settings"] = PageSettings;
         }
         foreach (var kv in _pages) kv.Value.Visibility = kv.Key == name ? Visibility.Visible : Visibility.Collapsed;
@@ -409,7 +407,7 @@ public partial class MainWindow : Window
         // NavBuiltin was never in this loop (no Tag, opens a window),
         // so it could never go amber and the previous tab stayed amber.
         System.Windows.Controls.Button? activeButton = null;
-        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavEmulator, NavExport, NavLogs, NavSettings })
+        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavMobileTab, NavExport, NavLogs, NavSettings })
             if ((string?)b.Tag == name) activeButton = b;
         ApplyNavAccent(activeButton);
         // Remember the tab for the "Last open tab" startup behaviour.
@@ -418,7 +416,6 @@ public partial class MainWindow : Window
         if (name == "Logs") { _logs.LoadRecent(_settings.Current.LogRetentionDays); ApplyLogFilter(); }
         if (name == "Settings") { UpdateSettingsDataCard(); RefreshLicenseStatus(); }
         if (name == "BrowserOptions") { LoadBrowserOptions(); UpdateExtensionStatus(); }
-        if (name == "EmulatorManager") RefreshEmulators();
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
         if (name == "AccountManager") UpdateManagerBadge();
         if (name == "Dashboard") RefreshDashboard();
@@ -434,7 +431,7 @@ public partial class MainWindow : Window
     // extra that made the live row look different from the mock-up.
     private void ApplyNavAccent(System.Windows.Controls.Button? activeButton)
     {
-        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavEmulator, NavExport, NavLogs, NavSettings })
+        foreach (var b in new[] { NavDashboard, NavAccounts, NavAdd, NavCreate, NavMulti, NavBrowser, NavBuiltin, NavMobileTab, NavExport, NavLogs, NavSettings })
         {
             var active = b == activeButton;
             b.Background = active
@@ -451,8 +448,8 @@ public partial class MainWindow : Window
 
     // v0.13 (Task 2) — Settings sub-tabs, modelled on ShowPage. The old
     // TabControl is gone (its header TabPanel ignored ItemsPanel, so the
-    // 5 pills stayed bunched left); 5 pill Buttons in a UniformGrid 1x5
-    // strip switch 5 content Grids. Active pill = #0F6CBD + white text,
+    // 5 pills stayed bunched left); 4 pill Buttons in a UniformGrid 1x4
+    // strip switch 4 content Grids. Active pill = #0F6CBD + white text,
     // SAME SIZE as the others — only the colours change. Inactive pills
     // ClearValue Background/Foreground (back to the style defaults) so
     // the SettingsTabButton hover trigger still applies; the active pill
@@ -460,8 +457,8 @@ public partial class MainWindow : Window
     private void ShowSettingsTab(int index)
     {
         if (SetTabGeneralBtn == null || SettingsTabGeneral == null) return;
-        var buttons = new[] { SetTabGeneralBtn, SetTabBrowserBtn, SetTabEmulatorBtn, SetTabExportBtn, SetTabAboutBtn };
-        var panels = new[] { SettingsTabGeneral, SettingsTabBrowser, SettingsTabEmulator, SettingsTabExport, SettingsTabAbout };
+        var buttons = new[] { SetTabGeneralBtn, SetTabBrowserBtn, SetTabExportBtn, SetTabAboutBtn };
+        var panels = new[] { SettingsTabGeneral, SettingsTabBrowser, SettingsTabExport, SettingsTabAbout };
         if (index < 0 || index >= buttons.Length) index = 0;
         for (var i = 0; i < buttons.Length; i++)
         {
@@ -620,7 +617,7 @@ public partial class MainWindow : Window
         // (v0.16 Task 2: the "Ready" option is gone — no Ready state
         // exists in the enum, it filtered exactly like Online.)
         // Sort: 0=Name A-Z, 1=Last Login, 2=Status, 3=Date Added.
-        // Browser: 0=All, 1=Chrome, 2=Edge, 3=Firefox, 4=Built-in, 5=Emulator.
+        // Browser: 0=All, 1=Chrome, 2=Edge, 3=Firefox, 4=Built-in.
         if (!_initialized) return;
         var q = (SearchBox?.Text ?? DashSearchBox?.Text ?? "").Trim().ToLowerInvariant();
         IEnumerable<Account> list = _accounts;
@@ -639,7 +636,6 @@ public partial class MainWindow : Window
             2 => list.Where(a => a.Browser == "Edge"),
             3 => list.Where(a => a.Browser == "Firefox"),
             4 => list.Where(a => a.Browser == "BuiltIn"),
-            5 => list.Where(a => !string.IsNullOrEmpty(a.AssignedEmulator)),
             _ => list
         };
         list = SortCombo.SelectedIndex switch
@@ -1998,93 +1994,13 @@ public partial class MainWindow : Window
         UpdateIpStatusAsync();
     }
 
-    // ---------- Emulators ----------
-    private readonly ObservableCollection<EmulatorInstance> _emulatorInstances = new();
-    private EmulatorService.DetectedEmulator? _selectedEmulator;
-
-    private void RefreshEmulators()
-    {
-        var found = _emulators.DetectInstalled();
-        EmulatorList.ItemsSource = found.Count == 0
-            ? new[] { L.T("Emu_None") }
-            : found.Select(d => $"{d.Name} - {d.ConsolePath} ({d.Instances.Length} instance(s))").ToList();
-        _selectedEmulator = found.FirstOrDefault();
-        if (_selectedEmulator != null)
-            InstanceList.ItemsSource = _selectedEmulator.Instances.Select(i => i + " - Stopped").ToList();
-        AssignEmuAccountCombo.ItemsSource = _accounts.Select(a => a.Email).ToList();
-        EmuStatusText.Text = found.Count == 0
-            ? L.T("Emu_None")
-            : L.T("Emu_FoundFmt", found.Count);
-    }
-    private void EmuCountCombo_Changed(object s, SelectionChangedEventArgs e) { if (CustomEmuCount != null) CustomEmuCount.IsEnabled = ComboText(EmuCountCombo) == "Custom"; }
-
-    private int RequestedEmuCount()
-    {
-        var t = ComboText(EmuCountCombo);
-        if (t == "Custom" && int.TryParse(CustomEmuCount.Text, out var c)) return Math.Clamp(c, 1, 6);
-        return int.TryParse(t, out var n) ? n : 1;
-    }
-
-    private void LaunchEmuBtn_Click(object s, RoutedEventArgs e)
-    {
-        if (_selectedEmulator == null) { DialogService.Show(L.T("Msg_NoEmulator"), L.T("Title_EmulatorUnavailable"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        var count = RequestedEmuCount();
-        var warning = _resources.CheckLaunch(0, count, _settings.Current.LowResourceMode);
-        if (warning != null && DialogService.Show(warning + L.T("Msg_ResourceWarningContinue"), L.T("Title_ResourceWarning"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-        var assign = AssignEmuAccountCombo.SelectedItem as string;
-        int started = 0;
-        foreach (var inst in _selectedEmulator.Instances.Take(count))
-        {
-            try
-            {
-                _emulators.Launch(_selectedEmulator.ConsolePath, _selectedEmulator.Kind, inst, _settings.Current.LowResourceMode);
-                _emulatorInstances.Add(new EmulatorInstance { Id = inst, Emulator = _selectedEmulator.Name, AssignedAccountEmail = assign, Status = "Running" });
-                _logs.Log("Emulator Started", $"Emulator started: {_selectedEmulator.Name} {inst}" + (assign != null ? $" for {assign}" : ""));
-                started++;
-            }
-            catch (Exception ex) { DialogService.Show(ex.Message, L.T("Title_EmulatorLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Emulator launch failed: " + ex.Message); }
-        }
-        InstanceList.ItemsSource = _emulatorInstances.Select(i => $"{i.Id} - {i.Status}" + (i.AssignedAccountEmail != null ? $" - {i.AssignedAccountEmail}" : "")).ToList();
-        EmuStatusText.Text = L.T("Emu_StartedFmt", started);
-        RefreshDashboard();
-    }
-    private void StopEmuBtn_Click(object s, RoutedEventArgs e) => StopEmulators(selectedOnly: true);
-    private void StopAllEmuBtn_Click(object s, RoutedEventArgs e) => StopEmulators(selectedOnly: false);
-    private void StopEmulators(bool selectedOnly)
-    {
-        if (_selectedEmulator == null) return;
-        var targets = selectedOnly
-            ? _emulatorInstances.Where(i => InstanceList.SelectedItem != null && InstanceList.SelectedItem.ToString()!.StartsWith(i.Id)).ToList()
-            : _emulatorInstances.ToList();
-        if (targets.Count == 0) targets = _emulatorInstances.ToList();
-        foreach (var inst in targets)
-        {
-            try { _emulators.Stop(_selectedEmulator.ConsolePath, _selectedEmulator.Kind, inst.Id); _logs.Log("Emulator Stopped", $"Emulator stopped: {inst.Id}"); }
-            catch (Exception ex) { _logs.Log("Error Occurred", "Emulator stop failed: " + ex.Message); }
-            _emulatorInstances.Remove(inst);
-        }
-        InstanceList.ItemsSource = _emulatorInstances.Select(i => $"{i.Id} - {i.Status}").ToList();
-        RefreshDashboard();
-    }
-    private void TileEmuBtn_Click(object s, RoutedEventArgs e)
-    {
-        var s2 = _settings.Current;
-        var rects = _tiling.ComputeRects(Math.Max(1, _emulatorInstances.Count), 2, 2, s2.HorizontalSpacing, s2.VerticalSpacing, s2.WindowMargin, s2.ScreenIndex);
-        _logs.Log("Window Layout Applied", $"Emulator layout computed for {_emulatorInstances.Count} instance(s) ({rects.Count} rect(s)). Move emulator windows with the emulator's own window controls if they do not move automatically.");
-        DialogService.Toast(L.T("Msg_EmuLayout"));
-    }
-    private void AssignEmulatorBtn_Click(object s, RoutedEventArgs e)
-    {
-        var a = SelectedAccounts().FirstOrDefault();
-        if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var inst = _emulatorInstances.FirstOrDefault();
-        if (inst == null) { DialogService.Show(L.T("Msg_NoRunningInstance"), L.T("Title_NoRunningInstance"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        a.AssignedEmulator = inst.Id; _db.UpdateAccount(a);
-        inst.AssignedAccountEmail = a.Email;
-        _logs.Log("Emulator Started", $"Assigned {a.Email} to emulator instance {inst.Id}");
-        LoadAccounts();
-    }
-
+    // ---------- Mobile Tab (Coming Soon — v0.26) ----------
+    // The heavy Android emulator is gone. The Mobile Tab page is a
+    // placeholder (device picker + URL bar + 390x844 phone-frame
+    // preview under a Coming Soon overlay) until the lightweight
+    // mobile view goes live. These two buttons just navigate.
+    private void MobGotoBuiltinBtn_Click(object s, RoutedEventArgs e) => OpenBuiltinBrowser();
+    private void MobGotoBrowserBtn_Click(object s, RoutedEventArgs e) => ShowPage("BrowserOptions");
     // ---------- Password show / hide (PasswordBox + overlay TextBox swap) ----------
     private string GetAddPassword() => AddPasswordVisible.Visibility == Visibility.Visible ? AddPasswordVisible.Text : AddPassword.Password;
     private void SetAddPassword(string p) { AddPassword.Password = p; AddPasswordVisible.Text = p; }
@@ -4958,7 +4874,6 @@ public partial class MainWindow : Window
     {
         var s = _settings.Current;
         SetWinCount.Text = s.DefaultBrowserWindowCount.ToString();
-        SetComboValue(SetEmuCount, s.DefaultEmulatorCount.ToString());
         SetTimeout.Text = s.AutomationTimeoutSeconds.ToString();
         SetLogRetention.Text = s.LogRetentionDays.ToString();
         SetExportFolder.Text = s.ExportFolder;
@@ -4995,7 +4910,6 @@ public partial class MainWindow : Window
         foreach (ComboBoxItem i in SetLayout.Items) if ((string)i.Content == s.DefaultLayout) SetLayout.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultBrowser.Items) if ((string)i.Content == s.DefaultBrowser) SetDefaultBrowser.SelectedItem = i;
         foreach (ComboBoxItem i in SetDefaultMode.Items) if ((string)i.Content == s.DefaultBrowserMode) SetDefaultMode.SelectedItem = i;
-        foreach (ComboBoxItem i in SetDefaultEmulator.Items) if ((string)i.Content == s.DefaultEmulator) SetDefaultEmulator.SelectedItem = i;
         // v0.18 (Item 8): theme items carry the key in Tag (Content is
         // the display name). Old installs saved "Outlook Automation
         // (Light)" or "Command Workspace" — NormalizeKey maps both to
@@ -5011,8 +4925,6 @@ public partial class MainWindow : Window
         SetComboValue(SetMaxConcurrent, s.MaxConcurrentSessions.ToString());
         SetComboByContent(SetExportFormat, s.DefaultExportFormat);
         SetAutoExport.IsChecked = s.AutoExportAfterCreation;
-        SetEmuAutoTile.IsChecked = s.EmulatorAutoTile;
-        SetEmuCloseWithTool.IsChecked = s.EmulatorCloseWithTool;
         SetAlwaysEncrypted.IsChecked = s.AlwaysEncryptedExport;
         SetSeparateProfileCheck.IsChecked = s.BrowserSeparateProfile;
         SetAutoFillCheck.IsChecked = s.BrowserAutoFill;
@@ -5103,7 +5015,6 @@ public partial class MainWindow : Window
     {
         var st = _settings.Current;
         if (int.TryParse(SetWinCount.Text, out var w)) st.DefaultBrowserWindowCount = Math.Clamp(w, 1, 12);
-        if (int.TryParse(SetEmuCount.Text, out var em)) st.DefaultEmulatorCount = Math.Clamp(em, 1, 6);
         if (int.TryParse(SetTimeout.Text, out var to)) st.AutomationTimeoutSeconds = Math.Clamp(to, 10, 600);
         if (int.TryParse(SetLogRetention.Text, out var lr)) st.LogRetentionDays = Math.Clamp(lr, 1, 365);
         if (int.TryParse(SetLayoutRows.Text, out var r)) st.LayoutRows = Math.Clamp(r, 1, 4);
@@ -5115,7 +5026,6 @@ public partial class MainWindow : Window
         st.DefaultLayout = ComboText(SetLayout);
         st.DefaultBrowser = ComboText(SetDefaultBrowser);
         st.DefaultBrowserMode = ComboText(SetDefaultMode);
-        st.DefaultEmulator = ComboText(SetDefaultEmulator);
         st.Theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
         st.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
         st.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
@@ -5135,8 +5045,6 @@ public partial class MainWindow : Window
         if (int.TryParse(SetMaxConcurrent.Text, out var mc)) st.MaxConcurrentSessions = Math.Clamp(mc, 1, 12);
         st.DefaultExportFormat = ComboText(SetExportFormat);
         st.AutoExportAfterCreation = SetAutoExport.IsChecked == true;
-        st.EmulatorAutoTile = SetEmuAutoTile.IsChecked == true;
-        st.EmulatorCloseWithTool = SetEmuCloseWithTool.IsChecked == true;
         st.AlwaysEncryptedExport = SetAlwaysEncrypted.IsChecked == true;
         st.BrowserSeparateProfile = SetSeparateProfileCheck.IsChecked == true;
         st.BrowserAutoFill = SetAutoFillCheck.IsChecked == true;
@@ -5215,7 +5123,7 @@ public partial class MainWindow : Window
         LaunchSelectedWindows(installed.Kind);
     }
     private void TileBuiltInBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows("BuiltIn");
-    private void TileEmulatorBtn_Click(object s, RoutedEventArgs e) => ShowPage("EmulatorManager");
+    private void TileMobileTabBtn_Click(object s, RoutedEventArgs e) => ShowPage("MobileTab");
     private void TileBackgroundBtn_Click(object s, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void DashCrUsername_TextChanged(object s, TextChangedEventArgs e)
     {
@@ -5371,6 +5279,18 @@ public partial class MainWindow : Window
             {
                 DialogService.Toast(L.T("Msg_UpdateLatest", AppVersion.Display));
             }
+        }
+        catch (UpdateRateLimitException ex)
+        {
+            // v0.26 (403 fix): GitHub rate limit — SOFT fail, never a
+            // scary error dialog. The check simply could not run right
+            // now; LastUpdateCheckUtc is NOT stamped, so the next
+            // startup/timer check retries on its own. A manual check
+            // gets a friendly toast with the reset time when known.
+            _logs.Log("Update", "Update check rate-limited by GitHub (403)" + (ex.ResetAt.HasValue ? " — quota resets at " + ex.ResetAt.Value.LocalDateTime.ToString("t") + "." : " — try again later."));
+            if (force) DialogService.Toast(ex.ResetAt.HasValue
+                ? L.T("Upd_RateLimitedFmt", ex.ResetAt.Value.LocalDateTime.ToString("t"))
+                : L.T("Upd_RateLimited"));
         }
         catch (Exception ex)
         {

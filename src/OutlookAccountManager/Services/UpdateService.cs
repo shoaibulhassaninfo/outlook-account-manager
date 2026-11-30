@@ -24,6 +24,19 @@ public sealed class UpdateInfo
 }
 
 /// <summary>
+/// v0.26 — GitHub API rate limit (403). The check must SOFT-fail on
+/// this (friendly "try again later", never a scary error dialog):
+/// unauthenticated API calls get 60/hour per IP, and a VPN/shared
+/// proxy IP burns through that fast. ResetAt is GitHub's
+/// X-RateLimit-Reset (Unix epoch) when the server sent it.
+/// </summary>
+public sealed class UpdateRateLimitException : InvalidOperationException
+{
+    public UpdateRateLimitException(string message, DateTimeOffset? resetAt) : base(message) { ResetAt = resetAt; }
+    public DateTimeOffset? ResetAt { get; }
+}
+
+/// <summary>
 /// In-app auto-update. Checks ONLY this app's official GitHub Releases
 /// (shoaibulhassaninfo/outlook-account-manager) — no other source, ever.
 /// Polite by design: at most once per configured interval, never hammering.
@@ -165,7 +178,38 @@ public sealed class UpdateService
         {
             using var response = await client.GetAsync(LatestReleaseUrl).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
+            {
+                // v0.26 (403 fix): READ the body — the old code never did,
+                // so a rate limit and a proxy block both surfaced as the
+                // same bare "GitHub returned 403". GitHub's rate-limit
+                // 403 carries "API rate limit exceeded" in the body plus
+                // an X-RateLimit-Reset header (Unix epoch, when the quota
+                // refills); a proxy's own 403 has neither.
+                var body = "";
+                try { body = await response.Content.ReadAsStringAsync().ConfigureAwait(false); } catch { }
+                if ((int)response.StatusCode == 403 && body.Contains("rate limit", StringComparison.OrdinalIgnoreCase))
+                {
+                    DateTimeOffset? reset = null;
+                    if (response.Headers.TryGetValues("X-RateLimit-Reset", out var resetVals))
+                    {
+                        foreach (var v in resetVals)
+                        {
+                            if (long.TryParse(v, out var epoch)) reset = DateTimeOffset.FromUnixTimeSeconds(epoch);
+                            break;
+                        }
+                    }
+                    if (reset == null && response.Headers.TryGetValues("Retry-After", out var retryVals))
+                    {
+                        foreach (var v in retryVals)
+                        {
+                            if (int.TryParse(v, out var secs)) reset = DateTimeOffset.UtcNow.AddSeconds(secs);
+                            break;
+                        }
+                    }
+                    throw new UpdateRateLimitException("Update check rate-limited by GitHub (403).", reset);
+                }
                 throw new InvalidOperationException("Update check failed (GitHub returned " + (int)response.StatusCode + ").");
+            }
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
             var root = doc.RootElement;
             var tag = root.GetProperty("tag_name").GetString() ?? "";
@@ -221,6 +265,7 @@ public sealed class UpdateService
             }
             catch (HttpRequestException) { /* Proxy check failed — direct retry below. */ }
             catch (OperationCanceledException) { /* Proxy check timed out (no token here, so this is a timeout, never a user cancel) — direct retry below. */ }
+            catch (InvalidOperationException) { /* v0.26 (403 fix): the proxy attempt answered with an HTTP error (e.g. the proxy's own 403 on api.github.com) — that is the PROXY's verdict, not GitHub's, so retry direct like any other proxy failure. A rate-limit 403 from the proxy IP is retried direct too (different egress IP); if direct is rate-limited as well, the UpdateRateLimitException propagates to the caller's soft-fail. */ }
         }
         using var directClient = CreateApiClient(null);
         return await CheckWithAsync(directClient).ConfigureAwait(false);

@@ -35,7 +35,7 @@
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
 #  8. i18n: all 34 Lic_* keys exist in all 4 languages; key counts
-#     equal across en/ur/bn/es (747 each for v0.25 — 739 for v0.24
+#     equal across en/ur/bn/es (728 each for v0.26 — 747 for v0.25
 #     plus Bw_TwoFactorRecoveryFound + Bulk_Active + Bulk_AccountReady
 #     (Item 11) and Ip_ProxyType + Ip_ProxyPassCarried +
 #     Ip_NoProxyPassWarn + Ip_SocksAuthNote +
@@ -220,7 +220,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 747) { $errors += "i18n en count is $($counts['en']), expected 747 (703 + 34 Lic_* keys + 2 Bw_Setup* keys + 3 Item-11 keys + 5 Item-12 Ip_* keys)" }
+  if ($counts['en'] -ne 728) { $errors += "i18n en count is $($counts['en']), expected 728 (747 v0.25 - 36 emulator keys + 17 Mobile Tab / rate-limit keys)" }
 
   # 10. Activation key field: ALWAYS plain text, REBUILT (v0.24 —
   # Shoaib's 0.23 live test, pixel-measured from his screenshot: the
@@ -510,4 +510,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 747x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 728x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"

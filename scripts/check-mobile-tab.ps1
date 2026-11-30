@@ -1,0 +1,141 @@
+# Mobile Tab (Coming Soon) audit (v0.26, part of the local-first gate).
+# The heavy Android emulator is gone; the Mobile Tab is a placeholder
+# page (device picker + URL bar + 390x844 phone-frame preview under a
+# Coming Soon overlay) until the lightweight mobile view goes live.
+#
+# Rules enforced (any hit = ERROR, exit 1):
+#  1. Sidebar nav: NavMobileTab (Tag "MobileTab", phone icon, label
+#     Nav_MobileTab 13.5 + ellipsis) + Coming Soon badge (radius 5,
+#     PillOrangeBgBrush + NoteAmberBorderBrush, Nav_MobileTabBadge).
+#     NavEmulator / Nav_Emulator are gone from the nav.
+#  2. Page: PageMobileTab with Mob_Title/Mob_Subtitle header, DISABLED
+#     device picker (Android selected + iPhone), DISABLED URL bar
+#     (outlook.live.com), MobPhoneFrame 390x844 radius 28, Coming Soon
+#     overlay (badge + Mob_ComingTitle), goto buttons navigate to the
+#     Built-in Browser / Browser Options. NO live browser in the page
+#     (no WebView2), NO enabled input — everything is a preview.
+#  3. Quick Access: Mobile Tab tile (Dash_QAMobileTab + Sub + Badge
+#     in-flow) whose click opens the Mobile Tab page.
+#  4. No emulator UI left: no "Emulator" outside XAML comments, no
+#     EmulatorManager page, no RefreshEmulators, no Settings Emulator
+#     tab (4 tabs, UniformGrid Columns="4"), no EmulatorService use in
+#     MainWindow. (Backend Models/DatabaseService keep the
+#     AssignedEmulator field for stored data — UI only is in scope.)
+#  5. i18n: the 17 new keys exist in all 4 languages.
+# Negative test: run with -Negative to verify the script FAILS on the
+# old patterns (nav renamed back, badge removed, frame resized,
+# toolbar enabled, tile pointing at the old page, EmulatorManager
+# string back in).
+param(
+  [string]$Root = (Split-Path -Parent $PSScriptRoot),
+  [switch]$Negative
+)
+$ErrorActionPreference = 'Stop'
+$src = Join-Path $Root 'src/OutlookAccountManager'
+$errors = @()
+
+$mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
+$cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
+$stringsDir = Join-Path $src 'Strings'
+
+if ($Negative) {
+  $mw = $mw -replace 'x:Name="NavMobileTab"', 'x:Name="NavMobileTab_REMOVED"'
+  $mw = $mw -replace 'Text="\{DynamicResource Nav_MobileTabBadge\}" FontSize="10"', 'Text="{DynamicResource Nav_MobileTabBadge_REMOVED}" FontSize="10"'
+  $mw = $mw -replace 'x:Name="MobPhoneFrame" Width="390" Height="844"', 'x:Name="MobPhoneFrame" Width="380" Height="844"'
+  $mw = $mw -replace 'x:Name="MobDeviceCombo" Width="140" Margin="0,0,12,0" IsEnabled="False"', 'x:Name="MobDeviceCombo" Width="140" Margin="0,0,12,0"'
+  $cs = $cs -replace 'ShowPage\("MobileTab"\)', 'ShowPage("EmulatorManager")'
+  $cs = $cs -replace '_pages\["MobileTab"\] = PageMobileTab;', '_pages["EmulatorManager"] = PageMobileTab;'
+}
+
+# 1. Sidebar nav.
+$navStart = $mw.IndexOf('x:Name="NavDashboard"')
+$navEnd = $mw.IndexOf('</Button>', $mw.IndexOf('x:Name="NavSettings"')) + '</Button>'.Length
+if ($navStart -lt 0 -or $navEnd -le $navStart) { $errors += 'MainWindow: nav section not found' }
+else {
+  $nav = $mw.Substring($navStart, $navEnd - $navStart)
+  if ($nav -notmatch 'x:Name="NavMobileTab" Tag="MobileTab"') { $errors += 'MainWindow: NavMobileTab (Tag "MobileTab") missing from the sidebar' }
+  if ($nav -match 'NavEmulator|Nav_Emulator') { $errors += 'MainWindow: NavEmulator / Nav_Emulator still in the sidebar — the emulator nav is gone (v0.26)' }
+  if ($nav -notmatch 'Text="\{DynamicResource Nav_MobileTab\}" FontSize="13\.5"[^>]*TextTrimming="CharacterEllipsis"') { $errors += 'MainWindow: nav label Nav_MobileTab is not 13.5 with ellipsis (v0.25 fonts)' }
+  $mobBtnStart = $nav.IndexOf('x:Name="NavMobileTab"')
+  if ($mobBtnStart -lt 0) { $errors += 'MainWindow: NavMobileTab button block not found' }
+  else {
+    $mobBtnEnd = $nav.IndexOf('</Button>', $mobBtnStart)
+    $mobBtn = $nav.Substring($mobBtnStart, $mobBtnEnd - $mobBtnStart)
+    if ($mobBtn -notmatch 'M2 2H12A2 2 0 0 1 14 4V20') { $errors += 'MainWindow: NavMobileTab icon is not the phone slab (v0.26 mockup)' }
+    if ($mobBtn -notmatch 'Nav_MobileTabBadge') { $errors += 'MainWindow: NavMobileTab has no Coming Soon badge (v0.26 mockup)' }
+    if ($mobBtn -notmatch 'CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="\{DynamicResource NoteAmberBorderBrush\}"') { $errors += 'MainWindow: nav Coming Soon badge is not the radius-5 orange pill (v0.26)' }
+  }
+}
+if ($cs -notmatch 'NavMobileTab') { $errors += 'MainWindow.xaml.cs: NavMobileTab is not in the nav accent arrays (ShowPage / ApplyNavAccent)' }
+
+# 2. Mobile Tab page.
+$pageStart = $mw.IndexOf('x:Name="PageMobileTab"')
+if ($pageStart -lt 0) { $errors += 'MainWindow: PageMobileTab missing' }
+else {
+  $pageEnd = $mw.IndexOf('x:Name="PageExport"', $pageStart)
+  $page = $mw.Substring($pageStart, $pageEnd - $pageStart)
+  if ($page -notmatch 'Text="\{DynamicResource Mob_Title\}"') { $errors += 'MainWindow: Mobile Tab page header (Mob_Title) missing' }
+  if ($page -notmatch 'Text="\{DynamicResource Mob_Subtitle\}"') { $errors += 'MainWindow: Mobile Tab page subtitle (Mob_Subtitle) missing' }
+  if ($page -notmatch 'Text="\{DynamicResource Mob_ComingTitle\}"') { $errors += 'MainWindow: Mobile Tab Coming Soon title (Mob_ComingTitle) missing' }
+  if ($page -notmatch 'Text="\{DynamicResource Mob_ComingText\}"') { $errors += 'MainWindow: Mobile Tab Coming Soon text (Mob_ComingText) missing' }
+  if ($page -notmatch 'x:Name="MobDeviceCombo"[^>]*IsEnabled="False"') { $errors += 'MainWindow: device picker (MobDeviceCombo) is not disabled — the page is a preview, not live (v0.26)' }
+  if ($page -notmatch '<ComboBoxItem IsSelected="True"><TextBlock Text="\{DynamicResource Mob_DeviceAndroid\}"/>') { $errors += 'MainWindow: device picker has no default-selected Android item' }
+  if ($page -notmatch 'Text="\{DynamicResource Mob_DeviceIPhone\}"') { $errors += 'MainWindow: device picker has no iPhone item' }
+  if ($page -notmatch 'x:Name="MobUrlBar"[^>]*Text="https://outlook\.live\.com"[^>]*IsEnabled="False"') { $errors += 'MainWindow: URL bar (MobUrlBar) is not the disabled outlook.live.com preview (v0.26)' }
+  if ($page -notmatch 'x:Name="MobPhoneFrame" Width="390" Height="844" CornerRadius="28"') { $errors += 'MainWindow: phone frame (MobPhoneFrame) is not 390x844 radius 28 (v0.26 mockup)' }
+  $frameStart = $page.IndexOf('x:Name="MobPhoneFrame"')
+  if ($frameStart -lt 0) { $errors += 'MainWindow: MobPhoneFrame block not found' }
+  else {
+    $frame = $page.Substring($frameStart)
+    if ($frame -notmatch 'Nav_MobileTabBadge') { $errors += 'MainWindow: phone frame has no Coming Soon overlay badge' }
+    if ($frame -notmatch 'Mob_ComingTitle') { $errors += 'MainWindow: phone frame overlay has no Coming Soon title' }
+  }
+  if ($page -match 'WebView2|CoreWebView2') { $errors += 'MainWindow: Mobile Tab page contains a live browser control — the feature is Coming Soon, not live (v0.26)' }
+  if ($page -notmatch 'Click="MobGotoBuiltinBtn_Click"') { $errors += 'MainWindow: Mobile Tab "Open Built-in Browser" button missing' }
+  if ($page -notmatch 'Click="MobGotoBrowserBtn_Click"') { $errors += 'MainWindow: Mobile Tab "Browser Options" button missing' }
+}
+if ($cs -notmatch 'MobGotoBuiltinBtn_Click\(object s, RoutedEventArgs e\) => OpenBuiltinBrowser\(\)') { $errors += 'MainWindow.xaml.cs: MobGotoBuiltinBtn_Click does not open the Built-in Browser' }
+if ($cs -notmatch 'MobGotoBrowserBtn_Click\(object s, RoutedEventArgs e\) => ShowPage\("BrowserOptions"\)') { $errors += 'MainWindow.xaml.cs: MobGotoBrowserBtn_Click does not open Browser Options' }
+if ($cs -notmatch '_pages\["MobileTab"\] = PageMobileTab;') { $errors += 'MainWindow.xaml.cs: MobileTab is not registered in the _pages map' }
+
+# 3. Quick Access tile.
+$qaStart = $mw.IndexOf('UniformGrid Columns="2"')
+$qaEnd = $mw.IndexOf('</UniformGrid>', $qaStart)
+if ($qaStart -lt 0 -or $qaEnd -lt 0) { $errors += 'MainWindow: Quick Access tile grid not found' }
+else {
+  $qa = $mw.Substring($qaStart, $qaEnd - $qaStart)
+  if ($qa -notmatch 'Click="TileMobileTabBtn_Click"') { $errors += 'MainWindow: Quick Access Mobile Tab tile (TileMobileTabBtn_Click) missing' }
+  if ($qa -notmatch 'Dash_QAMobileTabSub[\s\S]*?Dash_QAMobileTabBadge') { $errors += 'MainWindow: Mobile Tab tile badge does not follow the subtitle (not in-flow)' }
+  if ($qa -match 'Dash_QAEmulator') { $errors += 'MainWindow: Quick Access still has the Emulator tile (v0.26)' }
+}
+if ($cs -notmatch 'TileMobileTabBtn_Click\(object s, RoutedEventArgs e\) => ShowPage\("MobileTab"\)') { $errors += 'MainWindow.xaml.cs: TileMobileTabBtn_Click does not open the Mobile Tab page' }
+
+# 4. No emulator UI left.
+$mwNoComments = [regex]::Replace($mw, '<!--[\s\S]*?-->', '')
+if ($mwNoComments -match 'Emulator') { $errors += 'MainWindow.xaml: "Emulator" still appears outside comments — the emulator UI is gone (v0.26)' }
+foreach ($bad in 'PageEmulatorManager','EmulatorManager','RefreshEmulators','SetTabEmulator','SettingsTabEmulator','SetDefaultEmulator','SetEmuCount','SetEmuAutoTile','SetEmuCloseWithTool','EmulatorService','_emulators') {
+  if ($cs -match [regex]::Escape($bad)) { $errors += "MainWindow.xaml.cs: '$bad' still present — the emulator UI is gone (v0.26)" }
+}
+if ($cs -match 'L\.T\("Emu_') { $errors += 'MainWindow.xaml.cs: an Emu_* string is still used — the emulator UI is gone (v0.26)' }
+if ($mw -notmatch '<UniformGrid Rows="1" Columns="4">') { $errors += 'MainWindow: Settings tab strip is not 4 columns (Emulator tab removed, v0.26)' }
+if ($cs -notmatch 'SetTabGeneralBtn, SetTabBrowserBtn, SetTabExportBtn, SetTabAboutBtn') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab buttons are not the 4 remaining tabs (v0.26)' }
+if ($cs -notmatch 'SettingsTabGeneral, SettingsTabBrowser, SettingsTabExport, SettingsTabAbout') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab panels are not the 4 remaining tabs (v0.26)' }
+
+# 5. i18n: the 17 new keys exist in all 4 languages.
+$newKeys = @('Nav_MobileTab','Nav_MobileTabBadge','Mob_Title','Mob_Subtitle','Mob_ComingTitle','Mob_ComingText','Mob_Device','Mob_DeviceAndroid','Mob_DeviceIPhone','Mob_GotoBuiltin','Mob_GotoBrowser','Mob_Preview','Dash_QAMobileTab','Dash_QAMobileTabSub','Dash_QAMobileTabBadge','Upd_RateLimited','Upd_RateLimitedFmt')
+foreach ($lang in 'en','ur','bn','es') {
+  $f = Join-Path $stringsDir "Strings.$lang.xaml"
+  $text = Get-Content -Raw $f
+  foreach ($k in $newKeys) {
+    if ($text -notmatch [regex]::Escape("x:Key=`"$k`"")) { $errors += "Strings.$lang.xaml: new key $k missing (v0.26)" }
+  }
+  foreach ($old in 'Nav_Emulator','Emu_Title','Dash_QAEmulator','Set_TabEmulator') {
+    if ($text -match [regex]::Escape("x:Key=`"$old`"")) { $errors += "Strings.$lang.xaml: old emulator key $old still present (v0.26)" }
+  }
+}
+
+if ($errors.Count -gt 0) {
+  Write-Host "check-mobile-tab FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+Write-Host "check-mobile-tab OK (nav Mobile Tab + Coming Soon badge; page with disabled device picker + URL bar + 390x844 phone frame + Coming Soon overlay, no live browser; Quick Access Mobile Tab tile; no emulator UI left; 17 new i18n keys x4)."

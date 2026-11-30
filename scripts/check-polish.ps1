@@ -83,7 +83,7 @@ if ($Negative) {
 
 # 1. Nav ellipsis on all 11 rows.
 $navNames = 'Nav_Dashboard','Nav_Manager','Nav_Add','Nav_Create','Nav_Multi',
-            'Nav_Browser','Nav_Builtin','Nav_Emulator','Nav_Export','Nav_Logs','Nav_Settings'
+            'Nav_Browser','Nav_Builtin','Nav_MobileTab','Nav_Export','Nav_Logs','Nav_Settings'
 foreach ($n in $navNames) {
   if ($mw -notmatch [regex]::Escape("Text=`"{DynamicResource $n}`"") + '[^>]*TextTrimming="CharacterEllipsis"') {
     $errors += "MainWindow.xaml : nav '$n' TextBlock has no TextTrimming (Spanish labels clip at 153px)"
@@ -153,7 +153,7 @@ if ($mw -match '<ComboBoxItem><StackPanel Orientation="Horizontal"><Path Data="\
 # 7. Combo items are explicit ellipsised TextBlocks.
 $comboKeys = @('Mgr_FilterAll','Mgr_FilterOnline','Mgr_FilterLogin','Mgr_FilterNotReady',
                'Mgr_SortName','Mgr_SortLogin','Mgr_SortStatus','Mgr_SortAdded',
-               'Mgr_BrowserAll','Mgr_BrowserBuiltin','Mgr_BrowserEmu',
+               'Mgr_BrowserAll','Mgr_BrowserBuiltin',
                'Log_FilterAll','Log_FilterCreate','Log_FilterExports',
                'Log_DateToday','Log_DateYesterday','Log_DateWeek','Log_DateAll')
 foreach ($k in $comboKeys) {

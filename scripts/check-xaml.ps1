@@ -126,7 +126,7 @@ if ($tiStart -ge 0) {
 
 # --- Rule 6 (v0.15 Tasks 3+4): ListBox item templates — Grid.Column
 #     coverage + item stretch (see header). Plain string lists
-#     (DashLogsList, EmulatorList, InstanceList) have no ItemTemplate
+#     (DashLogsList) have no ItemTemplate
 #     and are skipped. QueueList gained a templated pill list in
 #     v0.16 Task 2, so it is checked like the others now. ---
 $mwRaw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')

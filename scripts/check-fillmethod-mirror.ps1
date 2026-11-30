@@ -50,7 +50,7 @@ if ($mw -notmatch 'x:Name="SetExternalFillMethodCombo"') {
 }
 else {
   $tabStart = $mw.IndexOf('x:Name="SettingsTabBrowser"')
-  $tabEnd = $mw.IndexOf('x:Name="SettingsTabEmulator"')
+  $tabEnd = $mw.IndexOf('x:Name="SettingsTabExport"')
   $comboAt = $mw.IndexOf('x:Name="SetExternalFillMethodCombo"')
   if ($tabStart -lt 0 -or $comboAt -lt $tabStart -or $comboAt -gt $tabEnd) {
     $errors += 'SetExternalFillMethodCombo is not inside SettingsTabBrowser'

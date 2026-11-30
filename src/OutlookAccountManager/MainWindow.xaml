@@ -83,7 +83,7 @@
                  10.00px in the 20px box. After-fix table (all 12.00):
                  Dashboard (0,-0.5), Accounts (0,+0.5), Add (0,0),
                  Create (-4.5,+0.5), Multi (0,0), Browser (0,0),
-                 Builtin (0,0), Emulator (0,0), Export (0,0),
+                 Builtin (0,0), MobileTab (0,0), Export (0,0),
                  Logs (-1,0), Settings (-1.34,+0.04). If a path ever
                  changes, re-run scripts/measure-nav-ink.py and update the
                  transforms — check-nav-ink.ps1 fails the gate otherwise.
@@ -102,7 +102,7 @@
                  centred at 12.00 (dy unchanged). After-fix table (all
                  x_min 0.00): Dashboard (-3,-0.5), Accounts (-4,+0.5),
                  Add (-3.8,0), Create (-12,+0.5), Multi (-3,0),
-                 Browser (-2,0), Builtin (-3,0), Emulator (-5,0),
+                 Browser (-2,0), Builtin (-3,0), MobileTab (-5,0),
                  Export (-3.1,0), Logs (-5.2,0), Settings (-4.69,+0.04).
                  Export icon also changed: its path is line-art, Fill
                  rendered it as a single dash — now Stroke 1.8, Fill
@@ -137,7 +137,7 @@
                  Dashboard grid (-3,0), Accounts single user (-4,0),
                  Add user-plus (old Create data, verbatim), Create sparkle
                  (-2,0), Multi overlapping windows (kept), Browser globe
-                 (kept), Builtin monitor from GeoDesktop (-1,0), Emulator
+                 (kept), Builtin monitor from GeoDesktop (-1,0), MobileTab
                  phone (kept), Export FILLED download (-5,+0.5), Logs list
                  3 dots + 3 bars (-1.4,0), Settings gear (kept).
                  Export RULE CHANGE: the old gate rule 2c required Export
@@ -155,7 +155,7 @@
                  Alignment untouched: icon box x=22, text x=53, Grid
                  20/11/*, Padding 12,0.
                  v0.19 (Item 2 — Shoaib: live icons mock-up jaise nahi):
-                 (a) Multi/Browser/Emulator ke thin-frame outlines ko
+                 (a) Multi/Browser/MobileTab ke thin-frame outlines ko
                  SOLID filled shapes banaya (overlapping windows L-rim +
                  solid front, monitor solid screen + stand, phone solid
                  slab + speaker slot) — mock-up ke filled set jaisa;
@@ -212,11 +212,17 @@
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Builtin}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               </Grid>
             </Button>
-            <Button x:Name="NavEmulator" Tag="EmulatorManager" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
+            <Button x:Name="NavMobileTab" Tag="MobileTab" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" HorizontalAlignment="Left"><Canvas Width="24" Height="24"><Path Data="M2 2H12A2 2 0 0 1 14 4V20A2 2 0 0 1 12 22H2A2 2 0 0 1 0 20V4A2 2 0 0 1 2 2Z M5.5 5H8.5V6.5H5.5Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
-                <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Emulator}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Grid Grid.Column="2" VerticalAlignment="Center">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0" Text="{DynamicResource Nav_MobileTab}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="6,2" Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Nav_MobileTabBadge}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
+                  </Border>
+                </Grid>
               </Grid>
             </Button>
             <Button x:Name="NavExport" Tag="Export" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
@@ -410,13 +416,13 @@
                           <TextBlock Text="{DynamicResource Dash_QABuiltinSub}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
                         </StackPanel>
                       </Button>
-                      <Button Style="{StaticResource TileButton}" Height="148" Margin="0,5,5,0" Click="TileEmulatorBtn_Click">
+                      <Button Style="{StaticResource TileButton}" Height="148" Margin="0,5,5,0" Click="TileMobileTabBtn_Click">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                           <Path Data="{StaticResource GeoPhone}" Fill="{DynamicResource OrangeBrush}" Width="28" Height="28" Stretch="Uniform" HorizontalAlignment="Center"/>
-                          <TextBlock Text="{DynamicResource Dash_QAEmulator}" FontWeight="SemiBold" FontSize="13.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                          <TextBlock Text="{DynamicResource Dash_QAEmulatorSub}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
+                          <TextBlock Text="{DynamicResource Dash_QAMobileTab}" FontWeight="SemiBold" FontSize="13.5" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                          <TextBlock Text="{DynamicResource Dash_QAMobileTabSub}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap"/>
                           <Border HorizontalAlignment="Center" CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" Margin="0,8,0,0">
-                            <TextBlock Text="{DynamicResource Dash_QAEmulatorBadge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
+                            <TextBlock Text="{DynamicResource Dash_QAMobileTabBadge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
                           </Border>
                         </StackPanel>
                       </Button>
@@ -559,7 +565,7 @@
                     </Border>
                     <ComboBox x:Name="FilterCombo" Width="150" Margin="0,0,8,8" SelectionChanged="FilterCombo_Changed"><ComboBoxItem IsSelected="True"><TextBlock Text="{DynamicResource Mgr_FilterAll}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_FilterOnline}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_FilterLogin}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_FilterNotReady}" TextTrimming="CharacterEllipsis"/></ComboBoxItem></ComboBox>
                     <ComboBox x:Name="SortCombo" Width="150" Margin="0,0,8,8" SelectionChanged="SortCombo_Changed"><ComboBoxItem IsSelected="True"><TextBlock Text="{DynamicResource Mgr_SortName}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_SortLogin}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_SortStatus}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_SortAdded}" TextTrimming="CharacterEllipsis"/></ComboBoxItem></ComboBox>
-                    <ComboBox x:Name="ManagerBrowserCombo" Width="140" Margin="0,0,8,8" SelectionChanged="ManagerBrowserCombo_Changed"><ComboBoxItem IsSelected="True"><TextBlock Text="{DynamicResource Mgr_BrowserAll}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Firefox"/><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_BrowserBuiltin}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_BrowserEmu}" TextTrimming="CharacterEllipsis"/></ComboBoxItem></ComboBox>
+                    <ComboBox x:Name="ManagerBrowserCombo" Width="140" Margin="0,0,8,8" SelectionChanged="ManagerBrowserCombo_Changed"><ComboBoxItem IsSelected="True"><TextBlock Text="{DynamicResource Mgr_BrowserAll}" TextTrimming="CharacterEllipsis"/></ComboBoxItem><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Firefox"/><ComboBoxItem><TextBlock Text="{DynamicResource Mgr_BrowserBuiltin}" TextTrimming="CharacterEllipsis"/></ComboBoxItem></ComboBox>
                     <TextBlock x:Name="ManagerSelectedText" Text="0 selected" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,8"/>
                     <!-- v0.06: Delete Selected right in the toolbar, next to
                          the count — the old Remove button only lived in the
@@ -584,7 +590,6 @@
                         <DataGridTextColumn Header="{DynamicResource Col_Client}" Binding="{Binding ClientName}" Width="*" IsReadOnly="True"/>
                         <DataGridTextColumn Header="{DynamicResource Col_Email}" Binding="{Binding Email}" Width="1.6*" IsReadOnly="True"/>
                         <DataGridTextColumn Header="{DynamicResource Col_Browser}" Binding="{Binding BrowserDisplay}" Width="1.2*" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="{DynamicResource Col_Emu}" Binding="{Binding EmulatorDisplay}" Width="*" IsReadOnly="True"/>
                         <DataGridTemplateColumn Header="{DynamicResource Col_Status}" Width="120" CellTemplate="{StaticResource StatusPillTemplate}" IsReadOnly="True"/>
                         <!-- v0.16 (Task 5): 2FA mark — "2FA" when two-step verification is on. -->
                         <DataGridTextColumn Header="{DynamicResource Col_TwoFactor}" Binding="{Binding TwoFactorDisplay}" Width="50" IsReadOnly="True"/>
@@ -603,7 +608,6 @@
                     <Button  Style="{StaticResource SecondaryButton}" Margin="0,0,9,0" Click="EditBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoPencil}" Fill="{DynamicResource TextBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnEdit}" VerticalAlignment="Center"/></StackPanel></Button>
                     <Button  Style="{StaticResource SecondaryButton}" Margin="0,0,9,0" Click="TestLoginBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource GreenLightBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnTest}" VerticalAlignment="Center"/></StackPanel></Button>
                     <Button  Style="{StaticResource SecondaryButton}" Margin="0,0,9,0" Click="ChangeProfileBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoGlobe}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnProfile}" VerticalAlignment="Center"/></StackPanel></Button>
-                    <Button  Style="{StaticResource SecondaryButton}" Margin="0,0,9,0" Click="AssignEmulatorBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoPhone}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnEmu}" VerticalAlignment="Center"/></StackPanel></Button>
                     <Button  Style="{StaticResource GreenButton}" Margin="0,0,9,0" Click="ExportSelectedBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDownload}" Fill="#FFFFFF" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnExport}" VerticalAlignment="Center"/></StackPanel></Button>
                     <Button  Style="{StaticResource DangerButton}" Click="RemoveBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoTrash}" Fill="{DynamicResource RedLightBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mgr_BtnRemove}" VerticalAlignment="Center"/></StackPanel></Button>
                   </WrapPanel>
@@ -1302,64 +1306,116 @@
             </StackPanel>
           </Grid>
 
-          <!-- 7. EMULATOR MANAGER (Coming Soon — new export) -->
-          <Grid x:Name="PageEmulatorManager" Visibility="Collapsed">
+          <!-- 7. MOBILE TAB (Coming Soon — replaces Emulator Manager in v0.26) -->
+          <Grid x:Name="PageMobileTab" Visibility="Collapsed">
             <StackPanel>
               <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
-                  <TextBlock Text="{DynamicResource Emu_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Emu_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
-                  </StackPanel>
-                                </Grid>
+                  <TextBlock Text="{DynamicResource Mob_Title}" Style="{StaticResource PageTitle}"/>
+                  <TextBlock Text="{DynamicResource Mob_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                </StackPanel>
+                <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" VerticalAlignment="Center">
+                  <TextBlock Text="{DynamicResource Nav_MobileTabBadge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
+                </Border>
+              </Grid>
               <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel HorizontalAlignment="Center" Margin="0,38,0,38">
                   <Border Width="96" Height="96" CornerRadius="26" Background="{DynamicResource TintBlueBrush}" HorizontalAlignment="Center">
                     <Path Data="{StaticResource GeoPhone}" Fill="{DynamicResource AmberBrush}" Width="48" Height="48" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                   </Border>
-                  <TextBlock Text="{DynamicResource Emu_ComingTitle}" FontSize="20" FontWeight="Bold" TextAlignment="Center" Margin="0,16,0,8"/>
-                  <TextBlock Text="{DynamicResource Emu_ComingText}" FontSize="13.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460"/>
+                  <TextBlock Text="{DynamicResource Mob_ComingTitle}" FontSize="20" FontWeight="Bold" TextAlignment="Center" Margin="0,16,0,8"/>
+                  <TextBlock Text="{DynamicResource Mob_ComingText}" FontSize="13.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="460"/>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
-                    <Button  Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="EmuGotoBuiltinBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDesktop}" Fill="#FFFFFF" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Emu_GotoBuiltin}" VerticalAlignment="Center"/></StackPanel></Button>
-                    <Button  Style="{StaticResource SecondaryButton}" Click="EmuGotoBrowserBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoGlobe}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Emu_GotoBrowser}" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="MobGotoBuiltinBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDesktop}" Fill="#FFFFFF" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mob_GotoBuiltin}" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button Style="{StaticResource SecondaryButton}" Click="MobGotoBrowserBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoGlobe}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Mob_GotoBrowser}" VerticalAlignment="Center"/></StackPanel></Button>
                   </StackPanel>
                 </StackPanel>
               </Border>
-              <!-- Functional emulator UI is hidden until the feature ships.
-                   Controls stay in the tree (collapsed) so existing code-behind
-                   references keep working; the service code is untouched. -->
-              <Grid Visibility="Collapsed">
+              <!-- Mobile tab toolbar (preview only — disabled until the feature ships). -->
+              <Border Style="{StaticResource CardBorderStyle}" Margin="0,12,0,12">
                 <StackPanel>
-                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                    <StackPanel>
-                      <TextBlock Text="{DynamicResource Emu_Detected}" Style="{StaticResource CardTitle}"/>
-                      <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,10,0,14"/>
-                      <ListBox x:Name="EmulatorList" BorderThickness="0"/>
-                    </StackPanel>
-                  </Border>
-                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                    <StackPanel>
-                      <TextBlock Text="{DynamicResource Emu_Instances}" Style="{StaticResource CardTitle}"/>
-                      <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,10,0,14"/>
-                      <ListBox x:Name="InstanceList" BorderThickness="0"/>
-                    </StackPanel>
-                  </Border>
-                  <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
-                    <StackPanel>
-                      <TextBlock Text="{DynamicResource Emu_Config}" Style="{StaticResource CardTitle}"/>
-                      <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,10,0,14"/>
-                      <TextBlock Text="{DynamicResource Emu_Count}" Style="{StaticResource FieldLabel}"/>
-                      <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <ComboBox x:Name="EmuCountCombo" Width="140" SelectionChanged="EmuCountCombo_Changed"><ComboBoxItem Content="1" IsSelected="True"/><ComboBoxItem Content="2"/><ComboBoxItem Content="3"/><ComboBoxItem Content="Custom"/></ComboBox>
-                        <TextBox x:Name="CustomEmuCount" Width="90" Margin="8,0,0,0" IsEnabled="False" Text="4"/>
-                      </StackPanel>
-                      <TextBlock Text="{DynamicResource Emu_Assign}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AssignEmuAccountCombo"/>
-                    </StackPanel>
-                  </Border>
-                  <WrapPanel Margin="0,0,0,12"><Button Content="{DynamicResource Emu_Open}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Click="LaunchEmuBtn_Click"/><Button Content="{DynamicResource Emu_Tile}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="TileEmuBtn_Click"/><Button Content="{DynamicResource Emu_StopSel}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,8" Click="StopEmuBtn_Click"/><Button Content="{DynamicResource Emu_StopAll}" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Click="StopAllEmuBtn_Click"/></WrapPanel>
-                  <TextBlock x:Name="EmuStatusText" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                  <TextBlock Text="{DynamicResource Mob_Preview}" Style="{StaticResource CardTitle}"/>
+                  <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,10,0,14"/>
+                  <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource Mob_Device}" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <ComboBox x:Name="MobDeviceCombo" Width="140" Margin="0,0,12,0" IsEnabled="False"><ComboBoxItem IsSelected="True"><TextBlock Text="{DynamicResource Mob_DeviceAndroid}"/></ComboBoxItem><ComboBoxItem><TextBlock Text="{DynamicResource Mob_DeviceIPhone}"/></ComboBoxItem></ComboBox>
+                    <TextBox x:Name="MobUrlBar" Width="340" Text="https://outlook.live.com" IsEnabled="False" VerticalAlignment="Center"/>
+                  </WrapPanel>
                 </StackPanel>
-              </Grid>
+              </Border>
+              <!-- Phone frame preview 390x844 (the live mobile size) — static
+                   preview only: sign-in mock + on-screen keyboard, covered by
+                   a Coming Soon overlay. No live browser, no input. -->
+              <Border x:Name="MobPhoneFrame" Width="390" Height="844" CornerRadius="28" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2" Background="{DynamicResource CardBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" ClipToBounds="True">
+                <Grid>
+                  <StackPanel>
+                    <Grid Margin="16,14,16,0">
+                      <TextBlock Text="9:41" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Left"/>
+                      <TextBlock Text="100%" FontSize="12" HorizontalAlignment="Right" Foreground="{DynamicResource MutedBrush}"/>
+                    </Grid>
+                    <StackPanel Margin="24,48,24,0">
+                      <TextBlock Text="Outlook" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource BlueBrush}" HorizontalAlignment="Center"/>
+                      <TextBlock Text="Sign in" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,24,0,16"/>
+                      <Border CornerRadius="5" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Background="{DynamicResource CardBrush}" Padding="12,10">
+                        <TextBlock Text="Email address" Foreground="{DynamicResource MutedBrush}" FontSize="13.5"/>
+                      </Border>
+                      <Border CornerRadius="5" Background="{DynamicResource BlueBrush}" Padding="12,10" Margin="0,12,0,0">
+                        <TextBlock Text="Next" Foreground="#FFFFFF" FontSize="13.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                      </Border>
+                      <TextBlock Text="Create account" FontSize="12.5" Foreground="{DynamicResource BlueBrush}" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                    </StackPanel>
+                  </StackPanel>
+                  <StackPanel VerticalAlignment="Bottom" Margin="8,0,8,10">
+                    <UniformGrid Rows="1" Columns="10" Margin="0,0,0,4">
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="Q" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="W" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="E" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="R" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="T" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="Y" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="U" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="I" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="O" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="P" FontSize="13" HorizontalAlignment="Center"/></Border>
+                    </UniformGrid>
+                    <UniformGrid Rows="1" Columns="9" Margin="14,0,14,4">
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="A" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="S" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="D" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="F" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="G" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="H" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="J" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="K" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="L" FontSize="13" HorizontalAlignment="Center"/></Border>
+                    </UniformGrid>
+                    <UniformGrid Rows="1" Columns="7" Margin="28,0,28,4">
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="Z" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="X" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="C" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="V" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="B" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="N" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="M" FontSize="13" HorizontalAlignment="Center"/></Border>
+                    </UniformGrid>
+                    <Grid>
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <Border Grid.Column="0" CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="10,8"><TextBlock Text="123" FontSize="13" HorizontalAlignment="Center"/></Border>
+                      <Border Grid.Column="1" CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="0,8"><TextBlock Text="space" FontSize="13" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/></Border>
+                      <Border Grid.Column="2" CornerRadius="5" Background="{DynamicResource PanelBrush}" Margin="2" Padding="10,8"><TextBlock Text="return" FontSize="13" HorizontalAlignment="Center"/></Border>
+                    </Grid>
+                  </StackPanel>
+                  <Border Background="{DynamicResource CardBrush}" Opacity="0.88">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                      <Border CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" HorizontalAlignment="Center">
+                        <TextBlock Text="{DynamicResource Nav_MobileTabBadge}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
+                      </Border>
+                      <TextBlock Text="{DynamicResource Mob_ComingTitle}" FontSize="15" FontWeight="Bold" TextAlignment="Center" Margin="0,10,0,0"/>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+              </Border>
             </StackPanel>
           </Grid>
 
@@ -1592,19 +1648,18 @@
                      the 5 pills stayed bunched left with the right side empty
                      (verified on 0.12). The TabControl is gone. New
                      construction: 5 SettingsTabButton pills in a UniformGrid
-                     1x5 strip (5 equal columns, 6px gaps, full card width)
-                     + the 5 tab contents as 5 Grids (each TabItem's content
+                     1x4 strip (4 equal columns, 6px gaps, full card width)
+                     + the 4 tab contents as 4 Grids (each TabItem's content
                      moved VERBATIM), switched by ShowSettingsTab() in
                      MainWindow.xaml.cs. Active pill = #0F6CBD + white text,
                      SAME SIZE as the others — only blue, not sunk (no
                      trigger changes size/padding/margin anywhere). -->
                 <StackPanel>
-                <UniformGrid Rows="1" Columns="5">
+                <UniformGrid Rows="1" Columns="4">
                   <Button x:Name="SetTabGeneralBtn" Tag="0" Style="{StaticResource SettingsTabButton}" Background="{DynamicResource AmberBrush}" Foreground="#FFFFFF" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabGeneral}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
                   <Button x:Name="SetTabBrowserBtn" Tag="1" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabBrowser}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
-                  <Button x:Name="SetTabEmulatorBtn" Tag="2" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabEmulator}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
-                  <Button x:Name="SetTabExportBtn" Tag="3" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabExport}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
-                  <Button x:Name="SetTabAboutBtn" Tag="4" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabAbout}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabExportBtn" Tag="2" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabExport}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
+                  <Button x:Name="SetTabAboutBtn" Tag="3" Style="{StaticResource SettingsTabButton}" Click="SettingsTabBtn_Click"><TextBlock Text="{DynamicResource Set_TabAbout}" TextWrapping="Wrap" TextAlignment="Center"/></Button>
                 </UniformGrid>
                 <Grid x:Name="SettingsTabGeneral" Visibility="Visible">
                   <Grid Margin="4,14,0,0">
@@ -1722,22 +1777,6 @@
                       <StackPanel Grid.Column="3" Margin="7,0,0,0"><TextBlock Text="{DynamicResource Set_VSpace}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="SetVSpace" Text="8"/></StackPanel>
                     </Grid>
                     <TextBlock Text="{DynamicResource Set_Margin}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><TextBox x:Name="SetMargin" Text="8"/>
-                  </StackPanel>
-                </Grid>
-                <Grid x:Name="SettingsTabEmulator" Visibility="Collapsed">
-                  <StackPanel Margin="4,14,0,0">
-                    <Grid Margin="0,0,0,12">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                        <TextBlock Text="{DynamicResource Set_DefaultEmulator}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultEmulator"><ComboBoxItem Content="LDPlayer" IsSelected="True"/><ComboBoxItem Content="MEmu"/><ComboBoxItem Content="Other"/></ComboBox>
-                      </StackPanel>
-                      <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                        <TextBlock Text="{DynamicResource Set_EmuCount}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetEmuCount"><ComboBoxItem Content="1"/><ComboBoxItem Content="2" IsSelected="True"/><ComboBoxItem Content="3"/></ComboBox>
-                      </StackPanel>
-                    </Grid>
-                    <CheckBox x:Name="SetEmuAutoTile" Content="{DynamicResource Set_EmuAutoTile}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"/>
-                    <CheckBox x:Name="SetEmuCloseWithTool" Content="{DynamicResource Set_EmuCloseWithTool}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,12"/>
-                    <TextBlock Text="{DynamicResource Set_EmuNote}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Grid>
                 <Grid x:Name="SettingsTabExport" Visibility="Collapsed">
