@@ -52,6 +52,21 @@ public sealed class FillDobFailedEventArgs : EventArgs
     public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
 }
 
+/// <summary>v0.29 (Item 7, auto-fill workflow): a main text field
+/// (email, password, first/last name, recovery email) could not be
+/// completed in 3 verify+retry attempts — the engine's writeFailure
+/// reason. Same shape as FillDobFailedEventArgs; the main window
+/// logs it (banner + Logs) like dobFailed. NOT terminal: the user
+/// types the field on the page and the flow resumes by itself.
+/// Passwords NEVER appear in Reason (writeFailureText withholds
+/// them).</summary>
+public sealed class FillWriteFailedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Reason { get; }
+    public FillWriteFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
+}
+
 /// <summary>v0.18 (Item 7): the built-in browser's proxy failed at
 /// runtime (first navigation + retry both failed) and the window
 /// fell back to System IP. ProxyArg is the proxy that failed,
@@ -222,6 +237,14 @@ public partial class BrowserWindow : Window
     private int _dobFailStreak;
     private bool _dobFailedReported;
     private bool _dobBannerShown;
+    // v0.29 (Item 7): write-failure streak — mirror the dobFailure
+    // one above (content.js writeFailStreak): 3 straight failure
+    // ticks => report once (banner + FillWriteFailed event), then
+    // keep ticking (watch mode resumes by itself when the user
+    // types the field).
+    private int _writeFailStreak;
+    private bool _writeFailedReported;
+    private bool _writeBannerShown;
     // v0.21 (Item 2): browser startup-setup screen reporting — once
     // per window, like _recoverySkippedReported above.
     private bool _setupReported;
@@ -279,6 +302,11 @@ public partial class BrowserWindow : Window
     /// failure episode; the main window logs it like the extension's
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.29 (Item 7): a main text field would not fill in
+    /// 3 verify+retry attempts — the engine's writeFailure reason.
+    /// Fired once per failure episode; the main window logs it like
+    /// the extension's writeFailed marker. NOT terminal.</summary>
+    public event EventHandler<FillWriteFailedEventArgs>? FillWriteFailed;
     /// <summary>v0.18 (Item 7): the built-in browser's proxy failed
     /// at runtime and the window fell back to System IP. Fired once
     /// per window; the main window logs the proxy arg + the WebView2
@@ -1442,6 +1470,40 @@ public partial class BrowserWindow : Window
                 }
             }
 
+            // v0.29 (Item 7): write failure — mirror the dobFailure
+            // block above (3 straight failure ticks => report once:
+            // banner + FillWriteFailed event), then keep ticking
+            // (watch mode resumes by itself when the user types the
+            // field on the page). The dobFailure block only fires on
+            // the dob/country steps; a writeFailure can come from
+            // email/password/name/recovery, so the step check is
+            // "any step with a writeFailure", and the dob banner
+            // (if shown) gives way to this one.
+            var writeFailure = Text("writeFailure");
+            if (!string.IsNullOrEmpty(writeFailure))
+            {
+                _writeFailStreak++;
+                if (_writeFailStreak >= 3 && !_writeFailedReported)
+                {
+                    _writeFailedReported = true;
+                    _writeBannerShown = true;
+                    CaptchaBannerText.Text = L.T("Bw_WriteBannerFmt", writeFailure);
+                    CaptchaBanner.Visibility = Visibility.Visible;
+                    SetStatus(CaptchaBannerText.Text);
+                    try { FillWriteFailed?.Invoke(this, new FillWriteFailedEventArgs(_originalEmail, writeFailure)); } catch { }
+                }
+            }
+            else
+            {
+                _writeFailStreak = 0;
+                _writeFailedReported = false;
+                if (_writeBannerShown && !_challengePaused)
+                {
+                    _writeBannerShown = false;
+                    CaptchaBanner.Visibility = Visibility.Collapsed;
+                }
+            }
+
             // Manual-username resume: adopt whatever username the user
             // typed into the page field.
             if (_adoptManualUsername && !string.IsNullOrEmpty(currentEmail))
@@ -1668,7 +1730,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',writeFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1703,7 +1765,7 @@ if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecove
 // variant (d.retryFill picks the bare value + leaves the domain alone).
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.writeFailure=res.writeFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

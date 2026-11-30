@@ -264,8 +264,8 @@ if ($popupCalls -lt 6) {
 if ($mwcs -notmatch 'TotalMinutes < 30') {
   $errors += "MainWindow.xaml.cs : the block pop-up must be throttled (30 minutes — one block event = one pop-up, no stack on retries)"
 }
-if ($mwcs -notmatch 'okText: L\.T\("Btn_BlockedVpnOk"\), cancelText: L\.T\("Btn_BlockedVpnLater"\)') {
-  $errors += "MainWindow.xaml.cs : the block pop-up must carry the custom labels Btn_BlockedVpnOk (""VPN use karo — samajh gaya"") / Btn_BlockedVpnLater (""Baad mein"")"
+if ($mwcs -notmatch 'VpnTipWindow\.ShowBlocked\(.*?okText: L\.T\("Btn_BlockedVpnOk"\), laterText: L\.T\("Btn_BlockedVpnLater"\)') {
+  $errors += "MainWindow.xaml.cs : the block pop-up must carry the custom labels Btn_BlockedVpnOk (""VPN use karo — samajh gaya"") / Btn_BlockedVpnLater (""Baad mein"") via VpnTipWindow.ShowBlocked (v0.29 Item 3 — the premium window, not DialogService.Show)"
 }
 if ($mwcs -notmatch 'private string BlockSourceLabel\(string\? ipMode\)') {
   $errors += "MainWindow.xaml.cs : BlockSourceLabel missing (the pop-up names Apni Proxy / Free IP / System IP — never the raw host:port)"

@@ -742,6 +742,12 @@ public sealed class CdpBrowserService
     // resumes by itself when the user types the DOB).
     private int _dobFailStreak;
     private bool _dobFailedReported;
+    // v0.29 (Item 7): write-failure streak — mirror the dobFailure
+    // one above: 3 straight failure ticks => report once
+    // (FillWriteFailed event). The tick keeps running (watch mode
+    // resumes by itself when the user types the field).
+    private int _writeFailStreak;
+    private bool _writeFailedReported;
     // v0.21 (Item 2): browser startup-setup screen reporting — once
     // per window, like _recoverySkippedReported above.
     private bool _setupReported;
@@ -782,6 +788,11 @@ public sealed class CdpBrowserService
     /// failure episode; the main window logs it like the extension's
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.29 (Item 7): a main text field would not fill in
+    /// 3 verify+retry attempts — the engine's writeFailure reason.
+    /// Fired once per failure episode; the main window logs it like
+    /// the extension's writeFailed marker. NOT terminal.</summary>
+    public event EventHandler<FillWriteFailedEventArgs>? FillWriteFailed;
     public event EventHandler? FillRecoverySkipped;
     // v0.21 (Item 2): the browser's own startup-setup screen was
     // handled by the engine — Handled = a Continue/Skip was clicked
@@ -851,10 +862,11 @@ public sealed class CdpBrowserService
         _proxyUser = proxyUser;
         _proxyPass = proxyPass;
         var browsers = new BrowserService().DetectInstalled();
-        var browser = browsers.FirstOrDefault(b => b.Kind.Equals(browserKind, StringComparison.OrdinalIgnoreCase))
+        var browser = browsers.FirstOrDefault(b => b.Kind.Equals(browserKind, StringComparison.OrdinalIgnoreCase)
+                      || b.Name.Equals(browserKind, StringComparison.OrdinalIgnoreCase))
                       ?? browsers.FirstOrDefault();
         if (browser == null)
-            throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
+            throw new InvalidOperationException("No browser is installed. Install one, or use the built-in browser.");
         BrowserKind = browser.Kind;
         _fill = fill;
         _originalEmail = originalEmail;
@@ -2010,6 +2022,30 @@ public sealed class CdpBrowserService
             _dobFailedReported = false;
         }
 
+        // v0.29 (Item 7): write failure — mirror the dobFailure
+        // block above (3 straight failure ticks => report once via
+        // FillWriteFailed; the main window logs it like the
+        // extension's writeFailed marker), then keep ticking (watch
+        // mode resumes by itself when the user types the field).
+        // The dobFailure block only fires on the dob/country steps;
+        // a writeFailure can come from email/password/name/recovery,
+        // so the step check is "any step with a writeFailure".
+        var writeFailure = Text("writeFailure");
+        if (!string.IsNullOrEmpty(writeFailure))
+        {
+            _writeFailStreak++;
+            if (_writeFailStreak >= 3 && !_writeFailedReported)
+            {
+                _writeFailedReported = true;
+                Raise(() => FillWriteFailed?.Invoke(this, new FillWriteFailedEventArgs(_originalEmail, writeFailure)));
+            }
+        }
+        else
+        {
+            _writeFailStreak = 0;
+            _writeFailedReported = false;
+        }
+
         // Manual-username resume: adopt whatever username the user
         // typed into the page field.
         if (_adoptManualUsername && !string.IsNullOrEmpty(currentEmail))
@@ -2370,7 +2406,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',writeFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -2397,7 +2433,7 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.writeFailure=res.writeFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

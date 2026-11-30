@@ -326,17 +326,26 @@ if ($bw -notmatch 'Grid.Column="4"[^>]*CornerRadius="5"') { $errors += "Views/Br
 #     frame is not a capsule pill, and its radius is the phone shape.
 #     The overlay inside it carries no radius (the outer frame's
 #     ClipToBounds cuts it to the same shape).
+#     The v0.29 exception is the VPN tip window card
+#     (Views/VpnTipWindow.xaml, x:Name="CardBorder", CornerRadius
+#     14): a 436px WINDOW card, radius 14 per the APPROVED mockup
+#     (Shoaib 👍 2026-11-30 03:33 EST) — not a capsule pill, and
+#     the radius is pinned by check-vpn-tip.ps1, so it cannot
+#     drift. A pill with radius 14 is still an error.
 foreach ($f in $allXaml) {
   $t = $f.Text
   $circleStart = $t.IndexOf('x:Key="CircleNavButton"')
   $circleEnd = if ($circleStart -ge 0) { $t.IndexOf('</Style>', $circleStart) } else { -1 }
   $mobStart = $t.IndexOf('x:Name="MobPhoneFrame"')
   $mobEnd = if ($mobStart -ge 0) { $t.IndexOf('>', $mobStart) } else { -1 }
+  $vpnStart = $t.IndexOf('x:Name="CardBorder"')
+  $vpnEnd = if ($vpnStart -ge 0) { $t.IndexOf('>', $vpnStart) } else { -1 }
   foreach ($m in [regex]::Matches($t, 'CornerRadius="(\d+)"')) {
     $r = [int]$m.Groups[1].Value
     if ($r -lt 14) { continue }
     if ($circleStart -ge 0 -and $m.Index -gt $circleStart -and $m.Index -lt $circleEnd) { continue } # CircleNavButton template — 34x34 comes from style setters
     if ($mobStart -ge 0 -and $m.Index -gt $mobStart -and $m.Index -lt $mobEnd) { continue } # v0.26 Mobile Tab phone frame — 390x844 device frame, not a capsule pill
+    if ($vpnStart -ge 0 -and $m.Index -gt $vpnStart -and $m.Index -lt $vpnEnd) { continue } # v0.29 VPN tip window card — 436px card, radius 14 per the approved mockup, not a capsule pill
     $tagStart = $t.LastIndexOf('<Border', $m.Index)
     if ($tagStart -lt 0) { $errors += "$($f.File) : CornerRadius $r is not on a Border — v0.19"; continue }
     $tag = $t.Substring($tagStart, ($m.Index + $m.Length) - $tagStart)

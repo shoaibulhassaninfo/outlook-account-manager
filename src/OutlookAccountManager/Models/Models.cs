@@ -221,7 +221,14 @@ public sealed class AppSettings
     public int WindowMargin { get; set; } = 8;
     public int ScreenIndex { get; set; } = 0;
     public bool CheckForUpdatesOnStartup { get; set; } = true;
-    public int UpdateCheckIntervalHours { get; set; } = 6;
+    // v0.29 (Item 9): RESTORED — Item 2 had retired this setting
+    // (fixed 1h timer, interval box removed), but Shoaib's 0.28
+    // screenshot proves the field belongs on the About tab, so it
+    // is back and drives the timer again: default 1h, user can set
+    // 1-24h. The startup check stays unconditional and the 1h
+    // throttle window stays (AutoUpdateCheckIntervalHours) — the
+    // setting only governs the background timer cadence.
+    public int UpdateCheckIntervalHours { get; set; } = 1;
     // v0.13 (Task 6): LastUpdateCheckUtc is stamped ONLY when a check
     // finds NO update (genuinely up-to-date) — it is the "already
     // checked" throttle, and it must never silence a pending update.

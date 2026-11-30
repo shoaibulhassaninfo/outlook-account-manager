@@ -1,0 +1,418 @@
+// Email / verify-before-Next engine test (v0.29, Items 7 + 11) — run: node scripts/test-email-fill.js
+// Minimal DOM stub so extension/fill-engine.js (written for a browser) loads in Node.
+// Same harness as scripts/test-dob-fill.js (tag + [attr="v"] / [attr*="v" i]
+// / #id / .class matcher), plus document.contains (the v0.29 detached-
+// element abort needs it — the real DOM has it; the dob stub does not).
+// Cases (Item 7 — verify-before-Next, the 03:37 half-typed email):
+//   1. partial email -> Next gate FALSE, fillStep corrects to FULL, gate TRUE
+//   2. partial password -> same (gate false, corrected, gate true)
+//   3. partial first/last name -> same
+//   4. partial recovery email -> same
+//   5. taken-retry fill: bare username only — gate accepts bare, rejects
+//      full; a partial bare username is corrected to bare + new digits
+//   6. a field that TRUNCATES every write (page mask) exhausts 3 chains
+//      -> writeFailure set, filled=false, gate false (never silent)
+//   6b. password exhaustion: writeFailure set, and it contains NO
+//      password characters (passwords are never logged)
+//   7. chain-kill scenario: an email chain running + a password fillStep
+//      -> the password WAITS, the email chain is NOT killed, both land full
+//   8. detached element: the page re-renders mid-type -> the chain aborts
+//      on the detached node and the live element fills instead
+//   9. writeVerifiedField / writeFailureText are exported; the password
+//      failure text never includes the password value
+// Cases (Item 11 — type->clear loop, dropdown-select DOB-only):
+//  10. email step with a domain selector on the page (typing ON, many
+//      ticks): the address fills FULL, the domain dropdown is NEVER
+//      touched, ensureDomainOutlook is deleted
+//  11. country as a CUSTOM dropdown only: never opened, the reason names
+//      it, the DOB still fills, Next is never clicked on an empty country
+//  12. country as a native <select>: set directly, filled + Next
+//  13. DOB custom dropdowns (month/day/year) still fill — Item 11 did
+//      not break the one place dropdown-select is allowed
+'use strict';
+
+var ALL = [];
+
+function makeEl(tag, text, attrs) {
+  attrs = attrs || {};
+  var el = {
+    tagName: String(tag).toUpperCase(),
+    type: attrs.type || '',
+    name: attrs.name || '',
+    id: attrs.id || '',
+    placeholder: attrs.placeholder || '',
+    value: attrs.value || '',
+    disabled: false,
+    clicked: false,
+    focused: false,
+    textContent: text || '',
+    innerText: text || '',
+    className: attrs['class'] || '',
+    options: attrs.options || null,
+    selectedIndex: attrs.selectedIndex || 0,
+    _attrs: attrs,
+    _children: [],
+    getAttribute: function (n) { return this._attrs[n] !== undefined ? String(this._attrs[n]) : ''; },
+    getBoundingClientRect: function () { return this._hidden ? { width: 0, height: 0 } : { width: 120, height: 24 }; },
+    focus: function () { this.focused = true; },
+    click: function () { this.clicked = true; if (this._onClick) this._onClick(); },
+    dispatchEvent: function () { return true; },
+    closest: function () { return null; },
+    parentElement: null,
+    querySelectorAll: function (sel) { return matchAll(sel, this._children); }
+  };
+  ALL.push(el);
+  return el;
+}
+
+function attrOf(el, name) {
+  if (name === 'class') return el.className || '';
+  var v = el.getAttribute(name);
+  if (v !== '') return v;
+  if (name === 'name') return el.name || '';
+  if (name === 'id') return el.id || '';
+  if (name === 'type') return el.type || '';
+  if (name === 'placeholder') return el.placeholder || '';
+  return '';
+}
+
+function matchOne(el, part) {
+  part = part.trim();
+  if (!part) return false;
+  if (part[0] === '#') {
+    var idm = part.match(/^#([A-Za-z0-9_-]+)/);
+    if (!idm || el.id !== idm[1]) return false;
+    part = part.slice(idm[0].length);
+    if (!part) return true;
+  } else if (part[0] === '.') {
+    var cm = part.match(/^\.([A-Za-z0-9_-]+)/);
+    if (!cm || (' ' + (el.className || '') + ' ').indexOf(' ' + cm[1] + ' ') === -1) return false;
+    part = part.slice(cm[0].length);
+    if (!part) return true;
+  }
+  var m = part.match(/^([a-zA-Z][a-zA-Z0-9]*)/);
+  if (m) { if (el.tagName !== m[1].toUpperCase()) return false; part = part.slice(m[0].length); }
+  var re = /\[([^\]]+)\]/g, am;
+  while ((am = re.exec(part)) !== null) {
+    var inner = am[1].trim();
+    var mm = inner.match(/^([a-zA-Z-]+)\s*(\*?=|~=)?\s*"?([^"]*)"?\s*(i)?$/);
+    if (!mm) return false;
+    var attr = mm[1], op = mm[2] || '', want = mm[3] || '', ci = !!mm[4];
+    var has = el.getAttribute(attr) !== '' || attr === 'name' || attr === 'id' || attr === 'type' || attr === 'placeholder' || attr === 'class' || attr === 'role';
+    var actual = attrOf(el, attr);
+    if (!op) { if (!has && actual === '') return false; continue; }
+    var a = ci ? actual.toLowerCase() : actual, w = ci ? want.toLowerCase() : want;
+    if (op === '=') { if (a !== w) return false; }
+    else if (op === '*=') { if (a.indexOf(w) === -1) return false; }
+  }
+  return true;
+}
+
+function matchAll(sel, pool) {
+  var out = [];
+  var parts = String(sel).split(',');
+  for (var i = 0; i < parts.length; i++) {
+    for (var j = 0; j < pool.length; j++) {
+      var el = pool[j];
+      if (el._hidden) continue;
+      if (matchOne(el, parts[i]) && out.indexOf(el) === -1) out.push(el);
+    }
+  }
+  return out;
+}
+
+var listboxOpen = false, listboxOptions = [];
+var listboxEl = null;
+
+global.window = {
+  location: { hostname: 'signup.live.com', pathname: '/' },
+  getComputedStyle: function () { return { display: 'block', visibility: 'visible' }; },
+  HTMLInputElement: { prototype: {} },
+  HTMLTextAreaElement: { prototype: {} },
+  HTMLSelectElement: { prototype: {} }
+};
+global.document = {
+  querySelectorAll: function (sel) { return matchAll(sel, ALL); },
+  querySelector: function (sel) { var r = matchAll(sel, ALL); return r.length ? r[0] : null; },
+  // v0.29 (Item 7): the detached-element abort in typeField reads
+  // document.contains — the real DOM has it; the stub needs it too.
+  contains: function (el) { return ALL.indexOf(el) !== -1; },
+  body: { innerText: '', textContent: '' }
+};
+
+var E = require('../extension/fill-engine.js');
+// The sync cases below assert the SYNCHRONOUS fill paths (one fillStep
+// call -> filled). They run with typing OFF; the typing cases turn it
+// back ON for the chain checks.
+E.setHumanTyping(false);
+var failures = 0;
+function check(name, cond, extra) {
+  if (cond) { console.log('PASS: ' + name); }
+  else { failures++; console.log('FAIL: ' + name + (extra !== undefined ? ' — ' + JSON.stringify(extra) : '')); }
+}
+
+var FULL_EMAIL = 'emmawilson05@outlook.com';
+var PASSWORD = 'Xk9#mQ2!vB7';
+var DOB = '1998-05-14';
+var MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+function resetDom(heading) {
+  ALL.length = 0; listboxOpen = false; listboxOptions = [];
+  listboxEl = makeEl('div', '', { role: 'listbox', 'class': 'dropdown open' });
+  listboxEl._hidden = true;
+  listboxEl.querySelectorAll = function (sel) { return listboxOpen ? matchAll(sel, listboxOptions) : []; };
+  listboxEl.getBoundingClientRect = function () { return listboxOpen ? { width: 200, height: 300 } : { width: 0, height: 0 }; };
+  E.resetDropdownState();
+  makeEl('h1', heading || 'Create account');
+}
+
+function mkControl(kind, opts, label, ariaLabel) {
+  var attrs = { 'aria-haspopup': 'listbox' };
+  if (ariaLabel) attrs['aria-label'] = ariaLabel;
+  var ctl = makeEl('button', label, attrs);
+  ctl._onClick = function () {
+    listboxOpen = true; listboxEl._hidden = false;
+    listboxOptions = opts.map(function (o) {
+      var op = makeEl('div', o, { role: 'option' });
+      op._onClick = function () { ctl.textContent = o; ctl.innerText = o; listboxOpen = false; listboxEl._hidden = true; };
+      return op;
+    });
+  };
+  return ctl;
+}
+
+function mkSelect(optVals, name) {
+  var s = makeEl('select', '', {});
+  s.name = name;
+  s.options = optVals.map(function (o) { return { value: String(o), text: String(o) }; });
+  s._v = '';
+  Object.defineProperty(s, 'value', {
+    get: function () { if (this.selectedIndex >= 0 && this.options[this.selectedIndex]) return this.options[this.selectedIndex].value; return this._v || ''; },
+    set: function (v) { this._v = v; }, configurable: true
+  });
+  s.selectedIndex = -1;
+  return s;
+}
+
+function daysList() { var a = []; for (var d = 1; d <= 31; d++) a.push(String(d)); return a; }
+function yearsList() { var a = []; for (var y = 1990; y <= 2008; y++) a.push(String(y)); return a; }
+
+function tickDob(times) {
+  var r = null;
+  for (var i = 0; i < times; i++) { r = E.fillStep('dob', { dob: DOB }); if (r.filled) break; }
+  return r;
+}
+
+// An input whose every set is truncated to `cap` chars — a page mask
+// that refuses the full value (the exhaustion case: 3 chains, then
+// writeFailure). Mirrors the truncated-year mask in test-dob-fill.js.
+function mkTruncatingInput(attrs, cap) {
+  var el = makeEl('input', '', attrs);
+  var stored = el.value || '';
+  Object.defineProperty(el, 'value', {
+    get: function () { return stored; },
+    set: function (v) { v = String(v === null || v === undefined ? '' : v); stored = v.slice(0, cap); },
+    configurable: true
+  });
+  return el;
+}
+
+// 1. Partial email: the 03:37 defect — the old gate asked only "is
+// there ANY value", so a half-typed address passed it and Next
+// clicked on it.
+resetDom('Create account');
+var pEmail = makeEl('input', '', { type: 'email', name: 'loginfmt', value: 'emmawilson05@out' });
+check('1a Next gate is FALSE on a half-typed email (was true pre-0.29)', E.allStepFieldsFilled('email', { email: FULL_EMAIL }) === false);
+var r1 = E.fillStep('email', { email: FULL_EMAIL });
+check('1b partial email is corrected to the FULL address (never trusted)', r1 && r1.filled === true && pEmail.value === FULL_EMAIL, { r: r1, v: pEmail.value });
+check('1c Next gate is TRUE once the email is full', E.allStepFieldsFilled('email', { email: FULL_EMAIL }) === true);
+
+// 2. Partial password.
+resetDom('Create a password');
+var pPass = makeEl('input', '', { type: 'password', name: 'passwd', value: 'Xk9#m' });
+check('2a Next gate is FALSE on a half-typed password', E.allStepFieldsFilled('password', { password: PASSWORD }) === false);
+var r2 = E.fillStep('password', { password: PASSWORD });
+check('2b partial password is corrected to the full password', r2 && r2.filled === true && pPass.value === PASSWORD, { r: r2, v: pPass.value });
+check('2c Next gate is TRUE once the password is full', E.allStepFieldsFilled('password', { password: PASSWORD }) === true);
+
+// 3. Partial first/last name.
+resetDom('Create account');
+var pFirst = makeEl('input', '', { type: 'text', name: 'FirstName', value: 'Emm' });
+var pLast = makeEl('input', '', { type: 'text', name: 'LastName', value: 'Wilso' });
+check('3a Next gate is FALSE on half-typed names', E.allStepFieldsFilled('name', { firstName: 'Emma', lastName: 'Wilson' }) === false);
+var r3 = E.fillStep('name', { firstName: 'Emma', lastName: 'Wilson' });
+check('3b partial names are corrected to the full first/last names', r3 && r3.filled === true && pFirst.value === 'Emma' && pLast.value === 'Wilson', { r: r3, f: pFirst.value, l: pLast.value });
+check('3c Next gate is TRUE once the names are full', E.allStepFieldsFilled('name', { firstName: 'Emma', lastName: 'Wilson' }) === true);
+
+// 4. Partial recovery email.
+resetDom('Help protect your account');
+var pRec = makeEl('input', '', { type: 'email', name: 'recoveryEmail', value: 'recovery.test@exa' });
+check('4a Next gate is FALSE on a half-typed recovery email', E.allStepFieldsFilled('recovery', { recoveryEmail: 'recovery.test@example.com' }) === false);
+var r4 = E.fillStep('recovery', { recoveryEmail: 'recovery.test@example.com' });
+check('4b partial recovery email is corrected to the full address', r4 && r4.filled === true && pRec.value === 'recovery.test@example.com', { r: r4, v: pRec.value });
+check('4c Next gate is TRUE once the recovery email is full', E.allStepFieldsFilled('recovery', { recoveryEmail: 'recovery.test@example.com' }) === true);
+
+// 5. Taken-retry fill (v0.12 rule): BARE username + new digits only —
+// no .com, no @outlook.com. The gate must accept the bare value and
+// reject the full address in retry mode.
+resetDom('Create account');
+var rtEl = makeEl('input', '', { type: 'email', name: 'loginfmt', value: 'emmawilson4' });
+check('5a retry gate is FALSE on a partial bare username', E.allStepFieldsFilled('email', { username: 'emmawilson47', retryFill: true }) === false);
+var r5 = E.fillStep('email', { username: 'emmawilson47', retryFill: true });
+check('5b retry fill corrects to the bare username + new digits (no domain)', r5 && r5.filled === true && rtEl.value === 'emmawilson47', { r: r5, v: rtEl.value });
+check('5c retry gate ACCEPTS the bare username', E.allStepFieldsFilled('email', { username: 'emmawilson47', retryFill: true }) === true);
+rtEl.value = 'emmawilson47@outlook.com';
+check('5d retry gate REJECTS the full address (bare username only on retry)', E.allStepFieldsFilled('email', { username: 'emmawilson47', retryFill: true }) === false);
+
+// 9. Exports + password secrecy (sync — runs before the typing cases).
+check('9a writeVerifiedField is exported (Item 7 verify-before-Next)', typeof E.writeVerifiedField === 'function' && typeof E.writeFailureText === 'function');
+var pwFailText = E.writeFailureText('password', { value: PASSWORD }, PASSWORD);
+check('9b writeFailureText never includes a password value', pwFailText.indexOf('Xk9') === -1 && pwFailText.indexOf('mQ2') === -1 && pwFailText.indexOf(PASSWORD) === -1, pwFailText);
+
+// 12. Country as a native <select>: set directly, filled + Next.
+// (Runs BEFORE case 11: the country branch remembers a failed
+// country for its wanted value, so the native case must not follow
+// a failed custom one for the same country.)
+resetDom('Add some details');
+var cSel12 = mkSelect(['United States', 'United Kingdom', 'Canada'], 'Country');
+var r12 = E.fillStep('country', { dob: DOB, country: 'USA' });
+check('12 country as a native <select> is set directly (filled + Next)', r12 && r12.filled === true && cSel12.value === 'United States', { r: r12, v: cSel12.value });
+
+// 13. DOB custom dropdowns still fill — Item 11 did not break the one
+// place dropdown-select is allowed (month/day/year).
+resetDom();
+mkControl('month', MONTH_NAMES, 'Month');
+mkControl('day', daysList(), 'Day');
+mkControl('year', yearsList(), 'Year');
+var r13 = tickDob(9);
+check('13a DOB custom dropdowns still fill (Item 11 did not break them)', r13 && r13.filled === true, r13);
+check('13b DOB custom dropdowns pass the Next gate', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
+
+function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
+
+async function runTypingCases() {
+  // 6. Exhaustion: a field that truncates EVERY write to 8 chars.
+  // 3 chains, then writeFailure — never silent, never Next.
+  E.setHumanTyping(true);
+  resetDom('Create account');
+  var xEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+  // Truncate every set to 8 chars (a page mask refusing the value).
+  var storedX = '';
+  Object.defineProperty(xEmail, 'value', {
+    get: function () { return storedX; },
+    set: function (v) { v = String(v === null || v === undefined ? '' : v); storedX = v.slice(0, 8); },
+    configurable: true
+  });
+  var rx = null;
+  for (var i6 = 0; i6 < 60; i6++) {
+    rx = E.fillStep('email', { email: FULL_EMAIL });
+    if (rx && rx.writeFailure) break;
+    await sleep(250);
+  }
+  check('6a truncating email field exhausts 3 chains -> writeFailure set (never silent)', rx && typeof rx.writeFailure === 'string' && rx.writeFailure.length > 0, rx && rx.writeFailure);
+  check('6b exhausted email never reports filled (no Next on a partial value)', rx && rx.filled !== true, rx);
+  check('6c Next gate stays FALSE on the truncated value', E.allStepFieldsFilled('email', { email: FULL_EMAIL }) === false);
+
+  // 6d. Password exhaustion: same, and the reason carries NO password.
+  resetDom('Create a password');
+  var xPass = mkTruncatingInput({ type: 'password', name: 'passwd' }, 4);
+  var rxp = null;
+  for (var i6p = 0; i6p < 40; i6p++) {
+    rxp = E.fillStep('password', { password: PASSWORD });
+    if (rxp && rxp.writeFailure) break;
+    await sleep(250);
+  }
+  check('6d truncating password field exhausts 3 chains -> writeFailure set', rxp && typeof rxp.writeFailure === 'string' && rxp.writeFailure.length > 0, rxp && rxp.writeFailure);
+  check('6e password writeFailure contains NO password characters', rxp && rxp.writeFailure && rxp.writeFailure.indexOf('Xk9') === -1 && rxp.writeFailure.indexOf(PASSWORD) === -1, rxp && rxp.writeFailure);
+  check('6f exhausted password never reports filled', rxp && rxp.filled !== true, rxp);
+
+  // 7. Chain-kill scenario (the 03:37 half-type): an email chain is
+  // running when a password fillStep arrives — the password WAITS,
+  // the email chain is NOT killed, and both land full.
+  resetDom('Create account');
+  var kEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+  makeEl('input', '', { type: 'password', name: 'passwd' });
+  var rk1 = E.fillStep('email', { email: 'a@outlook.com' });
+  check('7a email chain starts (waiting, chain active)', rk1 && rk1.waiting === true && E.isTypingActive() === true, rk1);
+  var rk2 = E.fillStep('password', { password: 'Xk9#mQ2' });
+  check('7b password WAITS while the email chain runs (chain NOT killed)', rk2 && rk2.waiting === true && rk2.filled !== true && E.isTypingActive() === true, rk2);
+  var rkE = null;
+  for (var i7 = 0; i7 < 40; i7++) {
+    rkE = E.fillStep('email', { email: 'a@outlook.com' });
+    if (rkE && rkE.filled) break;
+    await sleep(200);
+  }
+  check('7c email chain survived and completed with the FULL address', rkE && rkE.filled === true && kEmail.value === 'a@outlook.com', { r: rkE, v: kEmail.value });
+  var kPass = null;
+  for (var j7 = 0; j7 < ALL.length; j7++) { if (ALL[j7].type === 'password') kPass = ALL[j7]; }
+  var rkP = null;
+  for (var i7p = 0; i7p < 40; i7p++) {
+    rkP = E.fillStep('password', { password: 'Xk9#mQ2' });
+    if (rkP && rkP.filled) break;
+    await sleep(200);
+  }
+  check('7d password fills after the email chain finished', rkP && rkP.filled === true && kPass && kPass.value === 'Xk9#mQ2', { r: rkP, v: kPass && kPass.value });
+
+  // 8. Detached element: the page re-renders mid-type (React) — the
+  // chain aborts on the detached node and the live element fills.
+  resetDom('Create account');
+  var dEl1 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+  var rd1 = E.fillStep('email', { email: 'a@outlook.com' });
+  check('8a chain starts on the first element', rd1 && rd1.waiting === true && E.isTypingActive() === true, rd1);
+  var idx = ALL.indexOf(dEl1);
+  if (idx !== -1) ALL.splice(idx, 1); // re-render: old node leaves the DOM
+  var dEl2 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+  await sleep(400); // let the in-flight chain step fire and abort
+  check('8b chain aborted on the detached element (no longer active)', E.isTypingActive() === false);
+  var rd2 = null;
+  for (var i8 = 0; i8 < 40; i8++) {
+    rd2 = E.fillStep('email', { email: 'a@outlook.com' });
+    if (rd2 && rd2.filled) break;
+    await sleep(200);
+  }
+  check('8c live element fills after the re-render (detached node never got the value)', rd2 && rd2.filled === true && dEl2.value === 'a@outlook.com' && dEl1.value !== 'a@outlook.com', { r: rd2, v2: dEl2.value, v1: dEl1.value });
+
+  // 10. Item 11 — type->clear loop: a domain selector sits next to
+  // the email field (the old ensureDomainOutlook opened it and the
+  // re-render cleared the typed email). Typing ON, many ticks: the
+  // address must fill FULL and the domain control must never move.
+  resetDom('Create account');
+  var domCtl = mkControl('domain', ['@outlook.com', '@hotmail.com'], '@outlook.com');
+  var e11 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
+  var r11 = null;
+  for (var i10 = 0; i10 < 40; i10++) {
+    r11 = E.fillStep('email', { email: FULL_EMAIL });
+    if (r11 && r11.filled) break;
+    await sleep(200);
+  }
+  check('10a email fills FULL with a domain selector on the page (no type-clear loop)', r11 && r11.filled === true && e11.value === FULL_EMAIL, { r: r11, v: e11.value });
+  check('10b domain dropdown NEVER touched on the email step (Item 11)', domCtl.clicked !== true, { clicked: domCtl.clicked });
+  check('10c ensureDomainOutlook is deleted (no domain drive anywhere)', E.ensureDomainOutlook === undefined && E.findDomainSelect === undefined && E.domainShowsOutlook === undefined);
+
+  // 11. Item 11 — country as a CUSTOM dropdown only: never opened,
+  // the reason names it, the DOB still fills, Next never clicks.
+  resetDom('Add some details');
+  var ccCtl = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r11c = null;
+  for (var i11 = 0; i11 < 15; i11++) {
+    r11c = E.fillStep('country', { dob: DOB, country: 'USA' });
+    if (r11c && r11c.fields && r11c.fields.indexOf('date of birth') !== -1) break;
+  }
+  check('11a custom country dropdown is NEVER opened (Item 11)', ccCtl.clicked !== true, { clicked: ccCtl.clicked });
+  check('11b country failure names the custom dropdown (not silent)', r11c && typeof r11c.dobFailure === 'string' && r11c.dobFailure.indexOf('custom dropdown') !== -1, r11c && r11c.dobFailure);
+  check('11c DOB still fills even though the country was left alone', r11c && r11c.fields && r11c.fields.indexOf('date of birth') !== -1, r11c);
+  check('11d Next is NOT clicked with an unfilled country', r11c && r11c.filled !== true, r11c);
+
+  E.setHumanTyping(false);
+}
+
+runTypingCases().then(function () {
+  if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
+  console.log('test-email-fill OK (13 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / chain-kill: password waits, email chain survives, both land full / detached-element abort + live element fills / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill).');
+}).catch(function (e) {
+  console.log('test-email-fill FAILED (async cases threw): ' + (e && e.stack || e));
+  process.exit(1);
+});

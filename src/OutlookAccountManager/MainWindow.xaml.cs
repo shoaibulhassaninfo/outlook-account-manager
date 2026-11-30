@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -84,8 +85,12 @@ public partial class MainWindow : Window
         VersionText.Text = $"{AppVersion.Display}  •  Outlook Automation";
         AboutVersionText.Text = $"Outlook Automation Tool {AppVersion.Display}";
         SafeStartupStep("LoadAccounts", LoadAccounts);
-        SafeStartupStep("LoadSettingsIntoUi", LoadSettingsIntoUi);
+        // v0.29 (Item 1): RefreshBrowsers runs BEFORE
+        // LoadSettingsIntoUi — the browser combos are filled from
+        // detection first, so the saved DefaultBrowser loop finds its
+        // item (the combos carry no fixed XAML items anymore).
         SafeStartupStep("RefreshBrowsers", RefreshBrowsers);
+        SafeStartupStep("LoadSettingsIntoUi", LoadSettingsIntoUi);
         SafeStartupStep("ExportFolder", () =>
         {
             ExportFolderBox.Text = _settings.Current.ExportFolder;
@@ -93,13 +98,29 @@ public partial class MainWindow : Window
         });
         SafeStartupStep("BindLogLists", () =>
         {
-            LogsList.ItemsSource = _logs.Entries;
+            // v0.29 (Item 10): the Logs list filters IN PLACE via its
+            // own view (same pattern as the account grids, Item 6) —
+            // ApplyLogFilter refreshes the view instead of replacing
+            // ItemsSource. DashLogsList stays bound to the raw entries
+            // (unfiltered live feed).
+            _logsView = new CollectionViewSource { Source = _logs.Entries }.View;
+            _logsView.Filter = LogFilter;
+            LogsList.ItemsSource = _logsView;
             DashLogsList.ItemsSource = _logs.Entries;
             BulkQueueList.ItemsSource = _bulkQueue;
             DashExportFolder.Text = _settings.Current.ExportFolder;
             // v0.18 (Item 4): new log rows auto-follow to the newest entry.
-            _logs.Entries.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+            // v0.29 (Item 8): the follow is suppressed for the single
+            // "Log history cleared" entry (the flag is set in
+            // ClearLogsBtn_Click and cleared here when its Add
+            // arrives — a Reset from the clear itself must not eat it).
+            _logs.Entries.CollectionChanged += (_, e) => Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && _suppressLogFollowOnce)
+                {
+                    _suppressLogFollowOnce = false;
+                    return;
+                }
                 ScrollLogListToNewest(DashLogsList, always: true);
                 ScrollLogListToNewest(LogsList, always: false);
             }));
@@ -112,6 +133,7 @@ public partial class MainWindow : Window
             }));
         });
         SafeStartupStep("BulkNotes", () => { UpdateBulkCount(); UpdateBulkLowResNote(); });
+        SafeStartupStep("BindAccountGrids", BindAccountGrids);
         SafeStartupStep("BrowserOptions", () => LoadBrowserOptions());
         // v0.08 (Task 4a/4d): creation defaults to the recommended
         // installed browser, and the Free-IP warning reflects the
@@ -197,11 +219,14 @@ public partial class MainWindow : Window
                 ? _settings.Current.LastOpenTab : "Dashboard";
             ShowPage(start);
         });
-        // Auto-update: polite check on startup + every configured interval (default 6 hours).
+        // Auto-update (v0.29, Item 2): polite check on EVERY startup
+        // (never throttled) + every hour while the app runs, so a
+        // release that lands mid-session pops within ~1h. One check
+        // an hour is far inside GitHub's 60/hr unauthenticated quota.
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(false);
         ApplyUpdateTimerInterval();
         _updateTimer.Start();
-        if (_settings.Current.CheckForUpdatesOnStartup) _ = CheckForUpdatesAsync(false);
+        if (_settings.Current.CheckForUpdatesOnStartup) _ = CheckForUpdatesAsync(false, startup: true);
         // XAML is fully loaded now: events may run. Populate the grids once
         // (LoadAccounts' ApplyFilter returned early while _initialized was false).
         _initialized = true;
@@ -307,6 +332,7 @@ public partial class MainWindow : Window
     // overwrites the Credential Manager entry).
     private void LicenseChangeKeyBtn_Click(object sender, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var dlg = new Views.ActivationWindow(_license, "");
         dlg.Owner = this;
         if (dlg.ShowDialog() == true && dlg.IsActivated) RefreshLicenseStatus();
@@ -503,6 +529,7 @@ public partial class MainWindow : Window
     // fires during InitializeComponent().
     private void AppearanceCombo_Changed(object s, SelectionChangedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (!_initialized) return;
         var theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
         ThemeService.Apply(theme);
@@ -592,6 +619,9 @@ public partial class MainWindow : Window
     // ---------- Accounts ----------
     private void LoadAccounts()
     {
+        // v0.29 (Item 10, Layer A): re-binding the accounts re-measures
+        // the grids — keep the page where it was, for every caller.
+        using var _scrollGuard = new ScrollGuard(this);
         _accounts.Clear();
         foreach (var a in _db.GetAccounts()) _accounts.Add(a);
         ApplyFilter();
@@ -617,6 +647,64 @@ public partial class MainWindow : Window
     // a TargetInvocationException (Event 1026, 2026-11-27).
     private bool _initialized;
 
+    // v0.29 (Item 10 — GENERAL RULE: no button may move the page).
+    // A same-page action that reloads/re-binds the UI
+    // (LanguageService.Apply, LoadSettingsIntoUi, LoadBrowserOptions,
+    // LoadAccounts, RefreshBrowsers), shows a toast/dialog, or
+    // triggers the log follow can reset MainScrollViewer to the top
+    // (the Save-in-Settings complaint: Apply re-evaluates the whole
+    // visual tree's DynamicResources, the layout pass re-measures,
+    // and the offset is lost). A ScrollGuard saves the offset at
+    // entry and restores it after the handler finishes and layout
+    // settles (Loaded priority — after the re-measure; the restore
+    // clamps to the new ScrollableHeight when content shrank).
+    // `using var` disposes at the end of the handler — including
+    // after awaits in async handlers, and on every early return.
+    // Navigation handlers (ShowPage/ShowSettingsTab) are DELIBERATELY
+    // unguarded: switching pages/tabs starts at the top by design.
+    private sealed class ScrollGuard : IDisposable
+    {
+        private readonly MainWindow _window;
+        private readonly double _offset;
+        public ScrollGuard(MainWindow window)
+        {
+            _window = window;
+            _offset = window.MainScrollViewer?.VerticalOffset ?? 0;
+        }
+        public void Dispose()
+        {
+            _window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                try { _window.MainScrollViewer?.ScrollToVerticalOffset(_offset); } catch { }
+            }));
+        }
+    }
+
+    // v0.29 (Item 6): the account grids filter IN PLACE now. The old
+    // ApplyFilter replaced both grids' ItemsSource with a fresh list
+    // on every keystroke, which reset the grids' scroll and snapped
+    // MainScrollViewer back to the top while the user was typing in
+    // the search box. Two ICollectionViews (one per grid — the
+    // default view is shared per source, so each grid gets its own
+    // CollectionViewSource) over the same _accounts collection filter
+    // + sort in place; the ItemsSource is set ONCE (BindAccountGrids,
+    // called from the constructor) and never replaced afterwards.
+    // A ~250 ms debounce keeps a fast typist from re-running the
+    // filter on every keystroke.
+    private ICollectionView? _dashboardAccountsView;
+    private ICollectionView? _accountsView;
+    private DispatcherTimer? _filterDebounceTimer;
+
+    private void BindAccountGrids()
+    {
+        _dashboardAccountsView = new CollectionViewSource { Source = _accounts }.View;
+        _accountsView = new CollectionViewSource { Source = _accounts }.View;
+        _dashboardAccountsView.Filter = AccountFilter;
+        _accountsView.Filter = AccountFilter;
+        DashboardGrid.ItemsSource = _dashboardAccountsView;
+        AccountsGrid.ItemsSource = _accountsView;
+    }
+
     private void ApplyFilter()
     {
         // Compared by SelectedIndex, never by text: the combo items are
@@ -627,39 +715,93 @@ public partial class MainWindow : Window
         // Sort: 0=Name A-Z, 1=Last Login, 2=Status, 3=Date Added.
         // Browser: 0=All, 1=Chrome, 2=Edge, 3=Firefox, 4=Built-in.
         if (!_initialized) return;
-        var q = (SearchBox?.Text ?? DashSearchBox?.Text ?? "").Trim().ToLowerInvariant();
-        IEnumerable<Account> list = _accounts;
-        if (!string.IsNullOrEmpty(q))
-            list = list.Where(a => (a.ClientName + " " + a.AccountName + " " + a.Email).ToLowerInvariant().Contains(q));
-        list = FilterCombo.SelectedIndex switch
-        {
-            1 => list.Where(a => a.Status == LoginStatus.Active),
-            2 => list.Where(a => a.Status == LoginStatus.LoginRequired),
-            3 => list.Where(a => a.Status == LoginStatus.PendingVerification),
-            _ => list
-        };
-        list = ManagerBrowserCombo.SelectedIndex switch
-        {
-            1 => list.Where(a => a.Browser == "Chrome"),
-            2 => list.Where(a => a.Browser == "Edge"),
-            3 => list.Where(a => a.Browser == "Firefox"),
-            4 => list.Where(a => a.Browser == "BuiltIn"),
-            _ => list
-        };
-        list = SortCombo.SelectedIndex switch
-        {
-            1 => list.OrderByDescending(a => a.LastAccessed ?? DateTime.MinValue),
-            2 => list.OrderBy(a => a.Status).ThenBy(a => a.ClientName),
-            3 => list.OrderByDescending(a => a.CreatedAt),
-            _ => list.OrderBy(a => a.ClientName).ThenBy(a => a.AccountName)
-        };
-        if (DashboardGrid == null || AccountsGrid == null) return;
-        var result = list.ToList();
-        DashboardGrid.ItemsSource = result;
-        AccountsGrid.ItemsSource = result;
+        if (_dashboardAccountsView == null || _accountsView == null) return;
+        // Save the page position first: a filter refresh re-measures
+        // the grids, and without this the page can still snap to the
+        // top (the v0.29 Item 6 complaint). Restored after layout
+        // settles (Loaded priority); ScrollToVerticalOffset clamps to
+        // the new ScrollableHeight when the filtered list is shorter.
+        var offset = MainScrollViewer?.VerticalOffset ?? 0;
+        ApplyAccountSort();
+        _dashboardAccountsView.Refresh();
+        _accountsView.Refresh();
         UpdateManagerBadge();
         UpdateManagerSelectedText();
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try { MainScrollViewer?.ScrollToVerticalOffset(offset); } catch { }
+        }));
     }
+
+    private void ApplyAccountSort()
+    {
+        // The four sorts map 1:1 to SortDescriptions (same order as
+        // the old LINQ sorts: Name A-Z then AccountName; Last Login
+        // desc with nulls last; Status then ClientName; Date Added
+        // desc). A nullable LastAccessed sorts nulls last on
+        // Descending, matching the old `?? DateTime.MinValue`.
+        var sort = SortCombo?.SelectedIndex ?? 0;
+        foreach (var view in new[] { _dashboardAccountsView, _accountsView })
+        {
+            if (view == null) continue;
+            view.SortDescriptions.Clear();
+            switch (sort)
+            {
+                case 1:
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.LastAccessed), ListSortDirection.Descending));
+                    break;
+                case 2:
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.Status), ListSortDirection.Ascending));
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.ClientName), ListSortDirection.Ascending));
+                    break;
+                case 3:
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.CreatedAt), ListSortDirection.Descending));
+                    break;
+                default:
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.ClientName), ListSortDirection.Ascending));
+                    view.SortDescriptions.Add(new SortDescription(nameof(Account.AccountName), ListSortDirection.Ascending));
+                    break;
+            }
+        }
+    }
+
+    private bool AccountFilter(object item)
+    {
+        // The filter predicate for BOTH account views — same
+        // semantics as the old LINQ chain in ApplyFilter (query +
+        // status + browser), read live at Refresh() time so the
+        // combos and the search box stay the single source of truth.
+        if (item is not Account a) return false;
+        var q = (SearchBox?.Text ?? DashSearchBox?.Text ?? "").Trim().ToLowerInvariant();
+        if (!string.IsNullOrEmpty(q) && !(a.ClientName + " " + a.AccountName + " " + a.Email).ToLowerInvariant().Contains(q)) return false;
+        var filter = FilterCombo?.SelectedIndex ?? 0;
+        if (filter == 1 && a.Status != LoginStatus.Active) return false;
+        if (filter == 2 && a.Status != LoginStatus.LoginRequired) return false;
+        if (filter == 3 && a.Status != LoginStatus.PendingVerification) return false;
+        var browser = ManagerBrowserCombo?.SelectedIndex ?? 0;
+        if (browser == 1 && a.Browser != "Chrome") return false;
+        if (browser == 2 && a.Browser != "Edge") return false;
+        if (browser == 3 && a.Browser != "Firefox") return false;
+        if (browser == 4 && a.Browser != "BuiltIn") return false;
+        return true;
+    }
+
+    private void ScheduleFilterRefresh()
+    {
+        // v0.29 (Item 6): typing in the search box refreshes the
+        // filter ~250 ms after the last keystroke, not on every
+        // keystroke — a fast typist no longer rebuilds the filter
+        // (and the page) under their own typing.
+        if (_filterDebounceTimer == null)
+        {
+            _filterDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _filterDebounceTimer.Tick += (_, _) => { _filterDebounceTimer.Stop(); ApplyFilter(); };
+        }
+        _filterDebounceTimer.Stop();
+        _filterDebounceTimer.Start();
+    }
+
+    private void SearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ScheduleFilterRefresh(); }
 
     private void UpdateManagerBadge()
     {
@@ -675,7 +817,6 @@ public partial class MainWindow : Window
         ManagerSelectedText.Text = L.T("Mgr_SelectedFmt", selected);
     }
 
-    private void SearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
     private void FilterCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
     private void SortCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
     private void ManagerBrowserCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
@@ -702,12 +843,24 @@ public partial class MainWindow : Window
 
     private void DashRowMenuBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // Row ▾ menu: open this account in a different browser without
         // changing the account's saved browser.
         if (s is not System.Windows.Controls.Button btn) return;
         if (btn.DataContext is not Account a) return;
         var menu = new ContextMenu();
-        foreach (var (code, label) in new[] { ("BuiltIn", "Built-in Browser"), ("Edge", "Edge"), ("Chrome", "Chrome"), ("Firefox", "Firefox") })
+        // v0.29 (Item 1): the row menu offers the same detected
+        // browsers as the pickers (BuiltIn first) — never a fixed
+        // list that offers a browser that is not installed.
+        var menuBrowsers = new List<(string Code, string Label)> { ("BuiltIn", "Built-in Browser") };
+        try
+        {
+            foreach (var b in _browsers.DetectInstalled())
+                if (!menuBrowsers.Any(m => m.Code.Equals(b.Kind, StringComparison.OrdinalIgnoreCase)))
+                    menuBrowsers.Add((b.Kind, b.Name));
+        }
+        catch { }
+        foreach (var (code, label) in menuBrowsers)
         {
             var item = new MenuItem { Header = label, Tag = code };
             item.Click += async (_, _) =>
@@ -836,6 +989,7 @@ public partial class MainWindow : Window
 
     private void CopyTwoFactorKeyBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (string.IsNullOrEmpty(AddTwoFactorKey.Text)) return;
         try
         {
@@ -851,6 +1005,7 @@ public partial class MainWindow : Window
     // the wizard keys off the email shown in the form.
     private void AddSetupTwoFactorBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var email = AddEmail.Text.Trim();
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
         {
@@ -863,6 +1018,7 @@ public partial class MainWindow : Window
 
     private void RemoveBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var sel = SelectedAccounts();
         if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var names = string.Join(", ", sel.Select(a => a.Email));
@@ -890,6 +1046,7 @@ public partial class MainWindow : Window
 
     private void ChangeProfileBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var a = SelectedAccounts().FirstOrDefault();
         if (a == null) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var next = Prompt(L.T("Title_ChangeProfile"), L.T("Msg_NewProfileName"), a.BrowserProfile);
@@ -996,7 +1153,7 @@ public partial class MainWindow : Window
             // events, exactly like a built-in window. Built-in is
             // unaffected (handled above); the Extension path below is
             // untouched.
-            if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox")
+            if (fill != null && BrowserService.IsExternalBrowser(a.Browser)
                 && string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase))
             {
                 var session = new CdpBrowserService();
@@ -1075,7 +1232,7 @@ public partial class MainWindow : Window
             // pending-fill queue (same background.js / fill-engine.js),
             // so it gets the fill exactly like Edge/Chrome — its own
             // queued entry, claimed by the host (v0.17 Task 1).
-            if (fill != null && (a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox"))
+            if (fill != null && BrowserService.IsExternalBrowser(a.Browser))
             {
                 try { NativeHostBridge.WritePendingFill(fill, a.Email, LanguageService.CurrentCode); }
                 catch (Exception ex) { _logs.Log("Error Occurred", "Could not write pending fill for the extension: " + ex.Message); }
@@ -1092,6 +1249,7 @@ public partial class MainWindow : Window
 
     private void OpenBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var sel = SelectedAccounts();
         if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         foreach (var a in sel) _ = OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
@@ -1100,6 +1258,7 @@ public partial class MainWindow : Window
 
     private async void TestLoginBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // FALSE-FAILURE FIX (0.04): the old code asked "did the mailbox
         // open?" IMMEDIATELY after opening the login page — before the
         // user could even sign in. Answering No marked the account Failed
@@ -1236,7 +1395,11 @@ public partial class MainWindow : Window
         };
     }
 
-    private void TileWindowsBtn_Click(object s, RoutedEventArgs e) { TileOpenWindows(); DialogService.Show(L.T("Msg_LayoutApplied"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information); }
+    private void TileWindowsBtn_Click(object s, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        TileOpenWindows(); DialogService.Show(L.T("Msg_LayoutApplied"), L.T("Title_LayoutApplied"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
 
     // Creation tiling (v0.08): a bulk batch opens N browsers at once —
     // tile JUST that batch in mini windows (same WindowTilingService as
@@ -1438,7 +1601,11 @@ public partial class MainWindow : Window
         }
         catch { }
     }
-    private void StopAllBrowsersBtn_Click(object s, RoutedEventArgs e) => StopSelectedTasks();
+    private void StopAllBrowsersBtn_Click(object s, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        StopSelectedTasks();
+    }
 
     private void StopSelectedTasks()
     {
@@ -1475,6 +1642,12 @@ public partial class MainWindow : Window
             if (kinds.Contains("Firefox")) return "Firefox";
             if (kinds.Contains("Edge")) return "Edge";
             if (kinds.Contains("Chrome")) return "Chrome";
+            // v0.29 (Item 1): any other detected browser beats
+            // BuiltIn too — named ones in canonical order, then the
+            // first unknown Chromium browser in detection order.
+            foreach (var k in new[] { "Brave", "Opera", "OperaGX", "Vivaldi", "Arc", "Dodo" })
+                if (kinds.Contains(k)) return k;
+            if (kinds.Count > 0) return kinds[0];
         }
         catch { }
         return "BuiltIn";
@@ -1514,7 +1687,11 @@ public partial class MainWindow : Window
     // v0.08 (Task 4d): Free IP par warning — free proxies aksar Microsoft
     // blocking BARHATE hain; creation ke liye System IP ya apni proxy
     // behtar hai. "Global" means the global IP Mode setting.
-    private void IpModeCombo_Changed(object s, SelectionChangedEventArgs e) => UpdateFreeIpWarnings();
+    private void IpModeCombo_Changed(object s, SelectionChangedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        UpdateFreeIpWarnings();
+    }
 
     private void UpdateFreeIpWarnings()
     {
@@ -1531,6 +1708,9 @@ public partial class MainWindow : Window
 
     private void RefreshBrowsers()
     {
+        // v0.29 (Item 10, Layer A): re-binding the browser combos
+        // re-measures the page — keep it where it was, for every caller.
+        using var _scrollGuard = new ScrollGuard(this);
         var detected = _browsers.DetectInstalled();
         // The badge shows the REAL count (v0.05 fix: it was hardcoded "0"
         // and never updated, even when Edge/Chrome were detected).
@@ -1546,11 +1726,59 @@ public partial class MainWindow : Window
         foreach (var b in detected)
             rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
         DetectedBrowsersList.ItemsSource = rows;
+        // v0.29 (Item 1): the same detection fills every browser
+        // picker (Create / Bulk / Multi-Window / Add / defaults).
+        RefreshBrowserCombos(detected);
     }
-    private void RefreshBrowsersBtn_Click(object s, RoutedEventArgs e) { RefreshBrowsers(); _logs.Log("Browser Opened", "Browser detection refreshed."); }
+
+    // v0.29 (Item 1): every "pick a browser" combo is filled from the
+    // SAME detection the Browser Options page shows — never a fixed
+    // list. BuiltIn is always first; a browser that is not installed
+    // never appears. The current pick survives a refresh while it is
+    // still installed; otherwise Create/Bulk fall back to the
+    // recommended browser and the rest to BuiltIn (or the saved
+    // default when it is still installed). A failed detection leaves
+    // BuiltIn-only combos (never empty), and with no browser at all
+    // the Create/Bulk pages say so plainly (Cr_NoBrowserNote).
+    private void RefreshBrowserCombos(List<BrowserService.InstalledBrowser>? detected = null)
+    {
+        try { detected ??= _browsers.DetectInstalled(); }
+        catch { detected = new List<BrowserService.InstalledBrowser>(); }
+        var kinds = new List<string> { "BuiltIn" };
+        foreach (var b in detected)
+            if (!kinds.Contains(b.Kind, StringComparer.OrdinalIgnoreCase)) kinds.Add(b.Kind);
+        var recommended = RecommendedCreateBrowser();
+        FillBrowserCombo(CrBrowserCombo, kinds, recommended);
+        FillBrowserCombo(BulkBrowserCombo, kinds, recommended);
+        FillBrowserCombo(LaunchBrowserCombo, kinds, "BuiltIn");
+        FillBrowserCombo(AddBrowserCombo, kinds, "BuiltIn");
+        FillBrowserCombo(DefaultBrowserCombo, kinds, _settings.Current.DefaultBrowser);
+        FillBrowserCombo(SetDefaultBrowser, kinds, _settings.Current.DefaultBrowser);
+        var noneDetected = detected.Count == 0;
+        if (CrNoBrowserNote != null) CrNoBrowserNote.Visibility = noneDetected ? Visibility.Visible : Visibility.Collapsed;
+        if (BulkNoBrowserNote != null) BulkNoBrowserNote.Visibility = noneDetected ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void FillBrowserCombo(System.Windows.Controls.ComboBox cb, List<string> kinds, string fallback)
+    {
+        if (cb == null) return;
+        var keep = ComboText(cb);
+        cb.Items.Clear();
+        foreach (var k in kinds) cb.Items.Add(new ComboBoxItem { Content = k });
+        var pick = !string.IsNullOrEmpty(keep) && kinds.Contains(keep, StringComparer.OrdinalIgnoreCase) ? keep
+            : !string.IsNullOrEmpty(fallback) && kinds.Contains(fallback, StringComparer.OrdinalIgnoreCase) ? fallback
+            : "BuiltIn";
+        SetComboByContent(cb, pick);
+    }
+    private void RefreshBrowsersBtn_Click(object s, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        RefreshBrowsers(); _logs.Log("Browser Opened", "Browser detection refreshed.");
+    }
 
     private void BrowserSaveBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var st = _settings.Current;
         st.DefaultBrowser = ComboText(DefaultBrowserCombo);
         st.DefaultBrowserMode = ComboText(DefaultModeCombo);
@@ -1628,6 +1856,7 @@ public partial class MainWindow : Window
 
     private void ExtRegisterBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // One click (v0.05): the extension ID is stable (manifest "key"),
         // so RegisterHost() writes the manifest + Chrome/Edge registry
         // keys with the known ID — no second Register press, no "ID not
@@ -1653,6 +1882,7 @@ public partial class MainWindow : Window
     // release assets are even published yet.
     private async void ExtAutoInstallBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var code = ExtensionPolicyService.WriteForcelist(AppVersion.Current);
         var reachable = await IsUpdateManifestReachableAsync();
         string msg = code switch
@@ -1669,6 +1899,7 @@ public partial class MainWindow : Window
 
     private void ExtAutoRemoveBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var code = ExtensionPolicyService.RemoveForcelist();
         UpdateExtensionStatus();
         _logs.Log("Application Started", "Extension auto-install policy removed: " + code);
@@ -1677,6 +1908,7 @@ public partial class MainWindow : Window
 
     private void ExtOpenWithExtBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // One-click fallback: open Edge/Chrome once with the extension
         // loaded (--load-extension, session-only). The browser must not
         // already be running, or the flags are ignored.
@@ -1766,6 +1998,7 @@ public partial class MainWindow : Window
     // matching panel (custom fields / free finder) is shown.
     private void IpMode_Checked(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (!_initialized) return;
         UpdateIpPanels();
         _settings.Current.IpMode = SelectedIpMode();
@@ -1777,6 +2010,10 @@ public partial class MainWindow : Window
     // the Browser Options page is shown).
     private void LoadBrowserOptions()
     {
+        // v0.29 (Item 10, Layer A): re-binding the Browser Options
+        // controls re-measures the page — keep it where it was, for
+        // every caller.
+        using var _scrollGuard = new ScrollGuard(this);
         var s = _settings.Current;
         SetComboByContent(DefaultBrowserCombo, s.DefaultBrowser);
         SetComboByContent(DefaultModeCombo, s.DefaultBrowserMode);
@@ -1901,6 +2138,7 @@ public partial class MainWindow : Window
 
     private void IpSaveBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var mode = SelectedIpMode();
         var host = IpHostBox.Text.Trim();
         var port = 0;
@@ -1979,6 +2217,7 @@ public partial class MainWindow : Window
 
     private async void IpTestBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var host = IpHostBox.Text.Trim();
         if (string.IsNullOrEmpty(host) || !int.TryParse(IpPortBox.Text.Trim(), out var port) || port <= 0)
         {
@@ -2007,6 +2246,7 @@ public partial class MainWindow : Window
 
     private async void IpFindFreeBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         IpFindFreeBtn.IsEnabled = false;
         IpFreeResultText.Text = L.T("Ip_FreeFetching");
         var country = IpCountryCombo.SelectedIndex switch { 1 => "US", 2 => "GB", 3 => "BD", 4 => "IN", _ => "Random" };
@@ -2075,6 +2315,7 @@ public partial class MainWindow : Window
     private void BulkEyeBtn_Click(object s, RoutedEventArgs e) => TogglePasswordVisibility(BulkPassword, BulkPasswordVisible, BulkEyeBtn);
     private void BulkGenPassBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var pwd = BrowserService.GenerateSecurePassword();
         BulkPassword.Password = pwd; BulkPasswordVisible.Text = pwd;
         DialogService.Toast(L.T("Msg_PasswordGenerated"));
@@ -2265,7 +2506,11 @@ public partial class MainWindow : Window
         SuggestNames(force: false);
     }
 
-    private void CrSuggestNamesBtn_Click(object s, RoutedEventArgs e) => SuggestNames(force: true);
+    private void CrSuggestNamesBtn_Click(object s, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        SuggestNames(force: true);
+    }
 
     private void SuggestNames(bool force)
     {
@@ -2286,6 +2531,7 @@ public partial class MainWindow : Window
 
     private void CrGenerateBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var pwd = BrowserService.GenerateSecurePassword();
         SetCrPassword(pwd);
         DialogService.Toast(L.T("Msg_PasswordGenerated"));
@@ -2296,6 +2542,7 @@ public partial class MainWindow : Window
     // NEW username, never the stale one.
     private void CrGenUserBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text))
         { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         CrUsername.Text = FullEmailFromUsername(BuildUsername(CrFirstName.Text, CrLastName.Text));
@@ -2356,6 +2603,15 @@ public partial class MainWindow : Window
             window.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.29 (Item 7): a main text field would not fill in 3
+            // verify+retry attempts — log the engine's writeFailure
+            // reason (NOT terminal: the user types the field on the
+            // page and the flow resumes by itself). Passwords never
+            // appear in the reason (writeFailureText withholds them).
+            window.FillWriteFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
             };
             // v0.18 (Item 7): the built-in browser's proxy failed at
             // runtime and the window fell back to System IP — log the
@@ -2455,6 +2711,15 @@ public partial class MainWindow : Window
             cdp.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.29 (Item 7): a main text field would not fill in 3
+            // verify+retry attempts — log the engine's writeFailure
+            // reason (NOT terminal: the user types the field on the
+            // page and the flow resumes by itself). Passwords never
+            // appear in the reason (writeFailureText withholds them).
+            cdp.FillWriteFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
             };
             cdp.FillBlocked += (_, ev) =>
             {
@@ -3263,6 +3528,7 @@ public partial class MainWindow : Window
 
     private async void OpenSignupBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var username = UsernameFromFullEmail(CrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         if (string.IsNullOrWhiteSpace(CrFirstName.Text) || string.IsNullOrWhiteSpace(CrLastName.Text)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
@@ -3284,6 +3550,7 @@ public partial class MainWindow : Window
 
     private void SaveCreatedBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var username = UsernameFromFullEmail(CrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsernameCreated"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var email = username + "@outlook.com";
@@ -3607,6 +3874,7 @@ public partial class MainWindow : Window
 
     private void BulkDeleteSelectedBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var selected = _bulkQueue.Where(x => x.IsSelected).ToList();
         if (selected.Count == 0)
         {
@@ -3675,6 +3943,7 @@ public partial class MainWindow : Window
     // email behind, so the next Add hit "already taken username".
     private void BulkSuggestNamesBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var country = ComboText(BulkCountryCombo);
         if (string.IsNullOrEmpty(country)) country = "USA";
         if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
@@ -3689,6 +3958,7 @@ public partial class MainWindow : Window
     // for that entry (unique inside the queue).
     private void BulkRegenRowBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if ((s as Button)?.Tag is not BulkEntry entry) return;
         var country = string.IsNullOrEmpty(entry.Country) ? "USA" : entry.Country;
         if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
@@ -3703,6 +3973,7 @@ public partial class MainWindow : Window
 
     private void BulkAddBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (_bulkQueue.Count >= 5) { DialogService.Show(L.T("Msg_QueueFull"), L.T("Title_QueueFull"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         // Names auto-fill from the country picker when empty (v0.05):
         // the user can change them afterwards.
@@ -3777,6 +4048,7 @@ public partial class MainWindow : Window
     // is separate browsers, so the batch model is unaffected.)
     private async void BulkStartBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (_bulkRunning) return;
         var pending = _bulkQueue.Where(b => b.Status == "Pending").ToList();
         if (pending.Count == 0)
@@ -3967,11 +4239,14 @@ public partial class MainWindow : Window
     // line (Shoaib 2026-11-30 01:26 CST) is appended to every tip:
     // VPN first (loudest, first line), then Microsoft Edge as the
     // best browser for creation.
+    // v0.29 (Item 3): the tip is now the premium VpnTipWindow
+    // (approved mockup) — NOT DialogService.Show. The message and
+    // the Edge line travel separately (the window splits the message
+    // into its VPN-card / note paragraphs itself); the Edge line is
+    // still appended to every tip, VPN first, Edge second.
     private void ShowVpnTip(string message)
     {
-        DialogService.Show(message + "\n\n" + L.T("Msg_VpnEdgeLine"), L.T("Title_VpnTip"),
-            MessageBoxButton.OK, MessageBoxImage.Information,
-            okText: L.T("Btn_VpnTipOk"));
+        VpnTipWindow.ShowTip(this, L.T("Title_VpnTip"), message, L.T("Msg_VpnEdgeLine"), okText: L.T("Btn_VpnTipOk"));
     }
 
     // v0.27 (Item 5): DAILY tip (existing users) — at most once a
@@ -4017,17 +4292,38 @@ public partial class MainWindow : Window
     // System IP); the proxy host/port is NEVER shown (no identifiers
     // in dialogs). No guarantee anywhere: VPN is a suggestion, not a
     // promise that blocks stop.
+    // v0.29 (Item 3): the block pop-up is now the premium
+    // VpnTipWindow (approved mockup) — NOT DialogService.Show.
+    // Same labels (Btn_BlockedVpnOk / Btn_BlockedVpnLater), same
+    // 30-minute throttle, same source fragment in the message and
+    // the same short Ip_* label in the reason pill — the proxy
+    // host/port is NEVER shown anywhere.
     private void ShowBlockedVpnPopup(string? ipMode)
     {
         try
         {
             if ((DateTime.UtcNow - _blockedVpnPopupLastShownUtc).TotalMinutes < 30) return;
             _blockedVpnPopupLastShownUtc = DateTime.UtcNow;
-            DialogService.Show(L.T("Msg_BlockedVpnFmt", BlockSourceLabel(ipMode)) + "\n\n" + L.T("Msg_VpnEdgeLine"), L.T("Title_BlockedVpn"),
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning,
-                okText: L.T("Btn_BlockedVpnOk"), cancelText: L.T("Btn_BlockedVpnLater"));
+            VpnTipWindow.ShowBlocked(this, L.T("Title_BlockedVpn"), L.T("Msg_BlockedVpnFmt", BlockSourceLabel(ipMode)), L.T("Msg_VpnEdgeLine"), okText: L.T("Btn_BlockedVpnOk"), laterText: L.T("Btn_BlockedVpnLater"), reasonLabel: L.T("VpnTip_ReasonLabel"), sourcePill: BlockSourcePill(ipMode), boldFragment: BlockSourceLabel(ipMode));
         }
         catch { }
+    }
+
+    // v0.29 (Item 3): the short label for the block reason pill
+    // (Apni Proxy / Free IP / System IP) — the sentence fragment
+    // (BlockSourceLabel: "your proxy" / "a free IP" / "your system
+    // IP") is what goes INSIDE the message text; the pill shows the
+    // short label. Never the raw host:port.
+    private string BlockSourcePill(string? ipMode)
+    {
+        var effective = string.IsNullOrEmpty(ipMode) || ipMode == ProxyModes.Global
+            ? _settings.Current.IpMode : ipMode;
+        return effective switch
+        {
+            ProxyModes.Custom => L.T("Ip_Custom"),
+            ProxyModes.Free => L.T("Ip_Free"),
+            _ => L.T("Ip_System"),
+        };
     }
 
     private string BlockSourceLabel(string? ipMode)
@@ -4053,6 +4349,7 @@ public partial class MainWindow : Window
     // dotted) — the two must never be mixed.
     private async void BulkRetryBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if ((s as Button)?.Tag is not BulkEntry entry) return;
         await RetryBulkEntryAsync(entry);
     }
@@ -4184,6 +4481,15 @@ public partial class MainWindow : Window
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
             };
+            // v0.29 (Item 7): a main text field would not fill in 3
+            // verify+retry attempts — log the engine's writeFailure
+            // reason (NOT terminal: the user types the field on the
+            // page and the flow resumes by itself). Passwords never
+            // appear in the reason (writeFailureText withholds them).
+            window.FillWriteFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
             // v0.21 (Item 2): the browser's own startup-setup screen
             // — the engine clicked its Continue/Skip itself (see the
             // single-create wiring above for the full note).
@@ -4266,6 +4572,15 @@ public partial class MainWindow : Window
             cdp.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+            };
+            // v0.29 (Item 7): a main text field would not fill in 3
+            // verify+retry attempts — log the engine's writeFailure
+            // reason (NOT terminal: the user types the field on the
+            // page and the flow resumes by itself). Passwords never
+            // appear in the reason (writeFailureText withholds them).
+            cdp.FillWriteFailed += (_, ev) =>
+            {
+                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
             };
             // v0.21 (Item 2): the browser's own startup-setup screen
             // — the engine clicked its Continue/Skip itself (see the
@@ -4371,6 +4686,7 @@ public partial class MainWindow : Window
 
     private void BulkNextBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (!_bulkRunning) return;
         var entry = OldestActiveBulkEntry();
         if (entry == null) return;
@@ -4390,6 +4706,7 @@ public partial class MainWindow : Window
 
     private void BulkSkipBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (!_bulkRunning) return;
         var entry = OldestActiveBulkEntry();
         if (entry == null) return;
@@ -4427,6 +4744,7 @@ public partial class MainWindow : Window
 
     private void BulkClearBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (_bulkRunning) { DialogService.Show(L.T("Msg_BulkRunning"), L.T("Title_BulkRunning"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         // v0.16 (Task 3, F2): the queue is gone — no queued pause survives it.
         foreach (var b in _bulkQueue.ToList()) ClearVerificationFor(b.Email);
@@ -4437,6 +4755,7 @@ public partial class MainWindow : Window
 
     private void BulkConcurrencyCombo_Changed(object s, SelectionChangedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // Batch size is fixed when Start is pressed — changing the selector
         // mid-batch does not open more windows. It applies to the next batch.
         if (!_initialized) return;
@@ -4859,6 +5178,7 @@ public partial class MainWindow : Window
     }
     private void ResumeBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // Test Login waiting for the user's verdict: ask it now (external
         // browsers have no window-close event to hook).
         if (_verification.State == VerificationState.WaitingSecurityConfirmation
@@ -4891,12 +5211,14 @@ public partial class MainWindow : Window
     }
     private void ExportSelectedBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var sel = SelectedAccounts();
         if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectOneOrMore"), L.T("Title_NothingSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(sel);
     }
     private void DoExportBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         // Scope by index (items are translated): 0=All, 1=Selected,
         // 2=Active Only, 3=Newly Created — Today.
         var accounts = ExportScopeCombo.SelectedIndex switch
@@ -5055,15 +5377,21 @@ public partial class MainWindow : Window
     // dashboard feed always follows (it is a live feed); the Logs page
     // only follows when the user is already at (or near) the bottom, so
     // reading older rows is never yanked away by a new entry.
+    // v0.29 (Item 8): scroll ONLY the list's own ScrollViewer, never
+    // the page. The old ScrollIntoView call bubbled
+    // RequestBringIntoView to MainScrollViewer and dragged the WHOLE
+    // page down (the Clear Logs complaint: after a clear the list
+    // holds 1 entry, ScrollableHeight ~0, the near-bottom check
+    // trivially passed, and the page jumped). ScrollToVerticalOffset
+    // on the inner viewer never touches the page. A list with 0-1
+    // items has nothing to follow to — skip it outright.
     private static void ScrollLogListToNewest(System.Windows.Controls.ListBox list, bool always)
     {
-        if (list == null || list.Items.Count == 0) return;
-        if (!always)
-        {
-            var sv = FindScrollViewer(list);
-            if (sv != null && sv.VerticalOffset < sv.ScrollableHeight - 40) return;
-        }
-        list.ScrollIntoView(list.Items[list.Items.Count - 1]);
+        if (list == null || list.Items.Count <= 1) return;
+        var sv = FindScrollViewer(list);
+        if (sv == null) return;
+        if (!always && sv.VerticalOffset < sv.ScrollableHeight - 40) return;
+        sv.ScrollToVerticalOffset(sv.ScrollableHeight);
     }
 
     private static System.Windows.Controls.ScrollViewer? FindScrollViewer(System.Windows.DependencyObject root)
@@ -5078,36 +5406,31 @@ public partial class MainWindow : Window
         return null;
     }
 
+    // v0.29 (Item 8): Clear Logs must not move the page. The clear
+    // adds ONE entry ("Log history cleared by user.") and the
+    // CollectionChanged follow would scroll for it. The flag is set
+    // right before that Log call and the handler clears it when the
+    // Add arrives (a Reset from the clear itself must not consume
+    // it — the handler only clears on Add).
+    private bool _suppressLogFollowOnce;
+
+    // v0.29 (Item 10): the Logs list's in-place filter view (same
+    // pattern as the account grids, Item 6). Bound once in
+    // BindLogLists; ApplyLogFilter refreshes it, never replaces it.
+    private ICollectionView? _logsView;
+
     private void ApplyLogFilter()
     {
         if (!_initialized || LogsList == null) return;
-        // Filter index: 0=All, 1=Success, 2=Info, 3=Warnings, 4=Errors,
-        // 5=Account Creation, 6=Exports. Date index: 0=Today, 1=Yesterday,
-        // 2=Last 7 Days, 3=All Time.
-        IEnumerable<LogEntry> list = _logs.Entries;
-        list = LogFilterCombo.SelectedIndex switch
-        {
-            1 => list.Where(x => x.Level == "Success"),
-            2 => list.Where(x => x.Level == "Info"),
-            3 => list.Where(x => x.Level == "Warning"),
-            4 => list.Where(x => x.Level == "Error"),
-            5 => list.Where(x => x.Category.Contains("Account", StringComparison.OrdinalIgnoreCase)),
-            6 => list.Where(x => x.Category.Contains("Export", StringComparison.OrdinalIgnoreCase)),
-            _ => list
-        };
-        list = LogDateCombo.SelectedIndex switch
-        {
-            0 => list.Where(x => x.Time.Date == DateTime.Today),
-            1 => list.Where(x => x.Time.Date == DateTime.Today.AddDays(-1)),
-            2 => list.Where(x => x.Time.Date >= DateTime.Today.AddDays(-6)),
-            _ => list
-        };
-        var q = (LogSearchBox?.Text ?? "").Trim();
-        if (!string.IsNullOrEmpty(q))
-            list = list.Where(x => x.Message.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || x.Category.Contains(q, StringComparison.OrdinalIgnoreCase));
-        var shown = list.ToList();
-        LogsList.ItemsSource = shown;
+        if (_logsView == null) return;
+        // v0.29 (Item 10): the Logs list filters IN PLACE now (same
+        // class as Item 6 — the old code replaced LogsList.ItemsSource
+        // with a fresh list on every keystroke/combo change, which
+        // snapped the page). The view refreshes in place; the page
+        // offset is saved + restored around it, like ApplyFilter.
+        var offset = MainScrollViewer?.VerticalOffset ?? 0;
+        _logsView.Refresh();
+        var shown = _logsView.Cast<LogEntry>().ToList();
         LogBadge.Text = L.T("Log_BadgeFmt", _logs.Entries.Count(x => x.Time.Date == DateTime.Today));
         // v0.06: right-side Summary panel counts + empty state.
         if (LogSumTodayText != null) LogSumTodayText.Text = shown.Count(x => x.Time.Date == DateTime.Today).ToString();
@@ -5115,6 +5438,48 @@ public partial class MainWindow : Window
         if (LogSumWarningText != null) LogSumWarningText.Text = shown.Count(x => x.Level == "Warning").ToString();
         if (LogSumErrorText != null) LogSumErrorText.Text = shown.Count(x => x.Level == "Error").ToString();
         if (LogsEmptyText != null) LogsEmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try { MainScrollViewer?.ScrollToVerticalOffset(offset); } catch { }
+        }));
+    }
+
+    private bool LogFilter(object item)
+    {
+        // The filter predicate for the Logs view — same semantics as
+        // the old LINQ chain in ApplyLogFilter (level + date + query),
+        // read live at Refresh() time.
+        if (item is not LogEntry x) return false;
+        var filter = LogFilterCombo?.SelectedIndex ?? 0;
+        if (filter == 1 && x.Level != "Success") return false;
+        if (filter == 2 && x.Level != "Info") return false;
+        if (filter == 3 && x.Level != "Warning") return false;
+        if (filter == 4 && x.Level != "Error") return false;
+        if (filter == 5 && !x.Category.Contains("Account", StringComparison.OrdinalIgnoreCase)) return false;
+        if (filter == 6 && !x.Category.Contains("Export", StringComparison.OrdinalIgnoreCase)) return false;
+        var date = LogDateCombo?.SelectedIndex ?? 0;
+        if (date == 0 && x.Time.Date != DateTime.Today) return false;
+        if (date == 1 && x.Time.Date != DateTime.Today.AddDays(-1)) return false;
+        if (date == 2 && x.Time.Date < DateTime.Today.AddDays(-6)) return false;
+        var q = (LogSearchBox?.Text ?? "").Trim();
+        if (!string.IsNullOrEmpty(q) && !x.Message.Contains(q, StringComparison.OrdinalIgnoreCase) && !x.Category.Contains(q, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    private DispatcherTimer? _logFilterDebounceTimer;
+
+    private void ScheduleLogFilterRefresh()
+    {
+        // v0.29 (Item 10): typing in the log search box refreshes
+        // the filter ~250 ms after the last keystroke, not on every
+        // keystroke (same debounce as the account search, Item 6).
+        if (_logFilterDebounceTimer == null)
+        {
+            _logFilterDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _logFilterDebounceTimer.Tick += (_, _) => { _logFilterDebounceTimer.Stop(); ApplyLogFilter(); };
+        }
+        _logFilterDebounceTimer.Stop();
+        _logFilterDebounceTimer.Start();
     }
 
     private void LogsList_SelectionChanged(object s, SelectionChangedEventArgs e)
@@ -5128,15 +5493,26 @@ public partial class MainWindow : Window
 
     private void LogFilterCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyLogFilter();
     private void LogDateCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyLogFilter();
-    private void LogSearchBox_TextChanged(object s, TextChangedEventArgs e) => ApplyLogFilter();
+    private void LogSearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ScheduleLogFilterRefresh(); }
     private void ClearLogsBtn_Click(object s, RoutedEventArgs e)
     {
+        // v0.29 (Item 8): Clear Logs must not move the page. Save the
+        // offset first, suppress the follow for the one entry the
+        // clear adds (flag set before the Log call), and restore the
+        // offset after layout settles.
+        var offset = MainScrollViewer?.VerticalOffset ?? 0;
         _db.PruneLogs(0);
         _logs.LoadRecent(0);
+        _suppressLogFollowOnce = true;
         _logs.Log("Application Started", "Log history cleared by user.");
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            try { MainScrollViewer?.ScrollToVerticalOffset(offset); } catch { }
+        }));
     }
     private void ExportLogsBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         try
         {
             var folder = ExportService.DefaultFolder;
@@ -5175,6 +5551,9 @@ public partial class MainWindow : Window
     // ---------- Settings ----------
     private void LoadSettingsIntoUi()
     {
+        // v0.29 (Item 10, Layer A): re-binding the Settings controls
+        // re-measures the page — keep it where it was, for every caller.
+        using var _scrollGuard = new ScrollGuard(this);
         var s = _settings.Current;
         SetWinCount.Text = s.DefaultBrowserWindowCount.ToString();
         SetTimeout.Text = s.AutomationTimeoutSeconds.ToString();
@@ -5316,6 +5695,7 @@ public partial class MainWindow : Window
 
     private void SaveSettingsBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var st = _settings.Current;
         if (int.TryParse(SetWinCount.Text, out var w)) st.DefaultBrowserWindowCount = Math.Clamp(w, 1, 12);
         if (int.TryParse(SetTimeout.Text, out var to)) st.AutomationTimeoutSeconds = Math.Clamp(to, 10, 600);
@@ -5340,7 +5720,7 @@ public partial class MainWindow : Window
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
         st.CheckForUpdatesOnStartup = SetCheckUpdates.IsChecked == true;
-        if (int.TryParse(SetUpdateInterval.Text, out var ui)) st.UpdateCheckIntervalHours = Math.Clamp(ui, 1, 24);
+        if (int.TryParse(SetUpdateInterval.Text, out var uiv)) st.UpdateCheckIntervalHours = Math.Clamp(uiv, 1, 24);
         // New in 0.04.
         st.Language = LanguageService.CodeForDisplay(ComboText(SetLanguage));
         st.StartupBehaviour = ComboText(SetStartupBehaviour);
@@ -5381,6 +5761,7 @@ public partial class MainWindow : Window
 
     private void RestoreDefaultsBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (DialogService.Show(L.T("Msg_RestoreDefaultsConfirm"), L.T("Title_RestoreDefaults"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         _settings.RestoreDefaults();
         LoadSettingsIntoUi();
@@ -5413,7 +5794,11 @@ public partial class MainWindow : Window
     {
         if (!_initialized) return;
         if (SearchBox != null && SearchBox.Text != DashSearchBox.Text) SearchBox.Text = DashSearchBox.Text;
-        ApplyFilter();
+        // v0.29 (Item 6): debounced like the Accounts search box — the
+        // sync above already fires SearchBox_TextChanged (which
+        // schedules), but if the text was already equal no event fires,
+        // so schedule here too; a restart is harmless.
+        ScheduleFilterRefresh();
     }
     private async void DashRowOpenBtn_Click(object s, RoutedEventArgs e) { if ((s as Button)?.DataContext is Account a) await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); }
     private void DashOpenSelectedBtn_Click(object s, RoutedEventArgs e) => OpenBtn_Click(s, e);
@@ -5421,6 +5806,7 @@ public partial class MainWindow : Window
     private void DashCreateBtn_Click(object s, RoutedEventArgs e) => ShowPage("CreateAccount");
     private void TileInstalledBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var installed = _browsers.DetectInstalled().FirstOrDefault();
         if (installed == null) { DialogService.Show(L.T("Msg_NoInstalledBrowser"), L.T("Title_NoInstalledBrowser"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         LaunchSelectedWindows(installed.Kind);
@@ -5442,6 +5828,7 @@ public partial class MainWindow : Window
     private void DashCrGenerateBtn_Click(object s, RoutedEventArgs e) => SetDashCrPassword(BrowserService.GenerateSecurePassword());
     private async void DashCrStartBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var username = UsernameFromFullEmail(DashCrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var display = DashCrDisplayName.Text.Trim();
@@ -5464,16 +5851,29 @@ public partial class MainWindow : Window
     }
     private void DashBrowseBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         var dlg = new System.Windows.Forms.FolderBrowserDialog { SelectedPath = DashExportFolder.Text };
         if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) DashExportFolder.Text = dlg.SelectedPath;
     }
     private void DashExportBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         if (_accounts.Count == 0) { DialogService.Show(L.T("Msg_ExportNoAccounts"), L.T("Title_NothingToExport"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         DoExport(_accounts.ToList(), DashExportText.IsChecked == true, DashExportFolder.Text.Trim(), DashIncludePasswordsCheck.IsChecked == true, DashIncludeTwoFactorCheck.IsChecked == true);
     }
 
     // ---------- Auto-update ----------
+    // v0.29 (Item 2 + Item 9): the background timer follows the
+    // USER's interval setting (About → Updates, 1-24h, default 1h)
+    // — Item 2 had retired the setting (fixed 1h, box removed),
+    // Item 9 restored it because Shoaib's 0.28 screenshot proves
+    // the field belongs on the About tab. The 1h THROTTLE window
+    // (AutoUpdateCheckIntervalHours, below) is separate: it gates
+    // timer ticks only, so a manual no-update check never silences
+    // a startup check. Hourly-by-default is polite: GitHub allows
+    // 60 unauthenticated API calls per hour and the default makes
+    // exactly one.
+    private const double AutoUpdateCheckIntervalHours = 1;
     private void ApplyUpdateTimerInterval()
     {
         _updateTimer.Interval = TimeSpan.FromHours(Math.Clamp(_settings.Current.UpdateCheckIntervalHours, 1, 24));
@@ -5481,17 +5881,26 @@ public partial class MainWindow : Window
 
     private async void CheckUpdatesBtn_Click(object s, RoutedEventArgs e)
     {
+        using var _scrollGuard = new ScrollGuard(this);
         UpdateStatusText.Text = L.T("Upd_Checking");
         await CheckForUpdatesAsync(true);
         UpdateStatusText.Text = L.T("Upd_CheckDone");
     }
 
-    private async Task CheckForUpdatesAsync(bool force)
+    private async Task CheckForUpdatesAsync(bool force, bool startup = false)
     {
         if (_updateCheckRunning) return;
         var s = _settings.Current;
-        var interval = TimeSpan.FromHours(Math.Clamp(s.UpdateCheckIntervalHours, 1, 24));
-        if (!force)
+        // v0.29 (Item 2): the throttle is ONE HOUR and covers TIMER
+        // checks only. A STARTUP check always runs (a manual
+        // no-update check earlier in the day must never silence the
+        // next launch — that was the reported bug: release at 11am,
+        // no pop-up until a manual check). A timer tick that lands
+        // inside the hour is skipped AND LOGGED, so the silence is
+        // visible in Logs instead of mysterious. force (manual "Check
+        // now") bypasses everything, as before.
+        var interval = TimeSpan.FromHours(AutoUpdateCheckIntervalHours);
+        if (!force && !startup)
         {
             // v0.13 (Task 6): the throttle is ONLY for a genuinely
             // up-to-date result. LastUpdateCheckUtc is stamped ONLY
@@ -5505,7 +5914,11 @@ public partial class MainWindow : Window
             // the reminder too, so after one dismiss the app stayed
             // silent for 6h as if "already checked" — while the update
             // was never installed.
-            if (s.LastUpdateCheckUtc != default && DateTime.UtcNow - s.LastUpdateCheckUtc < interval) return;
+            if (s.LastUpdateCheckUtc != default && DateTime.UtcNow - s.LastUpdateCheckUtc < interval)
+            {
+                _logs.Log("Update", "Update check skipped — already checked within the last hour (last check " + s.LastUpdateCheckUtc.ToLocalTime().ToString("t") + ").");
+                return;
+            }
         }
         _updateCheckRunning = true;
         try

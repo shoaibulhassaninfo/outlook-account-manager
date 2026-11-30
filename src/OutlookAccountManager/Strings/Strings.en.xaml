@@ -128,6 +128,7 @@
   <system:String x:Key="Bw_BadAddress">That address could not be opened. Check the address and try again.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft blocked this account creation: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">Date of birth did not fill — {0}. Fill it on the page yourself, then press Resume — auto-fill will continue from there.</system:String>
+  <system:String x:Key="Bw_WriteBannerFmt">Field did not fill — {0}. Fill it on the page yourself, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete the CAPTCHA, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Authenticator code entered — waiting for Microsoft to accept it.</system:String>
   <system:String x:Key="Bw_TwoFactorDone">Two-step verification is on</system:String>
@@ -191,7 +192,8 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — create in which one?</system:String>
-  <system:String x:Key="Cr_BrowserRecommend">Firefox is recommended first for creation — in your own test, Microsoft blocked signups less often on Firefox (not a guarantee). Installed Edge / Chrome + extension also work. Built-in is Edge (Chromium) too, but embedded.</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Firefox is recommended first for creation — in your own test, Microsoft blocked signups less often on Firefox (not a guarantee). Any other installed browser + extension also works. Built-in is Edge (Chromium) too, but embedded.</system:String>
+  <system:String x:Key="Cr_NoBrowserNote">No external browser is installed — creation will use the built-in browser.</system:String>
   <system:String x:Key="Cr_Country">Country — the name will follow this style</system:String>
   <system:String x:Key="Cr_DobHint">Use an 18+ date — Microsoft needs an adult account.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generate a new random date of birth (18+)</system:String>
@@ -589,7 +591,8 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_AutoExport">Auto-export details after an account is created.</system:String>
   <system:String x:Key="Set_AutoStart">Auto-start the tool with Windows.</system:String>
   <system:String x:Key="Set_CheckNow">Check for Updates Now</system:String>
-  <system:String x:Key="Set_CheckUpdates">Check for updates on startup (official GitHub Releases, once every 6 hours)</system:String>
+  <system:String x:Key="Set_CheckUpdates">Check for updates on startup (official GitHub Releases)</system:String>
+  <system:String x:Key="Set_UpdateInterval">Update check interval (hours, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columns</system:String>
   <system:String x:Key="Set_CustomLayout">Custom Layout (Grid)</system:String>
   <system:String x:Key="Set_DataAccounts">Accounts</system:String>
@@ -632,7 +635,6 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_AppearanceNote">Theme and font apply instantly — no restart needed.</system:String>
   <system:String x:Key="Set_Timeout">Automation Timeout (seconds)</system:String>
   <system:String x:Key="Set_Title">Settings</system:String>
-  <system:String x:Key="Set_UpdateInterval">Update check interval (hours, 1-24)</system:String>
   <system:String x:Key="Set_UpdatesTitle">Updates</system:String>
   <system:String x:Key="Set_VSpace">Vertical Spacing (px)</system:String>
   <system:String x:Key="Set_WinCount">Default Browser Window Count</system:String>
@@ -701,6 +703,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="VpnTip_SourceFree">a free IP</system:String>
   <system:String x:Key="VpnTip_SourceProxy">your proxy</system:String>
   <system:String x:Key="VpnTip_SourceSystem">your system IP</system:String>
+  <system:String x:Key="VpnTip_ReasonLabel">Block reason</system:String>
   <system:String x:Key="Upd_BodyFmt">A new version of Outlook Account Manager (v{0}) is available. Update now?</system:String>
   <system:String x:Key="Upd_Cancel">Cancel</system:String>
   <system:String x:Key="Upd_Cancelled">Download cancelled.</system:String>

@@ -128,6 +128,7 @@
   <system:String x:Key="Bw_BadAddress">No se pudo abrir esa dirección. Compruebe la dirección e inténtelo de nuevo.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft bloqueó la creación de esta cuenta: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">La fecha de nacimiento no se rellenó — {0}. Complétala en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
+  <system:String x:Key="Bw_WriteBannerFmt">El campo no se rellenó — {0}. Complétalo en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete el CAPTCHA y pulse Resume; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Código del autenticador introducido — esperando a que Microsoft lo acepte.</system:String>
   <system:String x:Key="Bw_TwoFactorDone">La verificación en dos pasos está activada</system:String>
@@ -191,7 +192,8 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Navegador: ¿en cuál crearla?</system:String>
-  <system:String x:Key="Cr_BrowserRecommend">Para crear cuentas se recomienda Firefox primero: en tu propia prueba, Microsoft bloqueó menos en Firefox (sin garantía). Edge / Chrome instalados + extensión también funcionan. El integrado también es Edge (Chromium), pero es integrado.</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Para crear cuentas se recomienda Firefox primero: en tu propia prueba, Microsoft bloqueó menos en Firefox (sin garantía). Cualquier otro navegador instalado + extensión también funciona. El integrado también es Edge (Chromium), pero es integrado.</system:String>
+  <system:String x:Key="Cr_NoBrowserNote">No hay ningún navegador externo instalado — la creación usará el navegador integrado.</system:String>
   <system:String x:Key="Cr_Country">País: el nombre seguirá este estilo</system:String>
   <system:String x:Key="Cr_DobHint">Use una fecha de 18 años o más; Microsoft necesita una cuenta de adulto.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generar una nueva fecha de nacimiento aleatoria (18+)</system:String>
@@ -589,7 +591,8 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_AutoExport">Exportar automáticamente los datos después de crear una cuenta.</system:String>
   <system:String x:Key="Set_AutoStart">Iniciar la herramienta automáticamente con Windows.</system:String>
   <system:String x:Key="Set_CheckNow">Buscar actualizaciones ahora</system:String>
-  <system:String x:Key="Set_CheckUpdates">Buscar actualizaciones al iniciar (GitHub Releases oficial, una vez cada 6 horas)</system:String>
+  <system:String x:Key="Set_CheckUpdates">Buscar actualizaciones al iniciar (GitHub Releases oficial)</system:String>
+  <system:String x:Key="Set_UpdateInterval">Intervalo de comprobación de actualizaciones (horas, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columnas</system:String>
   <system:String x:Key="Set_CustomLayout">Diseño personalizado (cuadrícula)</system:String>
   <system:String x:Key="Set_DataAccounts">Cuentas</system:String>
@@ -632,7 +635,6 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_AppearanceNote">El tema y la fuente se aplican al instante, sin reiniciar.</system:String>
   <system:String x:Key="Set_Timeout">Tiempo de espera de automatización (segundos)</system:String>
   <system:String x:Key="Set_Title">Ajustes</system:String>
-  <system:String x:Key="Set_UpdateInterval">Intervalo de comprobación de actualizaciones (horas, 1-24)</system:String>
   <system:String x:Key="Set_UpdatesTitle">Actualizaciones</system:String>
   <system:String x:Key="Set_VSpace">Espaciado vertical (px)</system:String>
   <system:String x:Key="Set_WinCount">Cantidad predeterminada de ventanas del navegador</system:String>
@@ -701,6 +703,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="VpnTip_SourceFree">una IP gratuita</system:String>
   <system:String x:Key="VpnTip_SourceProxy">tu proxy</system:String>
   <system:String x:Key="VpnTip_SourceSystem">tu IP del sistema</system:String>
+  <system:String x:Key="VpnTip_ReasonLabel">Motivo del bloqueo</system:String>
   <system:String x:Key="Upd_BodyFmt">Hay una nueva versión de Outlook Account Manager (v{0}) disponible. ¿Actualizar ahora?</system:String>
   <system:String x:Key="Upd_Cancel">Cancelar</system:String>
   <system:String x:Key="Upd_Cancelled">Descarga cancelada.</system:String>

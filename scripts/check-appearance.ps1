@@ -149,7 +149,12 @@ if ($palettes.ContainsKey('LightBlue')) {
 }
 
 # ---- Rule 3: no theme-role inline hex in XAML ----
-$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE')
+# v0.29 (Item 4): '#14FFFFFF' is the sidebar bottom card's
+# translucent-white background (8% white over the navy sidebar),
+# same fixed-translucency family as the already-allowed
+# '#1AFFFFFF' (its version pill) and '#24FFFFFF' (its border) —
+# not a theme-role colour, so it belongs on this list.
+$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE')
 $xamlFiles = @('App.xaml','MainWindow.xaml','Views/BrowserWindow.xaml','Views/UpdateWindow.xaml','Views/AppToast.xaml','Views/AppDialog.xaml')
 foreach ($f in $xamlFiles) {
   $text = Get-Content -Raw (Join-Path $src $f)

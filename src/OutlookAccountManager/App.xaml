@@ -216,6 +216,7 @@
       <PathGeometry x:Key="GeoPerson" Figures="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" FillRule="Nonzero"/>
       <PathGeometry x:Key="GeoPeople" Figures="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h9v-2.5c0-.85.33-1.62.85-2.2C6.4 14.11 5.3 13.5 4.6 13c-.44.32-.6.5-.6.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z" FillRule="Nonzero"/>
       <PathGeometry x:Key="GeoGlobe" Figures="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z" FillRule="EvenOdd"/>
+      <PathGeometry x:Key="GeoCalendar" Figures="M19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11zM7 10h5v5H7z" FillRule="Nonzero"/>
       <PathGeometry x:Key="GeoDesktop" Figures="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z" FillRule="Nonzero"/>
       <PathGeometry x:Key="GeoPhone" Figures="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-2-1.99-2zM17 19H7V5h10v14z" FillRule="EvenOdd"/>
       <PathGeometry x:Key="GeoMinWindow" Figures="M3 5h18v14H3V5zm2 2v10h14V7H5zm3 9h6v-1.5H8V16z" FillRule="EvenOdd"/>
@@ -782,6 +783,14 @@
         <Setter Property="Padding" Value="8,0"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
       </Style>
+      <!-- v0.29 (Item 5): the DatePicker is no longer on the WPF
+           default template — square corners, grey border, ragged
+           US date ("5/29/1984") and a cramped mini-square calendar
+           button. This template makes it an app input: rounded 8px
+           border (like every TextBox), 40px tall, a proper 36px
+           calendar button with the GeoCalendar glyph, and the
+           DarkCalendar popup (PART_Popup + PART_Calendar are the
+           named parts the control needs to open its calendar). -->
       <Style TargetType="DatePicker">
         <Setter Property="Height" Value="40"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
@@ -791,6 +800,41 @@
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CalendarStyle" Value="{StaticResource DarkCalendar}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="DatePicker">
+              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" VerticalAlignment="Center"/>
+                  <Button x:Name="PART_Button" Grid.Column="1" Width="36" Height="36" Margin="0,0,2,0" Focusable="False" Background="Transparent" BorderThickness="0">
+                    <Button.Template>
+                      <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="6">
+                          <Path Data="{StaticResource GeoCalendar}" Fill="{DynamicResource MutedBrush}" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                      </ControlTemplate>
+                    </Button.Template>
+                  </Button>
+                  <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False">
+                    <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+                      <Calendar x:Name="PART_Calendar" Style="{TemplateBinding CalendarStyle}"/>
+                    </Border>
+                  </Popup>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
       </Style>
 
       <!-- ============ DataGrid ============ -->

@@ -57,6 +57,20 @@
 #     attempt catches InvalidOperationException and retries direct.
 #     MainWindow SOFT-fails a rate limit: a friendly Toast (never an
 #     error dialog), no check-time stamp, so the next check retries.
+# 13. (v0.29, Item 2 + Item 9 — "auto-update pop-up khud nahi aata") The old
+#     6h cadence let a release sit unannounced: a manual no-update
+#     check stamped 6h of silence, so the next startup/timer auto
+#     check returned silently. Now: the startup check ALWAYS runs
+#     (CheckForUpdatesAsync(false, startup: true) — the throttle
+#     covers timer checks only); the background timer follows the
+#     USER's interval setting (About -> Updates, 1-24h, default 1h —
+#     Item 9 restored the field Item 2 had retired, because the 0.28
+#     screenshot proves it belongs on the About tab); the throttle
+#     window is one hour (AutoUpdateCheckIntervalHours = 1 — the
+#     const is the THROTTLE now, not the timer); a throttled timer
+#     tick is LOGGED (never silently skipped); a dismiss ("Baad Mein"
+#     / X) still never throttles a re-prompt (LastUpdateReminderUtc is
+#     an audit record only — the throttle reads LastUpdateCheckUtc).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old (v0.09) pattern — a direct File.OpenRead inside DownloadUpdateAsync —
 # and on the old (v0.11) pattern — no proxy Credentials, no sanitizer —
@@ -64,7 +78,10 @@
 # (system-proxy check, no fallback) and no timeout catch (hanging proxy
 # kills the update and is misreported as "cancelled") — and on the old
 # (v0.25) patterns — no body read on a failed check, no rate-limit
-# exception, no proxy InvalidOperationException catch, no soft-fail.
+# exception, no proxy InvalidOperationException catch, no soft-fail —
+# and on the old (v0.28) patterns — startup check throttled like a
+# timer tick, 6h timer from the user setting, throttled tick
+# silently skipped with no log line.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -76,6 +93,8 @@ $errors = @()
 $upd = Get-Content -Raw (Join-Path $src 'Services/UpdateService.cs')
 $main = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 $uw = Get-Content -Raw (Join-Path $src 'Views/UpdateWindow.xaml.cs')
+$models = Get-Content -Raw (Join-Path $src 'Models/Models.cs')
+$xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 
 if ($Negative) {
   # Simulate the v0.09 bug: inject a direct File.OpenRead into the
@@ -108,6 +127,15 @@ if ($Negative) {
     'throw new InvalidOperationException("Update check failed (GitHub returned 403).");'
   $upd = $upd -replace 'catch \(InvalidOperationException\) \{ /\* v0\.26', '// proxy HTTP-error catch removed (v0.25 bug)'
   $main = $main -replace 'catch \(UpdateRateLimitException ex\)', 'catch (Exception ex) /* rate-limit soft-fail removed (v0.25 bug) */'
+  # Simulate the v0.28 bugs: startup check throttled again, the 6h
+  # throttle window back, the timer ignoring the user setting, and
+  # the throttled tick silently skipped (no log line) — Rule 13 must
+  # then fail.
+  $main = $main -replace 'CheckForUpdatesAsync\(false, startup: true\)', 'CheckForUpdatesAsync(false)'
+  $main = $main -replace 'private const double AutoUpdateCheckIntervalHours = 1;', 'private const double AutoUpdateCheckIntervalHours = 6;'
+  $main = $main -replace 'Math\.Clamp\(_settings\.Current\.UpdateCheckIntervalHours, 1, 24\)', 'AutoUpdateCheckIntervalHours'
+  $main = $main -replace 'if \(!force && !startup\)', 'if (!force)'
+  $main = $main -replace '_logs\.Log\("Update", "Update check skipped[^"]*"\);', '// skip log removed (v0.28 bug)'
 }
 
 # 1. File.OpenRead exactly once, inside the retry helper only.
@@ -196,8 +224,40 @@ else {
   }
 }
 
+# 13. (v0.29, Item 2 + Item 9 — auto-update pop-up must come on its own)
+# Startup always checks, timer follows the user's interval setting
+# (1-24h, default 1h), throttle is 1h and timer-only, a throttled
+# tick is logged, dismiss never throttles.
+if ($main -notmatch 'private const double AutoUpdateCheckIntervalHours = 1;') { $errors += "MainWindow: AutoUpdateCheckIntervalHours is not 1 — the throttle window is not 1h (v0.29 Item 2)" }
+$atiStart = $main.IndexOf('private void ApplyUpdateTimerInterval()')
+$atiEnd = $main.IndexOf('private async void CheckUpdatesBtn_Click', $atiStart)
+if ($atiStart -lt 0 -or $atiEnd -le $atiStart) { $errors += "MainWindow: ApplyUpdateTimerInterval body not found" }
+elseif ($main.Substring($atiStart, $atiEnd - $atiStart) -notmatch 'Math\.Clamp\(_settings\.Current\.UpdateCheckIntervalHours, 1, 24\)') { $errors += "MainWindow: ApplyUpdateTimerInterval does not use the user's UpdateCheckIntervalHours (1-24h, default 1h) — the interval field must drive the timer (v0.29 Item 9)" }
+if ($models -notmatch 'public int UpdateCheckIntervalHours \{ get; set; \} = 1;') { $errors += "Models: UpdateCheckIntervalHours default is not 1h (v0.29 Item 9)" }
+if ($xaml -notmatch 'x:Name="SetUpdateInterval"') { $errors += "MainWindow.xaml : SetUpdateInterval field missing from the About Updates section (v0.29 Item 9 — the 0.28 screenshot proves it belongs there)" }
+if ($main -notmatch 'SetUpdateInterval\.Text = s\.UpdateCheckIntervalHours\.ToString\(\)') { $errors += "MainWindow: SetUpdateInterval is not loaded from settings (v0.29 Item 9)" }
+if ($main -notmatch 'st\.UpdateCheckIntervalHours = Math\.Clamp\(uiv, 1, 24\)') { $errors += "MainWindow: SetUpdateInterval is not saved with a 1-24h clamp (v0.29 Item 9)" }
+if ($main -notmatch 'private async Task CheckForUpdatesAsync\(bool force, bool startup = false\)') { $errors += "MainWindow: CheckForUpdatesAsync has no startup bypass parameter (v0.29 Item 2)" }
+if ($main -notmatch 'CheckForUpdatesAsync\(false, startup: true\)') { $errors += "MainWindow: startup check does not pass startup: true — a manual no-update check still silences the next launch (v0.29 Item 2)" }
+if ($main -notmatch 'if \(!force && !startup\)') { $errors += "MainWindow: throttle does not exempt the startup check (!startup missing) (v0.29 Item 2)" }
+$thrStart = $main.IndexOf('if (!force && !startup)')
+if ($thrStart -lt 0) { $errors += "MainWindow: throttle block not found (no 'if (!force && !startup)')" }
+else {
+$thrEnd = $main.IndexOf('_updateCheckRunning = true;', $thrStart)
+if ($thrEnd -le $thrStart) { $errors += "MainWindow: throttle block not found" }
+else {
+  $thrBlock = $main.Substring($thrStart, $thrEnd - $thrStart)
+  if ($thrBlock -notmatch 'LastUpdateCheckUtc') { $errors += "MainWindow: throttle does not read LastUpdateCheckUtc (v0.29 Item 2)" }
+  # The throttle CONDITION (not the comment above it, which names
+  # LastUpdateReminderUtc as the audit record) must read ONLY the
+  # check stamp — a dismiss must never gate the re-prompt.
+  if ($thrBlock -notmatch 'if \(s\.LastUpdateCheckUtc != default && DateTime\.UtcNow - s\.LastUpdateCheckUtc < interval\)') { $errors += "MainWindow: throttle condition does not read only LastUpdateCheckUtc — a dismiss could suppress the re-prompt (v0.13 rule, v0.29 Item 2)" }
+  if ($thrBlock -notmatch 'Update check skipped') { $errors += "MainWindow: throttled timer tick is not logged — the silence is invisible in Logs (v0.29 Item 2)" }
+}
+}
+
 if ($errors.Count -gt 0) {
   Write-Host "check-updater FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths; check uses the app proxy with direct fallback, never the system proxy; timeout is a network failure, never 'cancelled'; 403 body is read, rate limit soft-fails with reset time, proxy 403 retries direct)."
+Write-Host "check-updater OK (updater flow: self-lock fixed, hash-open retried, helper waits for file-free, failed-version suppression + installed check + X-close-as-Later present; proxy Credentials set, direct fallback after proxy failure, credential sanitizer on display/log paths; check uses the app proxy with direct fallback, never the system proxy; timeout is a network failure, never 'cancelled'; 403 body is read, rate limit soft-fails with reset time, proxy 403 retries direct; startup check always runs, timer follows the user interval (default 1h), throttle is 1h timer-only and logged, dismiss never throttles)."

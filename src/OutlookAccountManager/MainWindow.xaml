@@ -239,7 +239,7 @@
                 <TextBlock Grid.Column="2" Text="{DynamicResource Nav_Logs}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               </Grid>
             </Button>
-            <Button x:Name="NavSettings" Tag="Settings" Height="44" Style="{StaticResource NavButton}" Click="Nav_Click">
+            <Button x:Name="NavSettings" Tag="Settings" Height="44" Margin="0,0,0,4" Style="{StaticResource NavButton}" Click="Nav_Click">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform" HorizontalAlignment="Left"><Canvas Width="24" Height="24"><Path Data="M17.16 12.98C17.21 12.67 17.23 12.34 17.23 12C17.23 11.67 17.21 11.33 17.15 11.02L19.27 9.38C19.46 9.23 19.51 8.95 19.39 8.74L17.39 5.28C17.27 5.05 17.01 4.98 16.78 5.05L14.29 6.05C13.77 5.66 13.22 5.32 12.6 5.07L12.23 2.43C12.19 2.18 11.98 2 11.73 2L7.73 2C7.48 2 7.28 2.18 7.24 2.43L6.86 5.07C6.25 5.32 5.69 5.67 5.17 6.05L2.69 5.05C2.46 4.97 2.2 5.05 2.07 5.28L0.08 8.74C-0.04 8.96 0 9.23 0.21 9.38L2.32 11.02C2.27 11.33 2.23 11.68 2.23 12C2.23 12.32 2.25 12.67 2.3 12.98L0.19 14.62C0 14.77 -0.05 15.05 0.06 15.26L2.06 18.72C2.19 18.95 2.45 19.02 2.67 18.95L5.16 17.95C5.69 18.34 6.24 18.68 6.85 18.93L7.23 21.57C7.28 21.82 7.48 22 7.73 22L11.73 22C11.98 22 12.19 21.82 12.22 21.57L12.59 18.93C13.21 18.68 13.77 18.34 14.28 17.95L16.77 18.95C17 19.03 17.26 18.95 17.38 18.72L19.38 15.26C19.51 15.03 19.46 14.77 19.26 14.62L17.16 12.98ZM9.73 15.75C7.66 15.75 5.98 14.06 5.98 12C5.98 9.94 7.66 8.25 9.73 8.25C11.79 8.25 13.48 9.94 13.48 12C13.48 14.06 11.79 15.75 9.73 15.75Z" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"/></Canvas></Viewbox>
@@ -248,17 +248,20 @@
             </Button>
             </StackPanel>
           </ScrollViewer>
-          <!-- Sidebar bottom card (HTML side-card) — v0.06: smaller and
-               lighter (thin, subtle): small logo + text, less padding, so
-               it never looks like a second sidebar or eats nav space. -->
-          <Border Grid.Row="1" CornerRadius="10" Background="{DynamicResource SidebarPanelBrush}" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="10,8">
+          <!-- Sidebar bottom card (HTML side-card) — v0.29 (Item 4):
+               the card was glued to the Settings tab (no gap) and its
+               dark tint read as a second sidebar. Now a real footer:
+               14px of air above it, roomier padding inside, and a
+               translucent-white tint + faint border so it sits quiet
+               at the bottom instead of shouting. Content unchanged. -->
+          <Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="14,16">
             <StackPanel HorizontalAlignment="Center">
-              <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource AmberBrush}" HorizontalAlignment="Center" Margin="0,0,0,6">
+              <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource AmberBrush}" HorizontalAlignment="Center" Margin="0,0,0,8">
                 <TextBlock Text="O" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
               <TextBlock FontSize="13.5" FontWeight="Bold" TextAlignment="Center" LineHeight="17"><Run Text="Outlook" Foreground="{StaticResource YellowBrush}"/><LineBreak/><Run Text="Automation" Foreground="#FFFFFF"/></TextBlock>
-              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
-              <Border Margin="0,8,0,0" Padding="4" CornerRadius="6" Background="#38000000" HorizontalAlignment="Stretch">
+              <TextBlock Text="{DynamicResource Side_Sub}" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              <Border Margin="0,10,0,0" Padding="4" CornerRadius="6" Background="#1AFFFFFF" HorizontalAlignment="Stretch">
                 <TextBlock x:Name="VersionText" Text="v0.05" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" TextAlignment="Center"/>
               </Border>
             </StackPanel>
@@ -346,7 +349,8 @@
               <!-- Accounts table + Quick Access (HTML layout-main) -->
               <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Dashboard table card — row height follows Quick Access (~580px) when few accounts; table is ~176px with 0 accounts; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -388,7 +392,8 @@
                     </Grid>
                   </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Dashboard Quick Access card — row height follows the table when many accounts; QA is ~580px fixed; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoRocket}" Fill="{DynamicResource OrangeBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock  Style="{StaticResource CardTitle}" Text="{DynamicResource Dash_QATitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <UniformGrid Columns="2" Rows="2">
@@ -464,7 +469,7 @@
                     <TextBlock Text="{DynamicResource Dash_CreateDob}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,10">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <DatePicker x:Name="DashCrDob"/>
+                      <DatePicker x:Name="DashCrDob" SelectedDateFormat="Long" Language="en-GB" MinWidth="0"/>
                       <Button Grid.Column="1"  Style="{StaticResource SecondaryButton}" Foreground="{DynamicResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="DashCrDobRegenBtn_Click"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/></Button>
                     </Grid>
                     <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="DashCrRecovery" Margin="0,0,0,4" LostFocus="RecoveryBox_LostFocus"/>
@@ -485,7 +490,8 @@
                     <Button  Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashCrStartBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRocket}" Fill="#FFFFFF" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Cr_Start}" VerticalAlignment="Center"/></StackPanel></Button>
                   </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,7,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Dashboard Export card — Create card (~570px) is tallest in the row; Export is ~500px and shrinks ~100px when its warnings hide; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,7,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoDownload}" Fill="{DynamicResource PurpleBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Dash_ExpTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <TextBlock Text="{DynamicResource Dash_ExpSub}" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,12"/>
@@ -509,7 +515,8 @@
                     <Button  Style="{StaticResource GreenButton}" HorizontalAlignment="Stretch" Click="DashExportBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDownload}" Fill="#FFFFFF" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Dash_ExpNow}" VerticalAlignment="Center"/></StackPanel></Button>
                   </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Dashboard Log card — only ~370px (MaxHeight 250 list + Ready box); Create card (~570px) is tallest in the row; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="2" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoInfo}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Dash_LogTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <!-- v0.18 (Item 4): the dashboard log feed is capped at
@@ -684,7 +691,7 @@
                   <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                     <StackPanel>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoGlobe}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Add_BrowserTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                      <TextBlock Text="{DynamicResource Add_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AddBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      <TextBlock Text="{DynamicResource Add_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="AddBrowserCombo" Margin="0,0,0,12"/>
                       <TextBlock Text="{DynamicResource Add_Profile}" Style="{StaticResource FieldLabel}"/>
                       <ComboBox x:Name="AddProfile" IsEditable="True" Margin="0,0,0,4"><ComboBoxItem Content="Default" IsSelected="True"/><ComboBoxItem Content="Profile 1"/><ComboBoxItem Content="Profile 2"/><ComboBoxItem Content="Work"/></ComboBox>
                       <TextBlock Text="{DynamicResource Add_ProfileHint}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
@@ -719,7 +726,8 @@
                                 </Grid>
               <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Create Account Personal card — right column (~680px) is ~150px taller than this card (~530px); without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoPlus}" Fill="{DynamicResource GreenLightBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Cr_Personal}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <TextBlock Text="{DynamicResource Cr_Country}" Style="{StaticResource FieldLabel}"/>
@@ -738,7 +746,7 @@
                     <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                      <DatePicker x:Name="CrDob"/>
+                      <DatePicker x:Name="CrDob" SelectedDateFormat="Long" Language="en-GB" MinWidth="0"/>
                       <Button Grid.Column="1"  Style="{StaticResource SecondaryButton}" Foreground="{DynamicResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="CrDobRegenBtn_Click"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/></Button>
                     </Grid>
                     <TextBlock Text="{DynamicResource Cr_DobHint}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
@@ -769,9 +777,11 @@
                         <Button Grid.Column="2"  Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock Text="{DynamicResource Cr_GenPass}" VerticalAlignment="Center"/></StackPanel></Button>
                       </Grid>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoEye}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock  Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Text="{DynamicResource Cr_PassHint}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                      <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"/>
                       <!-- v0.08 (Task 4a): installed browser recommended for creation. -->
                       <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <!-- v0.29 (Item 1): no browser installed at all — BuiltIn is the only option. -->
+                      <TextBlock x:Name="CrNoBrowserNote" Text="{DynamicResource Cr_NoBrowserNote}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                       <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
                       <TextBlock x:Name="CrFreeIpWarn" Text="{DynamicResource Cr_FreeIpWarn}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                       <TextBlock Text="{DynamicResource Ip_OverrideNote}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -809,7 +819,7 @@
                       <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/>
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <DatePicker x:Name="BulkDob"/>
+                        <DatePicker x:Name="BulkDob" SelectedDateFormat="Long" Language="en-GB" MinWidth="0"/>
                         <Button Grid.Column="1"  Style="{StaticResource SecondaryButton}" Foreground="{DynamicResource BlueBrush}" Width="40" Margin="8,0,0,0" ToolTip="{DynamicResource Cr_DobRegenTip}" Click="BulkDobRegenBtn_Click"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/></Button>
                       </Grid>
                     </StackPanel>
@@ -823,9 +833,11 @@
                       <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="BulkRecovery" LostFocus="RecoveryBox_LostFocus"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo"/>
                       <!-- v0.08: Firefox added (parity with single Create); installed browser recommended for creation. -->
-                      <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,12"/>
+                      <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <!-- v0.29 (Item 1): no browser installed at all — BuiltIn is the only option. -->
+                      <TextBlock x:Name="BulkNoBrowserNote" Text="{DynamicResource Cr_NoBrowserNote}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,12" Visibility="Collapsed"/>
                     </StackPanel>
                   </Grid>
                   <!-- v0.14 (Task 4): per-entry skip flag — set from this box when the entry is added. -->
@@ -1004,7 +1016,7 @@
                           </StackPanel>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                          <TextBlock Text="{DynamicResource Multi_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LaunchBrowserCombo"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                          <TextBlock Text="{DynamicResource Multi_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="LaunchBrowserCombo"/>
                         </StackPanel>
                       </Grid>
                       <Grid Margin="0,0,0,14">
@@ -1026,7 +1038,8 @@
                     </StackPanel>
                   </Border>
                 </StackPanel>
-                <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Multi-Window queue card — left column (mode + launch, ~445px) is taller while the queue is empty/short; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoMenu}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Multi_QueueTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <ListBox x:Name="QueueList" BorderThickness="0" Margin="0,0,0,12" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -1091,7 +1104,8 @@
               </Grid>
               <Grid Margin="0,0,0,14">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Browser Options detected-browsers card — Defaults card (~430px) is taller than the list (~280px with 4 browsers); without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -1152,7 +1166,7 @@
                 <Border Grid.Column="1" Style="{StaticResource CardBorderStyle}" Margin="7,0,0,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoGear}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Br_DefaultsTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                    <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultBrowserCombo" Margin="0,0,0,12"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                    <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultBrowserCombo" Margin="0,0,0,12"/>
                     <TextBlock Text="{DynamicResource Br_DefaultMode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="DefaultModeCombo" Margin="0,0,0,12"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
                     <CheckBox x:Name="BrowserSeparateProfileCheck" Content="{DynamicResource Br_SepProfile}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"/>
                     <CheckBox x:Name="BrowserAutoFillCheck" Content="{DynamicResource Br_AutoFill}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"/>
@@ -1445,7 +1459,8 @@
               </Grid>
               <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
+                <!-- v0.29 (Item 9): VerticalAlignment="Top" — Export settings card — right column (preview grid grows with accounts + recent exports) is taller with many accounts; without this the shorter card stretched with a big empty interior. Layout only: no control, field, button or text moved or removed. -->
+                <Border VerticalAlignment="Top" Grid.Column="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,7,0">
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoDownload}" Fill="{DynamicResource PurpleBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Exp_SettingsTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <TextBlock Text="{DynamicResource Exp_Format}" Style="{StaticResource FieldLabel}"/>
@@ -1749,7 +1764,7 @@
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                        <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser"><ComboBoxItem Content="BuiltIn" IsSelected="True"/><ComboBoxItem Content="Edge"/><ComboBoxItem Content="Chrome"/><ComboBoxItem Content="Firefox"/></ComboBox>
+                        <TextBlock Text="{DynamicResource Br_DefaultBrowser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultBrowser"/>
                       </StackPanel>
                       <StackPanel Grid.Column="1" Margin="6,0,0,0">
                         <TextBlock Text="{DynamicResource Br_DefaultMode}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="SetDefaultMode"><ComboBoxItem Content="Multi" IsSelected="True"/><ComboBoxItem Content="Single"/></ComboBox>
@@ -1831,15 +1846,34 @@
                         <TextBlock Text="{DynamicResource Hdr_Subtitle}" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
                       </StackPanel>
                     </StackPanel>
-                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutVersion}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/><TextBlock x:Name="AboutVersionText" Grid.Column="1" FontWeight="SemiBold"/></Grid>
-                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Lic_StatusLabel}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/><TextBlock x:Name="LicenseStatusText" Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Lic_StatusInactive}"/></Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,9"><Button x:Name="LicenseChangeKeyBtn" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click"/></StackPanel>
-                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutDesign}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutDesignVal}"/></Grid>
-                    <Grid Margin="0,0,0,9"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutPurpose}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutPurposeVal}"/></Grid>
-                    <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_AboutUpdate}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/><TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutUpdateVal}" TextWrapping="Wrap"/></Grid>
+                    <!-- v0.29 (Item 9): the info rows are TWO columns
+                         now — six single rows (label 120 + value *)
+                         left the card's right ~40% empty ("About page
+                         par right side itni khaali jagah"). Same six
+                         rows + Change Key button, paired side by side,
+                         so the full card width is used. Values wrap. -->
+                    <Grid Margin="0,0,0,12">
+                      <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                      <TextBlock Text="{DynamicResource Set_AboutVersion}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock x:Name="AboutVersionText" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock Text="{DynamicResource Lic_StatusLabel}" Grid.Column="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="16,0,0,9"/>
+                      <TextBlock x:Name="LicenseStatusText" Grid.Column="3" FontWeight="SemiBold" Text="{DynamicResource Lic_StatusInactive}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock Text="{DynamicResource Set_AboutDesign}" Grid.Row="1" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutDesignVal}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock Text="{DynamicResource Set_AboutPurpose}" Grid.Row="1" Grid.Column="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="16,0,0,9"/>
+                      <TextBlock Grid.Row="1" Grid.Column="3" FontWeight="SemiBold" Text="{DynamicResource Set_AboutPurposeVal}" TextWrapping="Wrap" Margin="0,0,0,9"/>
+                      <TextBlock Text="{DynamicResource Set_AboutUpdate}" Grid.Row="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                      <TextBlock Grid.Row="2" Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutUpdateVal}" TextWrapping="Wrap"/>
+                      <Button x:Name="LicenseChangeKeyBtn" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                    </Grid>
                     <TextBlock Text="{DynamicResource Set_UpdatesTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,0"/>
-                    <CheckBox x:Name="SetCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,0"/>
-                    <TextBlock Text="{DynamicResource Set_UpdateInterval}" Style="{StaticResource FieldLabel}" Margin="0,10,0,4"/><TextBox x:Name="SetUpdateInterval" Text="6" Margin="0,0,0,12"/>
+                    <CheckBox x:Name="SetCheckUpdates" Content="{DynamicResource Set_CheckUpdates}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,8,0,12"/>
+                    <!-- v0.29 (Item 9): the interval field, RESTORED —
+                         Item 2 had removed it; Shoaib's 0.28 screenshot
+                         proves it belongs here. Drives the background
+                         timer (default 1h, 1-24h). -->
+                    <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_UpdateInterval}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox x:Name="SetUpdateInterval" Text="1" Grid.Column="1"/></Grid>
                     <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="{DynamicResource Set_CheckNow}" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="320"/></StackPanel>
                       </StackPanel>
                     </Border>

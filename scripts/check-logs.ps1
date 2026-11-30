@@ -23,7 +23,13 @@
 #     bottom, so reading older rows is never yanked away) and the
 #     dashboard feed always follows; plus an initial Loaded scroll
 #     (history loads before binding, so the lists would otherwise open
-#     on the oldest row).
+#     on the oldest row). v0.29 (Item 8): the follow scrolls ONLY the
+#     inner ScrollViewer (ScrollToVerticalOffset on the viewer found
+#     by FindScrollViewer) — the old list.ScrollIntoView(last) bubbled
+#     RequestBringIntoView to MainScrollViewer and moved the WHOLE
+#     page down on Clear Logs, so ScrollIntoView is banned here
+#     (check-clear-logs.ps1 pins the ban; this rule pins the
+#     replacement).
 #  6. LogsList keeps its wrapping message template (TextWrapping="Wrap"
 #     on the message TextBlock) — regression pin for the Logs page.
 #
@@ -45,6 +51,9 @@ if ($Negative) {
   $mw = $mw -replace 'MaxHeight="250" ScrollViewer.VerticalScrollBarVisibility="Auto"', 'ScrollViewer.VerticalScrollBarVisibility="Auto"'
   $mw = $mw -replace 'TextTrimming="CharacterEllipsis" ToolTip="\{Binding Display, Mode=OneWay\}"', 'ToolTip="{Binding Display, Mode=OneWay}"'
   $cs = $cs -replace '_logs\.Entries\.CollectionChanged \+=', '_logs.Entries.CollectionChangedX +='
+  # v0.29 (Item 8): the pre-fix follow — ScrollIntoView back in
+  # place of the inner-only scroll (trips the replacement pin).
+  $cs = $cs.Replace('sv.ScrollToVerticalOffset(sv.ScrollableHeight);', 'list.ScrollIntoView(list.Items[list.Items.Count - 1]);')
 }
 
 # The dashboard list block (DashLogsList ... </ListBox>).
@@ -69,7 +78,7 @@ if ($cs -notmatch 'ScrollLogListToNewest\(DashLogsList, always: true\)') { $erro
 if ($cs -notmatch 'ScrollLogListToNewest\(LogsList, always: false\)') { $errors += 'Logs page does not follow new rows with the at-bottom guard' }
 if ($cs -notmatch 'DispatcherPriority\.Loaded') { $errors += 'No initial Loaded scroll (history loads before binding — lists would open on the oldest row)' }
 if ($cs -notmatch 'sv\.ScrollableHeight - 40') { $errors += 'ScrollLogListToNewest has no at-bottom guard (ScrollableHeight - 40)' }
-if ($cs -notmatch 'list\.ScrollIntoView\(list\.Items\[list\.Items\.Count - 1\]\)') { $errors += 'ScrollLogListToNewest does not ScrollIntoView the last item' }
+if ($cs -notmatch 'sv\.ScrollToVerticalOffset\(sv\.ScrollableHeight\)') { $errors += 'ScrollLogListToNewest does not scroll the inner ScrollViewer to the bottom (v0.29 Item 8: ScrollIntoView was the Clear-Logs page-jump bug — see check-clear-logs.ps1)' }
 
 $logsStart = $mw.IndexOf('x:Name="LogsList"')
 $logsEnd = $mw.IndexOf('</ListBox>', $logsStart)

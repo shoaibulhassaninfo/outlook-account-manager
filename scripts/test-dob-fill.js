@@ -26,7 +26,12 @@
 //  15. the engine re-drives that wrong-name button to the wanted month.
 //  16. DOB failure reasons: control-not-found / option-not-found (with
 //      what the listbox showed) / no-dob-data — surfaced on fillStep.
-//  17. fillStep('dob') also fills the country on a shared page.
+//  17. (v0.29, Item 11) fillStep('dob') on a shared page with a
+//      CUSTOM country dropdown: the country is NEVER opened
+//      (dropdown-select is DOB-only) — it is left for the user —
+//      and Next is NEVER clicked with an empty country, even
+//      though the DOB fills. The reason names the country; the
+//      user picks it by hand and the flow resumes by itself.
 //  18. Fluent ComboBox input: controlShowsValue reads .value, not
 //      .textContent ("July" in the value is seen, "May" counts).
 'use strict';
@@ -375,15 +380,24 @@ mkControl('year', yearsList(), 'Year');
 var r16c = E.fillStep('dob', {});
 check('16c no DOB in the data -> dobFailure names no-dob-data', r16c && r16c.filled !== true && typeof r16c.dobFailure === 'string' && r16c.dobFailure.indexOf('no-dob-data') !== -1, r16c && r16c.dobFailure);
 
-// 17. fillStep('dob') also fills the country on a shared page.
+// 17. (v0.29, Item 11) dob step on a shared page with a CUSTOM
+// country dropdown: the country is left alone, the DOB still
+// fills, Next is never clicked on an empty country.
 resetDom('Add some details');
 var cCb = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country');
 mkControl('month', MONTH_NAMES, 'Month');
 mkControl('day', daysList(), 'Day');
 mkControl('year', yearsList(), 'Year');
 var r17 = null;
-for (var t17 = 0; t17 < 12; t17++) { r17 = E.fillStep('dob', { dob: DOB, country: 'USA' }); if (r17.filled) break; }
-check('17 dob step fills the country too on a shared page', r17 && r17.filled === true && cCb.textContent === 'United States', { r: r17, c: cCb.textContent });
+for (var t17 = 0; t17 < 12; t17++) { r17 = E.fillStep('dob', { dob: DOB, country: 'USA' }); if (r17.fields && r17.fields.indexOf('date of birth') !== -1) break; }
+check('17a dob step fills the DOB on a shared page even with a custom country control', r17 && r17.fields && r17.fields.indexOf('date of birth') !== -1, r17);
+check('17b custom country dropdown is NEVER opened on the dob step (Item 11)', cCb.clicked !== true, { clicked: cCb.clicked });
+check('17c Next is NOT clicked with an empty country (filled stays false)', r17 && r17.filled !== true, r17);
+check('17d the country reason is surfaced (not silent)', r17 && typeof r17.dobFailure === 'string' && r17.dobFailure.indexOf('country') !== -1 && r17.dobFailure.indexOf('custom dropdown') !== -1, r17 && r17.dobFailure);
+// The user picks the country by hand -> the flow resumes by itself.
+cCb.textContent = 'United States'; cCb.innerText = 'United States';
+var r17b = E.fillStep('dob', { dob: DOB, country: 'USA' });
+check('17e hand-picked country resumes the flow (filled + Next)', r17b && r17b.filled === true, r17b);
 
 // 18. Fluent ComboBox input: controlShowsValue reads .value.
 resetDom();
@@ -613,7 +627,7 @@ async function runNewCases() {
 
 runNewCases().then(function () {
   if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-  console.log('test-dob-fill OK (28 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / dob fills country / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + typed fallback / typing chain waiting-then-filled).');
+  console.log('test-dob-fill OK (28 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + typed fallback / typing chain waiting-then-filled).');
 }).catch(function (e) {
   console.log('test-dob-fill FAILED (async cases threw): ' + (e && e.stack || e));
   process.exit(1);

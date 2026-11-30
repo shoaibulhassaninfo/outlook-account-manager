@@ -246,6 +246,10 @@ else {
       $about.IndexOf('Lic_StatusLabel') -gt $about.IndexOf('Set_AboutFeatures')) {
     $errors += 'MainWindow.xaml : About tab must show the tool-info box first, features box below it'
   }
+  # v0.29 (Item 9): SetUpdateInterval is BACK — Item 2 had retired
+  # it, but the 0.28 screenshot proves the interval field belongs
+  # on the About tab, so it drives the timer again (1-24h,
+  # default 1h). The list pins all the controls that must exist.
   foreach ($n in 'AboutVersionText','LicenseStatusText','LicenseChangeKeyBtn','SetCheckUpdates','SetUpdateInterval','CheckUpdatesBtn') {
     if ($about -notmatch [regex]::Escape("x:Name=`"$n`"")) {
       $errors += "MainWindow.xaml : About tab lost '$n' in the single-column rebuild"

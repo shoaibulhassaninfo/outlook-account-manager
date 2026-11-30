@@ -54,6 +54,7 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
+      writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — enter the code Microsoft sent you on the page; the wizard continues itself',
       twoFactorSigninTitle: 'Sign in on the page — the wizard continues itself',
@@ -68,6 +69,7 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
+      writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — Microsoft ne jo code bheja hai woh page par daal do, wizard khud aage chalega',
       twoFactorSigninTitle: 'Page par sign in karo — wizard khud aage chalega',
@@ -82,6 +84,7 @@
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
       dobFailureTitle: 'জন্ম তারিখ পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
+      writeFailureTitle: 'ফিল্ড পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
       pausedStatus: 'অটো-ফিল থেমে আছে',
       twoFactorIdentityTitle: 'পরিচয় যাচাই — Microsoft যে কোড পাঠিয়েছে তা পাতায় লিখুন, উইজার্ড নিজে এগিয়ে যাবে',
       twoFactorSigninTitle: 'পাতায় সাইন ইন করুন — উইজার্ড নিজে এগিয়ে যাবে',
@@ -96,6 +99,7 @@
       takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       dobFailureTitle: 'La fecha de nacimiento no se rellenó — complétala y pulsa Reanudar',
+      writeFailureTitle: 'El campo no se rellenó — complétalo y pulsa Reanudar',
       pausedStatus: 'Autocompletado en pausa',
       twoFactorIdentityTitle: 'Verificación de identidad — introduce en la página el código que te envió Microsoft; el asistente seguirá solo',
       twoFactorSigninTitle: 'Inicia sesión en la página — el asistente seguirá solo',
@@ -135,6 +139,14 @@
   var pausedForDob = false;
   var dobFailStreak = 0;
   var dobFailReason = '';
+  // v0.29 (Item 7): paused because a main text field (email,
+  // password, first/last name, recovery email) would not fill in
+  // 3 verify+retry attempts — the user types it by hand; watch
+  // mode resumes by itself once the step's fields hold their
+  // values. Same 3-streak discipline as the DOB pause above.
+  var pausedForWrite = false;
+  var writeFailStreak = 0;
+  var writeFailReason = '';
   // v0.25 (Item 10, extension path): the 2FA wizard in this tab.
   // twoFactorEmail is set by the background worker's 'twoFactor'
   // message (email + wizard URL from the app); the poll below
@@ -233,6 +245,9 @@
           pausedForDob = false;
           dobFailStreak = 0;
           dobFailReason = '';
+          pausedForWrite = false;
+          writeFailStreak = 0;
+          writeFailReason = '';
           usernameAttempts = 0; // Resume adopts whatever is in the field now.
           if (fillData) fillData.retryFill = false;
           waitingForTakenCheck = false;
@@ -482,9 +497,21 @@
       // (This is the fix for the stale-banner bug: the old code called
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
-      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob) {
+      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForWrite) {
         var chNow = E.challengePresent();
-        if (pausedForDob) {
+        if (pausedForWrite) {
+          // v0.29 (Item 7): resume by itself once the step's fields
+          // hold their values (the user typed the field by hand) —
+          // allStepFieldsFilled now verifies EXACT values, so a
+          // half-typed field does not false-resume. The step moving
+          // on (user clicked Next by hand) resumes too.
+          if (E.allStepFieldsFilled(step, fillData)) {
+            pausedForWrite = false;
+            writeFailStreak = 0;
+            hideBanner();
+            log('field filled by hand — auto-resume');
+          } else return; // still unfilled — keep the banner
+        } else if (pausedForDob) {
           // v0.17 (Task 1): resume by itself once the DOB is filled
           // (the user typed/picked it by hand) or the flow moved on
           // past the DOB page — otherwise keep the banner up.
@@ -594,6 +621,27 @@
           log('DOB fill failed: ' + res.dobFailure);
           try { chrome.runtime.sendMessage({ type: 'dobFailed', originalEmail: fillData.originalEmail || fillData.email || '', reason: res.dobFailure }); } catch (e) {}
           showBanner(t('dobFailureTitle') + ': ' + res.dobFailure, true);
+        }
+        return;
+      }
+      // v0.29 (Item 7): a main text field would not fill — same
+      // discipline as the DOB block above. A failure that RECURS
+      // across ticks (3 straight failure ticks) pauses with the
+      // reason on the banner + popup status + the app log, so the
+      // user fills it by hand; watch mode above resumes by itself
+      // once the step's fields hold their values. One transient
+      // failure never pauses: the streak only grows on ticks that
+      // actually carry a failure, and resets when the step changes
+      // (the `step !== lastStep` reset above) or the field fills.
+      if (res.writeFailure && !res.filled) {
+        writeFailStreak++;
+        reportStatus(step, res.writeFailure);
+        if (writeFailStreak >= 3 && !pausedForWrite) {
+          pausedForWrite = true;
+          writeFailReason = res.writeFailure;
+          log('write failed: ' + res.writeFailure);
+          try { chrome.runtime.sendMessage({ type: 'writeFailed', originalEmail: fillData.originalEmail || fillData.email || '', reason: res.writeFailure }); } catch (e) {}
+          showBanner(t('writeFailureTitle') + ': ' + res.writeFailure, true);
         }
         return;
       }

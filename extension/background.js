@@ -553,6 +553,19 @@
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }
+        if (msg.type === 'writeFailed') {
+          // v0.29 (Item 7): a main text field (email, password,
+          // first/last name, recovery email) would not fill in 3
+          // verify+retry attempts — report the reason to the app
+          // (write-failed.json marker, like the dobFailed marker)
+          // and show it in the popup status.
+          lastFill = { step: 'write', error: msg.reason || '', url: '', at: Date.now() };
+          if (port) {
+            try { port.postMessage({ type: 'writeFailed', originalEmail: msg.originalEmail || '', reason: msg.reason || '' }); } catch (e) {}
+          }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
         if (msg.type === 'requestTwoFactor') {
           // v0.25 (Item 10, extension path): a content script on an
           // account host wants the queued 2FA request. Remember the

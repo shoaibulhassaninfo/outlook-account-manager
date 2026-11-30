@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using Microsoft.Win32;
 using OutlookAccountManager.Models;
 
 namespace OutlookAccountManager.Services;
@@ -156,6 +157,14 @@ public sealed class BrowserService
 
     public record InstalledBrowser(string Name, string ExePath, string Kind);
 
+    // v0.29 (Item 1): the NAMED list is identification only — NEVER
+    // the limit. Any browser installed in the standard layout (or
+    // registered in StartMenuInternet) is detected even if its name
+    // is not here (generic scan below). A Microsoft Store install
+    // (e.g. Dodo, distributed via the Store and reusing the system's
+    // Edge engine) has no launchable classic exe, so it is found
+    // only if it registers one — the paths below are classic-install
+    // guesses for it.
     private static readonly (string Name, string Kind, string[] Paths)[] Known =
     {
         ("Microsoft Edge", "Edge", new[] {
@@ -168,15 +177,257 @@ public sealed class BrowserService
         ("Mozilla Firefox", "Firefox", new[] {
             @"C:\Program Files\Mozilla Firefox\firefox.exe",
             @"C:\Program Files (x86)\Mozilla Firefox\firefox.exe" }),
+        ("Brave", "Brave", new[] {
+            @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+            @"C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"BraveSoftware\Brave-Browser\Application\brave.exe") }),
+        ("Opera", "Opera", new[] {
+            @"C:\Program Files\Opera\opera.exe",
+            @"C:\Program Files (x86)\Opera\opera.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Opera\opera.exe") }),
+        ("Opera GX", "OperaGX", new[] {
+            @"C:\Program Files\Opera GX\opera.exe",
+            @"C:\Program Files (x86)\Opera GX\opera.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Opera GX\opera.exe") }),
+        ("Vivaldi", "Vivaldi", new[] {
+            @"C:\Program Files\Vivaldi\Application\vivaldi.exe",
+            @"C:\Program Files (x86)\Vivaldi\Application\vivaldi.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Vivaldi\Application\vivaldi.exe") }),
+        ("Arc", "Arc", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Arc\Arc.exe"),
+            @"C:\Program Files\Arc\Arc.exe" }),
+        ("Dodo", "Dodo", new[] {
+            @"C:\Program Files\Dodo\Application\dodo.exe",
+            @"C:\Program Files (x86)\Dodo\Application\dodo.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Dodo\Application\dodo.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Dodo\dodo.exe") }),
     };
+
+    // Canonical order for the dropdowns: Firefox first (Shoaib's own
+    // test — lowest block ratio), then Edge, Chrome, then the other
+    // named Chromium browsers; anything unknown sorts after, by name.
+    private static readonly string[] CanonicalKindOrder =
+        { "Firefox", "Edge", "Chrome", "Brave", "Opera", "OperaGX", "Vivaldi", "Arc", "Dodo" };
+
+    // Engine test: only firefox.exe is the Firefox engine (BiDi
+    // route, v0.28); everything else detected here launches as
+    // Chromium (CDP debugging port).
+    public static bool IsFirefoxBrowser(string? browser) =>
+        string.Equals(browser, "Firefox", StringComparison.OrdinalIgnoreCase);
+
+    // Any real browser choice (not the built-in WebView2 window).
+    // Routes CDP / extension fill for ANY detected browser — not
+    // just the old Edge/Chrome/Firefox trio.
+    public static bool IsExternalBrowser(string? browser) =>
+        !string.IsNullOrWhiteSpace(browser) &&
+        !string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase);
+
+    // Exe filename -> (display name, Kind). Anything else is an
+    // UNKNOWN Chromium browser: Kind = sanitized exe name, engine
+    // Chromium. Only firefox.exe is the Firefox engine — a Firefox
+    // fork under another exe name is treated as Chromium (honest
+    // limit: its exe does not announce its engine).
+    private static (string Name, string Kind) ClassifyExe(string exePath)
+    {
+        var file = Path.GetFileName(exePath);
+        var lower = file.ToLowerInvariant();
+        return lower switch
+        {
+            "msedge.exe" => ("Microsoft Edge", "Edge"),
+            "chrome.exe" => ("Google Chrome", "Chrome"),
+            "firefox.exe" => ("Mozilla Firefox", "Firefox"),
+            "brave.exe" => ("Brave", "Brave"),
+            "opera.exe" when exePath.Contains("Opera GX", StringComparison.OrdinalIgnoreCase) => ("Opera GX", "OperaGX"),
+            "opera.exe" => ("Opera", "Opera"),
+            "vivaldi.exe" => ("Vivaldi", "Vivaldi"),
+            "arc.exe" => ("Arc", "Arc"),
+            "dodo.exe" => ("Dodo", "Dodo"),
+            _ => (DisplayNameForUnknownExe(file), KindForUnknownExe(file))
+        };
+    }
+
+    private static string DisplayNameForUnknownExe(string file)
+    {
+        var baseName = Path.GetFileNameWithoutExtension(file);
+        if (string.IsNullOrWhiteSpace(baseName)) return "Browser";
+        return char.ToUpperInvariant(baseName[0]) + baseName[1..];
+    }
+
+    // Kind is the stable combo / save / profile key: letters +
+    // digits only (it becomes a profile folder segment), first
+    // letter upper.
+    private static string KindForUnknownExe(string file)
+    {
+        var baseName = Path.GetFileNameWithoutExtension(file);
+        var clean = string.Concat((baseName ?? "").Where(char.IsLetterOrDigit));
+        if (clean.Length == 0) return "Browser";
+        return char.ToUpperInvariant(clean[0]) + clean[1..];
+    }
+
+    // Generic source 1 — every browser Windows knows about registers
+    // here (HKLM + HKCU \SOFTWARE\Clients\StartMenuInternet), named
+    // or unknown. The default value is the display name,
+    // shell\open\command is the launch command. A Store app whose
+    // command is not a file path (shell:AppsFolder...) is skipped —
+    // there is no exe to launch.
+    private static List<InstalledBrowser> DetectFromStartMenuInternet()
+    {
+        var found = new List<InstalledBrowser>();
+        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+        {
+            try
+            {
+                using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Default);
+                using var clients = baseKey.OpenSubKey(@"SOFTWARE\Clients\StartMenuInternet");
+                if (clients == null) continue;
+                foreach (var subName in clients.GetSubKeyNames())
+                {
+                    try
+                    {
+                        using var sub = clients.OpenSubKey(subName);
+                        if (sub == null) continue;
+                        var display = (sub.GetValue(null) as string)?.Trim();
+                        using var cmd = sub.OpenSubKey(@"shell\open\command");
+                        var command = (cmd?.GetValue(null) as string)?.Trim();
+                        var exe = ParseExeFromCommand(command);
+                        if (exe == null || !File.Exists(exe)) continue;
+                        var (name, kind) = ClassifyExe(exe);
+                        found.Add(new InstalledBrowser(
+                            string.IsNullOrEmpty(display) ? name : display, exe, kind));
+                    }
+                    catch { /* one broken registration never kills detection */ }
+                }
+            }
+            catch { /* registry unavailable (e.g. non-Windows) — skip */ }
+        }
+        return found;
+    }
+
+    private static string? ParseExeFromCommand(string? command)
+    {
+        if (string.IsNullOrWhiteSpace(command)) return null;
+        var expanded = Environment.ExpandEnvironmentVariables(command.Trim());
+        string candidate;
+        if (expanded.StartsWith("\"", StringComparison.Ordinal))
+        {
+            var end = expanded.IndexOf('"', 1);
+            if (end <= 1) return null;
+            candidate = expanded[1..end];
+        }
+        else
+        {
+            var exeIdx = expanded.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+            if (exeIdx < 0) return null;
+            candidate = expanded[..(exeIdx + 4)];
+        }
+        candidate = candidate.Trim();
+        return candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? candidate : null;
+    }
+
+    // Generic source 2 — the Chromium install layout, any vendor:
+    //   <root>\<Product>\Application\<exe>           (Chrome/Brave/Vivaldi style, depth 1)
+    //   <root>\<Vendor>\<Product>\Application\<exe>  (depth 2, e.g. LocalAppData\Google\Chrome\...)
+    //   <root>\<Product>\<Product>.exe               (self-named exe: Arc\Arc.exe, Opera\opera.exe)
+    // NO exe-name whitelist here — that is the point: an unknown
+    // Chromium browser in one of these layouts is detected. The only
+    // guards are the helper-exe skip below (chrome_proxy, updaters,
+    // crash handlers are not browsers) and the self-named rule (the
+    // exe name must match its folder, so random helper exes are not
+    // picked up).
+    private static readonly string[] HelperExeMarkers =
+        { "proxy", "setup", "uninstall", "unins", "update", "crash", "helper", "service", "installer" };
+
+    private static List<InstalledBrowser> ScanInstallRootsForChromium()
+    {
+        var found = new List<InstalledBrowser>();
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            localAppData,
+            Path.Combine(localAppData, "Programs"),
+        };
+        foreach (var root in roots)
+        {
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) continue;
+            string[] dirs;
+            try { dirs = Directory.GetDirectories(root); }
+            catch { continue; }
+            foreach (var dir in dirs) found.AddRange(ScanProductDir(dir));
+            foreach (var dir in dirs)
+            {
+                string[] sub;
+                try { sub = Directory.GetDirectories(dir); }
+                catch { continue; }
+                foreach (var s in sub) found.AddRange(ScanProductDir(s));
+            }
+        }
+        return found;
+    }
+
+    private static List<InstalledBrowser> ScanProductDir(string dir)
+    {
+        var found = new List<InstalledBrowser>();
+        // (a) Chromium Application layout.
+        var appDir = Path.Combine(dir, "Application");
+        if (Directory.Exists(appDir))
+        {
+            string[] exes;
+            try { exes = Directory.GetFiles(appDir, "*.exe"); }
+            catch { exes = Array.Empty<string>(); }
+            foreach (var exe in exes)
+            {
+                var baseName = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
+                if (HelperExeMarkers.Any(m => baseName.Contains(m, StringComparison.Ordinal))) continue;
+                var (name, kind) = ClassifyExe(exe);
+                found.Add(new InstalledBrowser(name, exe, kind));
+            }
+        }
+        // (b) Self-named exe directly in the product dir.
+        string[] direct;
+        try { direct = Directory.GetFiles(dir, "*.exe"); }
+        catch { return found; }
+        var dirName = new string(Path.GetFileName(dir).Where(char.IsLetterOrDigit).ToArray());
+        foreach (var exe in direct)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(exe);
+            var clean = new string(baseName.Where(char.IsLetterOrDigit).ToArray());
+            if (clean.Length == 0 || !clean.Equals(dirName, StringComparison.OrdinalIgnoreCase)) continue;
+            var (name, kind) = ClassifyExe(exe);
+            found.Add(new InstalledBrowser(name, exe, kind));
+        }
+        return found;
+    }
 
     public List<InstalledBrowser> DetectInstalled()
     {
         var found = new List<InstalledBrowser>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(InstalledBrowser b)
+        {
+            if (string.IsNullOrWhiteSpace(b.ExePath)) return;
+            if (b.Kind.Equals("BuiltIn", StringComparison.OrdinalIgnoreCase)) return; // never a Kind
+            if (!seen.Add(b.ExePath)) return;
+            found.Add(b);
+        }
+        // 1. Named list (canonical order, standard paths).
         foreach (var (name, kind, paths) in Known)
             foreach (var p in paths)
-                if (File.Exists(p)) { found.Add(new InstalledBrowser(name, p, kind)); break; }
-        return found;
+            {
+                try { if (File.Exists(p)) { Add(new InstalledBrowser(name, p, kind)); break; } }
+                catch { }
+            }
+        // 2. Registry — every registered browser, named or unknown.
+        try { foreach (var b in DetectFromStartMenuInternet()) Add(b); } catch { }
+        // 3. Generic install-layout scan — any Chromium browser.
+        try { foreach (var b in ScanInstallRootsForChromium()) Add(b); } catch { }
+        // Canonical kinds first (Firefox → Edge → Chrome → Brave → …),
+        // anything unknown after, by name — deterministic, no surprises.
+        return found
+            .OrderBy(b => { var i = Array.IndexOf(CanonicalKindOrder, b.Kind); return i < 0 ? CanonicalKindOrder.Length : i; })
+            .ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     // Per-account persistent profile (v0.16, Task 8 — verified, not
@@ -237,10 +488,11 @@ public sealed class BrowserService
     {
         if (a.Browser == "BuiltIn") return null; // handled by BrowserWindow (WebView2)
         var installed = DetectInstalled();
-        var browser = installed.FirstOrDefault(b => b.Kind.Equals(a.Browser, StringComparison.OrdinalIgnoreCase))
+        var browser = installed.FirstOrDefault(b => b.Kind.Equals(a.Browser, StringComparison.OrdinalIgnoreCase)
+                      || b.Name.Equals(a.Browser, StringComparison.OrdinalIgnoreCase))
                       ?? installed.FirstOrDefault();
         if (browser == null)
-            throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
+            throw new InvalidOperationException("No browser is installed. Install one, or use the built-in browser.");
         var profile = ProfileDirFor(a);
         // v0.17 (Task 2) — VERIFIED, not new: every bulk entry
         // already launches in its OWN persistent per-account
@@ -287,10 +539,11 @@ public sealed class BrowserService
     public Process? OpenBrowserToUrl(string kind, string url)
     {
         var installed = DetectInstalled();
-        var browser = installed.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase))
+        var browser = installed.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)
+                      || b.Name.Equals(kind, StringComparison.OrdinalIgnoreCase))
                       ?? installed.FirstOrDefault();
         if (browser == null)
-            throw new InvalidOperationException("No supported browser is installed (Edge, Chrome or Firefox). Install one, or use the built-in browser.");
+            throw new InvalidOperationException("No browser is installed. Install one, or use the built-in browser.");
         var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "Profiles", browser.Kind, "Default");
         Directory.CreateDirectory(profile);
@@ -318,10 +571,10 @@ public sealed class BrowserService
     public Process? OpenBrowserWithExtension(string kind)
     {
         var installed = DetectInstalled();
-        var browser = installed.FirstOrDefault(b => b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) && !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
+        var browser = installed.FirstOrDefault(b => (b.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase) || b.Name.Equals(kind, StringComparison.OrdinalIgnoreCase)) && !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
                       ?? installed.FirstOrDefault(b => !b.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase));
         if (browser == null)
-            throw new InvalidOperationException("No Edge or Chrome install found.");
+            throw new InvalidOperationException("No Chromium browser install found.");
         var extDir = NativeHostBridge.InstalledExtensionDir;
         if (!Directory.Exists(extDir) || !File.Exists(Path.Combine(extDir, "manifest.json")))
             throw new InvalidOperationException("Extension folder not found next to the app — reinstall the app.");

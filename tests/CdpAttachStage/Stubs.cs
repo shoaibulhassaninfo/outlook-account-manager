@@ -79,6 +79,17 @@ namespace OutlookAccountManager.Views
         public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
     }
 
+    // v0.29 (Item 7): a text field would not verify (email /
+    // password / name / recovery) — the engine's writeFailure
+    // reason. Mirror of the real type in BrowserWindow.xaml.cs
+    // (same shape as FillDobFailedEventArgs).
+    public sealed class FillWriteFailedEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Reason { get; }
+        public FillWriteFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
+    }
+
     // v0.25 (Item 10): the 2FA wizard event-arg types. Mirrors of the
     // real types in BrowserWindow.xaml.cs (same shapes) — the linked
     // CdpBrowserService.cs raises them, and this project cannot link

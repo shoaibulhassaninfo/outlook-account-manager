@@ -128,6 +128,7 @@
   <system:String x:Key="Bw_BadAddress">Ye address khul nahi saka. Address check karke dobara try karein.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft ne account creation rok diya: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">Date of birth nahi bhara — {0}. Page par khud bhar kar Resume dabao — auto-fill wahin se continue karega.</system:String>
+  <system:String x:Key="Bw_WriteBannerFmt">Field nahi bhara — {0}. Page par khud bhar kar Resume dabao — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA complete karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Authenticator code daal diya gaya — Microsoft ke accept karne ka intezaar hai.</system:String>
   <system:String x:Key="Bw_TwoFactorDone">Two-step verification ON hai</system:String>
@@ -191,7 +192,8 @@
   <system:String x:Key="Col_Status">STATUS</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — kis mein create karein?</system:String>
-  <system:String x:Key="Cr_BrowserRecommend">Creation ke liye Firefox pehle recommended hai — tumhare apne test mein Firefox par Microsoft ne kam block kiya (guarantee nahi). Installed Edge / Chrome + extension bhi chalte hain. Built-in bhi Edge (Chromium) hi hai, lekin embedded hai.</system:String>
+  <system:String x:Key="Cr_BrowserRecommend">Creation ke liye Firefox pehle recommended hai — tumhare apne test mein Firefox par Microsoft ne kam block kiya (guarantee nahi). Koi bhi doosra installed browser + extension bhi chalta hai. Built-in bhi Edge (Chromium) hi hai, lekin embedded hai.</system:String>
+  <system:String x:Key="Cr_NoBrowserNote">Koi external browser install nahi hai — creation built-in browser se hogi.</system:String>
   <system:String x:Key="Cr_Country">Country — naam isi style mein hoga</system:String>
   <system:String x:Key="Cr_DobHint">18+ date use karein — Microsoft ko adult account chahiye.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Nayi random date of birth (18+) generate karein</system:String>
@@ -589,7 +591,8 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_AutoExport">Account banne ke baad details auto-export karein.</system:String>
   <system:String x:Key="Set_AutoStart">Windows ke saath tool auto-start karein.</system:String>
   <system:String x:Key="Set_CheckNow">Abhi Updates check karein</system:String>
-  <system:String x:Key="Set_CheckUpdates">Startup par updates check karein (official GitHub Releases, har 6 ghante mein ek dafa)</system:String>
+  <system:String x:Key="Set_CheckUpdates">Startup par updates check karein (official GitHub Releases)</system:String>
+  <system:String x:Key="Set_UpdateInterval">Update check interval (ghante, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columns</system:String>
   <system:String x:Key="Set_CustomLayout">Custom Layout (Grid)</system:String>
   <system:String x:Key="Set_DataAccounts">Accounts</system:String>
@@ -632,7 +635,6 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_AppearanceNote">Theme aur font foran laagu hote hain — restart ki zaroorat nahi.</system:String>
   <system:String x:Key="Set_Timeout">Automation Timeout (seconds)</system:String>
   <system:String x:Key="Set_Title">Settings</system:String>
-  <system:String x:Key="Set_UpdateInterval">Update check interval (hours, 1-24)</system:String>
   <system:String x:Key="Set_UpdatesTitle">Updates</system:String>
   <system:String x:Key="Set_VSpace">Vertical Spacing (px)</system:String>
   <system:String x:Key="Set_WinCount">Default Browser Window Count</system:String>
@@ -701,6 +703,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="VpnTip_SourceFree">free IP</system:String>
   <system:String x:Key="VpnTip_SourceProxy">aapki proxy</system:String>
   <system:String x:Key="VpnTip_SourceSystem">aapke system IP</system:String>
+  <system:String x:Key="VpnTip_ReasonLabel">Block ki wajah</system:String>
   <system:String x:Key="Upd_BodyFmt">Outlook Account Manager ki nayi version (v{0}) aa gayi hai. Abhi update karein?</system:String>
   <system:String x:Key="Upd_Cancel">Cancel</system:String>
   <system:String x:Key="Upd_Cancelled">Download cancel ho gaya.</system:String>

@@ -21,8 +21,11 @@
 // experience: typing the full address lets Microsoft pick the domain
 // itself, while a bare username errors ("enter the full email"). The
 // old username-only-on-signup rule was WRONG and is replaced by this.
-// After filling, the domain selector (when one is visible) is confirmed
-// at @outlook.com — set it when it is not (ensureDomainOutlook).
+// After filling, the domain selector is NEVER touched (v0.29,
+// Item 11): the full address carries the domain and Microsoft
+// picks it from the value. The old ensureDomainOutlook drive
+// opened the domain dropdown and cleared the typed email
+// (type→clear loop) — deleted, see the domain-selector section.
 //
 // v0.14 (Task 4): the recovery step can be SKIPPED (setting default
 // ON): the engine clicks the page's "Skip for now" / "I'll do this
@@ -481,6 +484,13 @@
       value = String(value);
       if (el.value === value) { typingDoneFor = null; return 'done'; }
       if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
+      // v0.29 (Item 7): a chain for ANOTHER field is still running —
+      // wait for it, never kill it. The old cancelTyping() here let
+      // a step flip mid-type murder the email chain and leave the
+      // address half-typed (the 03:37 screenshot: empty field +
+      // "Enter your email address"). Same element + new value is
+      // different: the old chain is superseded, cancel it below.
+      if (typingChain && typingChain.el !== el) return 'typing';
       if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === value) return 'failed';
       cancelTyping();
       typingDoneFor = null;
@@ -495,6 +505,16 @@
       var step = function () {
         try {
           if (typingChain !== chain || chain.done) return;
+          // v0.29 (Item 7): the page re-rendered and this element
+          // left the document — stop typing into a detached node,
+          // or the new element never gets its value while the old
+          // chain "completes" into nothing. The next tick re-starts
+          // the chain on the live element.
+          try {
+            if (typeof document !== 'undefined' && document.contains && !document.contains(chain.el)) {
+              chain.done = true; typingChain = null; return;
+            }
+          } catch (e2) {}
           if (chain.index >= chain.value.length) {
             chain.done = true;
             typingChain = null;
@@ -558,6 +578,75 @@
       // Native sets truncated 3 times — typed digits are the fallback.
       return typeField(el, year);
     } catch (e) { return 'failed'; }
+  }
+
+  // Verify-before-Next for the main text fields (v0.29, Item 7 —
+  // the consolidated auto-fill workflow). writeYearField proved
+  // the pattern for the year ("200" vs "1998"); the email had the
+  // same defect without it: the branch only typed into an EMPTY
+  // field and the Next gate only asked "is there ANY value", so a
+  // half-typed address sailed through to Next. Now every main text
+  // field (email, password, first/last name, recovery email)
+  // verifies the EXACT expected value before the step reports
+  // filled, retries a partial/wrong value (clear + type again, up
+  // to 3 chains per value), and only then reports write-failed —
+  // the drivers surface the reason and pause (the dobFailure
+  // pattern), and Next is NEVER clicked on a partial value.
+  // The DOB already had this discipline (writeYearField + the
+  // month/day wrong-value correction + the exact-value Next gate),
+  // so it is unchanged here.
+  var verifyAttempts = {}; // "field|value" -> {el, count} chains started
+  function writeVerifiedField(el, value, useTyping, fieldName) {
+    // Returns 'done' | 'typing' | 'failed'.
+    try {
+      if (!el || value === undefined || value === null || value === '') return 'failed';
+      value = String(value);
+      if (el.value === value) { delete verifyAttempts[fieldName + '|' + value]; return 'done'; }
+      if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
+      if (typingChain) return 'typing'; // another field's chain runs — wait, never kill it
+      var key = fieldName + '|' + value;
+      // A completed chain for this el+value, but the field does not
+      // hold it — the page truncated it after typing. The completion
+      // is stale: clear the guard (or typeField refuses the retype
+      // outright). The attempt count is NOT cleared here — the
+      // completed chain WAS an attempt, and clearing it would let a
+      // field that truncates every write retry forever instead of
+      // failing after 3 chains (test-email-fill case 6 caught this).
+      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === value) { typingDoneFor = null; }
+      if (useTyping && humanTypingEnabled) {
+        // Attempts are per ELEMENT as well as field+value: a fresh
+        // element (new page, re-rendered form) gets its own budget
+        // of 3 chains — otherwise a failure on one page would make
+        // the engine refuse to type the same value on the next page
+        // (test-email-fill case 10 caught this: case 6 had already
+        // spent the budget for the same email on another element).
+        var entry = verifyAttempts[key];
+        var attempts = (entry && entry.el === el) ? entry.count : 0;
+        if (attempts >= 3) return 'failed';
+        verifyAttempts[key] = { el: el, count: attempts + 1 };
+        return typeField(el, value);
+      }
+      // Typing off: synchronous path — same 3 native attempts as
+      // writeYearField, in one call.
+      for (var a = 0; a < 3; a++) {
+        try { setNativeValue(el, ''); } catch (e) {}
+        try { if (el.value) el.value = ''; } catch (e) {}
+        if (!fillField(el, value)) continue;
+        if (el.value === value) { delete verifyAttempts[key]; return 'done'; }
+      }
+      return 'failed';
+    } catch (e) { return 'failed'; }
+  }
+  function writeFailureText(fieldName, el, value) {
+    // The reason the drivers log + banner when a field could not be
+    // completed in 3 attempts. A password NEVER appears here — not
+    // the partial value, not the expected value.
+    try {
+      if (fieldName === 'password') return 'password: 3 attempts, could not complete the password field';
+      var shown = (el && el.value) ? String(el.value) : '';
+      if (shown.length > 30) shown = shown.substring(0, 30) + '…';
+      return fieldName + ': partial value "' + shown + '" — 3 attempts, could not complete "' + String(value) + '"';
+    } catch (e) { return fieldName + ': write failed'; }
   }
 
   function setSelect(el, value, monthName) {
@@ -848,67 +937,24 @@
 
   function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; }
 
-  // ---------- domain selector (@outlook.com, v0.10 Task 6) ----------
+  // ---------- domain selector — REMOVED (v0.29, Item 11) ----------
+  //
+  // v0.10 (Task 6) added ensureDomainOutlook — after filling the full
+  // address it confirmed the domain selector said @outlook.com and
+  // set it when it did not. That drive CAUSED the type→clear loop
+  // Shoaib reported (03:47 EST): opening the domain's custom
+  // dropdown re-rendered/blurred Microsoft's React form and CLEARED
+  // the typed email; the next tick retyped it, the dropdown cleared
+  // it again — type → clear → type, Next never clicked. The full
+  // address already carries the domain and Microsoft picks it from
+  // the value itself (the v0.10 comment said so too), so the domain
+  // selector is NEVER touched now — not on the email step, not
+  // anywhere. Dropdown-select is DOB-only (month/day/year). The
+  // functions (findDomainSelect, domainShowsOutlook,
+  // ensureDomainOutlook) are deleted, not left dead: grep for
+  // 'domain' in this file finds no dropdown drive any more.
 
-  // The signup username field has a domain selector next to it
-  // (@outlook.com / @hotmail.com) — a native <select> or a custom
-  // dropdown. The full address is filled into the field itself;
-  // Microsoft picks the domain from it — but when a selector IS
-  // visible, confirm it says @outlook.com and set it when it does not.
-  function findDomainSelect() {
-    try {
-      var emailEl = findEmail();
-      var scopes = [];
-      if (emailEl && emailEl.parentElement) scopes.push(emailEl.parentElement);
-      scopes.push(document);
-      for (var s = 0; s < scopes.length; s++) {
-        var sels = scopes[s].querySelectorAll('select');
-        for (var i = 0; i < sels.length; i++) {
-          var opts = sels[i].options || [];
-          for (var j = 0; j < opts.length; j++) {
-            var txt = (((opts[j].value || '') + ' ' + (opts[j].text || '')).toLowerCase());
-            if (txt.indexOf('outlook.com') >= 0 || txt.indexOf('hotmail.com') >= 0) return sels[i];
-          }
-        }
-      }
-    } catch (e) {}
-    return null;
-  }
-
-  function domainShowsOutlook() {
-    try {
-      var sel = findDomainSelect();
-      if (sel) {
-        var v = (sel.value || '').toLowerCase();
-        var txt = '';
-        try { txt = (sel.options && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '').toLowerCase(); } catch (e) {}
-        return v.indexOf('outlook.com') >= 0 || txt.indexOf('outlook.com') >= 0;
-      }
-      var ctl = findCustomControl('domain');
-      if (ctl) {
-        var t = (ctl.textContent || '').trim().toLowerCase();
-        return t.indexOf('outlook.com') >= 0;
-      }
-    } catch (e) {}
-    return false;
-  }
-
-  function ensureDomainOutlook() {
-    // Returns 'done' | 'waiting' | 'failed' | 'none' (no domain
-    // control on this page — Microsoft picked the domain itself).
-    try {
-      if (domainShowsOutlook()) return 'done';
-      var sel = findDomainSelect();
-      if (sel) {
-        if (setSelect(sel, 'outlook.com')) return domainShowsOutlook() ? 'done' : 'failed';
-        return 'failed';
-      }
-      var rc = fillCustomDropdown('domain', 'outlook.com');
-      if (rc === 'failed') return 'none'; // no custom domain control either
-      return rc; // 'done' | 'waiting'
-    } catch (e) { return 'failed'; }
-  }
-
+  // ---------- "Get a new email address" (signup variant) ----------
   // ---------- "Get a new email address" (signup variant) ----------
 
   var newEmailClicked = false;
@@ -1493,6 +1539,16 @@
 
   function fillCountryField(data) {
     // Returns 'done' | 'waiting' | 'failed'.
+    // v0.29 (Item 11): dropdown-select is DOB-only. The country is
+    // set ONLY from a native <select> (or a plain text input); a
+    // custom dropdown is NEVER opened — opening one re-renders the
+    // page and can clear already-typed fields (the same mechanism
+    // as the email type→clear loop the domain drive caused). No
+    // native control => 'failed' with the reason noted; the caller
+    // still attempts the DOB below, the driver reports the reason
+    // after 3 ticks, and the user picks the country by hand —
+    // watch mode resumes by itself once the country holds a value
+    // (the country step's countryFailedFor guard checks that).
     try {
       var want = countryDisplay(data.country);
       var cEl = findCountry();
@@ -1501,8 +1557,8 @@
         if (!cEl.value) return fillField(cEl, want) ? 'done' : 'failed';
         return 'done';
       }
-      var rc = fillCustomDropdown('country', want);
-      return rc;
+      noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick it by hand');
+      return 'failed';
     } catch (e) { return 'failed'; }
   }
 
@@ -1583,25 +1639,26 @@
         // username only — the domain was already set by the first FULL
         // fill. First fill stays FULL (emailValueForStep).
         var val = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
-        // v0.27 (Item 3c): typed char by char when typing is on.
-        if (val && !emailEl.value) {
-          var ew = writeTextField(emailEl, val, true);
+        // v0.29 (Item 7): verify-before-Next — a partial value is
+        // retried (clear + type again, up to 3 chains), never
+        // trusted. The old code only typed into an EMPTY field and
+        // reported filled=true on ANY value, so a half-typed
+        // address reached Next (the 03:37 screenshot).
+        if (val) {
+          var ew = writeVerifiedField(emailEl, val, true, 'email');
           if (ew === 'typing') { res.waiting = true; res.typing = true; return res; }
-          if (ew === 'failed') return res;
+          if (ew === 'failed') { res.writeFailure = writeFailureText('email', emailEl, val); return res; }
         }
         if (!emailEl.value) return res;
-        // v0.10 (Task 6): the FULL address is filled above; Microsoft
-        // picks the domain from it — but when a domain selector is
-        // visible next to the field, confirm it says @outlook.com
-        // (set it when it does not). No selector at all ('none') is
-        // fine — Microsoft handled the domain itself.
-        // v0.12: on a retry fill the domain is already set — do NOT
-        // touch the domain selector at all.
-        if (window.location.hostname === 'signup.live.com' && !data.retryFill) {
-          var dom = ensureDomainOutlook();
-          if (dom === 'waiting') { res.waiting = true; res.domain = 'waiting'; return res; }
-          res.domain = dom; // 'done' | 'failed' | 'none'
-        }
+        if (val && emailEl.value !== val) return res;
+        // v0.29 (Item 11): the domain selector is NEVER touched on
+        // the email step — no setSelect, no fillCustomDropdown
+        // ('domain'). The old ensureDomainOutlook call stood here
+        // and opened the domain dropdown, which re-rendered the
+        // form and CLEARED the typed email (type → clear → retype
+        // loop, Next never clicked). The full address already
+        // carries the domain; Microsoft picks it from the value.
+        // Dropdown-select is DOB-only (month/day/year).
         res.filled = true;
         res.fields = ['email'];
         return res;
@@ -1609,32 +1666,37 @@
       if (step === 'password') {
         var pwEl = findPassword();
         if (!pwEl) return res;
-        // v0.27 (Item 3c): typed char by char when typing is on.
-        if (data.password && !pwEl.value) {
-          var pw = writeTextField(pwEl, data.password, true);
+        // v0.29 (Item 7): verify-before-Next, same as email — a
+        // partial password is retried, never trusted.
+        if (data.password) {
+          var pw = writeVerifiedField(pwEl, data.password, true, 'password');
           if (pw === 'typing') { res.waiting = true; res.typing = true; return res; }
-          if (pw === 'failed') return res;
+          if (pw === 'failed') { res.writeFailure = writeFailureText('password', pwEl, data.password); return res; }
         }
         if (!pwEl.value) return res;
+        if (data.password && pwEl.value !== data.password) return res;
         res.filled = true;
         res.fields = ['password'];
         return res;
       }
       if (step === 'name') {
         var f = findFirst(), l = findLast();
-        // v0.27 (Item 3c): typed char by char when typing is on.
-        if (f && data.firstName && !f.value) {
-          var fw = writeTextField(f, data.firstName, true);
+        // v0.29 (Item 7): verify-before-Next, same as email — a
+        // partial first/last name is retried, never trusted.
+        if (f && data.firstName) {
+          var fw = writeVerifiedField(f, data.firstName, true, 'first name');
           if (fw === 'typing') { res.waiting = true; res.typing = true; return res; }
-          if (fw === 'failed') return res;
+          if (fw === 'failed') { res.writeFailure = writeFailureText('first name', f, data.firstName); return res; }
         }
-        if (l && data.lastName && !l.value) {
-          var lw = writeTextField(l, data.lastName, true);
+        if (l && data.lastName) {
+          var lw = writeVerifiedField(l, data.lastName, true, 'last name');
           if (lw === 'typing') { res.waiting = true; res.typing = true; return res; }
-          if (lw === 'failed') return res;
+          if (lw === 'failed') { res.writeFailure = writeFailureText('last name', l, data.lastName); return res; }
         }
         if (f && !f.value) return res;
         if (l && !l.value) return res;
+        if (f && data.firstName && f.value !== data.firstName) return res;
+        if (l && data.lastName && l.value !== data.lastName) return res;
         if (!f && !l) return res;
         res.filled = true;
         res.fields = ['first name', 'last name'];
@@ -1738,13 +1800,36 @@
         // flow never clicks Next with an empty country. A country
         // failure does NOT block the DOB fill below — the next tick
         // re-detects 'country' and drives it then.
+        // v0.29 (Item 11): a custom country dropdown is NEVER opened
+        // (dropdown-select is DOB-only — the same type→clear loop
+        // the domain drive caused). fillCountryField sets a native
+        // select and leaves a custom control alone; an unfilled
+        // country NEVER clicks Next — same rule as the country
+        // branch ("a failed country never clicks Next, even with a
+        // filled DOB"): the DOB still fills, the reason is
+        // surfaced, and the driver reports it after 3 ticks; watch
+        // mode resumes by itself once the user picks the country
+        // by hand (countryShowsWant below).
+        var countryOk = true;
+        var countryReason = '';
         if (findCountry() || findCustomControl('country')) {
           var crc = fillCountryField(data);
           if (crc === 'waiting') { res.waiting = true; return res; }
+          if (crc === 'failed') {
+            // Capture the reason NOW: a clean DOB fill below clears
+            // the remembered failure, and the reason would be lost.
+            countryReason = dobFailureText() || 'country: control-not-found';
+            if (!countryShowsWant(countryDisplay(data.country))) countryOk = false;
+          }
         }
         var d = fillDobFields(data);
         if (d.waiting) { res.waiting = true; res.dobFailure = d.reason; return res; }
         if (!d.filled) { res.dobFailure = d.reason; res.dobFailures = d.failures; return res; }
+        if (!countryOk) {
+          res.dobFailure = countryReason;
+          res.fields = ['date of birth'];
+          return res; // filled stays false — no Next on an empty country
+        }
         res.filled = true;
         res.fields = ['date of birth'];
         return res;
@@ -1773,13 +1858,12 @@
             return res;
           }
           if (!recEl) return res; // nothing to fill yet — wait
-          // v0.27 (Item 3c): typed char by char when typing is on.
-          if (!recEl.value) {
-            var rw = writeTextField(recEl, rec, true);
-            if (rw === 'typing') { res.waiting = true; res.typing = true; return res; }
-            if (rw === 'failed') return res;
-          }
-          if (!recEl.value) return res;
+          // v0.29 (Item 7): verify-before-Next, same as email — a
+          // partial recovery address is retried, never trusted.
+          var rw = writeVerifiedField(recEl, rec, true, 'recovery email');
+          if (rw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          if (rw === 'failed') { res.writeFailure = writeFailureText('recovery email', recEl, rec); return res; }
+          if (!recEl.value || recEl.value !== rec) return res;
           res.filled = true;
           res.fields = ['recovery email'];
           return res;
@@ -1842,14 +1926,36 @@
   }
 
   function allStepFieldsFilled(step, data) {
-    // Re-check after fillStep: every field this step needs holds a value.
+    // Re-check after fillStep: every field this step needs holds
+    // the WANTED value, not just any value (v0.29, Item 7 — the
+    // old gate asked only "is there ANY value", so a half-typed
+    // email passed it and Next clicked on it; the DOB branch
+    // already verified exact values since v0.17, the text fields
+    // now do the same). A step with no expected value in the data
+    // falls back to "any value" (the user's own hand-typed input
+    // still counts).
     try {
-      if (step === 'email') { var e = findEmail(); return e && !!e.value; }
-      if (step === 'password') { var p = findPassword(); return p && !!p.value; }
+      if (step === 'email') {
+        var e = findEmail();
+        if (!e || !e.value) return false;
+        if (data && (data.username || data.email)) {
+          var want = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
+          if (want && e.value !== want) return false;
+        }
+        return true;
+      }
+      if (step === 'password') {
+        var p = findPassword();
+        if (!p || !p.value) return false;
+        if (data && data.password && p.value !== data.password) return false;
+        return true;
+      }
       if (step === 'name') {
         var f = findFirst(), l = findLast();
         if (f && !f.value) return false;
         if (l && !l.value) return false;
+        if (f && data && data.firstName && f.value !== data.firstName) return false;
+        if (l && data && data.lastName && l.value !== data.lastName) return false;
         return !!(f || l);
       }
       if (step === 'country') {
@@ -1905,7 +2011,9 @@
       }
       if (step === 'recovery') {
         var r = findRecoveryEmailField();
-        return r && !!r.value;
+        if (!r || !r.value) return false;
+        if (data && data.recoveryEmail && r.value !== String(data.recoveryEmail).trim()) return false;
+        return true;
       }
     } catch (e) {}
     return false;
@@ -2327,9 +2435,6 @@
     findDateInput: findDateInput,
     findNewEmailLink: findNewEmailLink,
     clickNewEmailLink: clickNewEmailLink,
-    findDomainSelect: findDomainSelect,
-    domainShowsOutlook: domainShowsOutlook,
-    ensureDomainOutlook: ensureDomainOutlook,
     detectStep: detectStep,
     challengePresent: challengePresent,
     findPressHold: findPressHold,
@@ -2349,6 +2454,9 @@
     typeField: typeField,
     writeTextField: writeTextField,
     writeYearField: writeYearField,
+    // v0.29 (Item 7): verify-before-Next for the main text fields.
+    writeVerifiedField: writeVerifiedField,
+    writeFailureText: writeFailureText,
     clickNext: clickNext,
     fillField: fillField,
     setNativeValue: setNativeValue,
