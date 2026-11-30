@@ -165,6 +165,17 @@ public sealed class BrowserService
     // Edge engine) has no launchable classic exe, so it is found
     // only if it registers one — the paths below are classic-install
     // guesses for it.
+    // v0.30: DuckDuckGo is a Store (MSIX) package — its only
+    // launchable path is the execution alias
+    // %LocalAppData%\Microsoft\WindowsApps\DuckDuckGo.exe (the raw
+    // WindowsApps exe is not directly launchable). Dia has NO named
+    // entry: its Windows exe name could not be verified (Store
+    // package; DiaInstaller.exe is only the installer). Opera Mini
+    // has NO entry on purpose: it is mobile-only, there is no
+    // Windows desktop exe for it. Maxthon has no fixed named path
+    // either: its exe sits in a versioned folder
+    // (LocalAppData\Maxthon\<version>\Maxthon.exe) — the
+    // %USERPROFILE% scan below finds it.
     private static readonly (string Name, string Kind, string[] Paths)[] Known =
     {
         ("Microsoft Edge", "Edge", new[] {
@@ -201,13 +212,62 @@ public sealed class BrowserService
             @"C:\Program Files (x86)\Dodo\Application\dodo.exe",
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Dodo\Application\dodo.exe"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Dodo\dodo.exe") }),
+        ("Chromium", "Chromium", new[] {
+            @"C:\Program Files\Chromium\Application\chromium.exe",
+            @"C:\Program Files (x86)\Chromium\Application\chromium.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Chromium\Application\chromium.exe") }),
+        ("Yandex Browser", "Yandex", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Yandex\YandexBrowser\Application\browser.exe") }),
+        ("DuckDuckGo", "DuckDuckGo", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\DuckDuckGo.exe") }),
+        ("Avast Secure Browser", "Avast", new[] {
+            @"C:\Program Files\AVAST Software\Browser\Application\AvastBrowser.exe",
+            @"C:\Program Files (x86)\AVAST Software\Browser\Application\AvastBrowser.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"AVAST Software\Browser\Application\AvastBrowser.exe") }),
+        ("CCleaner Browser", "CCleaner", new[] {
+            @"C:\Program Files (x86)\CCleaner Browser\Application\CCleanerBrowser.exe" }),
+        ("Comodo Dragon", "Dragon", new[] {
+            @"C:\Program Files\Comodo\Dragon\dragon.exe",
+            @"C:\Program Files (x86)\Comodo\Dragon\dragon.exe" }),
+        ("Torch", "Torch", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Torch\Application\torch.exe") }),
+        ("Slimjet", "Slimjet", new[] {
+            @"C:\Program Files\Slimjet\slimjet.exe",
+            @"C:\Program Files (x86)\Slimjet\slimjet.exe" }),
+        ("Naver Whale", "Whale", new[] {
+            @"C:\Program Files\Naver\Naver Whale\Application\whale.exe",
+            @"C:\Program Files (x86)\Naver\Naver Whale\Application\whale.exe" }),
+        ("SeaMonkey", "SeaMonkey", new[] {
+            @"C:\Program Files\SeaMonkey\seamonkey.exe",
+            @"C:\Program Files (x86)\SeaMonkey\seamonkey.exe" }),
+        ("Thorium", "Thorium", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Thorium\Application\thorium.exe"),
+            @"C:\Program Files\Thorium\Application\thorium.exe",
+            @"C:\Program Files (x86)\Thorium\Application\thorium.exe" }),
+        ("Floorp", "Floorp", new[] {
+            @"C:\Program Files\Floorp\floorp.exe" }),
+        ("Zen Browser", "Zen", new[] {
+            @"C:\Program Files\Zen Browser\zen.exe",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Zen Browser\zen.exe") }),
+        ("Waterfox", "Waterfox", new[] {
+            @"C:\Program Files\Waterfox\waterfox.exe" }),
+        ("LibreWolf", "LibreWolf", new[] {
+            @"C:\Program Files\LibreWolf\librewolf.exe" }),
+        ("Mullvad Browser", "Mullvad", new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Mullvad\MullvadBrowser\Release\mullvad-browser.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Mullvad\MullvadBrowser\Release\mullvadbrowser.exe") }),
+        ("Pale Moon", "PaleMoon", new[] {
+            @"C:\Program Files\Pale Moon\palemoon.exe" }),
     };
 
     // Canonical order for the dropdowns: Firefox first (Shoaib's own
     // test — lowest block ratio), then Edge, Chrome, then the other
     // named Chromium browsers; anything unknown sorts after, by name.
     private static readonly string[] CanonicalKindOrder =
-        { "Firefox", "Edge", "Chrome", "Brave", "Opera", "OperaGX", "Vivaldi", "Arc", "Dodo" };
+        { "Firefox", "Edge", "Chrome", "Brave", "Opera", "OperaGX", "Vivaldi", "Arc", "Dodo",
+          "Chromium", "Yandex", "DuckDuckGo", "Waterfox", "LibreWolf", "Maxthon", "Avast",
+          "CCleaner", "Dragon", "Torch", "Slimjet", "Whale", "Floorp", "Zen", "PaleMoon",
+          "SeaMonkey", "Thorium", "Mullvad" };
 
     // Engine test: only firefox.exe is the Firefox engine (BiDi
     // route, v0.28); everything else detected here launches as
@@ -242,6 +302,28 @@ public sealed class BrowserService
             "vivaldi.exe" => ("Vivaldi", "Vivaldi"),
             "arc.exe" => ("Arc", "Arc"),
             "dodo.exe" => ("Dodo", "Dodo"),
+            "chromium.exe" => ("Chromium", "Chromium"),
+            // browser.exe is Yandex ONLY when the path says so — any
+            // other app's browser.exe falls through to the unknown
+            // arm below instead of being mislabelled Yandex.
+            "browser.exe" when exePath.Contains("Yandex", StringComparison.OrdinalIgnoreCase) => ("Yandex Browser", "Yandex"),
+            "duckduckgo.exe" => ("DuckDuckGo", "DuckDuckGo"),
+            "avastbrowser.exe" => ("Avast Secure Browser", "Avast"),
+            "ccleanerbrowser.exe" => ("CCleaner Browser", "CCleaner"),
+            "dragon.exe" => ("Comodo Dragon", "Dragon"),
+            "torch.exe" => ("Torch", "Torch"),
+            "slimjet.exe" => ("Slimjet", "Slimjet"),
+            "whale.exe" => ("Naver Whale", "Whale"),
+            "waterfox.exe" => ("Waterfox", "Waterfox"),
+            "librewolf.exe" => ("LibreWolf", "LibreWolf"),
+            "maxthon.exe" => ("Maxthon", "Maxthon"),
+            "thorium.exe" => ("Thorium", "Thorium"),
+            "floorp.exe" => ("Floorp", "Floorp"),
+            "zen.exe" => ("Zen Browser", "Zen"),
+            "palemoon.exe" => ("Pale Moon", "PaleMoon"),
+            "seamonkey.exe" => ("SeaMonkey", "SeaMonkey"),
+            "mullvad-browser.exe" => ("Mullvad Browser", "Mullvad"),
+            "mullvadbrowser.exe" => ("Mullvad Browser", "Mullvad"),
             _ => (DisplayNameForUnknownExe(file), KindForUnknownExe(file))
         };
     }
@@ -264,12 +346,75 @@ public sealed class BrowserService
         return char.ToUpperInvariant(clean[0]) + clean[1..];
     }
 
+    // v0.29 (Item 1 fix): REAL browsers only. The generic scan used
+    // to accept ANY exe in the Chromium layout (or any
+    // StartMenuInternet registration), so Shoaib's laptop listed
+    // every installed app as a "browser": VLC (media player),
+    // WinRAR, OneDrive, dotnet, Wispr Flow (dictation app), SA
+    // Facebook Automation, the app itself — and Internet Explorer
+    // (dead) came in through the registry. A candidate is a browser
+    // ONLY when (a) its exe name is a known browser binary, or (b)
+    // its version resource's FileDescription / ProductName contains
+    // "browser" — the generic gate that keeps unknown Chromium forks
+    // in. Being installed is never enough.
+    // v0.30: every name below was verified against the vendor's real
+    // install (uninstaller / process listing, 2026-11-30) — no
+    // invented names. "yandex.exe" was REMOVED (it does not exist:
+    // Yandex Browser's exe is browser.exe). Dia is NOT here: its
+    // Windows exe name could not be verified (Store package;
+    // DiaInstaller.exe is only the installer) — the description gate
+    // still catches it if its FileDescription says "browser".
+    // Opera Mini is NOT here either: it is mobile-only, there is no
+    // Windows exe for it.
+    private static readonly string[] KnownBrowserExeNames =
+    {
+        "firefox.exe", "msedge.exe", "chrome.exe", "brave.exe",
+        "opera.exe", "vivaldi.exe", "arc.exe", "dodo.exe",
+        "chromium.exe", "whale.exe", "browser.exe", "maxthon.exe",
+        "seamonkey.exe", "palemoon.exe", "waterfox.exe",
+        "librewolf.exe", "thorium.exe", "floorp.exe", "zen.exe",
+        "duckduckgo.exe", "avastbrowser.exe", "ccleanerbrowser.exe",
+        "dragon.exe", "torch.exe", "slimjet.exe",
+        "mullvad-browser.exe", "mullvadbrowser.exe",
+    };
+
+    // Never a browser, even if a version resource claims otherwise:
+    // Internet Explorer is discontinued, and the app itself is not
+    // a browser to launch accounts in.
+    private static readonly string[] NeverBrowserExeNames =
+    {
+        "iexplore.exe", "outlookaccountmanager.exe",
+    };
+
+    // Shared by EVERY detection source (registry + install-layout
+    // scan): a candidate reaches the dropdowns only through here.
+    public static bool IsRealBrowser(string? exePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return false;
+            var file = Path.GetFileName(exePath).ToLowerInvariant();
+            if (NeverBrowserExeNames.Contains(file)) return false;
+            if (KnownBrowserExeNames.Contains(file)) return true;
+            // Generic gate for unknown Chromium forks: the version
+            // resource must call it a browser. A media player, a
+            // dictation app, an archiver or a cloud-sync client
+            // never says that about itself.
+            var info = FileVersionInfo.GetVersionInfo(exePath);
+            var text = ((info.FileDescription ?? "") + " " + (info.ProductName ?? "")).ToLowerInvariant();
+            return text.Contains("browser", StringComparison.Ordinal);
+        }
+        catch { return false; }
+    }
+
     // Generic source 1 — every browser Windows knows about registers
     // here (HKLM + HKCU \SOFTWARE\Clients\StartMenuInternet), named
     // or unknown. The default value is the display name,
     // shell\open\command is the launch command. A Store app whose
     // command is not a file path (shell:AppsFolder...) is skipped —
-    // there is no exe to launch.
+    // there is no exe to launch. Every candidate also passes
+    // IsRealBrowser — a registration alone never makes an app a
+    // browser (Internet Explorer registers here too, and it is dead).
     private static List<InstalledBrowser> DetectFromStartMenuInternet()
     {
         var found = new List<InstalledBrowser>();
@@ -291,6 +436,7 @@ public sealed class BrowserService
                         var command = (cmd?.GetValue(null) as string)?.Trim();
                         var exe = ParseExeFromCommand(command);
                         if (exe == null || !File.Exists(exe)) continue;
+                        if (!IsRealBrowser(exe)) continue; // v0.29 fix: registration alone never makes an app a browser (IE, dead, registers here too).
                         var (name, kind) = ClassifyExe(exe);
                         found.Add(new InstalledBrowser(
                             string.IsNullOrEmpty(display) ? name : display, exe, kind));
@@ -328,12 +474,14 @@ public sealed class BrowserService
     //   <root>\<Product>\Application\<exe>           (Chrome/Brave/Vivaldi style, depth 1)
     //   <root>\<Vendor>\<Product>\Application\<exe>  (depth 2, e.g. LocalAppData\Google\Chrome\...)
     //   <root>\<Product>\<Product>.exe               (self-named exe: Arc\Arc.exe, Opera\opera.exe)
-    // NO exe-name whitelist here — that is the point: an unknown
-    // Chromium browser in one of these layouts is detected. The only
-    // guards are the helper-exe skip below (chrome_proxy, updaters,
-    // crash handlers are not browsers) and the self-named rule (the
-    // exe name must match its folder, so random helper exes are not
-    // picked up).
+    // An unknown Chromium browser in one of these layouts is still
+    // detected — but EVERY candidate passes IsRealBrowser first
+    // (known browser exe name, or "browser" in the version
+    // resource's FileDescription/ProductName). Without that gate the
+    // scan listed every installed app as a browser (VLC, WinRAR,
+    // OneDrive, dotnet, Wispr Flow, the app itself). The helper-exe
+    // skip (chrome_proxy, updaters, crash handlers) and the
+    // self-named rule stay as cheap pre-filters.
     private static readonly string[] HelperExeMarkers =
         { "proxy", "setup", "uninstall", "unins", "update", "crash", "helper", "service", "installer" };
 
@@ -380,6 +528,7 @@ public sealed class BrowserService
             {
                 var baseName = Path.GetFileNameWithoutExtension(exe).ToLowerInvariant();
                 if (HelperExeMarkers.Any(m => baseName.Contains(m, StringComparison.Ordinal))) continue;
+                if (!IsRealBrowser(exe)) continue; // v0.29 fix: only real browsers (VLC/WinRAR/OneDrive/dotnet never list here).
                 var (name, kind) = ClassifyExe(exe);
                 found.Add(new InstalledBrowser(name, exe, kind));
             }
@@ -394,9 +543,74 @@ public sealed class BrowserService
             var baseName = Path.GetFileNameWithoutExtension(exe);
             var clean = new string(baseName.Where(char.IsLetterOrDigit).ToArray());
             if (clean.Length == 0 || !clean.Equals(dirName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!IsRealBrowser(exe)) continue; // v0.29 fix: self-named is not enough — desktop-launcher.exe, vlc.exe, winrar.exe are self-named too, and none is a browser.
             var (name, kind) = ClassifyExe(exe);
             found.Add(new InstalledBrowser(name, exe, kind));
         }
+        return found;
+    }
+
+    // Generic source 3 — %USERPROFILE% depth-4 scan (v0.30):
+    // portable browsers and per-user installs the layout scan
+    // misses. PortableApps-style layouts live here (e.g.
+    // Desktop\FirefoxPortable\App\Firefox\firefox.exe), as do
+    // versioned per-user installs (Maxthon:
+    // AppData\Local\Maxthon\<version>\Maxthon.exe — the versioned
+    // folder defeats the self-named check) and Store execution
+    // aliases (DuckDuckGo:
+    // AppData\Local\Microsoft\WindowsApps\DuckDuckGo.exe — a 0-byte
+    // alias, so only its known exe name lets it pass; a version
+    // resource read on it would be empty). Depth is capped at 4
+    // folder levels and the whole walk at 8 seconds, and OneDrive /
+    // tool caches / hidden dot-dirs are skipped — a full-drive scan
+    // would be slow and is NOT done (honest limit: a browser buried
+    // deeper than 4 levels, or on another drive, is not found).
+    // EVERY exe still passes IsRealBrowser first.
+    private static List<InstalledBrowser> ScanUserProfileForBrowsers()
+    {
+        var found = new List<InstalledBrowser>();
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(profile) || !Directory.Exists(profile)) return found;
+        var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "OneDrive", "node_modules", ".cache", ".nuget", ".dotnet",
+            ".vscode", ".git", "Application Data", "Cookies",
+            "Local Settings", "Recent", "SendTo", "Templates",
+            "Start Menu", "My Documents", "3D Objects", "Saved Games",
+            "Searches", "Links", "Contacts", "Favorites",
+        };
+        var sw = Stopwatch.StartNew();
+        void Scan(string dir, int depth)
+        {
+            if (sw.Elapsed.TotalSeconds > 8 || depth > 4) return;
+            string[] files;
+            try { files = Directory.GetFiles(dir, "*.exe"); }
+            catch { return; }
+            foreach (var exe in files)
+            {
+                try
+                {
+                    if (!IsRealBrowser(exe)) continue;
+                    var (name, kind) = ClassifyExe(exe);
+                    found.Add(new InstalledBrowser(name, exe, kind));
+                }
+                catch { /* one unreadable exe never kills the scan */ }
+            }
+            if (depth >= 4) return;
+            string[] sub;
+            try { sub = Directory.GetDirectories(dir); }
+            catch { return; }
+            foreach (var s in sub)
+            {
+                var leaf = Path.GetFileName(s);
+                if (string.IsNullOrEmpty(leaf)) continue;
+                if (skip.Contains(leaf)) continue;
+                if (leaf.StartsWith(".", StringComparison.Ordinal)) continue; // hidden tool dirs (.cache, .nuget, ...)
+                Scan(s, depth + 1);
+                if (sw.Elapsed.TotalSeconds > 8) return;
+            }
+        }
+        Scan(profile, 0);
         return found;
     }
 
@@ -422,6 +636,8 @@ public sealed class BrowserService
         try { foreach (var b in DetectFromStartMenuInternet()) Add(b); } catch { }
         // 3. Generic install-layout scan — any Chromium browser.
         try { foreach (var b in ScanInstallRootsForChromium()) Add(b); } catch { }
+        // 4. %USERPROFILE% depth-4 scan — portable + versioned per-user installs.
+        try { foreach (var b in ScanUserProfileForBrowsers()) Add(b); } catch { }
         // Canonical kinds first (Firefox → Edge → Chrome → Brave → …),
         // anything unknown after, by name — deterministic, no surprises.
         return found
