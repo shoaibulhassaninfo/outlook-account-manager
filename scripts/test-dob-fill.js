@@ -255,6 +255,57 @@ function mkComboPortal(kind, opts, label, ariaLabel) {
   return { ctl: ctl, isOpen: function () { return boxOpen; }, title: function () { return title; }, clicks: function () { return clicks; } };
 }
 
+// v0.36: the REAL-PAGE model (user CONFIRMED on 0.35, 11:49 EST —
+// the v0.35 fix passed its tests and failed live, because neither
+// stub model covered this shape): Fluent DOB buttons with NO
+// aria-label — the label is a separate <label> referenced by
+// aria-labelledby; Month/Day/Year labels + controls share ONE row
+// container; an option click does NOT close the popup; a synthetic
+// Escape does NOT close it either (only a toggle-click closes).
+function mkComboReal(opts, labelText, labelId, sticky) {
+  var title = labelText;
+  var boxOpen = false;
+  var clicks = 0;
+  var listbox = makeEl('div', '', { role: 'listbox' });
+  listbox._hidden = true;
+  var options = opts.map(function (o) {
+    var op = makeEl('div', o, { role: 'option' });
+    op._hidden = true;
+    op._onClick = function () { title = o; op._attrs['aria-selected'] = 'true'; /* pick does NOT close */ };
+    return op;
+  });
+  listbox.querySelectorAll = function (sel) { return boxOpen ? matchAll(sel, options) : []; };
+  listbox.getBoundingClientRect = function () { return boxOpen ? { width: 200, height: 300 } : { width: 0, height: 0 }; };
+  var ctl = makeEl('button', labelText, { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-labelledby': labelId });
+  // sticky=false: the pick never sticks visibly (the control keeps
+  // showing its placeholder) — the verify-failed / bounded-retry case.
+  Object.defineProperty(ctl, 'textContent', { get: function () { return sticky === false ? labelText : title; }, set: function (v) { title = v; }, configurable: true });
+  Object.defineProperty(ctl, 'innerText', { get: function () { return sticky === false ? labelText : title; }, set: function (v) { title = v; }, configurable: true });
+  ctl._onClick = function () {
+    clicks++;
+    if (boxOpen) { boxOpen = false; listbox._hidden = true; options.forEach(function (o) { o._hidden = true; }); }
+    else { boxOpen = true; listbox._hidden = false; options.forEach(function (o) { o._hidden = false; }); }
+  };
+  // A synthetic Escape is ignored entirely on the real page.
+  ctl.dispatchEvent = function (ev) { return true; };
+  return { ctl: ctl, isOpen: function () { return boxOpen; }, title: function () { return title; }, clicks: function () { return clicks; } };
+}
+
+// The shared row container: labels + controls all parented to ONE
+// div, labels preceding their control (the live page's layout).
+function mkRealRow(stickyDay) {
+  var row = makeEl('div', '', {});
+  var lblM = makeEl('label', 'Month', { id: 'lbl-month' });
+  var m = mkComboReal(MONTH_NAMES, 'Month', 'lbl-month', true);
+  var lblD = makeEl('label', 'Day', { id: 'lbl-day' });
+  var d = mkComboReal(daysList(), 'Day', 'lbl-day', stickyDay !== false);
+  var lblY = makeEl('label', 'Year', { id: 'lbl-year' });
+  var y = makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+  row._children = [lblM, m.ctl, lblD, d.ctl, lblY, y];
+  [lblM, m.ctl, lblD, d.ctl, lblY, y].forEach(function (el) { el.parentElement = row; });
+  return { row: row, m: m, d: d, y: y };
+}
+
 function mkSelect(optVals, name) {
   var s = makeEl('select', '', {});
   s.name = name;
@@ -799,8 +850,67 @@ function runNewCases() {
   for (var t33 = 0; t33 < 12; t33++) { r33 = E.fillStep('dob', { dob: '1998-11-08' }); }
   check('33a missing month option pauses with option-not-found (never filled, never Next)', r33 && r33.filled !== true && typeof r33.dobFailure === 'string' && r33.dobFailure.indexOf('option-not-found') !== -1 && E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === false, r33 && r33.dobFailure);
   check('33b the control is re-opened a bounded number of times (no per-tick storm)', p33m.clicks() <= 4, { clicks: p33m.clicks() });
+
+  // 34-38. (v0.36) THE REAL-PAGE LOOP (user CONFIRMED on 0.35,
+  // 11:49 EST — "behavior change nahi hua"): the live DOB page is
+  // the real-page model (aria-labelledby labels, shared row
+  // container, no Escape close, no pick close). The old engine
+  // looped on it forever — month clicks growing every tick, the day
+  // listbox never closing, the Next gate false forever (proven in
+  // /tmp/repro-dob36.js: 15 ticks, monthClicks 1..15, gate false).
+  // 34. Real-page model: the drive finishes in 3 ticks, both lists
+  // closed, Next gate true. Each dropdown is clicked exactly TWICE
+  // (open + toggle-close — Escape is ignored on the real page, so
+  // there is no 1-click Escape close here).
+  resetDom('Add some details');
+  var r34 = mkRealRow(true);
+  var res34 = null;
+  for (var t34 = 0; t34 < 6; t34++) { res34 = E.fillStep('dob', { dob: '1998-11-08' }); if (res34 && res34.filled) break; }
+  check('34a real-page model DOB fills (aria-labelledby + shared row, no Escape close)', res34 && res34.filled === true && r34.m.title() === 'November' && r34.d.title() === '8' && r34.y.value === '1998', { r: res34, m: r34.m.title(), d: r34.d.title(), y: r34.y.value });
+  check('34b real-page model: both listboxes CLOSED once the DOB is filled', r34.m.isOpen() === false && r34.d.isOpen() === false && E.findOpenListbox() === null);
+  check('34c real-page model DOB passes the Next gate', E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === true);
+  check('34d real-page model: each dropdown clicked exactly twice (open + toggle-close, no re-open)', r34.m.clicks() === 2 && r34.d.clicks() === 2, { m: r34.m.clicks(), d: r34.d.clicks() });
+
+  // 35. Select-once on the real-page model: 5 more ticks change
+  // nothing — no re-open storm.
+  for (var t35 = 0; t35 < 5; t35++) { E.fillStep('dob', { dob: '1998-11-08' }); }
+  check('35a real-page model: picked dropdowns are never re-opened (clicks stay 2 + 2)', r34.m.clicks() === 2 && r34.d.clicks() === 2, { m: r34.m.clicks(), d: r34.d.clicks() });
+  check('35b real-page model: DOB still filled + gate true after the extra ticks', E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === true);
+
+  // 36. Verify-once + retry-once-then-pause: the day pick never
+  // sticks visibly (the control keeps showing its placeholder, as
+  // after a page re-render that clears the pick). The engine
+  // re-drives the day ONCE, then fails with verify-failed and the
+  // driver pauses — never a per-tick loop.
+  resetDom('Add some details');
+  var r36 = mkRealRow(false);
+  var res36 = null;
+  for (var t36 = 0; t36 < 10; t36++) { res36 = E.fillStep('dob', { dob: '1998-11-08' }); }
+  check('36a verify-once: a pick that does not stick fails with verify-failed after ONE re-drive (never filled, never Next)', res36 && res36.filled !== true && typeof res36.dobFailure === 'string' && res36.dobFailure.indexOf('verify-failed') !== -1 && E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === false, res36 && res36.dobFailure);
+  check('36b verify-once: the day control is driven a bounded number of times (no per-tick storm)', r36.d.clicks() <= 6, { clicks: r36.d.clicks() });
+
+  // 37. Native selects still work (both variants covered): a 2004
+  // year fills and passes the gate — the v0.36 year rule (year 2004
+  // or earlier) is a C# generation range; the engine accepts it.
+  resetDom();
+  var selM37 = mkSelect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'BirthMonth');
+  var selD37 = mkSelect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], 'BirthDay');
+  var selY37 = mkSelect([1998, 2004], 'BirthYear');
+  var r37 = E.fillStep('dob', { dob: '2004-11-08' });
+  check('37a native selects fill with a 2004 year', r37 && r37.filled === true && selY37.value === '2004', { r: r37, y: selY37.value });
+  check('37b native-select DOB passes the Next gate', E.allStepFieldsFilled('dob', { dob: '2004-11-08' }) === true);
+
+  // 38. dobLog: every DOB action is logged in plain language, and
+  // fillStep surfaces the same log on res.dobLog.
+  resetDom('Add some details');
+  mkRealRow(true);
+  var res38 = null;
+  for (var t38 = 0; t38 < 6; t38++) { res38 = E.fillStep('dob', { dob: '1998-11-08' }); if (res38 && res38.filled) break; }
+  var log38 = E.dobLogText();
+  check('38a dobLog lists every DOB action (month/day/year picked + verify)', res38 && res38.filled === true && log38.indexOf('month selected November') !== -1 && log38.indexOf('day selected 8') !== -1 && log38.indexOf('year filled 1998') !== -1 && log38.indexOf('DOB verified 1998-11-08') !== -1, log38);
+  check('38b fillStep surfaces the same dobLog on res.dobLog', typeof res38.dobLog === 'string' && res38.dobLog === log38, res38 && res38.dobLog);
 }
 
 runNewCases();
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (33 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure).');
+console.log('test-dob-fill OK (38 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog).');

@@ -2007,13 +2007,17 @@ public sealed class CdpBrowserService
         // entirely, so the reason never reached the Logs and the
         // page just sat there.
         var dobFailure = Text("dobFailure");
+        // v0.36: the DOB step's plain-language trail (month/day/year
+        // picked, verify, re-drive) — rides with the failure report
+        // so the Logs show where the step stopped.
+        var dobLog = Text("dobLog");
         if ((step == "dob" || step == "country") && !string.IsNullOrEmpty(dobFailure))
         {
             _dobFailStreak++;
             if (_dobFailStreak >= 3 && !_dobFailedReported)
             {
                 _dobFailedReported = true;
-                Raise(() => FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure)));
+                Raise(() => FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure, dobLog)));
             }
         }
         else
@@ -2406,7 +2410,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',writeFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -2433,7 +2437,7 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.writeFailure=res.writeFailure||'';
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.dobLog=res.dobLog||'';R.writeFailure=res.writeFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

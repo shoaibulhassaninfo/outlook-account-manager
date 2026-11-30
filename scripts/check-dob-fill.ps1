@@ -1,7 +1,8 @@
 # DOB auto-fill audit (v0.15, Task 12, part of the local-first gate).
 # Catches regressions in the date-of-birth fill at build time instead
 # of on the user's PC. Verified trace (0.15 tree, stub-DOM reproduction):
-#   - DOB auto-pick (RandomDob18Plus, 18-45) was FINE and reached the
+#   - DOB auto-pick (RandomDob18Plus, 22-45, v0.36 — was 18-45;
+#     the year must be 2004 or earlier) was FINE and reached the
 #     engine as "yyyy-MM-dd" on all three paths — generation was never
 #     the bug.
 #   - The bug was the NEXT GATE: fillDobFields DID pick month/day/year
@@ -37,7 +38,8 @@
 #     bypassed the gate per-driver).
 #  7. Neighbours untouched: the native-select month path (setSelect
 #     with the month name) and the DOB auto-pick generation
-#     (RandomDob18Plus, 18-45) are still present.
+#     (RandomDob18Plus, 22-45, v0.36 — year 2004 or earlier) are
+#     still present.
 #  8. v0.27 (Item 2; REBUILT v0.34): the Next gate fails on a PARTIAL
 #     year ("200" vs "1998") and the year write verifies + retries +
 #     falls back to the SYNC typed write (typeTextSync, one call —
@@ -88,6 +90,10 @@ if ($Negative) {
   $engine = $engine.Replace('scopes = boxes.length ? boxes : [document]', 'var scope = box || document')
   $engine = $engine.Replace('closeOpenDropdown(findCustomControl(kind))', '')
   $engine = $engine.Replace('closeOpenDropdown(null);', '')
+  # v0.36: simulate the pre-0.36 real-page loop — no aria-labelledby
+  # resolution (step 1 blind after a pick) and no bounded retry.
+  $engine = $engine.Replace("el.getAttribute('aria-labelledby')", '')
+  $engine = $engine.Replace('dobRetries[kind]', '')
 }
 
 # 1. Selectors cover Fluent text fields + single bday input.
@@ -125,7 +131,8 @@ foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrows
 # 7. Neighbours untouched: native-select month path + DOB auto-pick generation.
 if (-not $engine.Contains('setSelect(mEl, monthNum, monthNames[monthNum - 1])')) { $errors += 'fill-engine: native-select month path changed (regression)' }
 if (-not $mw.Contains('private static DateTime RandomDob18Plus()')) { $errors += 'MainWindow: RandomDob18Plus missing (DOB auto-pick generation lost)' }
-if (-not $mw.Contains('AddYears(-45)')) { $errors += 'MainWindow: RandomDob18Plus no longer picks 18-45 (regression)' }
+if (-not $mw.Contains('AddYears(-45)')) { $errors += 'MainWindow: RandomDob18Plus no longer picks 22-45 (regression)' }
+if (-not $mw.Contains('AddYears(-22)')) { $errors += 'MainWindow: RandomDob18Plus max is not AddYears(-22) — the year must be 2004 or earlier (v0.36 year rule)' }
 
 # 8. v0.27 (Item 2; REBUILT v0.34): the Next gate fails on a partial
 # year and the year write verifies + retries + falls back to the SYNC
@@ -158,6 +165,40 @@ if (Test-Path $dobTest) {
   }
 }
 
+# 10. v0.36 (real-page loop — user CONFIRMED on 0.35, 11:49 EST:
+# the v0.35 fix never changed live behaviour): Microsoft's Fluent
+# DOB buttons carry NO aria-label — the label is a separate <label>
+# referenced by aria-labelledby — and Month/Day/Year share ONE row
+# container, so the old step-3 fallback (inner[0]) drove the DAY
+# pick through the MONTH button, the month listbox toggled open on
+# every tick, the day listbox never closed, and the Next gate stayed
+# false forever. The fix: controlLabel resolves aria-labelledby;
+# step 3 prefers a button whose own label matches the kind, else the
+# first button AFTER the label; closeOpenDropdown closes EVERY open
+# listbox via its owning control (recorded as _control at open —
+# never a blind toggle on the handed control); a pick that does not
+# stick gets ONE re-drive, then the step fails (verify-failed) and
+# the driver pauses; the DOB step logs every action (dobLog) and all
+# three drivers surface it (res.dobLog / R.dobLog / Logs).
+if (-not $engine.Contains("el.getAttribute('aria-labelledby')")) { $errors += 'fill-engine: controlLabel does not resolve aria-labelledby (the real page buttons have no aria-label — step 1 can never re-find a picked control)' }
+if (-not $engine.Contains('first button AFTER the label')) { $errors += 'fill-engine: findCustomControl step 3 still returns inner[0] blindly (a shared row container makes the day drive click the month button)' }
+if (-not $engine.Contains('lb._control = ctl')) { $errors += 'fill-engine: the opening control is not recorded on the listbox (_control) — closeOpenDropdown cannot close the RIGHT box' }
+if (-not $engine.Contains('dobRetries[kind]')) { $errors += 'fill-engine: no bounded retry (dobRetries) — a pick that does not stick loops forever instead of failing once and pausing' }
+if (-not $engine.Contains('verify-failed')) { $errors += 'fill-engine: no verify-failed reason — a re-drive miss must fail the DOB step with a reason, not loop silently' }
+if (-not $engine.Contains('function dobLogText()')) { $errors += 'fill-engine: dobLogText missing (the DOB step must log month/day/year picked + verify + Next)' }
+if (-not $engine.Contains('res.dobLog = dobLogText()')) { $errors += 'fill-engine: fillStep does not surface res.dobLog (drivers cannot log where the DOB step stopped)' }
+if (-not $engine.Contains('dobLogText: dobLogText')) { $errors += 'fill-engine: dobLogText not exported on E (tests/drivers cannot read the DOB log)' }
+if ($engine -notmatch 'for \(var round = 0; round < 4; round\+\+\)') { $errors += 'fill-engine: closeOpenDropdown does not close ALL open listboxes in bounded rounds (one open listbox at a time leaves the others open)' }
+if (-not $content.Contains('res.dobLog')) { $errors += 'content.js: extension does not surface res.dobLog (the DOB log never reaches the extension log)' }
+if (-not $cdp.Contains("dobLog:''")) { $errors += 'CdpBrowserService: tick R object has no dobLog field (CDP path cannot surface the DOB log)' }
+if (-not $bw.Contains("dobLog:''")) { $errors += 'BrowserWindow: tick R object has no dobLog field (built-in path cannot surface the DOB log)' }
+if (Test-Path $dobTest) {
+  $t10 = Get-Content -Raw $dobTest
+  foreach ($marker in 'real-page model', 'aria-labelledby', 'shared row', 'verify-once', 'dobLog') {
+    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.36 real-page pin)" }
+  }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dob-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.15) pattern'; exit 1 }
   Write-Host "check-dob-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -168,4 +209,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45).'

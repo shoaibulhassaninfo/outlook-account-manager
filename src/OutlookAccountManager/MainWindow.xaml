@@ -253,8 +253,12 @@
                branding box (Outlook / Automation + version pill) is gone;
                the HTML mockup shows a small license card here instead —
                License status / Device (machine name) / used-of-limit,
-               all wired live from LicenseService, never hardcoded. -->
-          <Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="11,12">
+               all wired live from LicenseService, never hardcoded.
+               v0.36 (his order, 11:52 EST): the card moved slightly UP
+               (gap 14 -> 8) and carries the "Developed by Shoaib Azeez"
+               credit at the bottom — the NAME is a link to his website
+               (https://shoaibazeez.com), amber like the theme accent. -->
+          <Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,8,0,0" Padding="11,12">
             <StackPanel>
               <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -267,6 +271,7 @@
                 <TextBlock x:Name="SideDeviceName" Grid.Column="1" FontSize="12" FontWeight="Bold" Foreground="#F3E7D3" Text=""/>
               </Grid>
               <TextBlock x:Name="SideLicenseCount" FontSize="11.5" Foreground="#A68F73" Text=""/>
+              <TextBlock Margin="0,8,0,0" FontSize="11.5" Foreground="#A68F73"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
             </StackPanel>
           </Border>
         </Grid>
@@ -1936,6 +1941,10 @@
                          timer (default 1h, 1-24h). -->
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="60"/></Grid.ColumnDefinitions><TextBlock Text="{DynamicResource Set_UpdateInterval}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBox x:Name="SetUpdateInterval" Text="1" Grid.Column="1"/></Grid>
                     <StackPanel Orientation="Horizontal"><Button x:Name="CheckUpdatesBtn" Content="{DynamicResource Set_CheckNow}" Style="{StaticResource SecondaryButton}" Click="CheckUpdatesBtn_Click"/><TextBlock x:Name="UpdateStatusText" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap" MaxWidth="320"/></StackPanel>
+                    <!-- v0.36: "Developed by Shoaib Azeez" credit — his order (11:51 EST).
+                         Only the NAME is a link (https://shoaibazeez.com), opens in the
+                         default browser; the "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->
+                    <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource MutedBrush}"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="{DynamicResource BlueBrush}"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
                       </StackPanel>
                     </Border>
                     <!-- v0.25: features card moved BELOW the info box

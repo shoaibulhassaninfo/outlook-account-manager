@@ -577,6 +577,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Res_RamFmt">Carga de RAM: {0}%</system:String>
   <system:String x:Key="Set_AboutDesign">Diseño</system:String>
   <system:String x:Key="Set_AboutDesignVal">Azul claro: estilo Microsoft</system:String>
+  <system:String x:Key="Set_AboutDevelopedBy">Desarrollado por</system:String>
   <system:String x:Key="Set_AboutFeat1">Autocompletado de registro e inicio de sesión de Microsoft (CAPTCHA, teléfono y OTP siempre los haces tú)</system:String>
   <system:String x:Key="Set_AboutFeat2">Creación de cuentas en lote: hasta 5 a la vez</system:String>
   <system:String x:Key="Set_AboutFeat3">Extensión para Edge, Chrome y Firefox</system:String>

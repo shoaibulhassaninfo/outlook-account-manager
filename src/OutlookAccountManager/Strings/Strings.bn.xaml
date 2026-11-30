@@ -577,6 +577,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Res_RamFmt">RAM load: {0}%</system:String>
   <system:String x:Key="Set_AboutDesign">ডিজাইন</system:String>
   <system:String x:Key="Set_AboutDesignVal">Light Blue — Microsoft Style</system:String>
+  <system:String x:Key="Set_AboutDevelopedBy">তৈরি করেছেন</system:String>
   <system:String x:Key="Set_AboutFeat1">Microsoft সাইনআপ ও লগইনের অটো-ফিল (CAPTCHA / ফোন / OTP সবসময় আপনিই করবেন)</system:String>
   <system:String x:Key="Set_AboutFeat2">বাল্ক অ্যাকাউন্ট তৈরি — একসাথে ৫টি পর্যন্ত</system:String>
   <system:String x:Key="Set_AboutFeat3">Edge, Chrome ও Firefox-এর জন্য এক্সটেনশন</system:String>

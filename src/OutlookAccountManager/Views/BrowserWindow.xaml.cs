@@ -49,7 +49,11 @@ public sealed class FillDobFailedEventArgs : EventArgs
 {
     public string Email { get; }
     public string Reason { get; }
-    public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
+    // v0.36: the DOB step's plain-language trail (month/day/year
+    // picked, verify, re-drive) — the main window logs it with the
+    // failure so the Logs show where the step stopped.
+    public string DobLog { get; }
+    public FillDobFailedEventArgs(string email, string reason, string dobLog = "") { Email = email; Reason = reason; DobLog = dobLog; }
 }
 
 /// <summary>v0.29 (Item 7, auto-fill workflow): a main text field
@@ -1446,6 +1450,9 @@ public partial class BrowserWindow : Window
             // res.dobFailure entirely, so the reason never reached
             // the Logs and the page just sat there.
             var dobFailure = Text("dobFailure");
+            // v0.36: the DOB step's plain-language trail — rides with
+            // the failure report so the Logs show where it stopped.
+            var dobLog = Text("dobLog");
             if ((step == "dob" || step == "country") && !string.IsNullOrEmpty(dobFailure))
             {
                 _dobFailStreak++;
@@ -1456,7 +1463,7 @@ public partial class BrowserWindow : Window
                     CaptchaBannerText.Text = L.T("Bw_DobBannerFmt", dobFailure);
                     CaptchaBanner.Visibility = Visibility.Visible;
                     SetStatus(CaptchaBannerText.Text);
-                    try { FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure)); } catch { }
+                    try { FillDobFailed?.Invoke(this, new FillDobFailedEventArgs(_originalEmail, dobFailure, dobLog)); } catch { }
                 }
             }
             else
@@ -1730,7 +1737,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',writeFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1765,7 +1772,7 @@ if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecove
 // variant (d.retryFill picks the bare value + leaves the domain alone).
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.writeFailure=res.writeFailure||'';
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.dobLog=res.dobLog||'';R.writeFailure=res.writeFailure||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);

@@ -577,6 +577,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Res_RamFmt">RAM load: {0}%</system:String>
   <system:String x:Key="Set_AboutDesign">Design</system:String>
   <system:String x:Key="Set_AboutDesignVal">Light Blue — Microsoft Style</system:String>
+  <system:String x:Key="Set_AboutDevelopedBy">Banaya gaya</system:String>
   <system:String x:Key="Set_AboutFeat1">Microsoft signup aur login ka auto-fill (CAPTCHA / phone / OTP hamesha tum khud karte ho)</system:String>
   <system:String x:Key="Set_AboutFeat2">Bulk account creation — ek saath 5 tak</system:String>
   <system:String x:Key="Set_AboutFeat3">Edge, Chrome aur Firefox ke liye extension</system:String>

@@ -736,10 +736,64 @@
   // next tick re-opens the month dropdown instead of picking the day.
   var pickedKinds = {};
   var pickedDob = ''; // the dob the picks above belong to
+  // v0.36: a pick that does not stick gets ONE re-drive, then the
+  // DOB step fails (dobFailure) and the driver pauses — the v0.35
+  // live loop re-drove the same kind on EVERY tick forever.
+  var dobRetries = {};
+  // v0.36: a plain-language log of the DOB step (month selected /
+  // day selected / year filled / verify / Next) so a live
+  // screenshot/log shows exactly where the step stopped. Surfaced
+  // as res.dobLog + E.dobLogText(); the drivers log changed lines.
+  var dobLogLines = [];
+  var dobLogged = {};
+  function noteDobLog(s) { try { dobLogLines.push(s); if (dobLogLines.length > 30) dobLogLines.shift(); } catch (e) {} }
+  function dobLogText() { try { return dobLogLines.join(' | '); } catch (e) { return ''; } }
+  function noteDobPicked(kind, valueText) {
+    try {
+      var k = pickedDob + ':' + kind;
+      if (dobLogged[k]) return;
+      dobLogged[k] = true;
+      noteDobLog(kind + ' selected ' + valueText);
+    } catch (e) {}
+  }
 
   function controlLabel(el) {
     try {
       var s = (el.getAttribute('aria-label') || '') + ' ' + (el.textContent || '') + ' ' + (el.getAttribute('title') || '');
+      // v0.36: Microsoft's Fluent DOB buttons carry NO aria-label —
+      // the visible label is a separate <label> referenced by
+      // aria-labelledby ("lbl-month" -> the "Month" label). Without
+      // resolving it, step 1 of findCustomControl can never identify
+      // a control once its own text is the picked VALUE ("November")
+      // instead of the placeholder ("Month") — the v0.35 live loop:
+      // after a pick, no step could re-find the control except the
+      // step-3 fallback, which returned the FIRST button in the row
+      // for every kind. Resolve the referenced label(s) by id.
+      var by = '';
+      try { by = el.getAttribute('aria-labelledby') || ''; } catch (e) {}
+      if (by) {
+        var ids = by.split(/\s+/);
+        var labEls = null;
+        try { labEls = document.querySelectorAll('label, span, div'); } catch (e2) {}
+        for (var i = 0; i < ids.length; i++) {
+          if (!ids[i]) continue;
+          var found = false;
+          if (labEls) {
+            for (var j = 0; j < labEls.length; j++) {
+              var cand = labEls[j];
+              var cid = '';
+              try { cid = cand.id || (cand.getAttribute && cand.getAttribute('id')) || ''; } catch (e3) {}
+              if (cid === ids[i]) { s += ' ' + (cand.textContent || ''); found = true; break; }
+            }
+          }
+          if (!found) {
+            try {
+              var byId = document.getElementById ? document.getElementById(ids[i]) : null;
+              if (byId) s += ' ' + (byId.textContent || '');
+            } catch (e4) {}
+          }
+        }
+      }
       return s.trim();
     } catch (e) { return ''; }
   }
@@ -783,7 +837,39 @@
         var parent = el.parentElement;
         if (!parent) continue;
         var inner = parent.querySelectorAll('button, [role="combobox"], [aria-haspopup="listbox"]');
-        for (var m = 0; m < inner.length; m++) { if (isVisible(inner[m])) return inner[m]; }
+        // v0.36: the label's parent can hold SEVERAL DOB controls —
+        // on Microsoft's page Month/Day/Year share ONE row container,
+        // so inner[0] is the MONTH button for every kind (the v0.35
+        // live loop: the day drive clicked the month button, the
+        // month listbox toggled open, the day listbox never closed).
+        // Prefer a button whose own label matches this kind; else
+        // the first button AFTER the label in the row (labels precede
+        // their control); inner[0] only as a last resort.
+        for (var m = 0; m < inner.length; m++) {
+          if (!isVisible(inner[m])) continue;
+          var lab2 = controlLabel(inner[m]);
+          for (var p2 = 0; p2 < pats.length; p2++) { if (pats[p2].test(lab2)) return inner[m]; }
+        }
+        var sibs = null;
+        try { sibs = parent.children || parent._children || null; } catch (e) {}
+        var labelIdx = -1;
+        if (sibs) { for (var s = 0; s < sibs.length; s++) { if (sibs[s] === el) { labelIdx = s; break; } } }
+        if (labelIdx >= 0 && sibs) {
+          for (var s2 = labelIdx + 1; s2 < sibs.length; s2++) {
+            var sib = sibs[s2];
+            if (!sib) continue;
+            var sibRole = '';
+            try { sibRole = (sib.getAttribute && sib.getAttribute('role')) || ''; } catch (e2) {}
+            var sibHas = '';
+            try { sibHas = (sib.getAttribute && sib.getAttribute('aria-haspopup')) || ''; } catch (e3) {}
+            if (sib.tagName === 'BUTTON' || sibRole === 'combobox' || sibHas) { if (isVisible(sib)) return sib; }
+            if (sib.querySelectorAll) {
+              var sub = sib.querySelectorAll('button, [role="combobox"], [aria-haspopup="listbox"]');
+              for (var m2 = 0; m2 < sub.length; m2++) { if (isVisible(sub[m2])) return sub[m2]; }
+            }
+          }
+        }
+        for (var m3 = 0; m3 < inner.length; m3++) { if (isVisible(inner[m3])) return inner[m3]; }
       }
     } catch (e) {}
     return null;
@@ -915,14 +1001,23 @@
   }
 
   function closeOpenDropdown(ctl) {
-    // v0.35: dismiss any open dropdown popup. Microsoft's DOB
-    // dropdowns do NOT close when an option is picked (the v0.34
-    // screenshot shows both the month and the day list open at
-    // once) — a list left open pollutes the next control's
-    // textContent read AND makes findOpenListbox() return the wrong
-    // box. Escape closes a Fluent popup without moving focus; if
-    // one is still open afterwards, clicking its control toggles
-    // it shut. Returns true when no listbox is open afterwards.
+    // v0.36: dismiss EVERY open dropdown popup, not just one.
+    // Microsoft's DOB dropdowns do NOT close when an option is
+    // picked (the v0.34 screenshot shows both the month and the day
+    // list open at once) — a list left open pollutes the next
+    // control's textContent read AND makes findOpenListbox() return
+    // the wrong box. Escape closes a Fluent popup without moving
+    // focus — on the REAL page a synthetic Escape is IGNORED by the
+    // custom dropdown (proven in the v0.36 repro: Model R), so the
+    // toggle-click fallback must close the RIGHT control: each open
+    // listbox's OWNING control (recorded as _control when the engine
+    // opened it), never a blind click on the handed control — a blind
+    // toggle on the WRONG control OPENS that control's listbox
+    // instead of closing the open one (the v0.35 live loop: the day
+    // close toggled the MONTH button, month opened, day stayed open,
+    // and the loop repeated on every tick). Bounded: at most 4
+    // rounds, then a click-away on the body as a last resort.
+    // Returns true when no listbox is open afterwards.
     try {
       var esc = null;
       try { if (typeof KeyboardEvent !== 'undefined') esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); } catch (e) {}
@@ -932,9 +1027,40 @@
         try { document.dispatchEvent(esc); } catch (e4) {}
       }
     } catch (e5) {}
-    try { if (findOpenListbox() && ctl) ctl.click(); } catch (e6) {}
-    try { if (ctl && ctl.blur) ctl.blur(); } catch (e7) {}
-    try { return !findOpenListbox(); } catch (e8) { return true; }
+    try {
+      for (var round = 0; round < 4; round++) {
+        var lb = findOpenListbox();
+        if (!lb) break;
+        var owner = null;
+        try { owner = lb._control || null; } catch (e6) {}
+        if (!owner) {
+          // The combobox that reports itself expanded owns the open box.
+          var cands = allVisible(['[role="combobox"]', 'button[aria-haspopup="listbox"]']);
+          for (var ci = 0; ci < cands.length; ci++) {
+            var ex = '';
+            try { ex = cands[ci].getAttribute('aria-expanded') || ''; } catch (e7) {}
+            if (ex === 'true') { owner = cands[ci]; break; }
+          }
+        }
+        if (!owner && ctl) {
+          // Last resort: the handed control — ONLY when it is the one
+          // that is expanded. Never a blind toggle: a blind toggle on
+          // the wrong control opens ITS listbox instead of closing the
+          // open one.
+          var ex2 = '';
+          try { ex2 = ctl.getAttribute('aria-expanded') || ''; } catch (e8) {}
+          if (ex2 === 'true') owner = ctl;
+        }
+        if (owner) { try { owner.click(); } catch (e9) {} }
+        else {
+          // Click-away on the page body closes most custom popups.
+          try { if (document.body) document.body.click(); } catch (e10) {}
+          break;
+        }
+      }
+    } catch (e11) {}
+    try { if (ctl && ctl.blur) ctl.blur(); } catch (e12) {}
+    try { return !findOpenListbox(); } catch (e13) { return true; }
   }
 
   function controlShowsValue(ctl, kind, valueText) {
@@ -979,18 +1105,30 @@
         // on an empty DOB. When the control is findable and shows
         // something else, drop the stale pick and drive it again.
         var ctl0 = findCustomControl(kind);
-        if (!ctl0 || controlShowsValue(ctl0, kind, valueText)) return 'done';
+        if (!ctl0 || controlShowsValue(ctl0, kind, valueText)) { noteDobPicked(kind, valueText); return 'done'; }
+        // v0.36: ONE re-drive only (dobRetries). A control that keeps
+        // showing the wrong value after a re-drive is a real page
+        // problem, not a timing glitch — re-driving it on every tick
+        // is the v0.35 live loop. The second miss fails the step and
+        // the driver pauses (dobFailure) for the user to pick by hand.
+        if (dobRetries[kind]) { noteDobFailure(kind, 'verify-failed', 'control still shows "' + controlShownText(ctl0) + '" after re-drive, wanted "' + valueText + '"'); return 'failed'; }
+        dobRetries[kind] = 1;
+        noteDobLog(kind + ' re-drive — control shows "' + controlShownText(ctl0) + '", wanted "' + valueText + '"');
         delete pickedKinds[kind];
       }
       if (pendingDropdown && pendingDropdown.kind === kind) {
         pendingDropdown.tries++;
         if (pickOption(kind, valueText)) {
           pendingDropdown = null; pickedKinds[kind] = valueText;
+          noteDobPicked(kind, valueText);
           // v0.35: dismiss the popup right after the pick —
           // Microsoft's dropdowns do not close themselves, and a
           // list left open pollutes the next verification read and
           // makes the next pick search the wrong listbox.
-          closeOpenDropdown(findCustomControl(kind));
+          // v0.36: closeOpenDropdown now closes EVERY open listbox
+          // via its owning control — say so when one stays open.
+          var closed = closeOpenDropdown(findCustomControl(kind));
+          if (!closed) noteDobLog(kind + ' list still open after pick');
           return 'done';
         }
         if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 6000) {
@@ -1007,18 +1145,22 @@
       }
       var ctl = findCustomControl(kind);
       if (!ctl) { noteDobFailure(kind, 'control-not-found', 'no ' + kind + ' dropdown/button on this page'); return 'failed'; }
-      if (controlShowsValue(ctl, kind, valueText)) { pickedKinds[kind] = valueText; return 'done'; }
+      if (controlShowsValue(ctl, kind, valueText)) { pickedKinds[kind] = valueText; noteDobPicked(kind, valueText); return 'done'; }
       // v0.35: dismiss any other open popup before opening this
       // one, so at most one listbox is ever open (and pickOption
       // can never search the wrong box).
       closeOpenDropdown(null);
       ctl.click();
+      // v0.36: remember which control owns the listbox that just
+      // opened, so closeOpenDropdown can close THIS box (and only
+      // this box) instead of toggling whatever control it is handed.
+      try { var _lb = findOpenListbox(); if (_lb) _lb._control = ctl; } catch (e) {}
       pendingDropdown = { kind: kind, value: valueText, tries: 0, at: Date.now() };
       return 'waiting';
     } catch (e) { noteDobFailure(kind, 'write-failed', ''); return 'failed'; }
   }
 
-  function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; }
+  function resetDropdownState() { pendingDropdown = null; pickedKinds = {}; pickedDob = ''; dobRetries = {}; dobLogLines = []; dobLogged = {}; }
 
   // ---------- domain selector — REMOVED (v0.29, Item 11) ----------
   //
@@ -1518,6 +1660,9 @@
       } else if (out.filled) {
         lastDobFailure = null;
         out.reason = '';
+        // v0.36: the verify line — the DOB step's own proof that all
+        // three values hold and Next may click (logged once per DOB).
+        if (!dobLogged[pickedDob + ':verified']) { dobLogged[pickedDob + ':verified'] = true; noteDobLog('DOB verified ' + data.dob + ' — ready for Next'); }
       } else {
         out.reason = dobFailureText();
       }
@@ -1529,7 +1674,17 @@
       if (parts.length !== 3) { fail('dob', 'no-dob-data', 'DOB "' + data.dob + '" is not yyyy-MM-dd'); return finish(); }
       // A different DOB than the one already picked: forget old picks
       // (and any failure remembered for the old DOB).
-      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; }
+      if (data.dob !== pickedDob) {
+        pickedKinds = {}; pickedDob = data.dob;
+        // v0.36: only forget failures that belong to the DOB itself.
+        // A COUNTRY failure noted earlier in this same fillStep call
+        // (the country branch runs before the DOB block) must survive
+        // — wiping it made the driver report the bare 'country:
+        // control-not-found' fallback from the second tick on, losing
+        // the 'custom dropdown' detail (test-email-fill 11b).
+        if (!lastDobFailure || lastDobFailure.kind !== 'country') lastDobFailure = null;
+        dobRetries = {}; dobLogLines = []; dobLogged = {}; noteDobLog('DOB fill started for ' + data.dob);
+      }
       var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
       var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       var dateEl = findDateInput();
@@ -1627,6 +1782,7 @@
           var yw = writeYearField(yEl, year);
           if (yw === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
           if (yw === 'failed') fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
+          else if (!dobLogged[pickedDob + ':year']) { dobLogged[pickedDob + ':year'] = true; noteDobLog('year filled ' + year); }
         }
       } else {
         var ry = fillCustomDropdown('year', String(year));
@@ -1921,15 +2077,17 @@
           }
         }
         var d = fillDobFields(data);
-        if (d.waiting) { res.waiting = true; res.dobFailure = d.reason; return res; }
-        if (!d.filled) { res.dobFailure = d.reason; res.dobFailures = d.failures; return res; }
+        if (d.waiting) { res.waiting = true; res.dobFailure = d.reason; res.dobLog = dobLogText(); return res; }
+        if (!d.filled) { res.dobFailure = d.reason; res.dobFailures = d.failures; res.dobLog = dobLogText(); return res; }
         if (!countryOk) {
           res.dobFailure = countryReason;
           res.fields = ['date of birth'];
+          res.dobLog = dobLogText();
           return res; // filled stays false — no Next on an empty country
         }
         res.filled = true;
         res.fields = ['date of birth'];
+        res.dobLog = dobLogText();
         return res;
       }
       if (step === 'recovery') {
@@ -2580,6 +2738,10 @@
     listOpenOptionTexts: listOpenOptionTexts,
     lastDobFailure: function () { try { return lastDobFailure; } catch (e) { return null; } },
     dobFailureText: dobFailureText,
+    // v0.36: the DOB step's plain-language log (month/day/year picked,
+    // verify, Next) — surfaced as res.dobLog; the drivers log the
+    // changed lines so a live log shows where the step stopped.
+    dobLogText: dobLogText,
     // v0.16 (Task 5): two-step-verification wizard driver.
     detectTwoFactorStep: detectTwoFactorStep,
     twoFactorStep: twoFactorStep,

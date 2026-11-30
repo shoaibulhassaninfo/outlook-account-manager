@@ -139,6 +139,10 @@
   var pausedForDob = false;
   var dobFailStreak = 0;
   var dobFailReason = '';
+  // v0.36: the DOB step's plain-language log (month/day/year picked,
+  // verify, Next) — logged only when it changes, so the extension
+  // log shows exactly where the step stopped.
+  var lastDobLog = '';
   // v0.29 (Item 7): paused because a main text field (email,
   // password, first/last name, recovery email) would not fill in
   // 3 verify+retry attempts — the user types it by hand; watch
@@ -600,6 +604,9 @@
       if (step !== lastStep) { lastStep = step; dobFailStreak = 0; reportStatus(step, ''); }
       var res = E.fillStep(step, fillData);
       if (res.newEmailClicked) return;
+      // v0.36: the DOB step's plain-language log — only when it
+      // changes, so the log shows where the step stopped.
+      if (res.dobLog && res.dobLog !== lastDobLog) { lastDobLog = res.dobLog; log('DOB: ' + res.dobLog); }
       // v0.14 (Task 4): the page's own skip control was clicked — the
       // flow advances itself. Report it before the waiting return
       // below (recoverySkipped always comes with waiting=true).

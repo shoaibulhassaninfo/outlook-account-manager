@@ -577,6 +577,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Res_RamFmt">RAM load: {0}%</system:String>
   <system:String x:Key="Set_AboutDesign">Design</system:String>
   <system:String x:Key="Set_AboutDesignVal">Light Blue — Microsoft Style</system:String>
+  <system:String x:Key="Set_AboutDevelopedBy">Developed by</system:String>
   <system:String x:Key="Set_AboutFeat1">Auto-fill for Microsoft signup &amp; login (CAPTCHA / phone / OTP always done by you)</system:String>
   <system:String x:Key="Set_AboutFeat2">Bulk account creation — up to 5 at once</system:String>
   <system:String x:Key="Set_AboutFeat3">Browser extension for Edge, Chrome &amp; Firefox</system:String>

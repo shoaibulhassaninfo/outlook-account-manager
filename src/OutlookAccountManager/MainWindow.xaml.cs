@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using OutlookAccountManager.Models;
 using OutlookAccountManager.Services;
@@ -370,6 +371,14 @@ public partial class MainWindow : Window
         var dlg = new Views.ActivationWindow(_license, "");
         dlg.Owner = this;
         if (dlg.ShowDialog() == true && dlg.IsActivated) RefreshLicenseStatus();
+    }
+
+    // v0.36: "Developed by Shoaib Azeez" credit link (Settings → About) —
+    // opens his website (https://shoaibazeez.com) in the default browser.
+    private void DeveloperLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
+        e.Handled = true;
     }
 
     private void StartHeartbeatTimer()
@@ -2540,11 +2549,16 @@ public partial class MainWindow : Window
 
     // Random valid 18+ date of birth (v0.05): age 18-45, a real calendar
     // date (built from a day offset, so Feb 30 can never happen).
+    // v0.36 (his order, 2026-11-30): the YEAR must be 2004 or earlier
+    // ("2005 se neeche") — the range is now age 22-45 (1981-2004),
+    // still 18+ as required. ONE generation site: single Create,
+    // bulk, dashboard Quick Create, name picker and regen buttons all
+    // call this function, so the range applies everywhere (parity).
     private static DateTime RandomDob18Plus()
     {
         var today = DateTime.Today;
         var min = today.AddYears(-45);
-        var max = today.AddYears(-18);
+        var max = today.AddYears(-22);
         return min.AddDays(Random.Shared.Next((max - min).Days + 1));
     }
     private void CrDobRegenBtn_Click(object s, RoutedEventArgs e) => CrDob.SelectedDate = RandomDob18Plus();
@@ -2689,6 +2703,9 @@ public partial class MainWindow : Window
             window.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                // v0.36: the DOB step's trail (month/day/year picked,
+                // verify, re-drive) — shows in Logs where it stopped.
+                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
@@ -2797,6 +2814,9 @@ public partial class MainWindow : Window
             cdp.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                // v0.36: the DOB step's trail (month/day/year picked,
+                // verify, re-drive) — shows in Logs where it stopped.
+                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
@@ -4566,6 +4586,9 @@ public partial class MainWindow : Window
             window.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                // v0.36: the DOB step's trail (month/day/year picked,
+                // verify, re-drive) — shows in Logs where it stopped.
+                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
@@ -4658,6 +4681,9 @@ public partial class MainWindow : Window
             cdp.FillDobFailed += (_, ev) =>
             {
                 _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                // v0.36: the DOB step's trail (month/day/year picked,
+                // verify, re-drive) — shows in Logs where it stopped.
+                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure

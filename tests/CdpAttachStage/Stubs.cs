@@ -72,11 +72,14 @@ namespace OutlookAccountManager.Views
     // v0.18 (Item 2): the DOB would not fill — the engine's
     // dobFailure reason. Mirror of the real type in
     // BrowserWindow.xaml.cs (same shape as FillBlockedEventArgs).
+    // v0.36: DobLog rides with the failure (the DOB step's
+    // plain-language trail) — keep the mirror in sync.
     public sealed class FillDobFailedEventArgs : EventArgs
     {
         public string Email { get; }
         public string Reason { get; }
-        public FillDobFailedEventArgs(string email, string reason) { Email = email; Reason = reason; }
+        public string DobLog { get; }
+        public FillDobFailedEventArgs(string email, string reason, string dobLog = "") { Email = email; Reason = reason; DobLog = dobLog; }
     }
 
     // v0.29 (Item 7): a text field would not verify (email /

@@ -8,7 +8,10 @@
 #     v0.33: Bold/700 was one step too heavy vs the HTML .ok)
 #   Row 2: "Device:" + machine name (bold #F3E7D3)
 #   Row 3 (dim #A68F73, 11.5px): "1 of 2 devices"
-# Style: margin-top auto (14px gap above), translucent-white tint +
+#   Row 4 (v0.36, his order 2026-11-30 11:52 EST): "Developed by
+#     Shoaib Azeez" — only the NAME is a link (amber #F5A623) to
+#     https://shoaibazeez.com; the prefix is i18n Set_AboutDevelopedBy.
+# Style: margin-top auto (8px gap above, v0.36 — was 14), translucent-white tint +
 # faint border, radius 10, padding 11x12, 12px, text #CBB99F.
 # Wiring is LIVE from LicenseService — never hardcoded: status from
 # the stored activation, device = machine name, count = activated
@@ -16,7 +19,8 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Gap above the card: the card (Grid.Row="1") has
-#     Margin="0,14,0,0".
+#     Margin="0,8,0,0" (v0.36 — was 14; the card moved slightly UP
+#     to make room for the credit line inside it).
 #  2. Every nav button carries the 4px bottom margin, NavSettings
 #     included (all eleven pinned).
 #  3. NO branding box: no VersionText, no Side_Sub, no
@@ -34,8 +38,8 @@
 #  7. Its wheel handler is gone from the code-behind too (v0.32).
 #  8. Nav is a fixed StackPanel in Grid.Row="0" (v0.32 — tabs stick).
 #  9. Window tall enough that the fixed sidebar never clips:
-#     MinHeight >= 740 (28 margin + 440 nav + 14 gap + ~82 card = ~564,
-#     + 56 header = ~620 needed; 740 leaves 120px slack).
+#     MinHeight >= 740 (28 margin + 440 nav + 8 gap + ~108 card = ~584,
+#     + 56 header = ~640 needed; 740 leaves 100px slack).
 # 10. Content scroll stays — only the SIDEBAR scroll was removed.
 # 11. "Active" is LIGHT green like the HTML mockup (v0.33 —
 #     Shoaib's order): SideLicenseStatus FontWeight ExtraBold (800,
@@ -74,8 +78,8 @@ if ($Negative) {
 }
 
 # 1. Gap above the card.
-if ($xaml -notmatch '<Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="11,12">') {
-  $errors += 'MainWindow.xaml : sidebar license card must have Margin="0,14,0,0" + Padding="11,12" (gap above + mockup padding)'
+if ($xaml -notmatch '<Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,8,0,0" Padding="11,12">') {
+  $errors += 'MainWindow.xaml : sidebar license card must have Margin="0,8,0,0" + Padding="11,12" (gap above + mockup padding)'
 }
 
 # 2. Every nav button carries the 4px bottom margin, NavSettings included.
@@ -98,6 +102,12 @@ if ($xaml -notmatch 'Text="\{DynamicResource Mob_Device\}"') { $errors += 'MainW
 foreach ($c in '#CBB99F', '#4ADE80', '#F3E7D3', '#A68F73') {
   if ($xaml -notmatch [regex]::Escape($c)) { $errors += "MainWindow.xaml : license card colour $c missing (HTML mockup palette, v0.32 fix)" }
 }
+# v0.36 (his order 11:52 EST): the credit line lives INSIDE the card —
+# "Developed by" (i18n Set_AboutDevelopedBy) + the NAME as an amber
+# link to his website. Only the name is clickable.
+if ($xaml -notmatch 'NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"') { $errors += 'MainWindow.xaml : sidebar license card must carry the "Developed by Shoaib Azeez" credit — name linked amber (#F5A623) to https://shoaibazeez.com (v0.36)' }
+if ($xaml -notmatch 'Text="\{DynamicResource Set_AboutDevelopedBy\}"') { $errors += 'MainWindow.xaml : credit line must use the i18n prefix Set_AboutDevelopedBy (v0.36)' }
+if ($cs -notmatch 'private void DeveloperLink_RequestNavigate\(object sender, (System\.Windows\.Navigation\.)?RequestNavigateEventArgs e\)') { $errors += 'MainWindow.xaml.cs : DeveloperLink_RequestNavigate handler missing — the credit link would do nothing (v0.36)' }
 
 # 5. Wiring in the code-behind (live LicenseService values, never hardcoded).
 if ($cs -notmatch 'private void RefreshSidebarLicense\(LicenseService\.StoredActivation\? stored\)') { $errors += 'MainWindow.xaml.cs : RefreshSidebarLicense(StoredActivation?) missing — the sidebar license card is not wired to LicenseService (v0.32 fix)' }
@@ -116,9 +126,9 @@ if ($cs -match 'NavScrollViewer_PreviewMouseWheel') { $errors += 'MainWindow.xam
 # 8. Nav is a fixed StackPanel in Grid.Row="0" (v0.32 — tabs stick).
 if ($xaml -notmatch '<StackPanel Grid.Row="0" VerticalAlignment="Top">') { $errors += 'MainWindow.xaml : sidebar nav must be a fixed <StackPanel Grid.Row="0" VerticalAlignment="Top"> (v0.32 — tabs stick, no scroll box)' }
 
-# 9. Window tall enough that the fixed sidebar never clips (needs ~620).
+# 9. Window tall enough that the fixed sidebar never clips (needs ~640).
 if ($xaml -match 'MinHeight="(\d+)"') {
-  if ([int]$Matches[1] -lt 740) { $errors += "MainWindow.xaml : MinHeight must be >= 740 (fixed sidebar needs ~620) — found $($Matches[1])" }
+  if ([int]$Matches[1] -lt 740) { $errors += "MainWindow.xaml : MinHeight must be >= 740 (fixed sidebar needs ~640) — found $($Matches[1])" }
 } else { $errors += 'MainWindow.xaml : MinHeight not found on the Window' }
 
 # 10. Content scroll stays — only the SIDEBAR scroll was removed (v0.32).
@@ -146,4 +156,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-sidebar-card OK (license card: 14px gap, no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740; Active is light green ExtraBold #4ADE80, explicit brush, v0.33 rule 11).'
+Write-Host 'check-sidebar-card OK (license card: 8px gap (v0.36 — moved up for the credit line), no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740; Active is light green ExtraBold #4ADE80, explicit brush, v0.33 rule 11; v0.36 credit line inside the card: Developed by Shoaib Azeez, name linked amber to shoaibazeez.com).'
