@@ -788,7 +788,6 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_StartupDashboard">Open on Dashboard</system:String>
   <system:String x:Key="Set_StartupLastTab">Open on last used tab</system:String>
   <system:String x:Key="Cr_BrowserIp">Browser &amp; IP Mode</system:String>
-  <system:String x:Key="Br_NotDetected">Not detected</system:String>
   <system:String x:Key="Set_TabAppearance">Appearance</system:String>
   <system:String x:Key="Set_ThemeDescLightBlue">Default theme</system:String>
   <system:String x:Key="Set_ThemeDescDark">Low-light theme</system:String>

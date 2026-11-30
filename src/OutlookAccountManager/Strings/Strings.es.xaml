@@ -788,7 +788,6 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_StartupDashboard">Abrir en el panel principal</system:String>
   <system:String x:Key="Set_StartupLastTab">Abrir en la última pestaña usada</system:String>
   <system:String x:Key="Cr_BrowserIp">Navegador y modo IP</system:String>
-  <system:String x:Key="Br_NotDetected">No detectado</system:String>
   <system:String x:Key="Set_TabAppearance">Apariencia</system:String>
   <system:String x:Key="Set_ThemeDescLightBlue">Tema predeterminado</system:String>
   <system:String x:Key="Set_ThemeDescDark">Tema de poca luz</system:String>

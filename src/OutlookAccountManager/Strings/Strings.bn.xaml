@@ -788,7 +788,6 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_StartupDashboard">ড্যাশবোর্ডে খুলুন</system:String>
   <system:String x:Key="Set_StartupLastTab">শেষ ব্যবহৃত ট্যাবে খুলুন</system:String>
   <system:String x:Key="Cr_BrowserIp">ব্রাউজার ও আইপি মোড</system:String>
-  <system:String x:Key="Br_NotDetected">পাওয়া যায়নি</system:String>
   <system:String x:Key="Set_TabAppearance">চেহারা</system:String>
   <system:String x:Key="Set_ThemeDescLightBlue">ডিফল্ট থিম</system:String>
   <system:String x:Key="Set_ThemeDescDark">কম আলোর থিম</system:String>

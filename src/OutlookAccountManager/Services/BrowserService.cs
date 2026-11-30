@@ -405,26 +405,6 @@ public sealed class BrowserService
     private static readonly string[] InstallerExeMarkers =
         { "setup", "install", "update", "uninstall", "uninst", "patch" };
 
-    // v0.32: the known-browser catalog behind ClassifyExe — the
-    // Browser Options list shows the known browsers that are NOT
-    // installed as "Not detected" rows (HTML mockup), so the user
-    // sees what COULD be detected, not only what is. One row per
-    // Kind (mullvad-browser.exe + mullvadbrowser.exe are the same
-    // browser; "browser.exe" is Yandex). ExePath is empty here —
-    // these rows have no installed exe to launch.
-    public static List<(string ExeName, string Display, string Kind)> KnownBrowserCatalog()
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var list = new List<(string, string, string)>();
-        foreach (var exe in KnownBrowserExeNames)
-        {
-            var (display, kind) = ClassifyExe(exe);
-            if (!seen.Add(kind)) continue;
-            list.Add((exe, display, kind));
-        }
-        return list;
-    }
-
     // Shared by EVERY detection source (registry + install-layout
     // scan): a candidate reaches the dropdowns only through here.
     public static bool IsRealBrowser(string? exePath)

@@ -259,7 +259,7 @@
               <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock FontSize="12" Foreground="#CBB99F"><Run Text="{DynamicResource Lic_StatusLabel}"/><Run Text=":"/></TextBlock>
-                <TextBlock x:Name="SideLicenseStatus" Grid.Column="1" FontSize="12" FontWeight="Bold" Foreground="#4ADE80" Text="Active"/>
+                <TextBlock x:Name="SideLicenseStatus" Grid.Column="1" FontSize="12" FontWeight="ExtraBold" Foreground="#4ADE80" Text="Active"/>
               </Grid>
               <Grid Margin="0,0,0,4">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

@@ -4,7 +4,8 @@
 # The v0.29 bottom card (36x36 amber "O" box + "Outlook / Automation"
 # + "Developed for Your Productivity" + version pill) is GONE. The HTML
 # mockup shows a small license card in its place:
-#   Row 1: "License:" + "Active" (green #4ADE80, bold)
+#   Row 1: "License:" + "Active" (green #4ADE80, ExtraBold 800 —
+#     v0.33: Bold/700 was one step too heavy vs the HTML .ok)
 #   Row 2: "Device:" + machine name (bold #F3E7D3)
 #   Row 3 (dim #A68F73, 11.5px): "1 of 2 devices"
 # Style: margin-top auto (14px gap above), translucent-white tint +
@@ -36,6 +37,13 @@
 #     MinHeight >= 740 (28 margin + 440 nav + 14 gap + ~82 card = ~564,
 #     + 56 header = ~620 needed; 740 leaves 120px slack).
 # 10. Content scroll stays — only the SIDEBAR scroll was removed.
+# 11. "Active" is LIGHT green like the HTML mockup (v0.33 —
+#     Shoaib's order): SideLicenseStatus FontWeight ExtraBold (800,
+#     HTML .license-card .ok) + Foreground #4ADE80, and the activated
+#     branch in RefreshSidebarLicense sets that green EXPLICITLY —
+#     no ClearValue back to a theme brush (a theme brush or
+#     ClearValue chain must never dull it). Unkeyed amber branch
+#     unchanged.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern — branding box back in, license wiring removed,
 # NavScrollViewer back, MinHeight 620, wheel handler back.
@@ -60,6 +68,9 @@ if ($Negative) {
   $xaml = $xaml -replace '<StackPanel Grid.Row="0" VerticalAlignment="Top">', '<ScrollViewer x:Name="NavScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="NavScrollViewer_PreviewMouseWheel"><StackPanel>'
   $xaml = $xaml -replace 'MinHeight="740"', 'MinHeight="620"'
   $cs = $cs + "`n    private void NavScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e) { }`n"
+  # Old pattern (v0.33 rule 11): "Active" back to Bold + ClearValue.
+  $xaml = $xaml -replace 'x:Name="SideLicenseStatus" Grid.Column="1" FontSize="12" FontWeight="ExtraBold"', 'x:Name="SideLicenseStatus" Grid.Column="1" FontSize="12" FontWeight="Bold"'
+  $cs = $cs -replace 'SideLicenseStatus\.Foreground = new System\.Windows\.Media\.SolidColorBrush\(System\.Windows\.Media\.Color\.FromRgb\(0x4A, 0xDE, 0x80\)\);', 'SideLicenseStatus.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);'
 }
 
 # 1. Gap above the card.
@@ -113,6 +124,18 @@ if ($xaml -match 'MinHeight="(\d+)"') {
 # 10. Content scroll stays — only the SIDEBAR scroll was removed (v0.32).
 if ($xaml -notmatch '<ScrollViewer x:Name="MainScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto"') { $errors += 'MainWindow.xaml : MainScrollViewer (content area) must stay — only the sidebar scroll goes (v0.32)' }
 
+# 11. "Active" is LIGHT green like the HTML mockup (v0.33 — Shoaib's order).
+if ($xaml -notmatch 'x:Name="SideLicenseStatus"[^>]*FontWeight="ExtraBold"') { $errors += 'MainWindow.xaml : SideLicenseStatus must be FontWeight="ExtraBold" (800, HTML .license-card .ok — Bold/700 is one step too heavy, v0.33 rule 11)' }
+if ($xaml -notmatch 'x:Name="SideLicenseStatus"[^>]*Foreground="#4ADE80"') { $errors += 'MainWindow.xaml : SideLicenseStatus must keep Foreground="#4ADE80" (HTML .ok, v0.33 rule 11)' }
+$rsStart = $cs.IndexOf('private void RefreshSidebarLicense(')
+$rsEnd = if ($rsStart -lt 0) { -1 } else { $cs.IndexOf('private void LicenseChangeKeyBtn_Click', $rsStart) }
+if ($rsStart -lt 0 -or $rsEnd -le $rsStart) { $errors += 'MainWindow.xaml.cs : RefreshSidebarLicense body not found for the Active-green check (v0.33 rule 11)' }
+else {
+  $rsBody = $cs.Substring($rsStart, $rsEnd - $rsStart)
+  if ($rsBody -notmatch 'Color\.FromRgb\(0x4A, 0xDE, 0x80\)') { $errors += 'MainWindow.xaml.cs : activated branch must set SideLicenseStatus.Foreground to an explicit #4ADE80 brush — never ClearValue (v0.33 rule 11)' }
+  if ($rsBody -match 'SideLicenseStatus\.ClearValue') { $errors += 'MainWindow.xaml.cs : SideLicenseStatus.ClearValue must be GONE — it lets a theme brush dull the Active green (v0.33 rule 11)' }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-sidebar-card NEGATIVE TEST FAILED: script passed on the old (branding-box + scroll) pattern'; exit 1 }
   Write-Host "check-sidebar-card negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -123,4 +146,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-sidebar-card OK (license card: 14px gap, no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740).'
+Write-Host 'check-sidebar-card OK (license card: 14px gap, no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740; Active is light green ExtraBold #4ADE80, explicit brush, v0.33 rule 11).'

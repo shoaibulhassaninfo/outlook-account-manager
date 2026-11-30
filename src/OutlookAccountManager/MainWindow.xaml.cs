@@ -352,7 +352,10 @@ public partial class MainWindow : Window
         else
         {
             SideLicenseStatus.Text = L.T("Bulk_Active");
-            SideLicenseStatus.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);
+            // v0.33: explicit light-green #4ADE80 (HTML .license-card
+            // .ok, font-weight 800) — never ClearValue back to a theme
+            // brush; a theme brush or ClearValue chain must never dull it.
+            SideLicenseStatus.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80));
             SideLicenseCount.Text = L.T("Side_LicenseCountFmt", stored.DevicesUsed, stored.DeviceLimit);
             SideLicenseCount.Visibility = Visibility.Visible;
         }
@@ -1778,16 +1781,11 @@ public partial class MainWindow : Window
         };
         foreach (var b in detected)
             rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
-        // v0.32 (re-audit): the HTML mockup lists the known browsers
-        // that are NOT installed as "Not detected" rows — the user sees
-        // what could be detected, not only what is. Built-in stays
-        // first, detected browsers next, not-detected rows last.
-        var detectedKinds = new HashSet<string>(detected.Select(b => b.Kind), StringComparer.OrdinalIgnoreCase);
-        foreach (var (exe, display, kind) in BrowserService.KnownBrowserCatalog())
-        {
-            if (detectedKinds.Contains(kind)) continue;
-            rows.Add(new BrowserRow { Icon = "Globe", Name = display, Path = "", Status = L.T("Br_NotDetected") });
-        }
+        // v0.33 (Shoaib's order, 2026-11-30): the list shows ONLY what
+        // is actually installed — Built-in first, then the detected
+        // browsers. NO "Not detected" rows ever: a browser that is
+        // not installed is simply absent from the list, never shown
+        // as a greyed-out placeholder row.
         DetectedBrowsersList.ItemsSource = rows;
         // v0.29 (Item 1): the same detection fills every browser
         // picker (Create / Bulk / Multi-Window / Add / defaults).
