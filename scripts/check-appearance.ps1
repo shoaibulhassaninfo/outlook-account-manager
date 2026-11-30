@@ -11,18 +11,21 @@
 # (the same live mechanism FontService uses for fonts), so a replaced
 # entry re-resolves everywhere at once — no dictionary swap, no
 # restart. FontService swaps the DynamicResource AppFontFamily/
-# AppFontSize values. LightBlue = the approved 0.17 design,
-# byte-identical, and the default.
+# AppFontSize values. v0.31: Amber = the approved clean-mockup design
+# and the DEFAULT (App.xaml parse-time defaults are Amber); LightBlue
+# = the approved 0.17 design, UNCHANGED, for users who pick it.
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Exactly 4 palettes (LightBlue/Dark/Green/Amber) in ThemeService.cs,
 #     identical key sets, NO duplicate key inside a palette (a second
 #     copy silently wins in an index initializer — the 2026-11-29
 #     round-3 edit duplicated Note/Pill keys in all four palettes).
-#  2. LightBlue == App.xaml exactly: every palette brush resolves to the
-#     same hex as App.xaml (Color tokens -> SolidColorBrushes, gradient
-#     stops by offset), and every App.xaml brush (except the fixed brand
-#     YellowBrush #FFC83D) is covered by the LightBlue palette.
+#  2. Amber == App.xaml exactly (v0.31 default): every Amber palette
+#     brush resolves to the same hex as App.xaml (Color tokens ->
+#     SolidColorBrushes, gradient stops by offset), and every App.xaml
+#     brush (except the fixed brand YellowBrush #FFC83D) is covered by
+#     the Amber palette. LightBlue is NOT compared to App.xaml anymore
+#     (it is a non-default theme now, kept byte-identical to 0.17).
 #  3. No theme-role inline hex in the 6 XAML files outside the allowlist:
 #     allowed are Color-token definitions, GradientStops, and the fixed
 #     colours #FFFFFF (white on coloured), #F5A623/#BFD3EC/#33F5A623
@@ -80,7 +83,7 @@ if ($Negative) {
   # Rule 9: a brush .Color assignment (the 0.18 mutate design).
   # Rule 10: a StaticResource brush reference back in MainWindow.
   $themeCs = $themeCs -replace '\["GreenLightBrush"\] = "#34C759",', ''
-  $themeCs = $themeCs -replace '\["BgBrush"\] = "#EAF2FB", \[', '["BgBrush"] = "#FFFFFF", ['
+  $themeCs = $themeCs -replace '\["BgBrush"\] = "#F6F0E4", \[', '["BgBrush"] = "#FFFFFF", ['
   $mw = $mw -replace 'Foreground="\{DynamicResource MutedBrush\}" TextWrapping="Wrap" Margin="0,0,0,0"', 'Foreground="#5B6B84" TextWrapping="Wrap" Margin="0,0,0,0"'
   $mw = $mw -replace '<ComboBoxItem Content="Dark" Tag="Dark"/>', ''
   $themeCs += "`n    // NEGATIVE probe`n    brush.Color = color;`n"
@@ -112,7 +115,7 @@ if ($palettes.Count -eq 4) {
   if ($palettes['LightBlue'].Count -lt 60) { $errors += "Rule 1: LightBlue palette suspiciously small ($($palettes['LightBlue'].Count) keys)" }
 }
 
-# ---- Rule 2: LightBlue == App.xaml ----
+# ---- Rule 2: Amber == App.xaml (v0.31 default) ----
 $tokens = @{}
 foreach ($m in [regex]::Matches($app, '<Color x:Key="([A-Za-z]+)">(#[0-9A-Fa-f]{6,8})</Color>')) {
   $tokens[$m.Groups[1].Value] = $m.Groups[2].Value.ToUpper()
@@ -135,16 +138,16 @@ foreach ($g in @('HeaderGradient','BannerGradient')) {
   $i = 0
   foreach ($s in $stops) { $appBrushes["${g}:$i"] = $s.Groups[1].Value.ToUpper(); $i++ }
 }
-if ($palettes.ContainsKey('LightBlue')) {
-  foreach ($k in $palettes['LightBlue'].Keys) {
+if ($palettes.ContainsKey('Amber')) {
+  foreach ($k in $palettes['Amber'].Keys) {
     if (-not $appBrushes.ContainsKey($k)) { $errors += "Rule 2: palette key $k has no brush/gradient in App.xaml" }
-    elseif ($appBrushes[$k] -ne $palettes['LightBlue'][$k]) {
-      $errors += "Rule 2: LightBlue $k = $($palettes['LightBlue'][$k]) but App.xaml has $($appBrushes[$k])"
+    elseif ($appBrushes[$k] -ne $palettes['Amber'][$k]) {
+      $errors += "Rule 2: Amber $k = $($palettes['Amber'][$k]) but App.xaml has $($appBrushes[$k])"
     }
   }
   foreach ($k in $appBrushes.Keys) {
     if ($k -eq 'YellowBrush') { continue }  # fixed brand yellow, by design not themed
-    if (-not $palettes['LightBlue'].ContainsKey($k)) { $errors += "Rule 2: App.xaml brush $k is not covered by the LightBlue palette (theme would leave it blue)" }
+    if (-not $palettes['Amber'].ContainsKey($k)) { $errors += "Rule 2: App.xaml brush $k is not covered by the Amber palette (theme would leave it blue)" }
   }
 }
 

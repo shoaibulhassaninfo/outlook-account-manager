@@ -67,7 +67,7 @@
       <Border Grid.Column="0" Width="28" Height="28" CornerRadius="8" Background="#1AFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" Margin="12,0,0,0" VerticalAlignment="Center">
         <TextBlock Text="O" Foreground="White" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
       </Border>
-      <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      <TextBlock Grid.Column="1" Text="{DynamicResource Bw_Title}" Foreground="White" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,0,0"/>
       <StackPanel Grid.Column="2" Orientation="Horizontal">
         <!-- v0.16: title-bar buttons are drawn Paths (GeoMinimize /
              GeoMaximize / GeoClose) — the old MDL2 TextBlocks rendered
@@ -115,7 +115,7 @@
               <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
             <Path Data="{StaticResource GeoLock}" Fill="{DynamicResource LabelTextBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="14,0,0,0"/>
-            <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13.5" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
+            <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
         <Border x:Name="FillPill" Grid.Column="5" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Background="{DynamicResource PillGreenBgBrush}" Margin="0,0,8,0">
@@ -140,7 +140,7 @@
           <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Path Data="{StaticResource GeoShield}" Fill="{DynamicResource PillOrangeFgBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center"/>
-        <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13.5" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
+        <TextBlock x:Name="CaptchaBannerText" Text="{DynamicResource Bw_CaptchaBanner}" FontSize="13" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0"/>
         <Button x:Name="FillResumeBtn" Content="{DynamicResource Bw_Resume}" MinWidth="100" Height="32" Style="{StaticResource PrimaryButton}" Click="FillResumeBtn_Click"/>
       </Grid>
     </Border>
@@ -161,10 +161,10 @@
           <DropShadowEffect Color="#16A34A" BlurRadius="6" ShadowDepth="0"/>
         </Ellipse.Effect>
       </Ellipse>
-      <TextBlock x:Name="StatusLabel" Grid.Column="1" Text="{DynamicResource Bw_StepWaiting}" FontSize="13.5" Foreground="White" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+      <TextBlock x:Name="StatusLabel" Grid.Column="1" Text="{DynamicResource Bw_StepWaiting}" FontSize="13" Foreground="White" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
       <!-- Active proxy (v0.09 Task 7d): exactly what the browser is using -->
       <TextBlock x:Name="ProxyLabel" Grid.Column="2" FontSize="12.5" Foreground="{DynamicResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0" TextTrimming="CharacterEllipsis"/>
-      <TextBlock x:Name="AccountLabel" Grid.Column="3" FontSize="13.5" Foreground="{DynamicResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+      <TextBlock x:Name="AccountLabel" Grid.Column="3" FontSize="13" Foreground="{DynamicResource LightTextBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
     </Grid>
 
     <!-- Note strip -->

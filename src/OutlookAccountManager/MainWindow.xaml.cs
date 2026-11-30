@@ -531,7 +531,7 @@ public partial class MainWindow : Window
     {
         using var _scrollGuard = new ScrollGuard(this);
         if (!_initialized) return;
-        var theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
+        var theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Amber";
         ThemeService.Apply(theme);
         FontService.Apply(ComboText(SetFontFamily), ComboText(SetFontSize));
         try
@@ -5595,7 +5595,7 @@ public partial class MainWindow : Window
         // v0.18 (Item 8): theme items carry the key in Tag (Content is
         // the display name). Old installs saved "Outlook Automation
         // (Light)" or "Command Workspace" — NormalizeKey maps both to
-        // LightBlue instead of leaving nothing selected.
+        // Amber (v0.31 default) instead of leaving nothing selected.
         foreach (ComboBoxItem i in SetTheme.Items) if ((string?)i.Tag == ThemeService.NormalizeKey(s.Theme)) SetTheme.SelectedItem = i;
         if (SetTheme.SelectedItem == null && SetTheme.Items.Count > 0) SetTheme.SelectedIndex = 0;
         SetComboByContent(SetFontFamily, FontService.NormalizeFamily(s.FontFamily));
@@ -5709,7 +5709,7 @@ public partial class MainWindow : Window
         st.DefaultLayout = ComboText(SetLayout);
         st.DefaultBrowser = ComboText(SetDefaultBrowser);
         st.DefaultBrowserMode = ComboText(SetDefaultMode);
-        st.Theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "LightBlue";
+        st.Theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Amber";
         st.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
         st.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
         st.ExportFolder = SetExportFolder.Text.Trim();

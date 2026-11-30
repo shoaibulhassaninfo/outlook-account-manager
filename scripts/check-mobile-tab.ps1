@@ -5,7 +5,7 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Sidebar nav: NavMobileTab (Tag "MobileTab", phone icon, label
-#     Nav_MobileTab 13.5 + ellipsis) + Coming Soon badge (radius 5,
+#     Nav_MobileTab 13 + ellipsis, v0.31 mockup sidebar 13px) + Coming Soon badge (radius 5,
 #     PillOrangeBgBrush + NoteAmberBorderBrush, Nav_MobileTabBadge).
 #     NavEmulator / Nav_Emulator are gone from the nav.
 #  2. Page: PageMobileTab with Mob_Title/Mob_Subtitle header, DISABLED
@@ -55,7 +55,7 @@ else {
   $nav = $mw.Substring($navStart, $navEnd - $navStart)
   if ($nav -notmatch 'x:Name="NavMobileTab" Tag="MobileTab"') { $errors += 'MainWindow: NavMobileTab (Tag "MobileTab") missing from the sidebar' }
   if ($nav -match 'NavEmulator|Nav_Emulator') { $errors += 'MainWindow: NavEmulator / Nav_Emulator still in the sidebar — the emulator nav is gone (v0.26)' }
-  if ($nav -notmatch 'Text="\{DynamicResource Nav_MobileTab\}" FontSize="13\.5"[^>]*TextTrimming="CharacterEllipsis"') { $errors += 'MainWindow: nav label Nav_MobileTab is not 13.5 with ellipsis (v0.25 fonts)' }
+  if ($nav -notmatch 'Text="\{DynamicResource Nav_MobileTab\}" FontSize="13"[^>]*TextTrimming="CharacterEllipsis"') { $errors += 'MainWindow: nav label Nav_MobileTab is not 13 with ellipsis (v0.31 mockup fonts)' }
   $mobBtnStart = $nav.IndexOf('x:Name="NavMobileTab"')
   if ($mobBtnStart -lt 0) { $errors += 'MainWindow: NavMobileTab button block not found' }
   else {

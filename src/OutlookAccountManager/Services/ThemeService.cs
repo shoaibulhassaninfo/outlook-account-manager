@@ -29,11 +29,12 @@ namespace OutlookAccountManager.Services;
 // (existing references still point at the frozen original) —
 // replace + DynamicResource is the only live mechanism that works.
 // The Color TOKENS in App.xaml (Bg, Panel, Amber...) are only the
-// parse-time defaults — they keep the LightBlue values, so the
-// default theme is byte-identical to 0.17. Palettes below must list
+// parse-time defaults — they keep the Amber (v0.31 clean mockup)
+// values, so the default theme is the mockup. Palettes below must list
 // EVERY brush the service touches; check-appearance.ps1 enforces
-// that all four palettes have identical key sets and that LightBlue
-// equals App.xaml exactly.
+// that all four palettes have identical key sets and that Amber
+// equals App.xaml exactly. LightBlue is UNCHANGED — a user who picks
+// Light Blue still gets the old 0.17 design.
 //
 // FIXED colours (not in any palette, same in every theme — by design):
 // YellowBrush #FFC83D (star/brand amber), the Accent nav colours
@@ -70,10 +71,10 @@ public static class ThemeService
         return "LightBlue";
     }
 
-    public static string Current { get; private set; } = "LightBlue";
+    public static string Current { get; private set; } = "Amber";
 
     // Palette: brush key (or "GradientName:index" for a gradient stop)
-    // -> hex colour. LightBlue MUST equal App.xaml exactly.
+    // -> hex colour. Amber MUST equal App.xaml exactly (v0.31 default).
     private static readonly Dictionary<string, Dictionary<string, string>> Palettes = new()
     {
         ["LightBlue"] = new()
@@ -192,41 +193,51 @@ public static class ThemeService
         },
         ["Amber"] = new()
         {
-            ["BgBrush"] = "#FBF3E7", ["PanelBrush"] = "#FFFFFF", ["CardBrush"] = "#FFFFFF",
-            ["BorderBrush"] = "#EADFCB", ["InputBorderBrush"] = "#DCC9A8", ["LineBrush"] = "#EADFCB",
-            ["HoverBrush"] = "#F7EEDD",
-            ["AmberBrush"] = "#B45309", ["AmberHoverBrush"] = "#92400E", ["AmberPressedBrush"] = "#78350F",
-            ["AmberTintBrush"] = "#FDEED3",
-            ["TextBrush"] = "#2B2118", ["MutedBrush"] = "#7A6A58", ["LabelTextBrush"] = "#4A3D2E",
-            ["CardTitleBrush"] = "#2E1F0E",
-            ["GreenBrush"] = "#1A9E4B", ["GreenLightBrush"] = "#16A34A",
-            ["RedBrush"] = "#D13438", ["RedLightBrush"] = "#B91C1C",
-            ["SidebarBrush"] = "#3D2A12", ["SidebarDarkBrush"] = "#2E1F0C",
-            ["SidebarHoverBrush"] = "#1AFFFFFF", ["SidebarMutedBrush"] = "#D8C9B0",
-            ["OrangeBrush"] = "#D97706", ["OrangeTintBrush"] = "#FEF3C7",
-            ["PurpleBrush"] = "#7C3AED", ["PurpleTintBrush"] = "#EDE9FE",
-            ["BlueBrush"] = "#B45309", ["TintBlueBrush"] = "#FDEED3", ["TintGreenBrush"] = "#DCFCE7",
-            ["TintOrangeBrush"] = "#FEF3C7", ["TintPurpleBrush"] = "#EDE9FE",
+            // v0.31 clean mockup palette (approved all-tabs mockup,
+            // dashboard-clean-redesign.html :root tokens, verbatim):
+            // Bg #F6F0E4, Sidebar #3A2A1C, HeaderGradient #C85A10->#8A3D06,
+            // Text #2B2118, Muted #6B5B4C, Amber accent #F5A623,
+            // Green #16A34A, Purple #7C3AED, tints #FDF0D5/#E6F7EC/
+            // #FFF1DE/#F1EAFE. Pill values stay the v0.16 HTML-palette
+            // values pinned by check-pills.ps1 (#FEF3E2/#B45309,
+            // #EEF1F5/#5F6368, PillGreenFg #137333) — one hex step from
+            // the mockup (#FFF1DE/#B25E09/#F1EBDD/#128A3E), visually
+            // identical; changing them would break the pill gate.
+            ["BgBrush"] = "#F6F0E4", ["PanelBrush"] = "#FFFFFF", ["CardBrush"] = "#FFFFFF",
+            ["BorderBrush"] = "#EDE4D3", ["InputBorderBrush"] = "#EDE4D3", ["LineBrush"] = "#F3EBDA",
+            ["HoverBrush"] = "#FFF7E8",
+            ["AmberBrush"] = "#C85A10", ["AmberHoverBrush"] = "#D96C1B", ["AmberPressedBrush"] = "#8A3D06",
+            ["AmberTintBrush"] = "#FDF0D5",
+            ["TextBrush"] = "#2B2118", ["MutedBrush"] = "#6B5B4C", ["LabelTextBrush"] = "#6B5B4C",
+            ["CardTitleBrush"] = "#2B2118",
+            ["GreenBrush"] = "#16A34A", ["GreenLightBrush"] = "#16A34A",
+            ["RedBrush"] = "#C0392B", ["RedLightBrush"] = "#B3261E",
+            ["SidebarBrush"] = "#3A2A1C", ["SidebarDarkBrush"] = "#2A1D10",
+            ["SidebarHoverBrush"] = "#1AFFFFFF", ["SidebarMutedBrush"] = "#D9C8B2",
+            ["OrangeBrush"] = "#C85A10", ["OrangeTintBrush"] = "#FFF1DE",
+            ["PurpleBrush"] = "#7C3AED", ["PurpleTintBrush"] = "#F1EAFE",
+            ["BlueBrush"] = "#C85A10", ["TintBlueBrush"] = "#FDF0D5", ["TintGreenBrush"] = "#E6F7EC",
+            ["TintOrangeBrush"] = "#FFF1DE", ["TintPurpleBrush"] = "#F1EAFE",
             ["NoteAmberBgBrush"] = "#FFF7E6", ["NoteAmberBorderBrush"] = "#F5D48B",
-            ["NoteBlueBgBrush"] = "#FDEED3", ["NoteBlueBorderBrush"] = "#E8C88A",
+            ["NoteBlueBgBrush"] = "#FFF7E8", ["NoteBlueBorderBrush"] = "#EAD9B8",
             ["PillGreenBgBrush"] = "#E6F7EC", ["PillGreenFgBrush"] = "#137333",
-            ["PillBlueBgBrush"] = "#FDEED3", ["PillBlueFgBrush"] = "#92400E",
+            ["PillBlueBgBrush"] = "#E6F0FE", ["PillBlueFgBrush"] = "#0B57D0",
             ["PillOrangeBgBrush"] = "#FEF3E2", ["PillOrangeFgBrush"] = "#B45309",
             ["PillGreyBgBrush"] = "#EEF1F5", ["PillGreyFgBrush"] = "#5F6368",
             ["PillRedBgBrush"] = "#FDECEC", ["PillRedFgBrush"] = "#B3261E",
             ["PillPurpleBgBrush"] = "#F1EAFE", ["PillPurpleFgBrush"] = "#6D28D9",
-            ["SubtleBgBrush"] = "#FAF6EE", ["TintBgBrush"] = "#FDF8EF", ["NoteTextBrush"] = "#5C3A0E",
-            ["SidebarPanelBrush"] = "#5C3A0E", ["SuccessDarkBrush"] = "#15803D",
-            ["ReadyBgBrush"] = "#E7F8ED", ["ReadyBorderBrush"] = "#BDE8CB",
-            ["WarningTextBrush"] = "#6B4E00", ["LightTextBrush"] = "#F5E6C8",
-            ["TintPanelBrush"] = "#F3E8D2", ["TabChipBrush"] = "#F7EEDD",
+            ["SubtleBgBrush"] = "#FFFDF8", ["TintBgBrush"] = "#FFF7E8", ["NoteTextBrush"] = "#6B5B4C",
+            ["SidebarPanelBrush"] = "#463322", ["SuccessDarkBrush"] = "#128A3E",
+            ["ReadyBgBrush"] = "#E6F7EC", ["ReadyBorderBrush"] = "#BDE8CB",
+            ["WarningTextBrush"] = "#6B4E00", ["LightTextBrush"] = "#FFDDB8",
+            ["TintPanelBrush"] = "#F3E7D3", ["TabChipBrush"] = "#FFF7E8",
             ["DangerBgBrush"] = "#FEF2F2", ["DangerBorderBrush"] = "#FCA5A5",
             ["DangerHoverBrush"] = "#FEE2E2", ["DangerPressedBrush"] = "#FECACA",
-            ["GreenPressedBrush"] = "#14532D", ["PurplePressedBrush"] = "#4C1D95",
-            ["NavPressedBrush"] = "#5C3A0E", ["HeaderHoverBrush"] = "#C97A1F",
-            ["HeaderPressedBrush"] = "#92400E",
-            ["HeaderGradient:0"] = "#78350F", ["HeaderGradient:1"] = "#B45309", ["HeaderGradient:2"] = "#D97706",
-            ["BannerGradient:0"] = "#3D2A12", ["BannerGradient:1"] = "#B45309",
+            ["GreenPressedBrush"] = "#128A3E", ["PurplePressedBrush"] = "#6D28D9",
+            ["NavPressedBrush"] = "#463322", ["HeaderHoverBrush"] = "#D96C1B",
+            ["HeaderPressedBrush"] = "#8A3D06",
+            ["HeaderGradient:0"] = "#C85A10", ["HeaderGradient:1"] = "#A64E0B", ["HeaderGradient:2"] = "#8A3D06",
+            ["BannerGradient:0"] = "#5A3418", ["BannerGradient:1"] = "#3A2A1C",
         },
     };
 

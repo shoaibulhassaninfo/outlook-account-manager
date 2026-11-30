@@ -40,7 +40,7 @@ $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 if ($Negative) {
   # Simulate the pre-0.29 card: NavSettings loses its margin, the
   # card loses its top gap and inner padding, dark tint returns.
-  $xaml = $xaml -replace 'x:Name="NavSettings" Tag="Settings" Height="44" Margin="0,0,0,4"', 'x:Name="NavSettings" Tag="Settings" Height="44"'
+  $xaml = $xaml -replace 'x:Name="NavSettings" Tag="Settings" Height="36" Margin="0,0,0,4"', 'x:Name="NavSettings" Tag="Settings" Height="36"'
   $xaml = $xaml -replace 'Margin="0,14,0,0" Padding="14,16"', 'Padding="10,8"'
   $xaml = $xaml -replace 'Background="#14FFFFFF" BorderBrush="#24FFFFFF"', 'Background="{DynamicResource SidebarPanelBrush}" BorderBrush="#24FFFFFF"'
   $xaml = $xaml -replace 'Background="#1AFFFFFF"', 'Background="#38000000"'
