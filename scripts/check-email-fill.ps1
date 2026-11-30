@@ -54,9 +54,21 @@
 #  9. Neighbours untouched: DOB writeYearField + its verify/retry
 #     still present; the DOB custom dropdowns (month/day/year) still
 #     driven; the pause rule (CAPTCHA/phone/OTP only) unchanged.
+# 10. v0.32 (React desync, the 07:17 screenshot): the typing chain
+#     writes every character through the NATIVE prototype setter
+#     (setNativeValueOnly) — a direct el.value = assign updates
+#     React's value tracker but NOT the component state, so the
+#     field looks filled while React's state stays empty and Next
+#     fails with "Enter your email address" + the field clears.
+#     writeVerifiedField + writeYearField run a BLUR test before
+#     trusting a value (blur makes React re-render; a desynced
+#     field clears and the retry repairs it). The Node test covers
+#     it with a React-tracker stub (mkReactInput).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - writeVerifiedField renamed back to writeTextField,
-# the exact-value email gate removed, the domain drive re-added.
+# the exact-value email gate removed, the domain drive re-added, the
+# native-setter typing step replaced by a direct assignment, and the
+# blur tests stripped.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -78,6 +90,13 @@ if ($Negative) {
   # gate, and the domain drive back on the email step.
   $engine = $engine.Replace('writeVerifiedField', 'writeTextField')
   $engine = $engine.Replace('e.value !== want', 'e.value')
+  # v0.32 negative: the old direct-assignment typing step (no native
+  # setter) + the blur tests stripped. NOTE: the renames must NOT
+  # leave the old name as a substring (e.g. 'blurTestedForX' still
+  # Contains 'blurTestedFor') — use short names instead.
+  $engine = $engine.Replace('if (!setNativeValueOnly(chain.el,', 'if (false) { // v0.32-neg')
+  $engine = $engine.Replace('blurTestedFor', 'blurX')
+  $engine = $engine.Replace('yearBlurTestedFor', 'yearBlurX')
   $engine = $engine + "`nvar _negDomain = fillCustomDropdown('domain', 'outlook.com');`n"
   $engine = $engine + "`nvar _negCountry = fillCustomDropdown('country', 'United States');`n"
   $engine = $engine + "`nfunction ensureDomainOutlook() { return 'done'; }`n"
@@ -161,6 +180,44 @@ if (-not $engine.Contains('writeYearField')) { $errors += 'fill-engine: year ver
 if (-not $engine.Contains('STEP_RULES')) { $errors += 'fill-engine: STEP_RULES pause table missing' }
 if (-not $content.Contains('pausedForWrite')) { $errors += 'content.js: write-failure pause/watch-mode state missing (pausedForWrite)' }
 
+# 10. v0.32 React desync: native-setter typing + blur tests.
+if (-not $engine.Contains('function setNativeValueOnly(')) { $errors += 'fill-engine: setNativeValueOnly missing (native prototype setter helper lost)' }
+if (-not $engine.Contains("Object.getOwnPropertyDescriptor(proto, 'value').set")) { $errors += 'fill-engine: native setter lookup missing (setNativeValueOnly does not use the prototype setter)' }
+$typeStart = $engine.IndexOf('function typeField(')
+$typeEnd = $engine.IndexOf('function writeTextField(', $typeStart)
+if ($typeStart -lt 0 -or $typeEnd -le $typeStart) { $errors += 'fill-engine: typeField span not found (cannot audit the typing step)' }
+else {
+  $typeSpan = $engine.Substring($typeStart, $typeEnd - $typeStart)
+  if (-not $typeSpan.Contains('setNativeValueOnly(chain.el,')) { $errors += 'fill-engine: typing step does not write through the native setter (React desync returns — the 07:17 bug)' }
+  # Every per-char direct assignment must be the stub-DOM fallback
+  # guarded by the native setter — never a bare step write.
+  $typeLines = $typeSpan -split "`n"
+  for ($li = 0; $li -lt $typeLines.Count; $li++) {
+    if ($typeLines[$li] -match 'chain\.el\.value\s*=') {
+      $guarded = ($typeLines[$li] -match 'setNativeValueOnly') -or ($li -gt 0 -and $typeLines[$li - 1] -match 'setNativeValueOnly')
+      if (-not $guarded) { $errors += "fill-engine: typing step has an UNGUARDED direct assignment (line $($li + 1) of typeField — React desync)" }
+    }
+  }
+}
+foreach ($blur in 'blurTestedFor', 'el.blur()', "return 'typing'; // re-check on the next tick") {
+  if (-not $engine.Contains($blur)) { $errors += "fill-engine: writeVerifiedField blur test missing ('$blur' — a desynced value would pass the Next gate)" }
+}
+foreach ($yblur in 'yearBlurTestedFor', 'yearBlurFails') {
+  if (-not $engine.Contains($yblur)) { $errors += "fill-engine: writeYearField blur test missing ('$yblur' — a desynced year would pass)" }
+}
+# NOTE: the fallback line itself (`try { chain.el.value = ... }`)
+# still exists, guarded by `if (!setNativeValueOnly(...))` — it is
+# the stub-DOM path (Node has no prototype setter) and the
+# line-by-line guard check above is what pins it; do NOT add a bare
+# Contains check for it here or the gate fails on its own fallback.
+$emailTest10 = Join-Path $Root 'scripts/test-email-fill.js'
+if (Test-Path $emailTest10) {
+  $t10 = Get-Content -Raw $emailTest10
+  foreach ($marker in 'mkReactInput', '_reactState', 'React STATE holds the full email', 'blur test catches the desync') {
+    if (-not $t10.Contains($marker)) { $errors += "test-email-fill.js does not cover the React desync ('$marker')" }
+  }
+} else { $errors += 'scripts/test-email-fill.js missing (React desync cases live there)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-email-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.29) pattern'; exit 1 }
   Write-Host "check-email-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -171,4 +228,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + chain wait/detached-abort/per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched).'
+Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + chain wait/detached-abort/per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter typing + blur tests on writeVerifiedField/writeYearField + React-tracker stub cases).'

@@ -1,32 +1,44 @@
-# Sidebar bottom card alignment audit (v0.29, Item 4 — Shoaib
-# 2026-11-30 03:31 EST, screenshot image-caf71869.png: "iska bhi
-# kuch karo — sahi se align karo, box ajeeb lag raha hai, upar tab
-# mein mix ho raha hai, isko space do").
+# Sidebar license card audit (v0.32 — Shoaib 2026-11-30 07:02 EST,
+# screenshot: "sidebar bottom wala branding box hatao, HTML jaisa rakho").
 #
-# The causes, verified in MainWindow.xaml: the sidebar Grid has
-# RowDefinitions * / Auto with NO gap between the nav list (Row 0)
-# and the bottom card (Row 1); the last nav button NavSettings had
-# NO Margin while every other nav button has Margin="0,0,0,4", so
-# the card looked glued to the Settings tab; the card Padding was
-# 10,8 (tight inside); and its dark SidebarPanelBrush tint still
-# read as a second sidebar.
+# The v0.29 bottom card (36x36 amber "O" box + "Outlook / Automation"
+# + "Developed for Your Productivity" + version pill) is GONE. The HTML
+# mockup shows a small license card in its place:
+#   Row 1: "License:" + "Active" (green #4ADE80, bold)
+#   Row 2: "Device:" + machine name (bold #F3E7D3)
+#   Row 3 (dim #A68F73, 11.5px): "1 of 2 devices"
+# Style: margin-top auto (14px gap above), translucent-white tint +
+# faint border, radius 10, padding 11x12, 12px, text #CBB99F.
+# Wiring is LIVE from LicenseService — never hardcoded: status from
+# the stored activation, device = machine name, count = activated
+# devices vs key limit; no key -> the count row collapses (never "—").
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Gap above the card: the card (Grid.Row="1") has
-#     Margin="0,14,0,0" (12-16px per the order).
-#  2. Last nav button: NavSettings has Margin="0,0,0,4" like the
-#     other ten nav buttons (all eleven pinned).
-#  3. Breathing room inside: card Padding="14,16"; logo bottom
-#     margin 8, subtitle top margin 8, version pill top margin 10.
-#  4. Subtle footer, not a second panel: card Background
-#     #14FFFFFF (translucent white over the navy sidebar), border
-#     #24FFFFFF, version pill #1AFFFFFF — NOT SidebarPanelBrush
-#     and NOT the old #38000000 pill.
-#  5. Content unchanged: logo "O", "Outlook" / "Automation",
-#     Side_Sub, version pill with VersionText.
-# Negative test: run with -Negative to verify the script FAILS on
-# the old pattern - NavSettings margin removed, card margin 0,
-# padding 10,8, dark SidebarPanelBrush background.
+#     Margin="0,14,0,0".
+#  2. Every nav button carries the 4px bottom margin, NavSettings
+#     included (all eleven pinned).
+#  3. NO branding box: no VersionText, no Side_Sub, no
+#     "Outlook"/"Automation" runs anywhere in the XAML.
+#  4. License card structure: three named TextBlocks
+#     (SideLicenseStatus / SideDeviceName / SideLicenseCount),
+#     labels Lic_StatusLabel + Mob_Device, colours #CBB99F / #4ADE80 /
+#     #F3E7D3 / #A68F73, Padding="11,12", translucent #14FFFFFF bg +
+#     #24FFFFFF border, CornerRadius 10.
+#  5. Wiring in the code-behind: RefreshSidebarLicense exists, sets
+#     all three sidebar texts from LicenseService (DeviceName() +
+#     stored activation), the count row collapses when stored == null,
+#     and no VersionText.Text assignment survives in the .cs.
+#  6. No NavScrollViewer anywhere in the sidebar XAML (v0.32).
+#  7. Its wheel handler is gone from the code-behind too (v0.32).
+#  8. Nav is a fixed StackPanel in Grid.Row="0" (v0.32 — tabs stick).
+#  9. Window tall enough that the fixed sidebar never clips:
+#     MinHeight >= 740 (28 margin + 440 nav + 14 gap + ~82 card = ~564,
+#     + 56 header = ~620 needed; 740 leaves 120px slack).
+# 10. Content scroll stays — only the SIDEBAR scroll was removed.
+# Negative test: run with -Negative to verify the script FAILS on the
+# old pattern — branding box back in, license wiring removed,
+# NavScrollViewer back, MinHeight 620, wheel handler back.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -36,19 +48,23 @@ $src = Join-Path $Root 'src/OutlookAccountManager'
 $errors = @()
 
 $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
+$cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 
 if ($Negative) {
-  # Simulate the pre-0.29 card: NavSettings loses its margin, the
-  # card loses its top gap and inner padding, dark tint returns.
-  $xaml = $xaml -replace 'x:Name="NavSettings" Tag="Settings" Height="36" Margin="0,0,0,4"', 'x:Name="NavSettings" Tag="Settings" Height="36"'
-  $xaml = $xaml -replace 'Margin="0,14,0,0" Padding="14,16"', 'Padding="10,8"'
-  $xaml = $xaml -replace 'Background="#14FFFFFF" BorderBrush="#24FFFFFF"', 'Background="{DynamicResource SidebarPanelBrush}" BorderBrush="#24FFFFFF"'
-  $xaml = $xaml -replace 'Background="#1AFFFFFF"', 'Background="#38000000"'
+  # Simulate the pre-0.32 sidebar: branding box returns (kills the
+  # license card's named texts + padding pin), the sidebar wiring
+  # goes away, and the scroll box + short window return.
+  $xaml = $xaml -replace 'x:Name="SideLicenseStatus"', 'x:Name="VersionText"'
+  $xaml = $xaml -replace 'Padding="11,12"', 'Padding="14,16"'
+  $cs = $cs -replace 'private void RefreshSidebarLicense\(LicenseService\.StoredActivation\? stored\)', 'private void RefreshSidebarLicenseOld()'
+  $xaml = $xaml -replace '<StackPanel Grid.Row="0" VerticalAlignment="Top">', '<ScrollViewer x:Name="NavScrollViewer" Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="NavScrollViewer_PreviewMouseWheel"><StackPanel>'
+  $xaml = $xaml -replace 'MinHeight="740"', 'MinHeight="620"'
+  $cs = $cs + "`n    private void NavScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e) { }`n"
 }
 
 # 1. Gap above the card.
-if ($xaml -notmatch '<Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="14,16">') {
-  $errors += 'MainWindow.xaml : sidebar bottom card must have Margin="0,14,0,0" + Padding="14,16" (gap above + room inside)'
+if ($xaml -notmatch '<Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,14,0,0" Padding="11,12">') {
+  $errors += 'MainWindow.xaml : sidebar license card must have Margin="0,14,0,0" + Padding="11,12" (gap above + mockup padding)'
 }
 
 # 2. Every nav button carries the 4px bottom margin, NavSettings included.
@@ -56,22 +72,49 @@ $navButtons = ([regex]::Matches($xaml, 'x:Name="Nav\w+"[^>]*Margin="0,0,0,4"')).
 if ($navButtons -lt 11) { $errors += "MainWindow.xaml : all 11 nav buttons must have Margin=""0,0,0,4"" — found $navButtons (NavSettings was the missing one)" }
 if ($xaml -notmatch 'x:Name="NavSettings"[^>]*Margin="0,0,0,4"') { $errors += 'MainWindow.xaml : NavSettings must have Margin="0,0,0,4" like the other nav buttons' }
 
-# 3. Breathing room inside the card.
-if ($xaml -notmatch 'Background="\{DynamicResource AmberBrush\}" HorizontalAlignment="Center" Margin="0,0,0,8"') { $errors += 'MainWindow.xaml : card logo must have bottom margin 8' }
-if ($xaml -notmatch 'Text="\{DynamicResource Side_Sub\}"[^>]*Margin="0,8,0,0"') { $errors += 'MainWindow.xaml : card subtitle must have top margin 8' }
-if ($xaml -notmatch 'Margin="0,10,0,0" Padding="4" CornerRadius="6" Background="#1AFFFFFF"') { $errors += 'MainWindow.xaml : version pill must have top margin 10' }
+# 3. NO branding box (v0.32 — Shoaib's order).
+if ($xaml -match 'x:Name="VersionText"') { $errors += 'MainWindow.xaml : VersionText must be GONE — the sidebar branding box (with its version pill) was removed in v0.32' }
+if ($xaml -match 'Side_Sub') { $errors += 'MainWindow.xaml : Side_Sub must be GONE — the sidebar branding box was removed in v0.32' }
+if ($xaml -match '<Run Text="Outlook"') { $errors += 'MainWindow.xaml : the "Outlook" branding run must be GONE — the sidebar branding box was removed in v0.32' }
+if ($xaml -match '<Run Text="Automation"') { $errors += 'MainWindow.xaml : the "Automation" branding run must be GONE — the sidebar branding box was removed in v0.32' }
 
-# 4. Subtle footer, not a second panel.
-if ($xaml -match '<Border Grid.Row="1"[^>]*Background="\{DynamicResource SidebarPanelBrush\}"') { $errors += 'MainWindow.xaml : card must NOT use the dark SidebarPanelBrush (it read as a second sidebar)' }
-if ($xaml -match 'Margin="0,10,0,0" Padding="4" CornerRadius="6" Background="#38000000"') { $errors += 'MainWindow.xaml : version pill must NOT use the old #38000000 (too heavy)' }
-
-# 5. Content unchanged.
-foreach ($piece in '<TextBlock Text="O"', '<Run Text="Outlook"', '<Run Text="Automation"', 'Text="{DynamicResource Side_Sub}"', 'x:Name="VersionText"') {
-  if ($xaml -notmatch [regex]::Escape($piece)) { $errors += "MainWindow.xaml : sidebar card content lost ($piece) — content stays, only spacing/tint change" }
+# 4. License card structure (HTML mockup, live values).
+foreach ($n in 'SideLicenseStatus', 'SideDeviceName', 'SideLicenseCount') {
+  if ($xaml -notmatch [regex]::Escape("x:Name=`"$n`"")) { $errors += "MainWindow.xaml : sidebar license card is missing x:Name=""$n"" (v0.32 fix)" }
+}
+if ($xaml -notmatch 'Text="\{DynamicResource Lic_StatusLabel\}"') { $errors += 'MainWindow.xaml : license card must label the status with Lic_StatusLabel (v0.32 fix)' }
+if ($xaml -notmatch 'Text="\{DynamicResource Mob_Device\}"') { $errors += 'MainWindow.xaml : license card must label the device with Mob_Device (v0.32 fix)' }
+foreach ($c in '#CBB99F', '#4ADE80', '#F3E7D3', '#A68F73') {
+  if ($xaml -notmatch [regex]::Escape($c)) { $errors += "MainWindow.xaml : license card colour $c missing (HTML mockup palette, v0.32 fix)" }
 }
 
+# 5. Wiring in the code-behind (live LicenseService values, never hardcoded).
+if ($cs -notmatch 'private void RefreshSidebarLicense\(LicenseService\.StoredActivation\? stored\)') { $errors += 'MainWindow.xaml.cs : RefreshSidebarLicense(StoredActivation?) missing — the sidebar license card is not wired to LicenseService (v0.32 fix)' }
+if ($cs -notmatch 'SideLicenseStatus\.Text') { $errors += 'MainWindow.xaml.cs : RefreshSidebarLicense never sets SideLicenseStatus.Text (v0.32 fix)' }
+if ($cs -notmatch 'SideDeviceName\.Text = LicenseService\.DeviceName\(\)') { $errors += 'MainWindow.xaml.cs : sidebar device name must come from LicenseService.DeviceName() — never hardcoded (v0.32 fix)' }
+if ($cs -notmatch 'SideLicenseCount\.Text = L\.T\("Side_LicenseCountFmt"') { $errors += 'MainWindow.xaml.cs : sidebar count must use Side_LicenseCountFmt (v0.32 fix)' }
+if ($cs -notmatch 'SideLicenseCount\.Visibility = Visibility\.Collapsed') { $errors += 'MainWindow.xaml.cs : sidebar count row must collapse when no key is stored (v0.32 fix)' }
+if ($cs -match '(?m)^\s*VersionText\.Text =') { $errors += 'MainWindow.xaml.cs : VersionText.Text assignment must be GONE — the branding box was removed in v0.32' }
+
+# 6. No NavScrollViewer anywhere in the sidebar XAML (v0.32).
+if ($xaml -match 'NavScrollViewer') { $errors += 'MainWindow.xaml : NavScrollViewer must be GONE (v0.32 — sidebar nav is fixed, no ScrollViewer, no scroll bar, no wheel scroll)' }
+
+# 7. Its wheel handler is gone from the code-behind too (v0.32, no dead code).
+if ($cs -match 'NavScrollViewer_PreviewMouseWheel') { $errors += 'MainWindow.xaml.cs : NavScrollViewer_PreviewMouseWheel handler must be GONE (v0.32 — dead handler left behind)' }
+
+# 8. Nav is a fixed StackPanel in Grid.Row="0" (v0.32 — tabs stick).
+if ($xaml -notmatch '<StackPanel Grid.Row="0" VerticalAlignment="Top">') { $errors += 'MainWindow.xaml : sidebar nav must be a fixed <StackPanel Grid.Row="0" VerticalAlignment="Top"> (v0.32 — tabs stick, no scroll box)' }
+
+# 9. Window tall enough that the fixed sidebar never clips (needs ~620).
+if ($xaml -match 'MinHeight="(\d+)"') {
+  if ([int]$Matches[1] -lt 740) { $errors += "MainWindow.xaml : MinHeight must be >= 740 (fixed sidebar needs ~620) — found $($Matches[1])" }
+} else { $errors += 'MainWindow.xaml : MinHeight not found on the Window' }
+
+# 10. Content scroll stays — only the SIDEBAR scroll was removed (v0.32).
+if ($xaml -notmatch '<ScrollViewer x:Name="MainScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto"') { $errors += 'MainWindow.xaml : MainScrollViewer (content area) must stay — only the sidebar scroll goes (v0.32)' }
+
 if ($Negative) {
-  if ($errors.Count -eq 0) { Write-Host 'check-sidebar-card NEGATIVE TEST FAILED: script passed on the old (glued-card) pattern'; exit 1 }
+  if ($errors.Count -eq 0) { Write-Host 'check-sidebar-card NEGATIVE TEST FAILED: script passed on the old (branding-box + scroll) pattern'; exit 1 }
   Write-Host "check-sidebar-card negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
   exit 0
 }
@@ -80,4 +123,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-sidebar-card OK (14px gap above the card + NavSettings margin 4 + Padding 14,16 + subtle #14FFFFFF tint + content unchanged).'
+Write-Host 'check-sidebar-card OK (license card: 14px gap, no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740).'

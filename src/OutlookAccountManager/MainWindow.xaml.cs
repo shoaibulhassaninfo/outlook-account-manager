@@ -82,7 +82,6 @@ public partial class MainWindow : Window
         _license.SettingsProvider = () => _settings.Current;
         _logs = new LogService(_db);
         SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
-        VersionText.Text = $"{AppVersion.Display}  •  Outlook Automation";
         AboutVersionText.Text = $"Outlook Automation Tool {AppVersion.Display}";
         SafeStartupStep("LoadAccounts", LoadAccounts);
         // v0.29 (Item 1): RefreshBrowsers runs BEFORE
@@ -213,8 +212,10 @@ public partial class MainWindow : Window
         SafeStartupStep("ShowPage", () =>
         {
             // "Last open tab" startup behaviour: reopen the tab the user
-            // was on; otherwise the Dashboard.
-            var start = _settings.Current.StartupBehaviour == "Last open tab se khule"
+            // was on; otherwise the Dashboard. (v0.32: the stored value
+            // is the Tag "LastTab" now; the old hardcoded Roman Urdu
+            // string still maps, for installs saved before 0.32.)
+            var start = StartupIsLastTab(_settings.Current.StartupBehaviour)
                 && !string.IsNullOrEmpty(_settings.Current.LastOpenTab)
                 ? _settings.Current.LastOpenTab : "Dashboard";
             ShowPage(start);
@@ -323,8 +324,38 @@ public partial class MainWindow : Window
             LicenseStatusText.Text = stored == null
                 ? L.T("Lic_StatusInactive")
                 : L.T("Lic_StatusActive", stored.DevicesUsed, stored.DeviceLimit);
+            RefreshSidebarLicense(stored);
         }
-        catch { LicenseStatusText.Text = L.T("Lic_StatusInactive"); }
+        catch
+        {
+            LicenseStatusText.Text = L.T("Lic_StatusInactive");
+            RefreshSidebarLicense(null);
+        }
+    }
+
+    // v0.32: the sidebar license card (HTML mockup) mirrors the About
+    // license status live — bare "Active" when keyed (green, the XAML
+    // default), "Not activated" when unkeyed (amber), device = machine
+    // name always, used-of-limit only when a key exists (no key -> the
+    // count row collapses, never a "—" placeholder).
+    private void RefreshSidebarLicense(LicenseService.StoredActivation? stored)
+    {
+        if (SideLicenseStatus == null || SideDeviceName == null || SideLicenseCount == null) return;
+        SideDeviceName.Text = LicenseService.DeviceName();
+        if (stored == null)
+        {
+            SideLicenseStatus.Text = L.T("Lic_StatusInactive");
+            if (TryFindResource("AmberBrush") is System.Windows.Media.Brush amber)
+                SideLicenseStatus.Foreground = amber;
+            SideLicenseCount.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SideLicenseStatus.Text = L.T("Bulk_Active");
+            SideLicenseStatus.ClearValue(System.Windows.Controls.TextBlock.ForegroundProperty);
+            SideLicenseCount.Text = L.T("Side_LicenseCountFmt", stored.DevicesUsed, stored.DeviceLimit);
+            SideLicenseCount.Visibility = Visibility.Visible;
+        }
     }
 
     // Change key (Settings > About): re-opens the activation window;
@@ -482,8 +513,8 @@ public partial class MainWindow : Window
 
     // v0.13 (Task 2) — Settings sub-tabs, modelled on ShowPage. The old
     // TabControl is gone (its header TabPanel ignored ItemsPanel, so the
-    // 5 pills stayed bunched left); 4 pill Buttons in a UniformGrid 1x4
-    // strip switch 4 content Grids. Active pill = #0F6CBD + white text,
+    // 5 pills stayed bunched left); 5 pill Buttons in a UniformGrid 1x5
+    // strip switch 5 content Grids. Active pill = #0F6CBD + white text,
     // SAME SIZE as the others — only the colours change. Inactive pills
     // ClearValue Background/Foreground (back to the style defaults) so
     // the SettingsTabButton hover trigger still applies; the active pill
@@ -491,8 +522,11 @@ public partial class MainWindow : Window
     private void ShowSettingsTab(int index)
     {
         if (SetTabGeneralBtn == null || SettingsTabGeneral == null) return;
-        var buttons = new[] { SetTabGeneralBtn, SetTabBrowserBtn, SetTabExportBtn, SetTabAboutBtn };
-        var panels = new[] { SettingsTabGeneral, SettingsTabBrowser, SettingsTabExport, SettingsTabAbout };
+        // v0.32 (re-audit): 5 sub-tabs now — Appearance is its own tab
+        // (HTML mockup order General / Browser / Appearance / About),
+        // with Export & Security kept between Appearance and About.
+        var buttons = new[] { SetTabGeneralBtn, SetTabBrowserBtn, SetTabAppearanceBtn, SetTabExportBtn, SetTabAboutBtn };
+        var panels = new[] { SettingsTabGeneral, SettingsTabBrowser, SettingsTabAppearance, SettingsTabExport, SettingsTabAbout };
         if (index < 0 || index >= buttons.Length) index = 0;
         for (var i = 0; i < buttons.Length; i++)
         {
@@ -527,16 +561,51 @@ public partial class MainWindow : Window
     // so the choice sticks even if Settings is closed without the
     // Save button. Guarded by _initialized: SelectionChanged also
     // fires during InitializeComponent().
+    // v0.32 (re-audit): the theme picker is 4 cards now (Settings ->
+    // Appearance tab, HTML mockup), not the SetTheme combo — the combo
+    // is gone. The selected card is the amber-bordered one; the choice
+    // applies live and saves immediately, like the font combos.
+    private string _selectedTheme = "Amber";
+
+    private void ThemeCard_Click(object s, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        if (!_initialized) return;
+        if (s is not System.Windows.Controls.Button b) return;
+        var theme = ThemeService.NormalizeKey((string?)b.Tag);
+        _selectedTheme = theme;
+        ThemeService.Apply(theme);
+        try { _settings.Current.Theme = theme; _settings.Save(); } catch { }
+        RefreshThemeCards();
+    }
+
+    private void RefreshThemeCards()
+    {
+        var cards = new[] { ThemeCardLightBlue, ThemeCardDark, ThemeCardGreen, ThemeCardAmber };
+        foreach (var c in cards)
+        {
+            if (c == null) continue;
+            var selected = string.Equals((string?)c.Tag, _selectedTheme, StringComparison.OrdinalIgnoreCase);
+            if (selected)
+            {
+                c.SetResourceReference(System.Windows.Controls.Button.BorderBrushProperty, "AmberBrush");
+                c.SetResourceReference(System.Windows.Controls.Button.BackgroundProperty, "AmberTintBrush");
+            }
+            else
+            {
+                c.ClearValue(System.Windows.Controls.Button.BorderBrushProperty);
+                c.ClearValue(System.Windows.Controls.Button.BackgroundProperty);
+            }
+        }
+    }
+
     private void AppearanceCombo_Changed(object s, SelectionChangedEventArgs e)
     {
         using var _scrollGuard = new ScrollGuard(this);
         if (!_initialized) return;
-        var theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Amber";
-        ThemeService.Apply(theme);
         FontService.Apply(ComboText(SetFontFamily), ComboText(SetFontSize));
         try
         {
-            _settings.Current.Theme = theme;
             _settings.Current.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
             _settings.Current.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
             _settings.Save();
@@ -591,22 +660,6 @@ public partial class MainWindow : Window
             if (nested == null) return;
             bool atTop = nested.VerticalOffset <= 0;
             bool atBottom = nested.VerticalOffset >= nested.ScrollableHeight - 0.5;
-            if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
-            {
-                MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
-                e.Handled = true;
-            }
-        }
-        catch { /* scrolling must never crash the app */ }
-    }
-
-    private void NavScrollViewer_PreviewMouseWheel(object s, System.Windows.Input.MouseWheelEventArgs e)
-    {
-        try
-        {
-            if (e.Handled) return;
-            bool atTop = NavScrollViewer.VerticalOffset <= 0;
-            bool atBottom = NavScrollViewer.VerticalOffset >= NavScrollViewer.ScrollableHeight - 0.5;
             if ((e.Delta > 0 && atTop) || (e.Delta < 0 && atBottom))
             {
                 MainScrollViewer.ScrollToVerticalOffset(MainScrollViewer.VerticalOffset - e.Delta / 3.0);
@@ -1725,6 +1778,16 @@ public partial class MainWindow : Window
         };
         foreach (var b in detected)
             rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
+        // v0.32 (re-audit): the HTML mockup lists the known browsers
+        // that are NOT installed as "Not detected" rows — the user sees
+        // what could be detected, not only what is. Built-in stays
+        // first, detected browsers next, not-detected rows last.
+        var detectedKinds = new HashSet<string>(detected.Select(b => b.Kind), StringComparer.OrdinalIgnoreCase);
+        foreach (var (exe, display, kind) in BrowserService.KnownBrowserCatalog())
+        {
+            if (detectedKinds.Contains(kind)) continue;
+            rows.Add(new BrowserRow { Icon = "Globe", Name = display, Path = "", Status = L.T("Br_NotDetected") });
+        }
         DetectedBrowsersList.ItemsSource = rows;
         // v0.29 (Item 1): the same detection fills every browser
         // picker (Create / Bulk / Multi-Window / Add / defaults).
@@ -2045,6 +2108,31 @@ public partial class MainWindow : Window
             }
         }
     }
+
+    // v0.32: same as SetComboByContent, but the value lives in the
+    // item's Tag (used by SetStartupBehaviour — its display text is a
+    // localized TextBlock now, so Content is not a string anymore).
+    private static void SetComboByTag(System.Windows.Controls.ComboBox cb, string? value)
+    {
+        if (cb == null) return;
+        foreach (var item in cb.Items)
+        {
+            if (item is ComboBoxItem ci && string.Equals(ci.Tag as string, value, StringComparison.OrdinalIgnoreCase))
+            {
+                cb.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    // v0.32: startup behaviour values are Tags now ("Dashboard" /
+    // "LastTab"). Installs saved before 0.32 hold the old hardcoded
+    // Roman Urdu strings — both map, so an old setting keeps working.
+    private static bool StartupIsLastTab(string? v)
+        => v == "LastTab" || v == "Last open tab se khule";
+
+    private static string NormalizeStartupBehaviour(string? v)
+        => StartupIsLastTab(v) ? "LastTab" : "Dashboard";
 
     // The "Active IP" line shows the REAL visible IP + country, fetched
     // THROUGH the proxy (ipify + ip-api) — never just the mode name, and
@@ -4977,7 +5065,7 @@ public partial class MainWindow : Window
         if (!string.IsNullOrEmpty(DashCrUsername.Text) &&
             string.Equals(DashCrUsername.Text.Trim(), originalEmail, StringComparison.OrdinalIgnoreCase))
         {
-            AutoSaveSingleCreated(originalEmail, DashCrDisplayName.Text.Trim(),
+            AutoSaveSingleCreated(originalEmail, DashCrDisplayText(),
                 _settings.Current.DefaultBrowser, null,
                 "", "", DashCrRecovery.Text.Trim(), GetDashCrPassword());
             // v0.16 (Task 5): external creation done — queue 2FA setup.
@@ -5596,13 +5684,15 @@ public partial class MainWindow : Window
         // the display name). Old installs saved "Outlook Automation
         // (Light)" or "Command Workspace" — NormalizeKey maps both to
         // Amber (v0.31 default) instead of leaving nothing selected.
-        foreach (ComboBoxItem i in SetTheme.Items) if ((string?)i.Tag == ThemeService.NormalizeKey(s.Theme)) SetTheme.SelectedItem = i;
-        if (SetTheme.SelectedItem == null && SetTheme.Items.Count > 0) SetTheme.SelectedIndex = 0;
+        // v0.32: the theme lives on 4 cards now — the saved key selects
+        // its card (old saved names normalize the same way).
+        _selectedTheme = ThemeService.NormalizeKey(s.Theme);
+        RefreshThemeCards();
         SetComboByContent(SetFontFamily, FontService.NormalizeFamily(s.FontFamily));
         SetComboByContent(SetFontSize, FontService.NormalizeSize(s.FontSize));
         // New in 0.04.
         SetComboByContent(SetLanguage, LanguageService.DisplayForCode(s.Language));
-        SetComboByContent(SetStartupBehaviour, s.StartupBehaviour);
+        SetComboByTag(SetStartupBehaviour, NormalizeStartupBehaviour(s.StartupBehaviour));
         SetMinimizeToTray.IsChecked = s.MinimizeToTray;
         SetComboValue(SetMaxConcurrent, s.MaxConcurrentSessions.ToString());
         SetComboByContent(SetExportFormat, s.DefaultExportFormat);
@@ -5709,7 +5799,7 @@ public partial class MainWindow : Window
         st.DefaultLayout = ComboText(SetLayout);
         st.DefaultBrowser = ComboText(SetDefaultBrowser);
         st.DefaultBrowserMode = ComboText(SetDefaultMode);
-        st.Theme = (SetTheme.SelectedItem as ComboBoxItem)?.Tag as string ?? "Amber";
+        st.Theme = _selectedTheme;
         st.FontFamily = FontService.NormalizeFamily(ComboText(SetFontFamily));
         st.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
         st.ExportFolder = SetExportFolder.Text.Trim();
@@ -5723,7 +5813,7 @@ public partial class MainWindow : Window
         if (int.TryParse(SetUpdateInterval.Text, out var uiv)) st.UpdateCheckIntervalHours = Math.Clamp(uiv, 1, 24);
         // New in 0.04.
         st.Language = LanguageService.CodeForDisplay(ComboText(SetLanguage));
-        st.StartupBehaviour = ComboText(SetStartupBehaviour);
+        st.StartupBehaviour = (SetStartupBehaviour.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dashboard";
         st.MinimizeToTray = SetMinimizeToTray.IsChecked == true;
         if (int.TryParse(SetMaxConcurrent.Text, out var mc)) st.MaxConcurrentSessions = Math.Clamp(mc, 1, 12);
         st.DefaultExportFormat = ComboText(SetExportFormat);
@@ -5826,20 +5916,28 @@ public partial class MainWindow : Window
             : (System.Windows.Media.Brush)FindResource("RedBrush");
     }
     private void DashCrGenerateBtn_Click(object s, RoutedEventArgs e) => SetDashCrPassword(BrowserService.GenerateSecurePassword());
+    // v0.32: the dashboard quick-create display name, composed from the
+    // separate First / Last Name fields (HTML mockup).
+    private string DashCrDisplayText()
+        => (DashCrFirstName.Text.Trim() + " " + DashCrLastName.Text.Trim()).Trim();
+
     private async void DashCrStartBtn_Click(object s, RoutedEventArgs e)
     {
         using var _scrollGuard = new ScrollGuard(this);
         var username = UsernameFromFullEmail(DashCrUsername.Text);
         if (!IsValidUsername(username)) { DialogService.Show(L.T("Msg_InvalidUsername"), L.T("Title_InvalidUsername"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        var display = DashCrDisplayName.Text.Trim();
-        if (string.IsNullOrWhiteSpace(display)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-        var parts = display.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // v0.32 (re-audit): Quick Create has separate First / Last Name
+        // fields now (HTML mockup) — no more splitting one display name.
+        var first = DashCrFirstName.Text.Trim();
+        var last = DashCrLastName.Text.Trim();
+        var display = DashCrDisplayText();
+        if (string.IsNullOrWhiteSpace(first)) { DialogService.Show(L.T("Msg_MissingName"), L.T("Title_MissingName"), MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         CaptureDefaultRecoveryEmail(DashCrRecovery.Text.Trim()); // v0.19 (Item 3): first typed address becomes the saved default
         var fill = new BrowserFillData
         {
             Username = username,
-            FirstName = parts.Length > 0 ? parts[0] : "",
-            LastName = parts.Length > 1 ? string.Join(" ", parts.Skip(1)) : "",
+            FirstName = first,
+            LastName = last,
             Dob = DashCrDob.SelectedDate,
             Country = "USA",
             RecoveryEmail = DashCrRecovery.Text.Trim(),

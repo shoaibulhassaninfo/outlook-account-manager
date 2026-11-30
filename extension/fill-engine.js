@@ -398,13 +398,31 @@
     try { if (!lastWriteAt) return true; return (Date.now() - lastWriteAt) >= paceMs; } catch (e) { return true; }
   }
 
-  function setNativeValue(el, value) {
+  // Native prototype setter WITHOUT events (v0.32, React desync fix).
+  // React installs its own value tracker on every input: a DIRECT
+  // el.value = x updates the tracker's cached value but NOT the
+  // component state, so the field LOOKS filled while React's state
+  // stays empty — Next validates the empty state ("Enter your email
+  // address") and the re-render clears the field (the 07:17
+  // screenshot: full email visible, error on Next). The native
+  // setter bypasses the tracker, so React sees a real change on
+  // the following input event. Every write in this engine must go
+  // through here; a direct el.value = ... is only ever a stub-DOM
+  // fallback (the Node tests have no prototype setter at all).
+  function setNativeValueOnly(el, value) {
     try {
       var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype
         : el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype
         : window.HTMLInputElement.prototype;
       var setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
       setter.call(el, value);
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function setNativeValue(el, value) {
+    try {
+      if (!setNativeValueOnly(el, value)) return false;
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
       noteWrite();
@@ -527,7 +545,16 @@
           dispatchKeyEvent(chain.el, 'keydown', ch);
           dispatchKeyEvent(chain.el, 'keypress', ch);
           dispatchKeyEvent(chain.el, 'beforeinput', ch);
-          try { chain.el.value = (chain.el.value || '') + ch; } catch (e) {}
+          // v0.32 (React desync fix): NEVER a direct el.value =
+          // assign here — React's tracker swallows it and the state
+          // stays empty (the 07:17 screenshot: full email visible,
+          // "Enter your email address" on Next). Native setter per
+          // char, then the input event — exactly what a real
+          // keystroke does. Direct assign is only the stub-DOM
+          // fallback (Node has no prototype setter).
+          if (!setNativeValueOnly(chain.el, (chain.el.value || '') + ch)) {
+            try { chain.el.value = (chain.el.value || '') + ch; } catch (e) {}
+          }
           try { chain.el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
           chain.index++;
           chain.timer = setTimeout(step, gap());
@@ -560,11 +587,41 @@
   // are accepted where a native-set value is truncated), and only
   // then reports write-failed. Returns 'done' | 'typing' | 'failed'.
   var yearNativeAttempts = 0;
+  var yearBlurTestedFor = null; // {el, value} — the blur test already ran for this year write
+  var yearBlurFails = {}; // year -> count of blur-test failures (bound: 2, then write-failed)
   function writeYearField(el, year) {
     try {
       if (!el || !year) return 'failed';
       year = String(year);
-      if ((el.value || '').trim() === year) { yearNativeAttempts = 0; return 'done'; }
+      if ((el.value || '').trim() === year) {
+        // v0.32 (React desync fix): same blur test as
+        // writeVerifiedField — a typed year can look right in the
+        // DOM while React's state is empty. Only trust it after it
+        // survives one blur. The test runs ONLY for a year that
+        // arrived via the TYPED fallback (typingDoneFor) — the
+        // native attempts above write through fillField (native
+        // setter), which already syncs React state, and a year that
+        // was already correct needs no test (an unconditional test
+        // here would turn every DOB tick with a correct year into a
+        // waiting tick — test-dob-fill cases 7/13 caught that).
+        if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === year
+          && (!yearBlurTestedFor || yearBlurTestedFor.el !== el || yearBlurTestedFor.value !== year)) {
+          yearBlurTestedFor = { el: el, value: year };
+          try { if (el.blur) el.blur(); else el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (e) {}
+          return 'typing';
+        }
+        yearNativeAttempts = 0; delete yearBlurFails[year]; return 'done';
+      }
+      // A desynced year was cleared by the blur (or truncated): the
+      // old chain's completion is stale — drop it so the retry loop
+      // below runs again instead of failing outright. Bounded: two
+      // blur failures for the same year, then write-failed.
+      if (yearBlurTestedFor && yearBlurTestedFor.el === el && yearBlurTestedFor.value === year) {
+        yearBlurTestedFor = null;
+        yearBlurFails[year] = (yearBlurFails[year] || 0) + 1;
+        if (yearBlurFails[year] >= 2) return 'failed';
+        typingDoneFor = null;
+      }
       if (typingChain && typingChain.el === el) return 'typing';
       if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === year) return 'failed';
       yearNativeAttempts = 0;
@@ -596,12 +653,33 @@
   // month/day wrong-value correction + the exact-value Next gate),
   // so it is unchanged here.
   var verifyAttempts = {}; // "field|value" -> {el, count} chains started
+  var blurTestedFor = null; // {el, value} — the blur test already ran for this write
   function writeVerifiedField(el, value, useTyping, fieldName) {
     // Returns 'done' | 'typing' | 'failed'.
     try {
       if (!el || value === undefined || value === null || value === '') return 'failed';
       value = String(value);
-      if (el.value === value) { delete verifyAttempts[fieldName + '|' + value]; return 'done'; }
+      if (el.value === value) {
+        // v0.32 (React desync fix): a value can LOOK right in the
+        // DOM while React's state is empty — the field was filled
+        // but the state never saw it. Blur makes React re-render,
+        // and a desynced field clears itself. Only trust the value
+        // after it survives one blur; the re-check happens on the
+        // next tick. A desynced value is cleared by the blur, so
+        // the retry path below starts a fresh chain (bounded by the
+        // 3-chain budget — it can never loop forever).
+        if (!blurTestedFor || blurTestedFor.el !== el || blurTestedFor.value !== value) {
+          blurTestedFor = { el: el, value: value };
+          try { if (el.blur) el.blur(); else el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (e) {}
+          return 'typing'; // re-check on the next tick, after the blur settles
+        }
+        delete verifyAttempts[fieldName + '|' + value];
+        return 'done';
+      }
+      // The value is missing/wrong — any earlier blur test for this
+      // write is stale (a desynced value was cleared by the blur, or
+      // the page truncated it); the next chain gets a fresh test.
+      if (blurTestedFor && blurTestedFor.el === el && blurTestedFor.value === value) blurTestedFor = null;
       if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
       if (typingChain) return 'typing'; // another field's chain runs — wait, never kill it
       var key = fieldName + '|' + value;

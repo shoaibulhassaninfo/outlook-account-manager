@@ -117,9 +117,9 @@ foreach ($bad in 'PageEmulatorManager','EmulatorManager','RefreshEmulators','Set
   if ($cs -match [regex]::Escape($bad)) { $errors += "MainWindow.xaml.cs: '$bad' still present — the emulator UI is gone (v0.26)" }
 }
 if ($cs -match 'L\.T\("Emu_') { $errors += 'MainWindow.xaml.cs: an Emu_* string is still used — the emulator UI is gone (v0.26)' }
-if ($mw -notmatch '<UniformGrid Rows="1" Columns="4">') { $errors += 'MainWindow: Settings tab strip is not 4 columns (Emulator tab removed, v0.26)' }
-if ($cs -notmatch 'SetTabGeneralBtn, SetTabBrowserBtn, SetTabExportBtn, SetTabAboutBtn') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab buttons are not the 4 remaining tabs (v0.26)' }
-if ($cs -notmatch 'SettingsTabGeneral, SettingsTabBrowser, SettingsTabExport, SettingsTabAbout') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab panels are not the 4 remaining tabs (v0.26)' }
+if ($mw -notmatch '<UniformGrid Rows="1" Columns="5">') { $errors += 'MainWindow: Settings tab strip is not 5 columns (Appearance subtab added, v0.32 re-audit)' }
+if ($cs -notmatch 'SetTabGeneralBtn, SetTabBrowserBtn, SetTabAppearanceBtn, SetTabExportBtn, SetTabAboutBtn') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab buttons are not the 5 tabs (v0.32: Appearance added)' }
+if ($cs -notmatch 'SettingsTabGeneral, SettingsTabBrowser, SettingsTabAppearance, SettingsTabExport, SettingsTabAbout') { $errors += 'MainWindow.xaml.cs: ShowSettingsTab panels are not the 5 tabs (v0.32: Appearance added)' }
 
 # 5. i18n: the 17 new keys exist in all 4 languages.
 $newKeys = @('Nav_MobileTab','Nav_MobileTabBadge','Mob_Title','Mob_Subtitle','Mob_ComingTitle','Mob_ComingText','Mob_Device','Mob_DeviceAndroid','Mob_DeviceIPhone','Mob_GotoBuiltin','Mob_GotoBrowser','Mob_Preview','Dash_QAMobileTab','Dash_QAMobileTabSub','Dash_QAMobileTabBadge','Upd_RateLimited','Upd_RateLimitedFmt')

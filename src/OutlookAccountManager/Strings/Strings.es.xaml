@@ -781,4 +781,23 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Lic_RouteDirect">Directa (sin proxy)</system:String>
   <system:String x:Key="Lic_Detail">Detalle:</system:String>
   <system:String x:Key="Lic_FirewallHint">Las tres rutas fallaron. Si el servidor abre en el navegador, el Firewall de Windows o el antivirus podrían estar bloqueando esta aplicación: permita 'Outlook AM' en el Firewall de Windows e inténtelo de nuevo.</system:String>
+  <system:String x:Key="Dash_Subtitle">Todo empieza aquí — cuentas de un vistazo.</system:String>
+  <system:String x:Key="Dash_QuickCreateTitle">Creación rápida</system:String>
+  <system:String x:Key="Dash_QuickCreateSub">Una cuenta nueva: nombre, fecha de nacimiento y contraseña elegidos para ti.</system:String>
+  <system:String x:Key="Side_LicenseCountFmt">{0} de {1} dispositivos</system:String>
+  <system:String x:Key="Set_StartupDashboard">Abrir en el panel principal</system:String>
+  <system:String x:Key="Set_StartupLastTab">Abrir en la última pestaña usada</system:String>
+  <system:String x:Key="Cr_BrowserIp">Navegador y modo IP</system:String>
+  <system:String x:Key="Br_NotDetected">No detectado</system:String>
+  <system:String x:Key="Set_TabAppearance">Apariencia</system:String>
+  <system:String x:Key="Set_ThemeDescLightBlue">Tema predeterminado</system:String>
+  <system:String x:Key="Set_ThemeDescDark">Tema de poca luz</system:String>
+  <system:String x:Key="Set_ThemeDescGreen">Tema verde tranquilo</system:String>
+  <system:String x:Key="Set_ThemeDescAmber">Tema ámbar cálido</system:String>
+  <system:String x:Key="Set_OpenBrowserOptions">Abrir opciones del navegador</system:String>
+  <system:String x:Key="Ph_SearchAccounts">Buscar cuentas…</system:String>
+  <system:String x:Key="Ph_SearchLogs">Buscar registros…</system:String>
+  <system:String x:Key="Ph_ClientName">Nombre del cliente</system:String>
+  <system:String x:Key="Ph_DisplayName">Nombre visible</system:String>
+  <system:String x:Key="Ph_SaveLocation">Seleccionar ubicación…</system:String>
 </ResourceDictionary>

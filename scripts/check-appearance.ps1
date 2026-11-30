@@ -33,22 +33,27 @@
 #     close-hover red #E81123, input hover border #94A3B8, glow #16A34A,
 #     brand yellow #FFC83D, scrollbar thumb #B9C9DE (a fixed mid-tone
 #     that reads on light and dark alike).
-#  4. Settings UI: General tab has SetTheme (4 items, Tag = LightBlue/
-#     Dark/Green/Amber), SetFontFamily (Segoe UI/Calibri/Verdana),
-#     SetFontSize (Normal/Large), all wired to AppearanceCombo_Changed;
-#     load matches theme by Tag via ThemeService.NormalizeKey (old saved
-#     names "Outlook Automation (Light)" / "Command Workspace" map to
-#     LightBlue); save stores the Tag + the font values.
+#  4. Settings UI: Appearance is its own subtab now (General /
+#     Browser / Appearance / Export / About — the HTML mockup's
+#     order, with Export kept), theme is 4 cards (Tag = LightBlue/
+#     Dark/Green/Amber, ThemeCard_Click + RefreshThemeCards, load
+#     via ThemeService.NormalizeKey, save stores _selectedTheme),
+#     SetFontFamily (Segoe UI/Calibri/Verdana) + SetFontSize
+#     (Compact/Normal/Large) still wired to AppearanceCombo_Changed;
+#     "Open Browser Options" button lives in the Browser tab.
 #  5. Base styles in App.xaml + the MainWindow/BrowserWindow/UpdateWindow
 #     roots use DynamicResource AppFontFamily/AppFontSize (a Window-level
 #     FontFamily alone would NOT work — the base styles set fonts
 #     explicitly, and style setters beat inheritance).
 #  6. App.xaml.cs OnStartup applies the saved theme + fonts before the
 #     main window shows (first paint already themed).
-#  7. The 4 new i18n keys (Set_AppearanceTitle/Set_FontFamily/
-#     Set_FontSize/Set_AppearanceNote) exist in all 4 languages.
+#  7. The appearance i18n keys exist in all 4 languages
+#     (Set_AppearanceTitle/Set_FontFamily/Set_FontSize/
+#     Set_AppearanceNote + the v0.32 Appearance-tab + theme-card
+#     keys Set_TabAppearance + Set_ThemeDesc*).
 #  8. ThemeService.NormalizeKey maps the old theme names to LightBlue,
-#     and FontService offers Segoe UI/Calibri/Verdana + Normal/Large.
+#     and FontService offers Segoe UI/Calibri/Verdana +
+#     Compact/Normal/Large.
 #  9. v0.25: Apply NEVER mutates a looked-up brush — no `.Color =` and
 #     no SetValue in ThemeService.cs (a frozen Freezable throws
 #     InvalidOperationException on either; that was the 0.24 crash).
@@ -79,13 +84,13 @@ $appCs = Get-Content -Raw (Join-Path $src 'App.xaml.cs')
 
 if ($Negative) {
   # Rule 1: drop a Dark key. Rule 2: change a LightBlue value.
-  # Rule 3: hardcoded hex back in MainWindow. Rule 4: drop the Dark item.
+  # Rule 3: hardcoded hex back in MainWindow. Rule 4: drop a theme card.
   # Rule 9: a brush .Color assignment (the 0.18 mutate design).
   # Rule 10: a StaticResource brush reference back in MainWindow.
   $themeCs = $themeCs -replace '\["GreenLightBrush"\] = "#34C759",', ''
   $themeCs = $themeCs -replace '\["BgBrush"\] = "#F6F0E4", \[', '["BgBrush"] = "#FFFFFF", ['
   $mw = $mw -replace 'Foreground="\{DynamicResource MutedBrush\}" TextWrapping="Wrap" Margin="0,0,0,0"', 'Foreground="#5B6B84" TextWrapping="Wrap" Margin="0,0,0,0"'
-  $mw = $mw -replace '<ComboBoxItem Content="Dark" Tag="Dark"/>', ''
+  $mw = $mw -replace 'x:Name="ThemeCardDark"', 'x:Name="ThemeCardDark_REMOVED"'
   $themeCs += "`n    // NEGATIVE probe`n    brush.Color = color;`n"
   $mw = $mw -replace 'Background="\{DynamicResource CardBrush\}"', 'Background="{StaticResource CardBrush}"'
 }
@@ -157,7 +162,11 @@ if ($palettes.ContainsKey('Amber')) {
 # same fixed-translucency family as the already-allowed
 # '#1AFFFFFF' (its version pill) and '#24FFFFFF' (its border) —
 # not a theme-role colour, so it belongs on this list.
-$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE')
+$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE','#CBB99F','#4ADE80','#F3E7D3','#A68F73')
+# v0.32: the last four are the HTML mockup's sidebar license-card
+# palette (label tan / active green / device cream / dim tan) —
+# fixed light-on-dark colours, readable on every theme's dark
+# sidebar, like the translucent whites above.
 $xamlFiles = @('App.xaml','MainWindow.xaml','Views/BrowserWindow.xaml','Views/UpdateWindow.xaml','Views/AppToast.xaml','Views/AppDialog.xaml')
 foreach ($f in $xamlFiles) {
   $text = Get-Content -Raw (Join-Path $src $f)
@@ -174,32 +183,45 @@ foreach ($f in $xamlFiles) {
   }
 }
 
-# ---- Rule 4: Settings UI ----
+# ---- Rule 4: Settings UI (v0.32: Appearance is its own subtab, theme is 4 cards) ----
 $generalStart = $mw.IndexOf('Set_AppearanceTitle')
 if ($generalStart -lt 0) { $errors += 'Rule 4: Appearance section (Set_AppearanceTitle) not found in MainWindow.xaml' }
-else {
-  foreach ($item in @('<ComboBoxItem Content="Light Blue" Tag="LightBlue"','<ComboBoxItem Content="Dark" Tag="Dark"','<ComboBoxItem Content="Green / Teal" Tag="Green"','<ComboBoxItem Content="Amber / Warm" Tag="Amber"')) {
-    if ($mw -notmatch [regex]::Escape($item)) { $errors += "Rule 4: SetTheme is missing item $item" }
-  }
-  if ($mw -notmatch 'x:Name="SetTheme" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetTheme is not wired to AppearanceCombo_Changed' }
-  if ($mw -notmatch 'x:Name="SetFontFamily" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontFamily is not wired to AppearanceCombo_Changed' }
-  if ($mw -notmatch 'x:Name="SetFontSize" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontSize is not wired to AppearanceCombo_Changed' }
-  foreach ($fam in @('Segoe UI','Calibri','Verdana')) {
-    if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$fam`"")) { $errors += "Rule 4: SetFontFamily is missing $fam" }
-  }
-  foreach ($sz in @('Normal','Large')) {
-    if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$sz`"")) { $errors += "Rule 4: SetFontSize is missing $sz" }
-  }
+# Appearance is its own subtab (5 pills: General / Browser / Appearance / Export / About).
+if ($mw -notmatch 'x:Name="SettingsTabAppearance"') { $errors += 'Rule 4: SettingsTabAppearance grid missing — Appearance must be its own subtab (v0.32 fix)' }
+if ($mw -notmatch 'x:Name="SetTabAppearanceBtn" Tag="2"') { $errors += 'Rule 4: SetTabAppearanceBtn (Tag 2) missing — the subtab strip must have 5 pills (v0.32 fix)' }
+if ($mw -notmatch '<UniformGrid Rows="1" Columns="5">') { $errors += 'Rule 4: Settings subtab strip must be UniformGrid 1x5 for the 5 pills (v0.32 fix)' }
+# Theme is 4 cards, not a combo.
+if ($mw -match 'x:Name="SetTheme"') { $errors += 'Rule 4: SetTheme combo must be GONE — the theme picker is 4 cards now (v0.32 fix)' }
+foreach ($card in @('ThemeCardLightBlue', 'ThemeCardDark', 'ThemeCardGreen', 'ThemeCardAmber')) {
+  if ($mw -notmatch [regex]::Escape("x:Name=`"$card`"")) { $errors += "Rule 4: theme card $card missing (v0.32 fix)" }
 }
-if ($mw -match 'x:Name="SetTheme"><ComboBoxItem Content="Outlook Automation \(Light\)"') {
-  $errors += 'Rule 4: old single-item SetTheme (Outlook Automation (Light)) still present — it moved to the Appearance section'
+foreach ($tag in @('LightBlue', 'Dark', 'Green', 'Amber')) {
+  if ($mw -notmatch [regex]::Escape("Tag=`"$tag`"")) { $errors += "Rule 4: no theme card carries Tag $tag (v0.32 fix)" }
 }
-if ($mwCs -notmatch 'ThemeService\.NormalizeKey\(s\.Theme\)') { $errors += 'Rule 4: theme load does not match by Tag via ThemeService.NormalizeKey' }
-if ($mwCs -notmatch '\(SetTheme\.SelectedItem as ComboBoxItem\)\?\.Tag as string') { $errors += 'Rule 4: theme save does not store the ComboBoxItem Tag' }
+if (([regex]::Matches($mw, 'Click="ThemeCard_Click"')).Count -ne 4) { $errors += 'Rule 4: all 4 theme cards must use Click="ThemeCard_Click" (v0.32 fix)' }
+if (([regex]::Matches($mw, 'Style="\{StaticResource ThemeCardButton\}"')).Count -ne 4) { $errors += 'Rule 4: all 4 theme cards must use the ThemeCardButton style (v0.32 fix)' }
+foreach ($d in @('Set_ThemeDescLightBlue', 'Set_ThemeDescDark', 'Set_ThemeDescGreen', 'Set_ThemeDescAmber')) {
+  if ($mw -notmatch [regex]::Escape("Text=`"{DynamicResource $d}`"")) { $errors += "Rule 4: theme card is missing its description $d (v0.32 fix)" }
+}
+# Fonts still live in the Appearance tab, wired to AppearanceCombo_Changed.
+if ($mw -notmatch 'x:Name="SetFontFamily" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontFamily is not wired to AppearanceCombo_Changed' }
+if ($mw -notmatch 'x:Name="SetFontSize" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontSize is not wired to AppearanceCombo_Changed' }
+foreach ($fam in @('Segoe UI', 'Calibri', 'Verdana')) {
+  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$fam`"")) { $errors += "Rule 4: SetFontFamily is missing $fam" }
+}
+foreach ($sz in @('Compact', 'Normal', 'Large')) {
+  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$sz`"")) { $errors += "Rule 4: SetFontSize is missing $sz (v0.32 adds Compact)" }
+}
+# "Open Browser Options" button in the Browser tab.
+if ($mw -notmatch 'Tag="BrowserOptions"[^>]*Click="Nav_Click"') { $errors += 'Rule 4: Settings Browser tab has no "Open Browser Options" button (Tag BrowserOptions + Nav_Click, v0.32 fix)' }
+if ($mwCs -notmatch '_selectedTheme = ThemeService\.NormalizeKey\(s\.Theme\)') { $errors += 'Rule 4: theme load does not set _selectedTheme via ThemeService.NormalizeKey' }
+if ($mwCs -notmatch 'RefreshThemeCards\(\)') { $errors += 'Rule 4: theme load/click never calls RefreshThemeCards (selected card would not highlight)' }
+if ($mwCs -notmatch 'st\.Theme = _selectedTheme;') { $errors += 'Rule 4: theme save does not store _selectedTheme' }
+if ($mwCs -notmatch 'void ThemeCard_Click') { $errors += 'Rule 4: ThemeCard_Click handler missing' }
+if ($mwCs -notmatch 'ThemeService\.Apply\(theme\)') { $errors += 'Rule 4: ThemeCard_Click does not call ThemeService.Apply' }
 if ($mwCs -notmatch 'st\.FontFamily = FontService\.NormalizeFamily\(ComboText\(SetFontFamily\)\)') { $errors += 'Rule 4: font family is not saved' }
 if ($mwCs -notmatch 'st\.FontSize = FontService\.NormalizeSize\(ComboText\(SetFontSize\)\)') { $errors += 'Rule 4: font size is not saved' }
 if ($mwCs -notmatch 'void AppearanceCombo_Changed') { $errors += 'Rule 4: AppearanceCombo_Changed handler missing' }
-if ($mwCs -notmatch 'ThemeService\.Apply\(theme\)') { $errors += 'Rule 4: AppearanceCombo_Changed does not call ThemeService.Apply' }
 if ($mwCs -notmatch 'FontService\.Apply\(ComboText\(SetFontFamily\), ComboText\(SetFontSize\)\)') { $errors += 'Rule 4: AppearanceCombo_Changed does not call FontService.Apply' }
 
 # ---- Rule 5: DynamicResource fonts in base styles + window roots ----
@@ -222,7 +244,7 @@ if ($appCs -notmatch 'FontService\.Apply\(settings\.Current\.FontFamily, setting
 # ---- Rule 7: i18n keys in all 4 languages ----
 foreach ($lang in @('en','ur','bn','es')) {
   $strings = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
-  foreach ($k in @('Set_AppearanceTitle','Set_FontFamily','Set_FontSize','Set_AppearanceNote')) {
+  foreach ($k in @('Set_AppearanceTitle','Set_FontFamily','Set_FontSize','Set_AppearanceNote','Set_TabAppearance','Set_ThemeDescLightBlue','Set_ThemeDescDark','Set_ThemeDescGreen','Set_ThemeDescAmber')) {
     if ($strings -notmatch [regex]::Escape("x:Key=`"$k`"")) { $errors += "Rule 7: Strings.$lang.xaml is missing $k" }
   }
 }
@@ -231,7 +253,7 @@ foreach ($lang in @('en','ur','bn','es')) {
 if ($themeCs -notmatch 'Outlook Automation \(Light\)') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Outlook Automation (Light)" name' }
 if ($themeCs -notmatch 'Command Workspace') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Command Workspace" name' }
 if ($fontCs -notmatch '"Segoe UI"' -or $fontCs -notmatch '"Calibri"' -or $fontCs -notmatch '"Verdana"') { $errors += 'Rule 8: FontService does not offer Segoe UI/Calibri/Verdana' }
-if ($fontCs -notmatch '"Normal"' -or $fontCs -notmatch '"Large"') { $errors += 'Rule 8: FontService does not offer Normal/Large sizes' }
+if ($fontCs -notmatch '"Normal"' -or $fontCs -notmatch '"Large"' -or $fontCs -notmatch '"Compact"') { $errors += 'Rule 8: FontService does not offer Compact/Normal/Large sizes' }
 
 # ---- Rule 9: Apply never mutates a looked-up brush (v0.25) ----
 # The 0.18 design assigned .Color on the shared brush instances; WPF

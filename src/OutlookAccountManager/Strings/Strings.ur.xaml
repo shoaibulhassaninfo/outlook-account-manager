@@ -781,4 +781,23 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Lic_RouteDirect">Direct (bina proxy)</system:String>
   <system:String x:Key="Lic_Detail">Detail:</system:String>
   <system:String x:Key="Lic_FirewallHint">Teeno raste fail ho gaye. Agar server browser mein khulta hai to Windows Firewall ya antivirus ne is app ko roka ho sakta hai — Windows Firewall mein 'Outlook AM' ko Allow karein aur dobara try karein.</system:String>
+  <system:String x:Key="Dash_Subtitle">Sab kuch yahan se shuru hota hai — accounts ek nazar mein.</system:String>
+  <system:String x:Key="Dash_QuickCreateTitle">Quick Create</system:String>
+  <system:String x:Key="Dash_QuickCreateSub">Ek naya account — naam, date of birth aur password aapke liye picked.</system:String>
+  <system:String x:Key="Side_LicenseCountFmt">{0} of {1} devices</system:String>
+  <system:String x:Key="Set_StartupDashboard">Dashboard se khule</system:String>
+  <system:String x:Key="Set_StartupLastTab">Last open tab se khule</system:String>
+  <system:String x:Key="Cr_BrowserIp">Browser &amp; IP Mode</system:String>
+  <system:String x:Key="Br_NotDetected">Not detected</system:String>
+  <system:String x:Key="Set_TabAppearance">Appearance</system:String>
+  <system:String x:Key="Set_ThemeDescLightBlue">Default theme</system:String>
+  <system:String x:Key="Set_ThemeDescDark">Low-light theme</system:String>
+  <system:String x:Key="Set_ThemeDescGreen">Calm green theme</system:String>
+  <system:String x:Key="Set_ThemeDescAmber">Warm amber theme</system:String>
+  <system:String x:Key="Set_OpenBrowserOptions">Browser Options kholein</system:String>
+  <system:String x:Key="Ph_SearchAccounts">Accounts search karein…</system:String>
+  <system:String x:Key="Ph_SearchLogs">Logs search karein…</system:String>
+  <system:String x:Key="Ph_ClientName">Client name</system:String>
+  <system:String x:Key="Ph_DisplayName">Display name</system:String>
+  <system:String x:Key="Ph_SaveLocation">Save location select karein…</system:String>
 </ResourceDictionary>

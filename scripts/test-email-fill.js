@@ -29,6 +29,14 @@
 //  12. country as a native <select>: set directly, filled + Next
 //  13. DOB custom dropdowns (month/day/year) still fill — Item 11 did
 //      not break the one place dropdown-select is allowed
+// Cases (v0.32 — React desync fix, the 07:17 screenshot: full email in
+// the DOM, "Enter your email address" on Next):
+//  14. typing into a React-tracked input lands the value in REACT
+//      STATE too (native setter per char) and survives a blur
+//  15. stub fidelity: a DIRECT assignment updates the DOM value but
+//      NOT React state — a blur re-renders the field empty (the bug)
+//  16. the blur test catches a desynced value (DOM full, state empty)
+//      and the retry repairs it — filled only after state is synced
 'use strict';
 
 var ALL = [];
@@ -214,6 +222,56 @@ function mkTruncatingInput(attrs, cap) {
     set: function (v) { v = String(v === null || v === undefined ? '' : v); stored = v.slice(0, cap); },
     configurable: true
   });
+  return el;
+}
+
+// A React-tracked input (v0.32): how React 16+ really behaves.
+// React installs its own value descriptor on the element (the
+// tracker): a DIRECT el.value = x updates the tracker's cached
+// value but NOT the component state. An 'input' event syncs state
+// only when the DOM value DIFFERS from the tracker value — a
+// direct assignment makes them equal, so React sees "no change"
+// and the state stays empty. A blur re-renders the field from
+// React state, so a desynced field CLEARS. The NATIVE prototype
+// setter bypasses the tracker (it writes the DOM value without
+// touching the tracker), so the following input event DOES sync
+// state — that is why the fixed typing path works and the old
+// direct-assignment path did not.
+// mkReactInput builds such an element; installReactPrototype makes
+// the engine's setNativeValueOnly find the native setter (the stub
+// prototypes are empty objects otherwise — exactly why the plain
+// stub inputs still need the direct-assign fallback). The prototype
+// descriptor is installed ONLY for the React cases (a plain stub
+// input typed while it is installed would never see its own value
+// grow — the native setter writes _domValue, not its own data
+// property) and removed right after.
+function installReactPrototype() {
+  Object.defineProperty(global.window.HTMLInputElement.prototype, 'value', {
+    get: function () { return this._domValue; },
+    set: function (v) { this._domValue = String(v === null || v === undefined ? '' : v); },
+    configurable: true
+  });
+}
+function uninstallReactPrototype() {
+  try { delete global.window.HTMLInputElement.prototype.value; } catch (e) {}
+}
+function mkReactInput(attrs) {
+  var el = makeEl('input', '', attrs);
+  el._domValue = el.value || '';
+  el._trackerValue = el._domValue;
+  el._reactState = '';
+  Object.defineProperty(el, 'value', {
+    get: function () { return this._domValue; },
+    set: function (v) { v = String(v === null || v === undefined ? '' : v); this._domValue = v; this._trackerValue = v; },
+    configurable: true
+  });
+  el.dispatchEvent = function (ev) {
+    var t = ev && ev.type ? ev.type : '';
+    if (t === 'input') { if (this._domValue !== this._trackerValue) this._reactState = this._domValue; }
+    else if (t === 'blur') { this._domValue = this._reactState; this._trackerValue = this._reactState; }
+    return true;
+  };
+  el.blur = function () { this.dispatchEvent({ type: 'blur' }); };
   return el;
 }
 
@@ -406,12 +464,54 @@ async function runTypingCases() {
   check('11c DOB still fills even though the country was left alone', r11c && r11c.fields && r11c.fields.indexOf('date of birth') !== -1, r11c);
   check('11d Next is NOT clicked with an unfilled country', r11c && r11c.filled !== true, r11c);
 
+  // 14-16. v0.32 — React desync (the 07:17 screenshot). The prototype
+  // descriptor is installed ONLY for these cases (see the helper
+  // comment — a plain stub input typed while it is installed would
+  // never see its own value grow) and removed right after.
+  installReactPrototype();
+  resetDom('Create account');
+  var rEl = mkReactInput({ type: 'email', name: 'loginfmt' });
+  var r14 = null;
+  for (var i14 = 0; i14 < 40; i14++) {
+    r14 = E.fillStep('email', { email: FULL_EMAIL });
+    if (r14 && r14.filled) break;
+    await sleep(200);
+  }
+  check('14a React-tracked email fills FULL via the native-setter typing path', r14 && r14.filled === true && rEl.value === FULL_EMAIL, { r: r14, v: rEl.value });
+  check('14b React STATE holds the full email (not just the DOM)', rEl._reactState === FULL_EMAIL, { state: rEl._reactState });
+  rEl.blur();
+  check('14c value survives a blur (no desync — the 07:17 bug is fixed)', rEl.value === FULL_EMAIL, { v: rEl.value });
+
+  // 15. Stub fidelity: direct assignment is the bug itself.
+  resetDom('Create account');
+  var fEl = mkReactInput({ type: 'email', name: 'loginfmt' });
+  fEl.value = 'x@outlook.com'; // direct assign — the OLD typing path
+  fEl.dispatchEvent(new Event('input', { bubbles: true }));
+  check('15a direct assignment does NOT update React state (the desync)', fEl._reactState === '' && fEl.value === 'x@outlook.com', { state: fEl._reactState, dom: fEl.value });
+  fEl.blur();
+  check('15b blur re-renders from React state — the desynced field clears', fEl.value === '', { v: fEl.value });
+
+  // 16. The blur test catches a desynced value and the retry repairs it.
+  resetDom('Create account');
+  var dEl = mkReactInput({ type: 'email', name: 'loginfmt' });
+  dEl.value = FULL_EMAIL; // desynced: DOM shows it, React state is empty
+  dEl.dispatchEvent(new Event('input', { bubbles: true }));
+  check('16a pre-check: DOM shows the full email but React state is empty', dEl.value === FULL_EMAIL && dEl._reactState === '', { dom: dEl.value, state: dEl._reactState });
+  var r16 = null;
+  for (var i16 = 0; i16 < 40; i16++) {
+    r16 = E.fillStep('email', { email: FULL_EMAIL });
+    if (r16 && r16.filled) break;
+    await sleep(200);
+  }
+  check('16b blur test catches the desync + retry repairs it (filled, state synced)', r16 && r16.filled === true && dEl.value === FULL_EMAIL && dEl._reactState === FULL_EMAIL, { r: r16, v: dEl.value, state: dEl._reactState });
+  uninstallReactPrototype();
+
   E.setHumanTyping(false);
 }
 
 runTypingCases().then(function () {
   if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-  console.log('test-email-fill OK (13 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / chain-kill: password waits, email chain survives, both land full / detached-element abort + live element fills / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill).');
+  console.log('test-email-fill OK (16 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / chain-kill: password waits, email chain survives, both land full / detached-element abort + live element fills / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter typing lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it).');
 }).catch(function (e) {
   console.log('test-email-fill FAILED (async cases threw): ' + (e && e.stack || e));
   process.exit(1);

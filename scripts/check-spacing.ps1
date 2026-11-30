@@ -49,7 +49,7 @@
 #     each card's Border.
 #  2. Content intact — a per-page checklist of named controls
 #     (nothing removed or moved, only spacing/alignment), plus
-#     a floor on the total named-control count (273 in v0.29).
+#     a floor on the total named-control count (280 in v0.32).
 #  3. About: the 2-pair info grid (AboutVersionText beside
 #     LicenseStatusText) and the restored SetUpdateInterval
 #     field are present.
@@ -102,7 +102,7 @@ foreach ($card in $topCards) {
 $mustExist = @(
   # Dashboard
   'DashSearchBox', 'DashboardGrid', 'DashCrDob', 'DashCrUsername',
-  'DashCrDisplayName', 'DashCrRecovery', 'DashCrPassword',
+  'DashCrFirstName', 'DashCrLastName', 'DashCrRecovery', 'DashCrPassword',
   'DashExportFolder', 'DashLogsList', 'CpuBar', 'RamBar',
   # Accounts
   'SearchBox', 'AccountsGrid', 'FilterCombo', 'SortCombo',
@@ -144,14 +144,15 @@ $mustExist = @(
   'SetLanguage', 'SetStartupBehaviour', 'SetStartup',
   'SetMinimizeToTray', 'SetSkipRecovery', 'SetDefaultRecovery',
   'SetSetupTwoFactor', 'SetMaxConcurrent', 'SetWinCount',
-  'SetTimeout', 'SetTheme', 'SetFontFamily', 'SetFontSize',
+  'SetTimeout', 'ThemeCardLightBlue', 'ThemeCardDark', 'ThemeCardGreen', 'ThemeCardAmber',
+  'SettingsTabAppearance', 'SetFontFamily', 'SetFontSize',
   'SetDefaultBrowser', 'SetLowResource', 'SetLayout',
   'SetExportFormat', 'SetExportFolder', 'SetLogRetention',
   'AboutVersionText', 'LicenseStatusText', 'LicenseChangeKeyBtn',
   'SetCheckUpdates', 'SetUpdateInterval', 'CheckUpdatesBtn',
   'UpdateStatusText',
   # Sidebar
-  'NavSettings', 'VersionText'
+  'NavSettings', 'SideLicenseStatus', 'SideDeviceName', 'SideLicenseCount'
 )
 foreach ($name in $mustExist) {
   if ($xaml -notmatch [regex]::Escape("x:Name=`"$name`"")) {
@@ -159,7 +160,7 @@ foreach ($name in $mustExist) {
   }
 }
 $namedCount = ([regex]::Matches($xaml, 'x:Name="[^"]+"')).Count
-if ($namedCount -lt 273) { $errors += "MainWindow.xaml : named controls dropped to $namedCount (v0.29 baseline 273) — a control was removed, Item 9 must not remove anything" }
+if ($namedCount -lt 280) { $errors += "MainWindow.xaml : named controls dropped to $namedCount (v0.32 baseline 280) — a control was removed, Item 9 must not remove anything" }
 
 # 3. About: 2-pair info grid + restored interval field.
 if ($xaml -notmatch 'x:Name="AboutVersionText" Grid\.Column="1"') { $errors += 'MainWindow.xaml : About info grid must keep Version in the first pair (Grid.Column="1")' }

@@ -386,6 +386,45 @@ public sealed class BrowserService
         "iexplore.exe", "outlookaccountmanager.exe",
     };
 
+    // v0.32 — installer / updater binaries are NEVER browsers.
+    // Shoaib's laptop listed SrBrowserUpdatev2039.exe and
+    // SrBrowser2setupv2037.exe: SrBrowser installer/updater exes
+    // whose FileDescription/ProductName contains "browser", so the
+    // description gate passed them. Trace: the Chromium-layout
+    // scan (a) already skips them via HelperExeMarkers, so they
+    // came through the self-named branch (b) and/or the
+    // %USERPROFILE% scan (c), neither of which had the helper
+    // filter. IsRealBrowser is the single choke point every source
+    // passes through, so the rule lives here — generic, not the two
+    // names hardcoded. The real SrBrowser browser binary
+    // (srbrowser.exe, if present) has none of these markers and is
+    // unaffected; the rule also keeps future "ChromeSetup.exe"-style
+    // junk out. "update" also covers "updater", "install" covers
+    // "installer" and "uninstall"; "uninst" is the short
+    // uninstaller form.
+    private static readonly string[] InstallerExeMarkers =
+        { "setup", "install", "update", "uninstall", "uninst", "patch" };
+
+    // v0.32: the known-browser catalog behind ClassifyExe — the
+    // Browser Options list shows the known browsers that are NOT
+    // installed as "Not detected" rows (HTML mockup), so the user
+    // sees what COULD be detected, not only what is. One row per
+    // Kind (mullvad-browser.exe + mullvadbrowser.exe are the same
+    // browser; "browser.exe" is Yandex). ExePath is empty here —
+    // these rows have no installed exe to launch.
+    public static List<(string ExeName, string Display, string Kind)> KnownBrowserCatalog()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<(string, string, string)>();
+        foreach (var exe in KnownBrowserExeNames)
+        {
+            var (display, kind) = ClassifyExe(exe);
+            if (!seen.Add(kind)) continue;
+            list.Add((exe, display, kind));
+        }
+        return list;
+    }
+
     // Shared by EVERY detection source (registry + install-layout
     // scan): a candidate reaches the dropdowns only through here.
     public static bool IsRealBrowser(string? exePath)
@@ -394,6 +433,7 @@ public sealed class BrowserService
         {
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return false;
             var file = Path.GetFileName(exePath).ToLowerInvariant();
+            if (InstallerExeMarkers.Any(m => file.Contains(m, StringComparison.Ordinal))) return false; // v0.32: installer/updater exes are never browsers (SrBrowserUpdatev2039 / SrBrowser2setupv2037).
             if (NeverBrowserExeNames.Contains(file)) return false;
             if (KnownBrowserExeNames.Contains(file)) return true;
             // Generic gate for unknown Chromium forks: the version

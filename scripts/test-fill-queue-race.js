@@ -178,21 +178,27 @@ async function main() {
 
   // Case 1d: the true race — two hosts asking at the SAME instant for
   // two fresh entries must claim DIFFERENT ones, exactly once each.
-  // (The old code handed BOTH of them the last-written fill.)
-  var claimD = crypto.randomBytes(16).toString('hex');
-  var claimE = crypto.randomBytes(16).toString('hex');
-  queueFile(claimD, 'dan04@outlook.com', iso(new Date(now.getTime() - 5000)));
-  queueFile(claimE, 'eve05@outlook.com', iso(new Date(now.getTime() - 4000)));
-  var hostG = HostSession();
-  var hostH = HostSession();
-  await sleep(300);
-  var raced = await Promise.all([
-    hostG.send({ type: 'getFill' }),
-    hostH.send({ type: 'getFill' })
-  ]);
-  var racedClaims = raced.map(function (r) { return r.data ? r.data.claimId : null; }).sort();
-  check('1d two hosts racing at the same instant claim DIFFERENT entries, exactly once each',
-    racedClaims.length === 2 && racedClaims[0] === [claimD, claimE].sort()[0] && racedClaims[1] === [claimD, claimE].sort()[1], racedClaims);
+  // (The old code handed BOTH of them the last-written fill; the
+  // v0.18 move-only claim duplicated on Windows CI — both got the
+  // same entry, cases 2/5b/6 failing as a cascade — so this now
+  // runs 5 fresh rounds with fresh host pairs, not one.)
+  for (var round = 1; round <= 5; round++) {
+    var claimD = crypto.randomBytes(16).toString('hex');
+    var claimE = crypto.randomBytes(16).toString('hex');
+    queueFile(claimD, 'dan04@outlook.com', iso(new Date(now.getTime() - 5000)));
+    queueFile(claimE, 'eve05@outlook.com', iso(new Date(now.getTime() - 4000)));
+    var hostG = HostSession();
+    var hostH = HostSession();
+    await sleep(300);
+    var raced = await Promise.all([
+      hostG.send({ type: 'getFill' }),
+      hostH.send({ type: 'getFill' })
+    ]);
+    var racedClaims = raced.map(function (r) { return r.data ? r.data.claimId : null; }).sort();
+    check('1d.' + round + ' two hosts racing at the same instant claim DIFFERENT entries, exactly once each',
+      racedClaims.length === 2 && racedClaims[0] === [claimD, claimE].sort()[0] && racedClaims[1] === [claimD, claimE].sort()[1], racedClaims);
+    hostG.kill(); hostH.kill();
+  }
 
   // Case 2 (slow starter, explicit): a THIRD host connecting late, with
   // a fresh entry C enqueued AFTER A/B were claimed, gets C — and a

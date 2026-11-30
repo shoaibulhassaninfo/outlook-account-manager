@@ -45,6 +45,19 @@
 # 11. %USERPROFILE% depth-4 scan exists (portable + versioned
 #     per-user installs), is wired into DetectInstalled, and is
 #     bounded (depth cap 4, OneDrive/tool caches skipped, 8s cap).
+# 12. v0.32 — INSTALLER / UPDATER BINARIES ARE NEVER BROWSERS.
+#     Shoaib's laptop listed SrBrowserUpdatev2039.exe and
+#     SrBrowser2setupv2037.exe (SrBrowser installer/updater exes;
+#     their version resource says "browser", so the description
+#     gate passed them, and the self-named + profile scans had no
+#     helper filter). Generic rule, not the two names hardcoded:
+#     an exe whose name contains setup / install / update /
+#     uninstall / uninst / patch is rejected inside IsRealBrowser
+#     (the choke point every source passes through). The real
+#     SrBrowser browser binary (srbrowser.exe) has none of these
+#     markers and is unaffected — and no known browser name may
+#     contain a marker either, or the rule would kill a real
+#     browser.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern — the registry call removed, vlc.exe added to the known
 # names, iexplore.exe removed from the never list, the
@@ -76,6 +89,10 @@ if ($Negative) {
   $svc = $svc -replace '"mullvad-browser\.exe", "mullvadbrowser\.exe",', '"mullvad-browser.exe", "mullvadbrowser.exe", "yandex.exe",'
   # (f) The %USERPROFILE% scan is unplugged from DetectInstalled.
   $svc = $svc -replace 'foreach \(var b in ScanUserProfileForBrowsers\(\)\) Add\(b\);', '// profile scan removed (old pattern)'
+  # (g) v0.32: the installer/updater-marker check is gone from
+  #     IsRealBrowser — SrBrowserUpdatev2039 / SrBrowser2setupv2037
+  #     would list again.
+  $svc = $svc -replace 'if \(InstallerExeMarkers\.Any\(m => file\.Contains\(m, StringComparison\.Ordinal\)\)\) return false;', '// installer-marker check removed (old pattern)'
 }
 
 # 1. Shared IsRealBrowser validation exists.
@@ -157,9 +174,39 @@ if ($svc -notmatch 'depth > 4') { $errors += "BrowserService: profile scan has n
 if ($svc -notmatch '"OneDrive"') { $errors += "BrowserService: profile scan does not skip OneDrive — cloud folders slow detection (v0.30 fix)" }
 if ($svc -notmatch 'TotalSeconds > 8') { $errors += "BrowserService: profile scan has no time cap (8s) — a huge profile could hang detection (v0.30 fix)" }
 
+# 12. v0.32 — installer/updater binaries are never browsers
+#     (SrBrowserUpdatev2039 / SrBrowser2setupv2037 — generic rule).
+$instStart = $svc.IndexOf('InstallerExeMarkers')
+if ($instStart -lt 0) { $errors += "BrowserService: InstallerExeMarkers missing — installer/updater exes (SrBrowserUpdatev2039 / SrBrowser2setupv2037) can list as browsers again (v0.32 fix)" }
+else {
+  $instBlock = $svc.Substring($instStart, [Math]::Min(400, $svc.Length - $instStart)).ToLowerInvariant()
+  foreach ($m in 'setup', 'install', 'update', 'uninstall', 'uninst', 'patch') {
+    if (-not $instBlock.Contains("`"$m`"")) { $errors += "BrowserService: installer marker '$m' missing from InstallerExeMarkers (v0.32 fix)" }
+  }
+}
+if ($svc -notmatch 'InstallerExeMarkers\.Any\(m => file\.Contains\(m, StringComparison\.Ordinal\)\)\) return false') { $errors += "BrowserService: IsRealBrowser never applies InstallerExeMarkers — installer/updater exes can list as browsers again (v0.32 fix)" }
+# 12b. The two SrBrowser installer/updater names are pinned: they
+#      must never be known-browser names, and the generic rule must
+#      kill them (their lowercase names contain 'update' / 'setup').
+foreach ($bad in 'srbrowserupdatev2039', 'srbrowser2setupv2037') {
+  if ($knownStart -ge 0 -and $knownEnd -gt $knownStart -and $svc.Substring($knownStart, $knownEnd - $knownStart).ToLowerInvariant().Contains($bad)) { $errors += "BrowserService: installer exe '$bad' is in KnownBrowserExeNames — it is not a browser (v0.32 fix)" }
+  $hitUpdate = $bad.Contains('update'); $hitSetup = $bad.Contains('setup')
+  if (-not ($hitUpdate -or $hitSetup)) { $errors += "BrowserService: installer pin '$bad' contains neither 'update' nor 'setup' — the generic rule would not catch it (v0.32 fix)" }
+}
+# 12c. No known browser name may contain an installer marker, or
+#      the v0.32 rule would kill a real browser.
+if ($knownStart -ge 0 -and $knownEnd -gt $knownStart) {
+  $knownNames = [regex]::Matches($svc.Substring($knownStart, $knownEnd - $knownStart), '"([a-z0-9\-\.]+)\.exe"') | ForEach-Object { $_.Groups[1].Value }
+  foreach ($n in $knownNames) {
+    foreach ($m in 'setup', 'install', 'update', 'uninstall', 'uninst', 'patch') {
+      if ($n.Contains($m)) { $errors += "BrowserService: known browser name '$n.exe' contains installer marker '$m' — the v0.32 rule would kill a real browser" }
+    }
+  }
+}
+
 if ($errors.Count -gt 0) {
   Write-Host "check-browser-realonly FAILED ($($errors.Count) error(s)):"
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-browser-realonly OK (IsRealBrowser: known names firefox/msedge/chrome/brave/opera/vivaldi/arc/dodo/chromium/whale/browser.exe(Yandex)/maxthon/seamonkey/palemoon/waterfox/librewolf/thorium/floorp/zen/duckduckgo/avastbrowser/ccleanerbrowser/dragon/torch/slimjet/mullvad-browser/mullvadbrowser + 'browser' in FileDescription/ProductName; yandex.exe NOT a known name; never: iexplore.exe + app itself; junk vlc/winrar/onedrive/dotnet/desktop-launcher/iexplore/app/wispr/facebook-automation never a known name; wired in registry + both scan branches; helpers + unknown-exe Kind intact; v0.30 named paths + ClassifyExe arms + %USERPROFILE% depth-4 scan wired and bounded)."
+Write-Host "check-browser-realonly OK (IsRealBrowser: known names firefox/msedge/chrome/brave/opera/vivaldi/arc/dodo/chromium/whale/browser.exe(Yandex)/maxthon/seamonkey/palemoon/waterfox/librewolf/thorium/floorp/zen/duckduckgo/avastbrowser/ccleanerbrowser/dragon/torch/slimjet/mullvad-browser/mullvadbrowser + 'browser' in FileDescription/ProductName; yandex.exe NOT a known name; never: iexplore.exe + app itself; junk vlc/winrar/onedrive/dotnet/desktop-launcher/iexplore/app/wispr/facebook-automation never a known name; wired in registry + both scan branches; helpers + unknown-exe Kind intact; v0.30 named paths + ClassifyExe arms + %USERPROFILE% depth-4 scan wired and bounded; v0.32 installer/updater markers setup/install/update/uninstall/uninst/patch — SrBrowserUpdatev2039 + SrBrowser2setupv2037 rejected, no known browser name contains a marker)."

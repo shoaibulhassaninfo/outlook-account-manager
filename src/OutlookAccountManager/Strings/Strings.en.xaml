@@ -781,4 +781,23 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Lic_RouteDirect">Direct (no proxy)</system:String>
   <system:String x:Key="Lic_Detail">Detail:</system:String>
   <system:String x:Key="Lic_FirewallHint">All routes failed. If the server opens in your browser, Windows Firewall or antivirus may be blocking this app — allow 'Outlook AM' through Windows Firewall and try again.</system:String>
+  <system:String x:Key="Dash_Subtitle">Everything starts here — accounts at a glance.</system:String>
+  <system:String x:Key="Dash_QuickCreateTitle">Quick Create</system:String>
+  <system:String x:Key="Dash_QuickCreateSub">A new account — name, date of birth and password picked for you.</system:String>
+  <system:String x:Key="Side_LicenseCountFmt">{0} of {1} devices</system:String>
+  <system:String x:Key="Set_StartupDashboard">Open on Dashboard</system:String>
+  <system:String x:Key="Set_StartupLastTab">Open on last used tab</system:String>
+  <system:String x:Key="Cr_BrowserIp">Browser &amp; IP Mode</system:String>
+  <system:String x:Key="Br_NotDetected">Not detected</system:String>
+  <system:String x:Key="Set_TabAppearance">Appearance</system:String>
+  <system:String x:Key="Set_ThemeDescLightBlue">Default theme</system:String>
+  <system:String x:Key="Set_ThemeDescDark">Low-light theme</system:String>
+  <system:String x:Key="Set_ThemeDescGreen">Calm green theme</system:String>
+  <system:String x:Key="Set_ThemeDescAmber">Warm amber theme</system:String>
+  <system:String x:Key="Set_OpenBrowserOptions">Open Browser Options</system:String>
+  <system:String x:Key="Ph_SearchAccounts">Search accounts…</system:String>
+  <system:String x:Key="Ph_SearchLogs">Search logs…</system:String>
+  <system:String x:Key="Ph_ClientName">Client name</system:String>
+  <system:String x:Key="Ph_DisplayName">Display name</system:String>
+  <system:String x:Key="Ph_SaveLocation">Select save location…</system:String>
 </ResourceDictionary>

@@ -18,10 +18,14 @@
 #     DefaultBrowserCombo, SetDefaultBrowser are filled from
 #     detection (RefreshBrowserCombos, called from RefreshBrowsers,
 #     BuiltIn first).
-#  4. An UNKNOWN Chromium browser passes: the generic scan takes any
-#     *.exe under an Application folder (no exe-name whitelist) and
-#     ClassifyExe gives an unknown exe a Kind from its own filename
-#     instead of dropping it.
+#  4. An UNKNOWN Chromium browser passes: the generic scan enumerates
+#     *.exe under an Application folder and ClassifyExe gives an
+#     unknown exe a Kind from its own filename instead of dropping
+#     it — but only REAL browsers reach the list: every candidate
+#     passes IsRealBrowser (known browser exe name, or "browser" in
+#     the version resource) — check-browser-realonly.ps1 owns that
+#     rule (v0.29 fix: VLC/WinRAR/OneDrive/dotnet/Wispr Flow/IE were
+#     listing as browsers).
 #  5. No-browser fallback: CrNoBrowserNote + BulkNoBrowserNote exist
 #     in the XAML (Collapsed by default) and the Cr_NoBrowserNote key
 #     exists in all four Strings files; i18n counts identical.

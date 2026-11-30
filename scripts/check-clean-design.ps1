@@ -36,6 +36,21 @@
 #  8. LightBlue palette UNCHANGED (0.17 design for users who
 #     pick it): Bg #EAF2FB, Sidebar #0B2A5B, HeaderGradient
 #     #083B8A/#0F6CBD/#2B8FE8.
+#  9. v0.32 (Export double-select bug, Shoaib's screenshot): every
+#     RadioButton has a GroupName, and the four groups are pinned —
+#     ExportFormat (Excel/Text), DashExportFormat (Excel/Text),
+#     Mode (Single/Multi), IpMode (System/Custom/Free). Two options
+#     in different containers without a shared GroupName check
+#     independently in WPF — that was the bug.
+# 10. v0.32 (re-audit): search + form boxes show the mockup's
+#     placeholder text — the TextBox template carries a Tag-bound
+#     watermark (visible only while empty), and the boxes carry
+#     their Tag (Search accounts… / Search logs… / Client name /
+#     Display name / name@outlook.com / Password / Select save
+#     location…).
+# 11. v0.32 (re-audit): the Dashboard is the only page that had no
+#     title — PageDashboard now opens with PageTitle Nav_Dashboard
+#     + PageSubtitle Dash_Subtitle, like every other page.
 # Negative test: run with -Negative to verify the script FAILS
 # on the old patterns (Amber Bg back to blue, PageTitle back
 # to 20, a page dropped, default theme back to LightBlue).
@@ -60,6 +75,8 @@ if ($Negative) {
   $app = $app -replace '<Setter Property="FontSize" Value="17"/>', '<Setter Property="FontSize" Value="20"/>'
   $mw = $mw -replace 'x:Name="PageLogs"', 'x:Name="PageLogs_REMOVED"'
   $models = $models -replace 'Theme \{ get; set; \} = "Amber"', 'Theme { get; set; } = "Outlook Automation (Light)"'
+  # Rule 9: an Export radio loses its group — both formats would check at once again.
+  $mw = $mw -replace 'x:Name="ExportFormatText" GroupName="ExportFormat"', 'x:Name="ExportFormatText"'
 }
 
 # ---- Rule 1: Amber palette mockup hexes ----
@@ -101,7 +118,7 @@ foreach ($pair in @(
 if ($models -notmatch 'Theme \{ get; set; \} = "Amber"') { $errors += 'Rule 3: Models.cs Theme default is not "Amber"' }
 if ($themeCs -notmatch 'Current \{ get; private set; \} = "Amber"') { $errors += 'Rule 3: ThemeService.Current initial is not "Amber"' }
 if ($mwCs -match '\?\? "LightBlue"') { $errors += 'Rule 3: MainWindow.xaml.cs still has a "LightBlue" theme fallback (must be "Amber")' }
-if (($mwCs -match '\?\? "Amber"') -eq $false) { $errors += 'Rule 3: MainWindow.xaml.cs has no "Amber" theme fallback' }
+if (($mwCs -match '\?\? "Amber"') -eq $false -and ($mwCs -match '_selectedTheme = "Amber"') -eq $false) { $errors += 'Rule 3: MainWindow.xaml.cs has no "Amber" theme fallback' }
 if ($app -match '<Color x:Key="Bg">#EAF2FB</Color>') { $errors += 'Rule 3: App.xaml Bg token is still LightBlue #EAF2FB (first paint would be blue)' }
 
 # ---- Rule 4: type scale ----
@@ -112,7 +129,7 @@ if ($app -notmatch '(?s)<Style x:Key="FieldLabel".*?<Setter Property="FontSize" 
 if (([regex]::Matches($mw, 'FontSize="22" FontWeight="Bold"')).Count -ne 4) { $errors += 'Rule 4: expected 4 stat numbers at FontSize 22 (mockup stat numbers)' }
 if ($app -notmatch '(?s)<Style TargetType="DataGrid">.*?<Setter Property="FontSize" Value="12.5"/>') { $errors += 'Rule 4: DataGrid font is not 12.5 (mockup table)' }
 if (([regex]::Matches($mw, 'FontSize="13" TextTrimming="CharacterEllipsis"')).Count -ne 11) { $errors += 'Rule 4: expected 11 nav labels at FontSize 13 (mockup sidebar)' }
-if ($fontCs -notmatch '15\.0 : 13\.0') { $errors += 'Rule 4: FontService SizeFor is not Normal 13.0 / Large 15.0' }
+if ($fontCs -notmatch '"Large" => 15\.0' -or $fontCs -notmatch '"Compact" => 12\.0' -or $fontCs -notmatch '_ => 13\.0') { $errors += 'Rule 4: FontService SizeFor is not Compact 12.0 / Normal 13.0 / Large 15.0' }
 
 # ---- Rule 5: layout ----
 if ($app -notmatch '(?s)<Style x:Key="CardBorderStyle".*?<Setter Property="CornerRadius" Value="12"/>') { $errors += 'Rule 5: CardBorderStyle CornerRadius is not 12 (mockup card radius)' }
@@ -149,6 +166,45 @@ foreach ($pair in @(
   }
 }
 
+# ---- Rule 9: every RadioButton has a GroupName (v0.32 export bug) ----
+$radios = [regex]::Matches($mw, '<RadioButton[^>]*>')
+$grouped = [regex]::Matches($mw, '<RadioButton[^>]*GroupName="[^"]+"[^>]*>').Count
+if ($radios.Count -eq 0) { $errors += 'Rule 9: no RadioButtons found — the check itself is broken' }
+elseif ($grouped -ne $radios.Count) { $errors += "Rule 9: $($radios.Count - $grouped) of $($radios.Count) RadioButtons have no GroupName — two options in different containers check independently (the v0.32 Export bug)" }
+foreach ($g in @(
+  @('ExportFormat', @('ExportFormatExcel', 'ExportFormatText')),
+  @('DashExportFormat', @('DashExportExcel', 'DashExportText')),
+  @('Mode', @('ModeSingle', 'ModeMulti')),
+  @('IpMode', @('IpModeSystem', 'IpModeCustom', 'IpModeFree'))
+)) {
+  foreach ($n in $g[1]) {
+    if ($mw -notmatch [regex]::Escape("x:Name=`"$n`" GroupName=`"$($g[0])`"")) { $errors += "Rule 9: $n must carry GroupName=""$($g[0])"" (v0.32 fix)" }
+  }
+}
+
+# ---- Rule 10: placeholder watermarks (v0.32 re-audit) ----
+if ($app -notmatch 'x:Name="Watermark" Text="\{TemplateBinding Tag\}"') { $errors += 'Rule 10: TextBox template has no Tag-bound Watermark TextBlock (v0.32 fix)' }
+if ($app -notmatch '<Trigger Property="Text" Value=""><Setter TargetName="Watermark" Property="Visibility" Value="Visible"/></Trigger>') { $errors += 'Rule 10: Watermark is never shown on empty Text (v0.32 fix)' }
+foreach ($pair in @(
+  @('DashSearchBox', 'Ph_SearchAccounts'), @('SearchBox', 'Ph_SearchAccounts'),
+  @('LogSearchBox', 'Ph_SearchLogs'), @('AddClientName', 'Ph_ClientName'),
+  @('AddAccountName', 'Ph_DisplayName'), @('AddEmail', 'name@outlook.com'),
+  @('AddPasswordVisible', 'F_Password'), @('CrPasswordVisible', 'F_Password'),
+  @('DashCrPasswordVisible', 'F_Password'), @('ExportFolderBox', 'Ph_SaveLocation'),
+  @('DashExportFolder', 'Ph_SaveLocation')
+)) {
+  $tag = if ($pair[1] -eq 'name@outlook.com') { 'Tag="name@outlook.com"' } else { "Tag=`"{DynamicResource $($pair[1])}`"" }
+  if ($mw -notmatch [regex]::Escape("x:Name=`"$($pair[0])`"") -or $mw -notmatch [regex]::Escape($tag)) {
+    # both the control and its placeholder Tag must exist; check them together on the same element
+    $el = ([regex]::Match($mw, "x:Name=`"$($pair[0])`"[^>]*>")).Value
+    if ($el -notmatch [regex]::Escape($tag)) { $errors += "Rule 10: $($pair[0]) has no placeholder Tag $($pair[1]) (v0.32 fix)" }
+  }
+}
+
+# ---- Rule 11: Dashboard page title + subtitle (v0.32 re-audit) ----
+if ($mw -notmatch 'Text="\{DynamicResource Nav_Dashboard\}" Style="\{StaticResource PageTitle\}"') { $errors += 'Rule 11: Dashboard has no PageTitle (Nav_Dashboard) — it was the only page without one (v0.32 fix)' }
+if ($mw -notmatch 'Text="\{DynamicResource Dash_Subtitle\}" Style="\{StaticResource PageSubtitle\}"') { $errors += 'Rule 11: Dashboard has no PageSubtitle (Dash_Subtitle) (v0.32 fix)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-clean-design NEGATIVE TEST FAILED: script passed on the old (blue) pattern'; exit 1 }
   Write-Host "check-clean-design negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -159,4 +215,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-clean-design OK (mockup palette + type scale + layout + 11 pages + Amber default + Built-in Browser window + LightBlue unchanged)'
+Write-Host 'check-clean-design OK (mockup palette + type scale + layout + 11 pages + Amber default + Built-in Browser window + LightBlue unchanged + RadioButton groups + placeholder watermarks + Dashboard title)'

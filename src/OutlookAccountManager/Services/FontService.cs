@@ -14,7 +14,8 @@ namespace OutlookAccountManager.Services;
 // font — no restart. Elements with an explicit FontSize (titles 22,
 // card titles 16, labels 13, status text 12.5...) keep their designed
 // sizes by design: the size option moves the BASE size only
-// (Normal 13.0 -> Large 15; v0.31 clean mockup base 13px).
+// (Compact 12.0 / Normal 13.0 -> Large 15; v0.31 clean mockup base
+// 13px; v0.32 adds Compact from the HTML mockup's font-size list).
 public static class FontService
 {
     public static readonly string[] Families = { "Segoe UI", "Calibri", "Verdana" };
@@ -28,10 +29,11 @@ public static class FontService
     }
 
     public static string NormalizeSize(string? saved)
-        => string.Equals(saved?.Trim(), "Large", StringComparison.OrdinalIgnoreCase) ? "Large" : "Normal";
+        => string.Equals(saved?.Trim(), "Large", StringComparison.OrdinalIgnoreCase) ? "Large"
+        : string.Equals(saved?.Trim(), "Compact", StringComparison.OrdinalIgnoreCase) ? "Compact" : "Normal";
 
     public static double SizeFor(string? sizeMode)
-        => NormalizeSize(sizeMode) == "Large" ? 15.0 : 13.0;
+        => NormalizeSize(sizeMode) switch { "Large" => 15.0, "Compact" => 12.0, _ => 13.0 };
 
     // Safe to call before any window exists (Application.Current may be
     // null in unit tests — then it does nothing).

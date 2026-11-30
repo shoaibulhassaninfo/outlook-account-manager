@@ -24,7 +24,8 @@
 #     mockup stat number now, so it is allowed; 24 is gone; 16 is the
 #     mockup banner text / header logo "O" size now, so it is allowed).
 #  4. The Activation key field Setter (Value="18") is present.
-#  5. Base sizes: FontService SizeFor Normal 13.0 / Large 15.0.
+#  5. Base sizes: FontService SizeFor Compact 12.0 / Normal 13.0 /
+#     Large 15.0 (v0.32 adds Compact from the HTML mockup list).
 #  6. No style Setter Value above 20, and none of the old setter
 #     values {14.5,20,22} remains (17 is the mockup page title now).
 #
@@ -82,7 +83,7 @@ foreach ($f in $xamlTexts.Keys) {
 if ($aw -notmatch 'Property="FontSize" Value="18"') { $errors += 'Rule 4: Activation key field Setter is not FontSize 18 (it was approved readable — never shrink it)' }
 
 # ---- Rule 5: base sizes unchanged ----
-if ($fontCs -notmatch '15\.0 : 13\.0') { $errors += 'Rule 5: FontService SizeFor is not Normal 13.0 / Large 15.0' }
+if ($fontCs -notmatch '"Large" => 15\.0' -or $fontCs -notmatch '"Compact" => 12\.0' -or $fontCs -notmatch '_ => 13\.0') { $errors += 'Rule 5: FontService SizeFor is not Compact 12.0 / Normal 13.0 / Large 15.0' }
 
 # ---- Rule 6: style setters capped, old values gone ----
 foreach ($f in $xamlTexts.Keys) {
