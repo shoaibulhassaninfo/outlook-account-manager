@@ -143,11 +143,9 @@ global.document = {
 };
 
 var E = require('../extension/fill-engine.js');
-// v0.27 (Item 3c): the 24 legacy cases below assert the SYNCHRONOUS
-// fill paths (one fillStep call -> filled). They run with typing OFF
-// so those paths are exercised exactly as before; case 28 turns
-// typing back ON for the typing-chain checks.
-E.setHumanTyping(false);
+// v0.34 (REBUILD): every write is synchronous — the 28 cases below
+// assert the sync fill paths (one fillStep call -> filled, or a
+// per-call state machine for custom dropdowns).
 var failures = 0;
 function check(name, cond, extra) {
   if (cond) { console.log('PASS: ' + name); }
@@ -533,22 +531,27 @@ check('23d skip-ON + no address + no skip control: pauses for a manual skip', r2
 //     named otp/code + "enter the code" text -> 'otp'; (b) a bare
 //     inputmode="numeric" input + "we sent a code" text -> 'otp';
 //     (c) a bare numeric input with NO code-sent text -> ''.
-// 27. (v0.27, Item 2) a year input that TRUNCATES a native-set
-//     value to 3 chars ("200") -> the engine retries, falls back
-//     to char-by-char typing, and ends with the full 4-digit year;
-//     the Next gate fails while the year is partial.
-// 28. (v0.27, Item 3c) typing chain: fillStep reports waiting
-//     while typing, the value is filled once the chain completes,
-//     and no Next is clicked mid-type.
+// 27. (v0.27, Item 2; REBUILT v0.34) a year input that TRUNCATES a
+//     native-set value to 3 chars ("200") -> the engine retries,
+//     falls back to the SYNC typed write (typeTextSync, one call),
+//     and ends with the full 4-digit year; the Next gate fails
+//     while the year is partial.
+// 28. (v0.34) no typing chain + DOB manual fallback: the email
+//     fills in ONE synchronous call, the typing API is deleted and
+//     no timer calls remain in the engine; a year that can NEVER
+//     be filled pauses with a dobFailure reason after 3 calls —
+//     never a loop, never Next on a partial DOB.
 var RULES = E.STEP_RULES;
 check('24a table pins the signup start steps auto', RULES && RULES.email === 'auto' && RULES.password === 'auto' && RULES.name === 'auto' && RULES.country === 'auto' && RULES.dob === 'auto', RULES);
 check('24b recovery + post-creation steps are auto', RULES.recovery === 'auto' && RULES.notice === 'auto' && RULES.passkey === 'auto' && RULES.staysignedin === 'auto' && RULES.done === 'auto', RULES);
 check('24c ONLY challenge / identity / 2FA-identity / 2FA-signin pause', RULES.challenge === 'pause' && RULES.identity === 'pause' && RULES['twofactor-identity'] === 'pause' && RULES['twofactor-signin'] === 'pause', RULES);
 check('24d no step is left unlisted (a new step must update the table deliberately)', Object.keys(RULES).sort().join(',') === 'challenge,country,dob,done,email,identity,name,notice,passkey,password,recovery,setup,staysignedin,twofactor-identity,twofactor-signin', Object.keys(RULES).sort().join(','));
 
-function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-
-async function runNewCases() {
+// v0.34 (REBUILD): every write is synchronous — no chains, no timers,
+// no sleep loops. The custom-dropdown state machine still advances
+// one step per fillStep call (open, then pick), so the DOB cases
+// tick until filled, exactly as before.
+function runNewCases() {
   // 25. DOB page with inputmode="numeric" Day/Year inputs (the 0.26
   // screenshot markup): NOT an OTP page, and the fill still runs.
   resetDom('Add some details');
@@ -580,6 +583,9 @@ async function runNewCases() {
   // the first 3 chars of a 4-char BULK set from empty, but accepts
   // incremental (+1 char) typed appends — Microsoft's handlers
   // accept typed digits where a native-set value is truncated.
+  // v0.34: the typed write is typeTextSync — the same per-char
+  // native-setter write in ONE synchronous call (no chain, no
+  // timers); the year lands full and the Next gate passes.
   resetDom();
   makeEl('input', '', { type: 'text', 'aria-label': 'Month', value: '5' });
   makeEl('input', '', { type: 'text', 'aria-label': 'Day', value: '14' });
@@ -601,34 +607,42 @@ async function runNewCases() {
   for (var t27 = 0; t27 < 20; t27++) {
     r27 = E.fillStep('dob', { dob: DOB });
     if (r27 && r27.filled) break;
-    await sleep(200);
   }
-  check('27c truncated year retries + typed fallback end with the FULL 4-digit year', r27 && r27.filled === true && maskY.value === '1998' && E.allStepFieldsFilled('dob', { dob: DOB }) === true, { r: r27, y: maskY.value });
+  check('27c truncated year retries + sync typed write end with the FULL 4-digit year', r27 && r27.filled === true && maskY.value === '1998' && E.allStepFieldsFilled('dob', { dob: DOB }) === true, { r: r27, y: maskY.value });
 
-  // 28. Typing chain: fillStep reports waiting while typing, the
-  // value lands once the chain completes, nothing clicks Next
-  // mid-type (filled stays false until the chain is done).
-  E.setHumanTyping(true);
+  // 28. v0.34 — the typing chain is gone, and the DOB has its
+  // manual fallback: a year that can NEVER be filled pauses the
+  // flow with a reason instead of looping forever.
   resetDom('Create account');
   var tEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
   var r28a = E.fillStep('email', { email: 'emmawilson05@outlook.com' });
-  check('28a fillStep reports waiting + typing active while the chain runs', r28a && r28a.waiting === true && r28a.filled !== true && E.isTypingActive() === true, r28a);
-  var r28 = null, sawWaitingMidType = false;
-  for (var t28 = 0; t28 < 40; t28++) {
-    r28 = E.fillStep('email', { email: 'emmawilson05@outlook.com' });
-    if (r28 && r28.filled) break;
-    if (r28 && r28.waiting === true) sawWaitingMidType = true;
-    await sleep(200);
-  }
-  check('28b typing chain finishes on a later poll with the FULL address filled', r28 && r28.filled === true && tEmail.value === 'emmawilson05@outlook.com', { r: r28, v: tEmail.value });
-  check('28c no Next mid-type (waiting seen while typing) + chain idle afterwards', sawWaitingMidType === true && E.isTypingActive() === false, { saw: sawWaitingMidType, active: E.isTypingActive() });
-  E.setHumanTyping(false);
+  check('28a email fills FULL in ONE synchronous call (no chain, no waiting)', r28a && r28a.filled === true && tEmail.value === 'emmawilson05@outlook.com' && r28a.waiting !== true, r28a);
+  var fs = require('fs');
+  var engineSrc = fs.readFileSync(__dirname + '/../extension/fill-engine.js', 'utf8');
+  check('28b typing API deleted + no timer calls in fill-engine.js', E.setHumanTyping === undefined && E.isTypingActive === undefined && E.typeField === undefined && E.writeTextField === undefined && engineSrc.indexOf('setTimeout(') === -1 && engineSrc.indexOf('setInterval(') === -1 && engineSrc.indexOf('clearTimeout(') === -1);
+  // 28c. DOB pause-on-failure: month/day are already right, the year
+  // truncates EVERY write to 2 chars — after 3 calls the engine
+  // stops trying, reports a dobFailure reason, and never reports
+  // filled (the driver banners it and the user types the year by
+  // hand — the manual fallback, never a loop, never Next on a
+  // partial DOB).
+  resetDom('Add some details');
+  makeEl('input', '', { type: 'text', 'aria-label': 'Month', value: '5' });
+  makeEl('input', '', { type: 'text', 'aria-label': 'Day', value: '14' });
+  var badY = makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+  var storedBad = '';
+  Object.defineProperty(badY, 'value', {
+    get: function () { return storedBad; },
+    set: function (v) { v = String(v === null || v === undefined ? '' : v); storedBad = v.slice(0, 2); },
+    configurable: true
+  });
+  var r28c = null;
+  for (var t28c = 0; t28c < 4; t28c++) { r28c = E.fillStep('dob', { dob: DOB }); }
+  check('28c unfillable year pauses with a dobFailure reason (never filled, never Next)', r28c && typeof r28c.dobFailure === 'string' && r28c.dobFailure.length > 0 && r28c.filled !== true, r28c);
+  check('28d the engine stops writing after 3 calls (year still "19" — no infinite retype loop)', badY.value === '19', { y: badY.value });
+  check('28e the DOB Next gate stays FALSE on the partial year', E.allStepFieldsFilled('dob', { dob: DOB }) === false);
 }
 
-runNewCases().then(function () {
-  if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-  console.log('test-dob-fill OK (28 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + typed fallback / typing chain waiting-then-filled).');
-}).catch(function (e) {
-  console.log('test-dob-fill FAILED (async cases threw): ' + (e && e.stack || e));
-  process.exit(1);
-});
+runNewCases();
+if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
+console.log('test-dob-fill OK (28 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls).');

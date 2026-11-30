@@ -54,13 +54,14 @@
 #     (FileMode.CreateNew + FileShare.None — the OS grants it to
 #     exactly one process) and re-reads + verifies the landed
 #     claimed file's claimId before returning it.
-# 10. v0.27 (Item 2 + Item 3c): the DOB page is NOT an OTP page —
-#     a bare input[inputmode="numeric"] never reports 'otp' on its
-#     own (the DOB Day/Year inputs carry it); OTP needs a
+# 10. v0.27 (Item 2) + v0.34 (REBUILD): the DOB page is NOT an OTP
+#     page — a bare input[inputmode="numeric"] never reports 'otp'
+#     on its own (the DOB Day/Year inputs carry it); OTP needs a
 #     corroborating name (otp/code/verification) or code-sent page
 #     text, and any fill step skips the bare-numeric check entirely.
-#     The year is verified after writing (retry x3, then typed
-#     fallback) and the human-like typer exists (40-120 ms gaps).
+#     The year is verified after writing (retry x3, then the SYNC
+#     typed write typeTextSync, one call) and the typing chain is
+#     DELETED — no timers, no typer identifiers anywhere.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - shared single file, no heading, no month-name
 # correction, no failure reason.
@@ -97,15 +98,18 @@ if ($Negative) {
   # res.dobFailure — the new rule 7 must catch them.
   $bw = $bw.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
   $cdp = $cdp.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
-  # v0.27 (Item 2 + Item 3c): simulate the pre-0.27 engine — bare
-  # numeric OTP again, no fill-step skip, no year verify/retry,
-  # no typer. Markers are DELETED (not X-suffixed: 'writeYearField'
-  # is a substring of 'writeYearFieldX', so a suffix would not
-  # trip the Contains() pins).
+  # v0.27 (Item 2): simulate the pre-0.27 engine — bare numeric OTP
+  # again, no fill-step skip, no year verify/retry. Markers are
+  # DELETED (not X-suffixed: 'writeYearField' is a substring of
+  # 'writeYearFieldX', so a suffix would not trip the Contains() pins).
   $engine = $engine.Replace('FILL_STEPS', '')
   $engine = $engine.Replace('OTP_CODE_TEXT_RE', '')
   $engine = $engine.Replace('writeYearField', '')
-  $engine = $engine.Replace('setHumanTyping', '')
+  # v0.34: simulate the typing chain coming back — a timer + typer
+  # identifiers re-added to the engine (the new "must NOT contain"
+  # pins in rule 10 must catch them).
+  $engine = $engine + "`nvar typingChain = null; function setHumanTyping(on) {} function isTypingActive() { return !!typingChain; } function typeField(el, value) { return 'typing'; }`n"
+  $engine = $engine + "`nvar _negTimer = setTimeout(function () {}, 40 + Math.floor(Math.random() * 80));`n"
 }
 
 # 1. Per-entry fill channel (queue + atomic claim + reclaim + prune).
@@ -191,8 +195,9 @@ foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrows
 if (-not $bw.Contains('Bw_DobBannerFmt')) { $errors += 'BrowserWindow: DOB failure banner key Bw_DobBannerFmt missing' }
 if (($mw.Split('FillDobFailed +=') | Measure-Object).Count -lt 5) { $errors += 'MainWindow: FillDobFailed is not wired on all four paths (single window + single CDP + bulk window + bulk CDP)' }
 
-# 10. v0.27 (Item 2 + Item 3c): the DOB page is NOT an OTP page,
-# year verify + retry + typed fallback, human-like typer present.
+# 10. v0.27 (Item 2) + v0.34 (REBUILD): the DOB page is NOT an OTP
+# page, year verify + retry + sync typed write, and the typing chain
+# is DELETED (no timers, no typer identifiers, no fillStep wait).
 # The old bare pattern — one firstVisible() call lumping a bare
 # input[inputmode="numeric"] in with the named otp/code inputs —
 # must be GONE: a bare numeric input is only an OTP signal with
@@ -203,18 +208,18 @@ foreach ($marker in 'FILL_STEPS', 'FILL_STEPS.indexOf(stepNow)', 'OTP_CODE_TEXT_
   if (-not $engine.Contains($marker)) { $errors += "fill-engine: corroborated-OTP detection missing ($marker)" }
 }
 if (-not $engine.Contains('input[name*="verification" i]')) { $errors += 'fill-engine: OTP name corroboration does not cover "verification"' }
-foreach ($marker in 'writeYearField', 'yearNativeAttempts', 'return typeField(el, year);') {
-  if (-not $engine.Contains($marker)) { $errors += "fill-engine: year verify+retry+typed-fallback missing ($marker)" }
+foreach ($marker in 'writeYearField', 'yearAttempts', 'typeTextSync(el, year)', 'blurHolds(el, year)') {
+  if (-not $engine.Contains($marker)) { $errors += "fill-engine: year verify+retry+sync-typed-write missing ($marker)" }
 }
-foreach ($marker in 'setHumanTyping', 'isTypingActive', 'typeField', 'writeTextField', '40 + Math.floor(Math.random() * 80)') {
-  if (-not $engine.Contains($marker)) { $errors += "fill-engine: human-like typer missing ($marker)" }
+foreach ($gone in 'setHumanTyping', 'isTypingActive', 'typeField', 'writeTextField', 'typingChain', 'humanTypingEnabled', 'setTimeout(', 'setInterval(', 'clearTimeout(') {
+  if ($engine.Contains($gone)) { $errors += "fill-engine: typing-chain remnant '$gone' still present (v0.34 rebuild deleted the chain — writes are synchronous)" }
 }
-if (-not $engine.Contains("if (isTypingActive() && ['email', 'password', 'name', 'dob', 'recovery'].indexOf(step) !== -1) { res.waiting = true; res.typing = true; return res; }")) { $errors += 'fill-engine: fillStep does not report waiting while a typing chain runs (Next could click mid-type)' }
+if ($engine.Contains('res.typing')) { $errors += 'fill-engine: res.typing still set anywhere (no typing state exists anymore)' }
 $dobTest10 = Join-Path $Root 'scripts/test-dob-fill.js'
 if (Test-Path $dobTest10) {
   $t10 = Get-Content -Raw $dobTest10
-  foreach ($marker in 'inputmode="numeric" day/year inputs is NOT a challenge', 'bare inputmode="numeric" + "we sent a code"', 'truncated year retries', 'typing chain finishes on a later poll') {
-    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27)" }
+  foreach ($marker in 'inputmode="numeric" day/year inputs is NOT a challenge', 'bare inputmode="numeric" + "we sent a code"', 'truncated year retries', 'sync typed write', 'DOB pause-on-failure') {
+    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27 / v0.34)" }
   }
 }
 
@@ -252,4 +257,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + year verify/retry/typed-fallback + human-like typer; test-dob-fill.js + test-fill-queue-race.js green).'
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + year verify/retry/sync-typed-write + v0.34: typing chain deleted, no timers; test-dob-fill.js + test-fill-queue-race.js green).'

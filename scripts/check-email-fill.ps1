@@ -9,10 +9,11 @@
 #     "Enter your email address"). Same defect in password, name and
 #     recovery. The Next gate (allStepFieldsFilled) asked only "is
 #     there ANY value" — the second half of the defect.
-#   - The chain died mid-type: typeField killed the running chain
-#     with cancelTyping() whenever a new chain started, so a step
-#     flip mid-type murdered the email chain and left the address
-#     half-typed; a partial value was never retyped.
+#   - v0.34 (REBUILD): the chain itself was the bug — it was cut short
+#     again (08:36 screenshot: "jamesmcca" + format error -> retype
+#     -> loop). The chain is DELETED; writes are one atomic native-
+#     setter write per field, and a Microsoft-rejected value is never
+#     retyped (loop guard).
 #   - Item 11 root cause (the 03:47 type->clear loop): after the
 #     full address was typed, ensureDomainOutlook() opened the
 #     domain selector's custom dropdown — the re-render/blur cleared
@@ -24,12 +25,15 @@
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. writeVerifiedField + writeFailureText exist and are exported.
 #  2. Email/password/name/recovery branches verify with
-#     writeVerifiedField (exact value, 3 chains, then writeFailure)
-#     — the old empty-only writeTextField calls are gone from them.
-#  3. Chain resilience: a chain for ANOTHER field is waited on, never
-#     killed; a detached element aborts the chain; retry attempts are
-#     counted per ELEMENT (a failure on one page must not refuse the
-#     same value on the next page).
+#     writeVerifiedField (exact value, 3 sync attempts, then
+#     writeFailure) — the old empty-only writeTextField calls are
+#     gone from them, and the 4-arg (useTyping) form is gone too.
+#  3. v0.34 (REBUILD): the typing chain is DELETED — no setTimeout/
+#     setInterval/clearTimeout calls, no typingChain/humanTypingEnabled/
+#     setHumanTyping/isTypingActive/typeField/writeTextField identifiers
+#     anywhere in the engine; no fillStep typing guard; retry attempts
+#     are counted per ELEMENT (a failure on one page must not refuse
+#     the same value on the next page).
 #  4. Passwords never appear in a write-failure reason.
 #  5. Next gate: email/password/name/recovery verify the EXACT wanted
 #     value (retry mode accepts the bare username, rejects the full
@@ -48,27 +52,37 @@
 #     on an empty country.
 #  8. Node test: scripts/test-email-fill.js exists and covers the
 #     partial-value gate, the truncating-field exhaustion, the
-#     chain-kill scenario, the detached-element abort, the retry-fill
-#     bare username, the domain/country dropdown cuts and the DOB
-#     dropdowns still working.
+#     re-rendered element, the retry-fill bare username, the
+#     domain/country dropdown cuts and the DOB dropdowns still
+#     working.
 #  9. Neighbours untouched: DOB writeYearField + its verify/retry
 #     still present; the DOB custom dropdowns (month/day/year) still
 #     driven; the pause rule (CAPTCHA/phone/OTP only) unchanged.
-# 10. v0.32 (React desync, the 07:17 screenshot): the typing chain
-#     writes every character through the NATIVE prototype setter
+# 10. v0.32 (React desync, the 07:17 screenshot) + v0.34 (REBUILD):
+#     every write goes through the NATIVE prototype setter
 #     (setNativeValueOnly) — a direct el.value = assign updates
 #     React's value tracker but NOT the component state, so the
 #     field looks filled while React's state stays empty and Next
 #     fails with "Enter your email address" + the field clears.
-#     writeVerifiedField + writeYearField run a BLUR test before
-#     trusting a value (blur makes React re-render; a desynced
-#     field clears and the retry repairs it). The Node test covers
-#     it with a React-tracker stub (mkReactInput).
+#     writeVerifiedField + writeYearField run an INLINE BLUR test
+#     (blurHolds) before trusting a value (blur makes React
+#     re-render; a desynced field clears and the retry repairs it).
+#     The year also has a sync per-char write (typeTextSync). The
+#     Node test covers it with a React-tracker stub (mkReactInput).
+# 11. v0.34 (REBUILD — the 08:36 loop guard): a visible Microsoft
+#     validation error + a non-empty field => 'rejected' — the engine
+#     NEVER retypes it (retype only if the field is EMPTY); the driver
+#     banners the reason (rejectedText) and the user fixes it by hand,
+#     and a hand-fixed exact value resumes by itself. A TAKEN error
+#     is NOT a rejection (the retry flow still fills). A focused
+#     non-empty field (the user is typing) => 'waiting', never
+#     rewritten under their keystrokes. No res.typing anywhere.
+#     The DOB year 'waiting' is handled in fillDobFields.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - writeVerifiedField renamed back to writeTextField,
 # the exact-value email gate removed, the domain drive re-added, the
-# native-setter typing step replaced by a direct assignment, and the
-# blur tests stripped.
+# loop guard + findStepError + typeTextSync stripped, and a timer
+# re-added (the typing chain coming back).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -90,13 +104,12 @@ if ($Negative) {
   # gate, and the domain drive back on the email step.
   $engine = $engine.Replace('writeVerifiedField', 'writeTextField')
   $engine = $engine.Replace('e.value !== want', 'e.value')
-  # v0.32 negative: the old direct-assignment typing step (no native
-  # setter) + the blur tests stripped. NOTE: the renames must NOT
-  # leave the old name as a substring (e.g. 'blurTestedForX' still
-  # Contains 'blurTestedFor') — use short names instead.
-  $engine = $engine.Replace('if (!setNativeValueOnly(chain.el,', 'if (false) { // v0.32-neg')
-  $engine = $engine.Replace('blurTestedFor', 'blurX')
-  $engine = $engine.Replace('yearBlurTestedFor', 'yearBlurX')
+  # v0.34 negative: the loop guard + the sync write stripped, and a
+  # timer re-added (the typing chain coming back).
+  $engine = $engine.Replace("if ((el.value || '') !== '' && findStepError()) return 'rejected';", 'if (false) { } // v0.34-neg')
+  $engine = $engine.Replace('function findStepError()', 'function findStepErrorX()')
+  $engine = $engine.Replace('function typeTextSync(', 'function typeTextSyncX(')
+  $engine = $engine + "`nvar _negTimer = setTimeout(function () {}, 100);`n"
   $engine = $engine + "`nvar _negDomain = fillCustomDropdown('domain', 'outlook.com');`n"
   $engine = $engine + "`nvar _negCountry = fillCustomDropdown('country', 'United States');`n"
   $engine = $engine + "`nfunction ensureDomainOutlook() { return 'done'; }`n"
@@ -107,21 +120,26 @@ foreach ($marker in 'function writeVerifiedField(', 'function writeFailureText('
   if (-not $engine.Contains($marker)) { $errors += "fill-engine: '$marker' missing (verify-before-Next helper lost)" }
 }
 
-# 2. All four text branches verify with writeVerifiedField.
-foreach ($call in "writeVerifiedField(emailEl, val, true, 'email')", "writeVerifiedField(pwEl, data.password, true, 'password')", "writeVerifiedField(f, data.firstName, true, 'first name')", "writeVerifiedField(l, data.lastName, true, 'last name')", "writeVerifiedField(recEl, rec, true, 'recovery email')") {
+# 2. All four text branches verify with writeVerifiedField (3-arg form).
+foreach ($call in "writeVerifiedField(emailEl, val, 'email')", "writeVerifiedField(pwEl, data.password, 'password')", "writeVerifiedField(f, data.firstName, 'first name')", "writeVerifiedField(l, data.lastName, 'last name')", "writeVerifiedField(recEl, rec, 'recovery email')") {
   if (-not $engine.Contains($call)) { $errors += "fill-engine: branch does not verify with $call" }
 }
-if ($engine.Contains('writeTextField(emailEl, val, true)')) { $errors += 'fill-engine: email branch still uses the old empty-only writeTextField (partial value trusted)' }
-if ($engine.Contains('writeTextField(pwEl, data.password, true)')) { $errors += 'fill-engine: password branch still uses the old empty-only writeTextField (partial value trusted)' }
+if ($engine.Contains('writeTextField')) { $errors += 'fill-engine: writeTextField still present (the typing chain is deleted in v0.34 — no text branch may use it)' }
+if ($engine.Contains("writeVerifiedField(emailEl, val, true, 'email')")) { $errors += 'fill-engine: email branch still uses the old 4-arg writeVerifiedField (useTyping form — the typing chain is deleted)' }
 # Exact post-checks after each write (a wrong value never counts).
 foreach ($post in 'if (val && emailEl.value !== val) return res;', 'if (data.password && pwEl.value !== data.password) return res;', "if (f && data.firstName && f.value !== data.firstName) return res;", "if (!recEl.value || recEl.value !== rec) return res;") {
   if (-not $engine.Contains($post)) { $errors += "fill-engine: exact post-check missing: $post" }
 }
 
-# 3. Chain resilience: wait (never kill) another field's chain,
-# abort on a detached element, attempts counted per element.
-if (-not $engine.Contains('if (typingChain && typingChain.el !== el) return ''typing'';')) { $errors += 'fill-engine: typeField still kills another field''s running chain (half-type regression)' }
-if (-not $engine.Contains('document.contains(chain.el)')) { $errors += 'fill-engine: typing chain has no detached-element abort (re-rendered page types into a dead node)' }
+# 3. v0.34: the typing chain is DELETED — no timers, no chain
+# identifiers, no fillStep typing guard; attempts per element.
+foreach ($timer in 'setTimeout(', 'setInterval(', 'clearTimeout(') {
+  if ($engine.Contains($timer)) { $errors += "fill-engine: timer call '$timer' still present (the typing chain is deleted — writes are synchronous)" }
+}
+foreach ($gone in 'typingChain', 'humanTypingEnabled', 'setHumanTyping', 'isTypingActive', 'typeField', 'writeTextField', 'typingDoneFor', 'yearNativeAttempts', 'blurTestedFor') {
+  if ($engine.Contains($gone)) { $errors += "fill-engine: typing-chain identifier '$gone' still present (v0.34 rebuild deleted the chain)" }
+}
+if ($engine.Contains('res.typing')) { $errors += 'fill-engine: res.typing still set anywhere (no typing state exists anymore)' }
 if (-not $engine.Contains('entry.el === el')) { $errors += 'fill-engine: verify attempts are not counted per element (a failure on one page refuses the same value on the next)' }
 
 # 4. Passwords never appear in a write-failure reason.
@@ -170,7 +188,7 @@ $emailTest = Join-Path $Root 'scripts/test-email-fill.js'
 if (-not (Test-Path $emailTest)) { $errors += 'scripts/test-email-fill.js missing' }
 else {
   $t = Get-Content -Raw $emailTest
-  foreach ($marker in 'half-typed email', 'truncat', 'chain', 'detached', 'bare username', 'domain dropdown NEVER touched', 'custom country', 'DOB custom dropdowns still fill', 'writeFailure') {
+  foreach ($marker in 'half-typed email', 'truncat', 're-rendered element', 'bare username', 'domain dropdown NEVER touched', 'custom country', 'DOB custom dropdowns still fill', 'writeFailure') {
     if (-not $t.Contains($marker)) { $errors += "test-email-fill.js does not cover '$marker'" }
   }
 }
@@ -180,36 +198,21 @@ if (-not $engine.Contains('writeYearField')) { $errors += 'fill-engine: year ver
 if (-not $engine.Contains('STEP_RULES')) { $errors += 'fill-engine: STEP_RULES pause table missing' }
 if (-not $content.Contains('pausedForWrite')) { $errors += 'content.js: write-failure pause/watch-mode state missing (pausedForWrite)' }
 
-# 10. v0.32 React desync: native-setter typing + blur tests.
+# 10. v0.32 React desync + v0.34 sync writes: native setter + inline
+# blur test + sync per-char year write.
 if (-not $engine.Contains('function setNativeValueOnly(')) { $errors += 'fill-engine: setNativeValueOnly missing (native prototype setter helper lost)' }
 if (-not $engine.Contains("Object.getOwnPropertyDescriptor(proto, 'value').set")) { $errors += 'fill-engine: native setter lookup missing (setNativeValueOnly does not use the prototype setter)' }
-$typeStart = $engine.IndexOf('function typeField(')
-$typeEnd = $engine.IndexOf('function writeTextField(', $typeStart)
-if ($typeStart -lt 0 -or $typeEnd -le $typeStart) { $errors += 'fill-engine: typeField span not found (cannot audit the typing step)' }
-else {
-  $typeSpan = $engine.Substring($typeStart, $typeEnd - $typeStart)
-  if (-not $typeSpan.Contains('setNativeValueOnly(chain.el,')) { $errors += 'fill-engine: typing step does not write through the native setter (React desync returns — the 07:17 bug)' }
-  # Every per-char direct assignment must be the stub-DOM fallback
-  # guarded by the native setter — never a bare step write.
-  $typeLines = $typeSpan -split "`n"
-  for ($li = 0; $li -lt $typeLines.Count; $li++) {
-    if ($typeLines[$li] -match 'chain\.el\.value\s*=') {
-      $guarded = ($typeLines[$li] -match 'setNativeValueOnly') -or ($li -gt 0 -and $typeLines[$li - 1] -match 'setNativeValueOnly')
-      if (-not $guarded) { $errors += "fill-engine: typing step has an UNGUARDED direct assignment (line $($li + 1) of typeField — React desync)" }
-    }
-  }
-}
-foreach ($blur in 'blurTestedFor', 'el.blur()', "return 'typing'; // re-check on the next tick") {
-  if (-not $engine.Contains($blur)) { $errors += "fill-engine: writeVerifiedField blur test missing ('$blur' — a desynced value would pass the Next gate)" }
-}
-foreach ($yblur in 'yearBlurTestedFor', 'yearBlurFails') {
-  if (-not $engine.Contains($yblur)) { $errors += "fill-engine: writeYearField blur test missing ('$yblur' — a desynced year would pass)" }
-}
-# NOTE: the fallback line itself (`try { chain.el.value = ... }`)
-# still exists, guarded by `if (!setNativeValueOnly(...))` — it is
-# the stub-DOM path (Node has no prototype setter) and the
-# line-by-line guard check above is what pins it; do NOT add a bare
-# Contains check for it here or the gate fails on its own fallback.
+if (-not $engine.Contains('function typeTextSync(')) { $errors += 'fill-engine: typeTextSync missing (the year has no sync per-char write — a bulk native set truncates to "200")' }
+if (-not $engine.Contains('function blurHolds(')) { $errors += 'fill-engine: blurHolds missing (no inline blur test — a desynced value would pass the Next gate)' }
+if (-not $engine.Contains('typeTextSync(el, year)')) { $errors += 'fill-engine: writeYearField does not use the sync typed write (year falls back to a bulk native set)' }
+if (-not $engine.Contains('blurHolds(el, year)')) { $errors += 'fill-engine: writeYearField does not blur-test the year (a desynced year would pass)' }
+if (-not $engine.Contains('blurHolds(el, value)')) { $errors += 'fill-engine: writeVerifiedField does not blur-test the value (a desynced value would pass the Next gate)' }
+# NOTE: the direct-assign fallbacks (`el.value = ...`) still exist,
+# each guarded by `if (!setNativeValueOnly(...))` — they are the
+# stub-DOM path (Node has no prototype setter); the pins above are
+# what prove the native setter is used first. Do NOT add a bare
+# Contains check for a direct assignment here or the gate fails on
+# its own fallback.
 $emailTest10 = Join-Path $Root 'scripts/test-email-fill.js'
 if (Test-Path $emailTest10) {
   $t10 = Get-Content -Raw $emailTest10
@@ -217,6 +220,26 @@ if (Test-Path $emailTest10) {
     if (-not $t10.Contains($marker)) { $errors += "test-email-fill.js does not cover the React desync ('$marker')" }
   }
 } else { $errors += 'scripts/test-email-fill.js missing (React desync cases live there)' }
+
+# 11. v0.34 loop guard + focused-field guard (the 08:36 screenshot).
+if (-not $engine.Contains('function findStepError()')) { $errors += 'fill-engine: findStepError missing (no visible-error detection — the loop guard cannot work)' }
+if (-not $engine.Contains('findStepError: findStepError,')) { $errors += 'fill-engine: findStepError is not exported (the drivers/tests cannot use it)' }
+if (-not $engine.Contains('function rejectedText(')) { $errors += 'fill-engine: rejectedText missing (no banner reason for a Microsoft-rejected value)' }
+if (-not $engine.Contains('rejectedText: rejectedText,')) { $errors += 'fill-engine: rejectedText is not exported' }
+if (-not $engine.Contains("if ((el.value || '') !== '' && findStepError()) return 'rejected';")) { $errors += 'fill-engine: writeVerifiedField has no loop guard (a Microsoft-rejected value would be retyped forever)' }
+if (-not $engine.Contains('function isUserTypingIn(')) { $errors += 'fill-engine: isUserTypingIn missing (the engine could rewrite under the user''s keystrokes)' }
+foreach ($rej in "if (ew === 'rejected') { res.writeFailure = rejectedText('email', emailEl, val); return res; }", "if (pw === 'rejected') { res.writeFailure = rejectedText('password', pwEl, data.password); return res; }", "if (rw === 'rejected') { res.writeFailure = rejectedText('recovery email', recEl, rec); return res; }") {
+  if (-not $engine.Contains($rej)) { $errors += "fill-engine: branch does not handle 'rejected' ($rej)" }
+}
+foreach ($wait in "if (ew === 'waiting') { res.waiting = true; return res; }", "if (yw === 'waiting') { out.filled = false; out.waiting = true; return finish(); }") {
+  if (-not $engine.Contains($wait)) { $errors += "fill-engine: 'waiting' is not handled ($wait)" }
+}
+if (Test-Path $emailTest10) {
+  $t11 = Get-Content -Raw $emailTest10
+  foreach ($marker in 'LOOP GUARD', 'hand-fixed exact value resumes', 'taken error does NOT trigger', 'typing chain is DELETED', 'focused non-empty field') {
+    if (-not $t11.Contains($marker)) { $errors += "test-email-fill.js does not cover the v0.34 loop guard ('$marker')" }
+  }
+} else { $errors += 'scripts/test-email-fill.js missing (loop-guard cases live there)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-email-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.29) pattern'; exit 1 }
@@ -228,4 +251,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + chain wait/detached-abort/per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter typing + blur tests on writeVerifiedField/writeYearField + React-tracker stub cases).'
+Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits).'

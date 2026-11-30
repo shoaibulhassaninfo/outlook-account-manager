@@ -4,9 +4,19 @@
 // The stub implements a small CSS matcher (tag + [attr="v"] / [attr*="v" i]
 // / #id / .class) because the engine's selectors depend on attribute matching.
 // Cases:
-//   1. skip ON + "Skip for now" button  -> skip control clicked, recoverySkipped, NO "Add email" click, NO fill
+//   1. v0.25 (RE-PINNED v0.34): skip ON + a STORED recovery email +
+//      "Skip for now" + "Add email" buttons -> the STORED address is
+//      filled (field revealed first, then filled); Skip is NEVER
+//      clicked while an address is stored. The old v0.14 pin (skip
+//      wins over a stored address) was reversed by v0.25 on purpose:
+//      skip defaults ON everywhere, so skip-first meant the stored
+//      address NEVER filled — his complaint. Skip only decides when
+//      NO address was given (cases 2, 4, 6).
 //   2. skip ON + "I'll do this later" link (aria-label) -> clicked
-//   3. skip ON + only "Add email" button -> needRecoverySkipManual, "Add email" NOT clicked, nothing filled
+//   3. v0.25 (RE-PINNED v0.34): skip ON + stored address + only
+//      "Add email" (no skip control) -> the stored address fills;
+//      the "no skip control -> pause" path only applies when NO
+//      address was given (case 4).
 //   4. skip ON + no controls at all -> needRecoverySkipManual
 //   5. skip ON + user already typed an address -> filled, Next proceeds, no skip click
 //   6. skip ON + skip clicked three times, still on the step -> 4th call pauses (no infinite clicking)
@@ -153,15 +163,25 @@ function setup(btns, ins, heads) {
 
 var skipBtn, addBtn, laterLink, recField;
 
-// 1. skip ON + "Skip for now" button (and an "Add email" button present too).
+// 1. skip ON + a STORED recovery email + "Skip for now" and
+// "Add email" buttons. v0.25: a PROVIDED address is ALWAYS filled —
+// skip only decides when NO address was given (skip defaults ON,
+// so checking skip first meant the stored address never filled —
+// his complaint). First call reveals the field ("Add email"), the
+// next call fills it; Skip is never clicked while an address is stored.
 skipBtn = makeEl('button', 'Skip for now');
 addBtn = makeEl('button', 'Add email');
 setup([skipBtn, addBtn], []);
 var r1 = E.fillStep('recovery', { skipRecovery: true, recoveryEmail: 'rec@example.com' });
-check('1a skip ON clicks the Skip control', skipBtn.clicked === true, r1);
-check('1b skip ON reports recoverySkipped', r1.recoverySkipped === true, r1);
-check('1c skip ON waits for the page to advance', r1.waiting === true, r1);
-check('1d skip ON never clicks "Add email"', addBtn.clicked === false, r1);
+check('1a skip ON + stored address reveals the field first ("Add email")', addBtn.clicked === true && r1.recoveryClicked === true && r1.waiting === true, r1);
+check('1b skip ON + stored address does NOT click Skip', skipBtn.clicked === false, r1);
+check('1c skip ON + stored address does NOT report a skip', r1.recoverySkipped !== true, r1);
+// The field appears after "Add email" (simulated — the stub button
+// does not create it) — the next tick fills the stored address.
+recField = makeEl('input', '', { type: 'email', name: 'recovery', value: '' });
+var r1b = E.fillStep('recovery', { skipRecovery: true, recoveryEmail: 'rec@example.com' });
+check('1d stored address fills once the field is there (skip still ON)', recField.value === 'rec@example.com' && r1b.filled === true, r1b);
+check('1e stored address fills without ever clicking Skip', skipBtn.clicked === false, r1b);
 
 // 2. skip ON + "I'll do this later" as an aria-label link.
 laterLink = makeEl('a', '', { 'aria-label': "I'll do this later" });
@@ -169,13 +189,18 @@ setup([laterLink], []);
 var r2 = E.fillStep('recovery', { skipRecovery: true });
 check('2 skip ON clicks the aria-label skip link', laterLink.clicked === true && r2.recoverySkipped === true, r2);
 
-// 3. skip ON + only "Add email" — no skip control anywhere.
+// 3. skip ON + a STORED address + only "Add email" — no skip
+// control anywhere. Same v0.25 rule: the stored address fills (the
+// field is revealed first); the "no skip control -> pause" path only
+// applies when NO address was given (case 4).
 addBtn = makeEl('button', 'Add email');
 setup([addBtn], []);
 var r3 = E.fillStep('recovery', { skipRecovery: true, recoveryEmail: 'rec@example.com' });
-check('3a skip ON without a skip control pauses', r3.needRecoverySkipManual === true, r3);
-check('3b skip ON without a skip control never clicks "Add email"', addBtn.clicked === false, r3);
-check('3c skip ON without a skip control reports no skip', r3.recoverySkipped !== true, r3);
+check('3a skip ON + stored address reveals the field ("Add email")', addBtn.clicked === true && r3.recoveryClicked === true, r3);
+check('3b skip ON + stored address does NOT pause for a manual skip', r3.needRecoverySkipManual !== true, r3);
+recField = makeEl('input', '', { type: 'email', name: 'recovery', value: '' });
+var r3b = E.fillStep('recovery', { skipRecovery: true, recoveryEmail: 'rec@example.com' });
+check('3c stored address fills once the field is there (no skip control needed)', recField.value === 'rec@example.com' && r3b.filled === true, r3b);
 
 // 4. skip ON + no controls at all.
 setup([], []);

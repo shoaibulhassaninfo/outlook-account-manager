@@ -187,17 +187,30 @@
 // OTP page detects as no fill step. Press-and-hold, captcha-iframe
 // and tel detection are EXACTLY as before. The year is now verified
 // after writing: partial/wrong -> clear + setNativeValue again (up
-// to 3 times) -> char-by-char keyboard typing -> only then
-// write-failed. Next is never clicked with a partial year
+// to 3 times) -> the year is now written TYPED-first (sync per-char
+// native-setter write, one call) and then native-set as fallback,
+// each verified by an inline blur test — a partial year ("200") is
+// retried, never accepted. Next is never clicked with a partial year
 // (allStepFieldsFilled('dob') already fails on "200" vs "1998").
-// (Item 3c) human-like typing: main text inputs (email, password,
-// first/last name) are typed char by char (key events, 40-120 ms
-// gaps) instead of instant set-value, which looks bot-like.
-// fillStep returns {waiting:true} while a typing chain runs, so no
-// Next click happens mid-type; the drivers' ~2 s polls see it
-// finish on a later tick. Selects and custom dropdowns are
-// unchanged, and the synchronous fill paths keep working exactly
-// as before when typing is off (setHumanTyping(false)).
+// (v0.34 REBUILD) the human-like typing chain is DELETED. v0.27's
+// char-by-char chain (timers, 40-120 ms gaps) was cut short again
+// and again — a step flip, a re-render or a driver tick mid-chain
+// left the email half-typed ("jamesmcca", 08:36 screenshot: Next
+// clicked on the partial value -> format error -> retype -> loop).
+// The old WORKING approach (pre-v0.27) was one atomic native-setter
+// write per field — it cannot be cut short, because there is nothing
+// async to cut. Every write is now synchronous; there is NO
+// setTimeout/setInterval anywhere in this file. writeVerifiedField
+// returns 'done' | 'failed' | 'rejected' | 'waiting': 'rejected'
+// means Microsoft shows a validation error and the field holds a
+// value — the engine NEVER retypes it (retype only if the field is
+// EMPTY); the driver banners the reason and the user fixes it by
+// hand, and a hand-fixed exact value resumes by itself. DOB stays
+// AUTO-FILL (his 08:41 order: click the dropdowns open, type the
+// year if it can be typed, else native-set it) with a manual
+// fallback: max 3 calls, then the flow pauses and the user types
+// the DOB by hand — never a loop, never Next on a partial DOB.
+
 //
 (function () {
   'use strict';
@@ -446,37 +459,24 @@
     } catch (e) { return false; }
   }
 
-  // ---------- human-like typing (v0.27, Item 3c) ----------
-  // Instant set-value filling looks bot-like. The main text inputs
-  // (email, password, first/last name — and the year fallback, see
-  // writeYearField) are typed char by char instead: per-character
-  // key events with 40-120 ms gaps, driven by setTimeout chains, so
-  // the page's own key handlers see real typing. The chain runs on
-  // its own timers — fillStep only STARTS it and reports
-  // {waiting:true} while it runs, so no Next click happens mid-type
-  // and the drivers' ~2 s polls see it finish on a later tick.
-  // Selects and custom dropdowns are unchanged (never typed), and
-  // the synchronous fill paths keep working exactly as before when
-  // typing is off (humanTypingEnabled=false — the Node tests run
-  // the legacy cases that way).
-  var humanTypingEnabled = true;
-  var typingChain = null; // {el, value, index} while a chain runs
-  var typingDoneFor = null; // {el, value} the last COMPLETED chain typed
-  function setHumanTyping(on) {
-    try {
-      humanTypingEnabled = !!on;
-      if (!humanTypingEnabled) cancelTyping();
-    } catch (e) {}
-  }
-  function isTypingActive() {
-    try { return !!(typingChain && !typingChain.done); } catch (e) { return false; }
-  }
-  function cancelTyping() {
-    try {
-      if (typingChain && typingChain.timer) clearTimeout(typingChain.timer);
-    } catch (e) {}
-    typingChain = null;
-  }
+  // ---------- v0.34 REBUILD: synchronous writes only ----------
+  // The typing chain is DELETED. v0.27's char-by-char chain (timers,
+  // 40-120 ms gaps) was cut short again and again — a step flip, a
+  // re-render or a driver tick mid-chain left the email half-typed
+  // ("jamesmcca", the 08:36 screenshot: Next clicked on the partial
+  // value -> format error -> retype -> loop). The old WORKING
+  // approach (pre-v0.27) was one atomic native-setter write per
+  // field — it cannot be cut short, because there is nothing async
+  // to cut. Every write below is synchronous: fillField (native
+  // setter + input/change events) or, for the YEAR only,
+  // typeTextSync (the same native-setter write, one char at a time
+  // with key events, in ONE call — the year field truncates a bulk
+  // native set to "200" but accepts per-char appends; his 08:41
+  // order: "type ho sake to type karo, nahi to fill khud hi kare").
+  // There is NO setTimeout/setInterval anywhere in this file now.
+  // The blur test (v0.32 React desync fix) runs INLINE: a blur
+  // makes React re-render from its state, so a desynced field
+  // clears itself before the write returns.
   function dispatchKeyEvent(el, type, key) {
     // KeyboardEvent where the host has it, plain Event otherwise
     // (Node's stub DOM has neither KeyboardEvent nor a real
@@ -491,227 +491,142 @@
       el.dispatchEvent(ev);
     } catch (e) {}
   }
-  function typeField(el, value) {
-    // Returns 'done' | 'typing' | 'failed'. Starts (or continues)
-    // a char-by-char typing chain for value into el. A chain that
-    // already ran once for this el+value and still did not land the
-    // value is NOT restarted — that would loop forever on a field
-    // that refuses typed input; the caller reports write-failed.
+  function typeTextSync(el, value) {
+    // Synchronous per-char write (year only): each character goes
+    // through the native prototype setter + key/input events in ONE
+    // call. Returns true when the field ends up holding the exact
+    // value. No timers, no chain state — it cannot be cut short.
     try {
-      if (!el || value === undefined || value === null || value === '') return 'failed';
+      if (!el || value === undefined || value === null || value === '') return false;
       value = String(value);
-      if (el.value === value) { typingDoneFor = null; return 'done'; }
-      if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
-      // v0.29 (Item 7): a chain for ANOTHER field is still running —
-      // wait for it, never kill it. The old cancelTyping() here let
-      // a step flip mid-type murder the email chain and leave the
-      // address half-typed (the 03:37 screenshot: empty field +
-      // "Enter your email address"). Same element + new value is
-      // different: the old chain is superseded, cancel it below.
-      if (typingChain && typingChain.el !== el) return 'typing';
-      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === value) return 'failed';
-      cancelTyping();
-      typingDoneFor = null;
       try { el.focus(); } catch (e) {}
-      // Clear first (native setter where it works, direct assign
-      // as the fallback the stub DOM needs), then type from empty.
-      try { setNativeValue(el, ''); } catch (e) {}
-      try { if (el.value) el.value = ''; } catch (e) {}
-      var chain = { el: el, value: value, index: 0, done: false, timer: null };
-      typingChain = chain;
-      var gap = function () { return 40 + Math.floor(Math.random() * 80); }; // 40-120 ms
-      var step = function () {
-        try {
-          if (typingChain !== chain || chain.done) return;
-          // v0.29 (Item 7): the page re-rendered and this element
-          // left the document — stop typing into a detached node,
-          // or the new element never gets its value while the old
-          // chain "completes" into nothing. The next tick re-starts
-          // the chain on the live element.
-          try {
-            if (typeof document !== 'undefined' && document.contains && !document.contains(chain.el)) {
-              chain.done = true; typingChain = null; return;
-            }
-          } catch (e2) {}
-          if (chain.index >= chain.value.length) {
-            chain.done = true;
-            typingChain = null;
-            typingDoneFor = { el: chain.el, value: chain.value };
-            try { chain.el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
-            noteWrite();
-            return;
-          }
-          var ch = chain.value.charAt(chain.index);
-          dispatchKeyEvent(chain.el, 'keydown', ch);
-          dispatchKeyEvent(chain.el, 'keypress', ch);
-          dispatchKeyEvent(chain.el, 'beforeinput', ch);
-          // v0.32 (React desync fix): NEVER a direct el.value =
-          // assign here — React's tracker swallows it and the state
-          // stays empty (the 07:17 screenshot: full email visible,
-          // "Enter your email address" on Next). Native setter per
-          // char, then the input event — exactly what a real
-          // keystroke does. Direct assign is only the stub-DOM
-          // fallback (Node has no prototype setter).
-          if (!setNativeValueOnly(chain.el, (chain.el.value || '') + ch)) {
-            try { chain.el.value = (chain.el.value || '') + ch; } catch (e) {}
-          }
-          try { chain.el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-          chain.index++;
-          chain.timer = setTimeout(step, gap());
-        } catch (e) { chain.done = true; typingChain = null; }
-      };
-      chain.timer = setTimeout(step, gap());
-      return 'typing';
-    } catch (e) { return 'failed'; }
+      if (!setNativeValueOnly(el, '')) { try { el.value = ''; } catch (e2) {} }
+      for (var i = 0; i < value.length; i++) {
+        var ch = value.charAt(i);
+        dispatchKeyEvent(el, 'keydown', ch);
+        dispatchKeyEvent(el, 'keypress', ch);
+        dispatchKeyEvent(el, 'beforeinput', ch);
+        var cur = el.value || '';
+        if (!setNativeValueOnly(el, cur + ch)) { try { el.value = cur + ch; } catch (e3) {} }
+        try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e4) {}
+      }
+      try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e5) {}
+      return el.value === value;
+    } catch (e) { return false; }
   }
-  function writeTextField(el, value, useTyping) {
-    // One write for a main text input. Returns 'done' | 'typing' |
-    // 'failed'. Typing (when enabled and asked for) is the human-like
-    // path; with typing off this is exactly the old synchronous
-    // fillField path, verified to the exact value.
+  function blurHolds(el, value) {
+    // Inline React-state check (v0.32 blur test, made synchronous
+    // in v0.34): a blur makes React re-render from its state; a
+    // desynced field clears itself. True only if the value survives.
     try {
-      if (!el || value === undefined || value === null || value === '') return 'failed';
-      if (el.value === String(value)) return 'done';
-      if (useTyping && humanTypingEnabled) return typeField(el, value);
-      if (!fillField(el, value)) return 'failed';
-      return el.value === String(value) ? 'done' : 'failed';
-    } catch (e) { return 'failed'; }
+      if (el.blur) el.blur();
+      else el.dispatchEvent(new Event('blur', { bubbles: true }));
+    } catch (e) {}
+    try { return (el.value || '').trim() === String(value).trim(); } catch (e2) { return false; }
+  }
+  function isUserTypingIn(el) {
+    // The user is typing in this field right now (focused and
+    // non-empty): the engine must not clear/rewrite under their
+    // keystrokes. The engine releases its own focus with a blur
+    // after a failed write, so a focused field here is the user's.
+    try {
+      if (typeof document === 'undefined' || !document.activeElement) return false;
+      return document.activeElement === el && !!(el.value || '');
+    } catch (e) { return false; }
+  }
+  // A visible Microsoft validation error on this step. The TAKEN
+  // error is NOT one — a taken username is the driver's retry flow
+  // (bare variant), never a rejection. A block error is not one
+  // either (a block page has no fillable field at all).
+  var STEP_ERROR_RE = /enter your email address|enter a valid|not a valid|invalid email|format:\s*someone@example\.com|enter your password|password is (too short|incorrect|not valid)|enter your (first|last) name|required|is required|try again|something went wrong|that (email|username|password) (is not|isn'?t) (valid|correct)/i;
+  function findStepError() {
+    // Returns the visible error text (max 120 chars) or ''.
+    try {
+      var els = document.querySelectorAll('[role="alert"], [aria-live="assertive"], [class*="error" i], [id*="error" i]');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '').trim();
+        if (!t || t.length > 200) continue;
+        if (TAKEN_RE.test(t)) continue;
+        if (BLOCK_RE.test(t)) continue;
+        if (STEP_ERROR_RE.test(t)) return t.substring(0, 120);
+      }
+    } catch (e) {}
+    return '';
   }
 
-  // Year write with verify + retry (v0.27, Item 2): after writing
-  // the year, VERIFY the field holds the full 4-digit year. A
+  // Year write with verify + retry (v0.27, Item 2; REBUILT v0.34):
+  // after writing, VERIFY the field holds the full 4-digit year. A
   // native-set value can be truncated by Microsoft's handlers (the
-  // 0.26 screenshot showed "200") — so a partial/wrong value is
-  // retried (clear + setNativeValue again, up to 3 times), then
-  // falls back to char-by-char keyboard-event typing (typed digits
-  // are accepted where a native-set value is truncated), and only
-  // then reports write-failed. Returns 'done' | 'typing' | 'failed'.
-  var yearNativeAttempts = 0;
-  var yearBlurTestedFor = null; // {el, value} — the blur test already ran for this year write
-  var yearBlurFails = {}; // year -> count of blur-test failures (bound: 2, then write-failed)
+  // 0.26 screenshot showed "200"). v0.34: the write is TYPED-first
+  // (typeTextSync — sync per-char, his 08:41 order), then native-set
+  // as fallback, each verified by an inline blur test (React state).
+  // Max 3 calls with write attempts, then 'failed' — the DOB
+  // failure pauses the flow and the user types the year by hand
+  // (manual fallback, never a loop, never Next on a partial year).
+  // Returns 'done' | 'failed' | 'waiting'.
+  var yearAttempts = {}; // 'year|' + year -> {el, count} calls that attempted writes
   function writeYearField(el, year) {
     try {
       if (!el || !year) return 'failed';
       year = String(year);
       if ((el.value || '').trim() === year) {
-        // v0.32 (React desync fix): same blur test as
-        // writeVerifiedField — a typed year can look right in the
-        // DOM while React's state is empty. Only trust it after it
-        // survives one blur. The test runs ONLY for a year that
-        // arrived via the TYPED fallback (typingDoneFor) — the
-        // native attempts above write through fillField (native
-        // setter), which already syncs React state, and a year that
-        // was already correct needs no test (an unconditional test
-        // here would turn every DOB tick with a correct year into a
-        // waiting tick — test-dob-fill cases 7/13 caught that).
-        if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === year
-          && (!yearBlurTestedFor || yearBlurTestedFor.el !== el || yearBlurTestedFor.value !== year)) {
-          yearBlurTestedFor = { el: el, value: year };
-          try { if (el.blur) el.blur(); else el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (e) {}
-          return 'typing';
-        }
-        yearNativeAttempts = 0; delete yearBlurFails[year]; return 'done';
+        if (blurHolds(el, year)) return 'done';
+        // Desynced: the blur cleared the field — fall through to rewrite.
       }
-      // A desynced year was cleared by the blur (or truncated): the
-      // old chain's completion is stale — drop it so the retry loop
-      // below runs again instead of failing outright. Bounded: two
-      // blur failures for the same year, then write-failed.
-      if (yearBlurTestedFor && yearBlurTestedFor.el === el && yearBlurTestedFor.value === year) {
-        yearBlurTestedFor = null;
-        yearBlurFails[year] = (yearBlurFails[year] || 0) + 1;
-        if (yearBlurFails[year] >= 2) return 'failed';
-        typingDoneFor = null;
-      }
-      if (typingChain && typingChain.el === el) return 'typing';
-      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === year) return 'failed';
-      yearNativeAttempts = 0;
+      if (isUserTypingIn(el)) return 'waiting';
+      var key = 'year|' + year;
+      var entry = yearAttempts[key];
+      if (entry && entry.el === el && entry.count >= 3) return 'failed';
+      yearAttempts[key] = { el: el, count: (entry && entry.el === el) ? entry.count + 1 : 1 };
       for (var a = 0; a < 3; a++) {
-        yearNativeAttempts++;
-        try { setNativeValue(el, ''); } catch (e) {}
-        try { if (el.value) el.value = ''; } catch (e) {}
-        fillField(el, year);
-        if ((el.value || '').trim() === year) { yearNativeAttempts = 0; return 'done'; }
+        if (typeTextSync(el, year) && blurHolds(el, year)) { delete yearAttempts[key]; return 'done'; }
+        if (fillField(el, year) && blurHolds(el, year)) { delete yearAttempts[key]; return 'done'; }
       }
-      // Native sets truncated 3 times — typed digits are the fallback.
-      return typeField(el, year);
+      try { if (el.blur) el.blur(); } catch (e) {}
+      return 'failed';
     } catch (e) { return 'failed'; }
   }
 
-  // Verify-before-Next for the main text fields (v0.29, Item 7 —
-  // the consolidated auto-fill workflow). writeYearField proved
-  // the pattern for the year ("200" vs "1998"); the email had the
-  // same defect without it: the branch only typed into an EMPTY
-  // field and the Next gate only asked "is there ANY value", so a
-  // half-typed address sailed through to Next. Now every main text
-  // field (email, password, first/last name, recovery email)
-  // verifies the EXACT expected value before the step reports
-  // filled, retries a partial/wrong value (clear + type again, up
-  // to 3 chains per value), and only then reports write-failed —
-  // the drivers surface the reason and pause (the dobFailure
-  // pattern), and Next is NEVER clicked on a partial value.
-  // The DOB already had this discipline (writeYearField + the
-  // month/day wrong-value correction + the exact-value Next gate),
-  // so it is unchanged here.
-  var verifyAttempts = {}; // "field|value" -> {el, count} chains started
-  var blurTestedFor = null; // {el, value} — the blur test already ran for this write
-  function writeVerifiedField(el, value, useTyping, fieldName) {
-    // Returns 'done' | 'typing' | 'failed'.
+  // Verify-before-Next for the main text fields (v0.29, Item 7;
+  // REBUILT v0.34 — the typing chain is gone). Returns
+  // 'done' | 'failed' | 'rejected' | 'waiting'.
+  //  - 'done': the field holds the EXACT value and it survived an
+  //    inline blur test (React state is synced).
+  //  - 'rejected': Microsoft shows a validation error and the field
+  //    holds a (wrong) value — NEVER retype it (the 08:36 loop:
+  //    Next on a partial value -> format error -> retype -> loop).
+  //    The driver banners the reason and the user fixes it by hand;
+  //    a hand-fixed exact value resumes by itself.
+  //  - 'waiting': the user is typing in this field right now — the
+  //    engine must not clear/rewrite under their keystrokes.
+  //  - 'failed': 3 calls of write attempts could not land the value.
+  // Retype rule (v0.34): a field is rewritten ONLY when it is EMPTY
+  // or holds no Microsoft-rejected value — a rejected value is never
+  // touched again by the engine.
+  var verifyAttempts = {}; // "field|value" -> {el, count} calls that attempted writes
+  function writeVerifiedField(el, value, fieldName) {
     try {
       if (!el || value === undefined || value === null || value === '') return 'failed';
       value = String(value);
       if (el.value === value) {
-        // v0.32 (React desync fix): a value can LOOK right in the
-        // DOM while React's state is empty — the field was filled
-        // but the state never saw it. Blur makes React re-render,
-        // and a desynced field clears itself. Only trust the value
-        // after it survives one blur; the re-check happens on the
-        // next tick. A desynced value is cleared by the blur, so
-        // the retry path below starts a fresh chain (bounded by the
-        // 3-chain budget — it can never loop forever).
-        if (!blurTestedFor || blurTestedFor.el !== el || blurTestedFor.value !== value) {
-          blurTestedFor = { el: el, value: value };
-          try { if (el.blur) el.blur(); else el.dispatchEvent(new Event('blur', { bubbles: true })); } catch (e) {}
-          return 'typing'; // re-check on the next tick, after the blur settles
-        }
-        delete verifyAttempts[fieldName + '|' + value];
-        return 'done';
+        if (blurHolds(el, value)) { delete verifyAttempts[fieldName + '|' + value]; return 'done'; }
+        // Desynced: the blur cleared the field — fall through to rewrite.
       }
-      // The value is missing/wrong — any earlier blur test for this
-      // write is stale (a desynced value was cleared by the blur, or
-      // the page truncated it); the next chain gets a fresh test.
-      if (blurTestedFor && blurTestedFor.el === el && blurTestedFor.value === value) blurTestedFor = null;
-      if (typingChain && typingChain.el === el && typingChain.value === value) return 'typing';
-      if (typingChain) return 'typing'; // another field's chain runs — wait, never kill it
+      if (isUserTypingIn(el)) return 'waiting';
+      if ((el.value || '') !== '' && findStepError()) return 'rejected';
       var key = fieldName + '|' + value;
-      // A completed chain for this el+value, but the field does not
-      // hold it — the page truncated it after typing. The completion
-      // is stale: clear the guard (or typeField refuses the retype
-      // outright). The attempt count is NOT cleared here — the
-      // completed chain WAS an attempt, and clearing it would let a
-      // field that truncates every write retry forever instead of
-      // failing after 3 chains (test-email-fill case 6 caught this).
-      if (typingDoneFor && typingDoneFor.el === el && typingDoneFor.value === value) { typingDoneFor = null; }
-      if (useTyping && humanTypingEnabled) {
-        // Attempts are per ELEMENT as well as field+value: a fresh
-        // element (new page, re-rendered form) gets its own budget
-        // of 3 chains — otherwise a failure on one page would make
-        // the engine refuse to type the same value on the next page
-        // (test-email-fill case 10 caught this: case 6 had already
-        // spent the budget for the same email on another element).
-        var entry = verifyAttempts[key];
-        var attempts = (entry && entry.el === el) ? entry.count : 0;
-        if (attempts >= 3) return 'failed';
-        verifyAttempts[key] = { el: el, count: attempts + 1 };
-        return typeField(el, value);
-      }
-      // Typing off: synchronous path — same 3 native attempts as
-      // writeYearField, in one call.
+      var entry = verifyAttempts[key];
+      if (entry && entry.el === el && entry.count >= 3) return 'failed';
+      verifyAttempts[key] = { el: el, count: (entry && entry.el === el) ? entry.count + 1 : 1 };
       for (var a = 0; a < 3; a++) {
         try { setNativeValue(el, ''); } catch (e) {}
-        try { if (el.value) el.value = ''; } catch (e) {}
+        try { if (el.value) el.value = ''; } catch (e2) {}
         if (!fillField(el, value)) continue;
-        if (el.value === value) { delete verifyAttempts[key]; return 'done'; }
+        if (el.value === value && blurHolds(el, value)) { delete verifyAttempts[key]; return 'done'; }
       }
+      try { if (el.blur) el.blur(); } catch (e3) {}
       return 'failed';
     } catch (e) { return 'failed'; }
   }
@@ -726,6 +641,19 @@
       return fieldName + ': partial value "' + shown + '" — 3 attempts, could not complete "' + String(value) + '"';
     } catch (e) { return fieldName + ': write failed'; }
   }
+  function rejectedText(fieldName, el, value) {
+    // The reason the drivers log + banner when Microsoft rejected
+    // the value in the field (v0.34 loop guard). A password NEVER
+    // appears here — not the partial value, not the expected value.
+    try {
+      var err = findStepError();
+      if (fieldName === 'password') return 'password: Microsoft rejected the password' + (err ? ' (' + err + ')' : '') + ' — fix it on the page yourself; the engine will not retype a rejected value';
+      var shown = (el && el.value) ? String(el.value) : '';
+      if (shown.length > 30) shown = shown.substring(0, 30) + '…';
+      return fieldName + ': Microsoft rejected "' + shown + '"' + (err ? ' (' + err + ')' : '') + ' — fix it on the page yourself; the engine will not retype a rejected value';
+    } catch (e) { return fieldName + ': Microsoft rejected the value — fix it on the page yourself'; }
+  }
+
 
   function setSelect(el, value, monthName) {
     try {
@@ -1524,14 +1452,19 @@
       if (parts.length !== 3) { fail('dob', 'no-dob-data', 'DOB "' + data.dob + '" is not yyyy-MM-dd'); return finish(); }
       // A different DOB than the one already picked: forget old picks
       // (and any failure remembered for the old DOB).
-      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; yearNativeAttempts = 0; typingDoneFor = null; }
+      if (data.dob !== pickedDob) { pickedKinds = {}; pickedDob = data.dob; lastDobFailure = null; }
       var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
       var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       var dateEl = findDateInput();
       if (dateEl) {
         // v0.17: a date input holding the WRONG date is corrected,
         // not trusted — the old code only filled an empty one.
-        if (!dateEl.value || dateEl.value !== data.dob) fillField(dateEl, data.dob);
+        if (!dateEl.value || dateEl.value !== data.dob) {
+          // v0.34: the user is typing the date by hand — do not
+          // clear/rewrite under their keystrokes; wait a tick.
+          if (isUserTypingIn(dateEl)) { out.filled = false; out.waiting = true; return finish(); }
+          fillField(dateEl, data.dob);
+        }
         if (dateEl.value !== data.dob) fail('date', 'write-failed', 'date input did not take "' + data.dob + '"');
         return finish();
       }
@@ -1548,6 +1481,8 @@
           // alone, right or wrong: "July" stayed even for a May DOB).
           // A name for the RIGHT month stays untouched.
           if (!mv || (!isNaN(mNum) && mNum !== monthNum) || (mNameNum !== 0 && mNameNum !== monthNum)) {
+            // v0.34: the user is typing the month by hand — wait, do not rewrite.
+            if (isUserTypingIn(mEl)) { out.filled = false; out.waiting = true; return finish(); }
             fillField(mEl, String(monthNum));
             var mv2 = (mEl.value || '').trim();
             var mNum2 = parseInt(mv2, 10);
@@ -1578,6 +1513,8 @@
           var dv = (dEl.value || '').trim();
           var dNum = parseInt(dv, 10);
           if (!dv || (!isNaN(dNum) && dNum !== day)) {
+            // v0.34: the user is typing the day by hand — wait, do not rewrite.
+            if (isUserTypingIn(dEl)) { out.filled = false; out.waiting = true; return finish(); }
             fillField(dEl, String(day));
             // v0.27 (Item 2): one native retry (clear + write again)
             // before failing, same verify discipline as the year.
@@ -1599,11 +1536,14 @@
       if (yEl) {
         if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
         else {
-          // v0.27 (Item 2): verify + retry + typed fallback (see
-          // writeYearField) — a partial year ("200") must never
-          // count as filled, and Next is never clicked on it.
+          // v0.34 (REBUILD): the year is written TYPED-first (sync
+          // per-char, his 08:41 order), then native-set as fallback,
+          // verified by an inline blur test — a partial year ("200")
+          // must never count as filled, and Next is never clicked
+          // on it. Max 3 calls, then 'failed' — the DOB failure
+          // pauses the flow and the user types the year by hand.
           var yw = writeYearField(yEl, year);
-          if (yw === 'typing') { out.filled = false; out.waiting = true; return finish(); }
+          if (yw === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
           if (yw === 'failed') fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
         }
       } else {
@@ -1668,15 +1608,6 @@
     // two clicks again.
     if (step !== 'recovery') recoverySkipClicks = 0;
     if (step !== 'setup') { setupClicks = 0; setupNoButtonTicks = 0; }
-    // v0.27 (Item 3c): a typing chain is in progress — report
-    // waiting so no Next click happens mid-type. The chain finishes
-    // on its own timers; the next driver poll (~2 s) sees the
-    // filled value and proceeds. The guard applies ONLY to steps
-    // that type text (email/password/name/dob/recovery): click-only
-    // steps (setup/notice/passkey/staysignedin/country) must NOT
-    // wait — a chain belongs to a previous page's field, and a
-    // stale chain must never block a setup Continue/Skip click.
-    if (isTypingActive() && ['email', 'password', 'name', 'dob', 'recovery'].indexOf(step) !== -1) { res.waiting = true; res.typing = true; return res; }
     // v0.25 (Item 6): leaving the country step forgets a remembered
     // country failure — a later country page drives fresh.
     if (step !== 'country') countryFailedFor = '';
@@ -1717,14 +1648,18 @@
         // username only — the domain was already set by the first FULL
         // fill. First fill stays FULL (emailValueForStep).
         var val = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
-        // v0.29 (Item 7): verify-before-Next — a partial value is
-        // retried (clear + type again, up to 3 chains), never
-        // trusted. The old code only typed into an EMPTY field and
-        // reported filled=true on ANY value, so a half-typed
-        // address reached Next (the 03:37 screenshot).
+        // v0.34 (REBUILD): verify-before-Next — writeVerifiedField
+        // returns 'done' (exact value + survives the inline blur
+        // test), 'failed' (3 calls could not land it), 'rejected'
+        // (Microsoft shows a validation error and the field holds a
+        // value — NEVER retype it; the driver banners the reason
+        // and the user fixes it by hand) or 'waiting' (the user is
+        // typing in the field right now). A partial value is never
+        // trusted and Next is never clicked on it.
         if (val) {
-          var ew = writeVerifiedField(emailEl, val, true, 'email');
-          if (ew === 'typing') { res.waiting = true; res.typing = true; return res; }
+          var ew = writeVerifiedField(emailEl, val, 'email');
+          if (ew === 'waiting') { res.waiting = true; return res; }
+          if (ew === 'rejected') { res.writeFailure = rejectedText('email', emailEl, val); return res; }
           if (ew === 'failed') { res.writeFailure = writeFailureText('email', emailEl, val); return res; }
         }
         if (!emailEl.value) return res;
@@ -1747,8 +1682,9 @@
         // v0.29 (Item 7): verify-before-Next, same as email — a
         // partial password is retried, never trusted.
         if (data.password) {
-          var pw = writeVerifiedField(pwEl, data.password, true, 'password');
-          if (pw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          var pw = writeVerifiedField(pwEl, data.password, 'password');
+          if (pw === 'waiting') { res.waiting = true; return res; }
+          if (pw === 'rejected') { res.writeFailure = rejectedText('password', pwEl, data.password); return res; }
           if (pw === 'failed') { res.writeFailure = writeFailureText('password', pwEl, data.password); return res; }
         }
         if (!pwEl.value) return res;
@@ -1762,13 +1698,15 @@
         // v0.29 (Item 7): verify-before-Next, same as email — a
         // partial first/last name is retried, never trusted.
         if (f && data.firstName) {
-          var fw = writeVerifiedField(f, data.firstName, true, 'first name');
-          if (fw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          var fw = writeVerifiedField(f, data.firstName, 'first name');
+          if (fw === 'waiting') { res.waiting = true; return res; }
+          if (fw === 'rejected') { res.writeFailure = rejectedText('first name', f, data.firstName); return res; }
           if (fw === 'failed') { res.writeFailure = writeFailureText('first name', f, data.firstName); return res; }
         }
         if (l && data.lastName) {
-          var lw = writeVerifiedField(l, data.lastName, true, 'last name');
-          if (lw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          var lw = writeVerifiedField(l, data.lastName, 'last name');
+          if (lw === 'waiting') { res.waiting = true; return res; }
+          if (lw === 'rejected') { res.writeFailure = rejectedText('last name', l, data.lastName); return res; }
           if (lw === 'failed') { res.writeFailure = writeFailureText('last name', l, data.lastName); return res; }
         }
         if (f && !f.value) return res;
@@ -1938,8 +1876,9 @@
           if (!recEl) return res; // nothing to fill yet — wait
           // v0.29 (Item 7): verify-before-Next, same as email — a
           // partial recovery address is retried, never trusted.
-          var rw = writeVerifiedField(recEl, rec, true, 'recovery email');
-          if (rw === 'typing') { res.waiting = true; res.typing = true; return res; }
+          var rw = writeVerifiedField(recEl, rec, 'recovery email');
+          if (rw === 'waiting') { res.waiting = true; return res; }
+          if (rw === 'rejected') { res.writeFailure = rejectedText('recovery email', recEl, rec); return res; }
           if (rw === 'failed') { res.writeFailure = writeFailureText('recovery email', recEl, rec); return res; }
           if (!recEl.value || recEl.value !== rec) return res;
           res.filled = true;
@@ -2526,15 +2465,17 @@
     findBlockError: findBlockError,
     noteWrite: noteWrite,
     paceReady: paceReady,
-    // v0.27 (Item 3c): human-like char-by-char typing.
-    setHumanTyping: setHumanTyping,
-    isTypingActive: isTypingActive,
-    typeField: typeField,
-    writeTextField: writeTextField,
+    // v0.34 (REBUILD): the typing chain is deleted — writes are
+    // synchronous (native setter; the year also has a sync per-char
+    // write, typeTextSync). writeVerifiedField returns
+    // 'done' | 'failed' | 'rejected' | 'waiting'.
+    typeTextSync: typeTextSync,
+    findStepError: findStepError,
     writeYearField: writeYearField,
     // v0.29 (Item 7): verify-before-Next for the main text fields.
     writeVerifiedField: writeVerifiedField,
     writeFailureText: writeFailureText,
+    rejectedText: rejectedText,
     clickNext: clickNext,
     fillField: fillField,
     setNativeValue: setNativeValue,

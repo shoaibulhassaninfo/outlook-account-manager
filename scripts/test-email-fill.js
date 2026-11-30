@@ -10,20 +10,21 @@
 //   4. partial recovery email -> same
 //   5. taken-retry fill: bare username only — gate accepts bare, rejects
 //      full; a partial bare username is corrected to bare + new digits
-//   6. a field that TRUNCATES every write (page mask) exhausts 3 chains
-//      -> writeFailure set, filled=false, gate false (never silent)
+//   6. a field that TRUNCATES every write (page mask) exhausts 3 sync
+//      attempts in ONE call -> writeFailure set, filled=false, gate
+//      false (never silent)
 //   6b. password exhaustion: writeFailure set, and it contains NO
 //      password characters (passwords are never logged)
-//   7. chain-kill scenario: an email chain running + a password fillStep
-//      -> the password WAITS, the email chain is NOT killed, both land full
-//   8. detached element: the page re-renders mid-type -> the chain aborts
-//      on the detached node and the live element fills instead
+//   7. v0.34 — no chain: email then password fillStep back to back,
+//      both land FULL in ONE call each, no waiting, no typing API
+//   8. v0.34 — re-rendered element: the old node leaves the DOM, the
+//      live element fills in ONE call, the detached node untouched
 //   9. writeVerifiedField / writeFailureText are exported; the password
 //      failure text never includes the password value
 // Cases (Item 11 — type->clear loop, dropdown-select DOB-only):
-//  10. email step with a domain selector on the page (typing ON, many
-//      ticks): the address fills FULL, the domain dropdown is NEVER
-//      touched, ensureDomainOutlook is deleted
+//  10. email step with a domain selector on the page: the address
+//      fills FULL in one call, the domain dropdown is NEVER touched,
+//      ensureDomainOutlook is deleted
 //  11. country as a CUSTOM dropdown only: never opened, the reason names
 //      it, the DOB still fills, Next is never clicked on an empty country
 //  12. country as a native <select>: set directly, filled + Next
@@ -31,12 +32,23 @@
 //      not break the one place dropdown-select is allowed
 // Cases (v0.32 — React desync fix, the 07:17 screenshot: full email in
 // the DOM, "Enter your email address" on Next):
-//  14. typing into a React-tracked input lands the value in REACT
-//      STATE too (native setter per char) and survives a blur
+//  14. a sync native-setter write into a React-tracked input lands
+//      the value in REACT STATE too and survives a blur
 //  15. stub fidelity: a DIRECT assignment updates the DOM value but
 //      NOT React state — a blur re-renders the field empty (the bug)
 //  16. the blur test catches a desynced value (DOM full, state empty)
 //      and the retry repairs it — filled only after state is synced
+// Cases (v0.34 — REBUILD, the 08:36 screenshot: "jamesmcca" + format
+// error, Next -> retype -> loop):
+//  17. loop guard: partial value + visible format error -> writeFailure
+//      (rejected), the value is NEVER retyped, a hand-fixed exact
+//      value resumes by itself
+//  18. a TAKEN error is NOT a rejection — the retry flow still fills
+//  19. the typing chain is DELETED: no typing API, no setTimeout(
+//      setInterval( / clearTimeout( in fill-engine.js
+//  20. a focused non-empty field (the user is typing) -> waiting, the
+//      engine never rewrites under their keystrokes; it fills once
+//      they leave the field
 'use strict';
 
 var ALL = [];
@@ -149,10 +161,8 @@ global.document = {
 };
 
 var E = require('../extension/fill-engine.js');
-// The sync cases below assert the SYNCHRONOUS fill paths (one fillStep
-// call -> filled). They run with typing OFF; the typing cases turn it
-// back ON for the chain checks.
-E.setHumanTyping(false);
+// v0.34 (REBUILD): every write is synchronous — one fillStep call
+// fills the field (no chains, no timers, no sleep loops).
 var failures = 0;
 function check(name, cond, extra) {
   if (cond) { console.log('PASS: ' + name); }
@@ -346,12 +356,13 @@ var r13 = tickDob(9);
 check('13a DOB custom dropdowns still fill (Item 11 did not break them)', r13 && r13.filled === true, r13);
 check('13b DOB custom dropdowns pass the Next gate', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
 
-function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
-
-async function runTypingCases() {
+// v0.34 (REBUILD): every write is synchronous — no chains, no timers,
+// no sleep loops. Each case is ONE fillStep call (a second call only
+// where the case itself retries or resumes).
+function runTypingCases() {
   // 6. Exhaustion: a field that truncates EVERY write to 8 chars.
-  // 3 chains, then writeFailure — never silent, never Next.
-  E.setHumanTyping(true);
+  // 3 sync attempts in ONE call, then writeFailure — never silent,
+  // never Next.
   resetDom('Create account');
   var xEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
   // Truncate every set to 8 chars (a page mask refusing the value).
@@ -361,88 +372,49 @@ async function runTypingCases() {
     set: function (v) { v = String(v === null || v === undefined ? '' : v); storedX = v.slice(0, 8); },
     configurable: true
   });
-  var rx = null;
-  for (var i6 = 0; i6 < 60; i6++) {
-    rx = E.fillStep('email', { email: FULL_EMAIL });
-    if (rx && rx.writeFailure) break;
-    await sleep(250);
-  }
-  check('6a truncating email field exhausts 3 chains -> writeFailure set (never silent)', rx && typeof rx.writeFailure === 'string' && rx.writeFailure.length > 0, rx && rx.writeFailure);
+  var rx = E.fillStep('email', { email: FULL_EMAIL });
+  check('6a truncating email field exhausts 3 sync attempts -> writeFailure set (never silent)', rx && typeof rx.writeFailure === 'string' && rx.writeFailure.length > 0, rx && rx.writeFailure);
   check('6b exhausted email never reports filled (no Next on a partial value)', rx && rx.filled !== true, rx);
   check('6c Next gate stays FALSE on the truncated value', E.allStepFieldsFilled('email', { email: FULL_EMAIL }) === false);
 
   // 6d. Password exhaustion: same, and the reason carries NO password.
   resetDom('Create a password');
   var xPass = mkTruncatingInput({ type: 'password', name: 'passwd' }, 4);
-  var rxp = null;
-  for (var i6p = 0; i6p < 40; i6p++) {
-    rxp = E.fillStep('password', { password: PASSWORD });
-    if (rxp && rxp.writeFailure) break;
-    await sleep(250);
-  }
-  check('6d truncating password field exhausts 3 chains -> writeFailure set', rxp && typeof rxp.writeFailure === 'string' && rxp.writeFailure.length > 0, rxp && rxp.writeFailure);
+  var rxp = E.fillStep('password', { password: PASSWORD });
+  check('6d truncating password field exhausts 3 sync attempts -> writeFailure set', rxp && typeof rxp.writeFailure === 'string' && rxp.writeFailure.length > 0, rxp && rxp.writeFailure);
   check('6e password writeFailure contains NO password characters', rxp && rxp.writeFailure && rxp.writeFailure.indexOf('Xk9') === -1 && rxp.writeFailure.indexOf(PASSWORD) === -1, rxp && rxp.writeFailure);
   check('6f exhausted password never reports filled', rxp && rxp.filled !== true, rxp);
 
-  // 7. Chain-kill scenario (the 03:37 half-type): an email chain is
-  // running when a password fillStep arrives — the password WAITS,
-  // the email chain is NOT killed, and both land full.
+  // 7. v0.34 — no chain: an email fillStep followed immediately by a
+  // password fillStep — both land FULL in ONE call each, no waiting,
+  // no isTypingActive, nothing left running.
   resetDom('Create account');
   var kEmail = makeEl('input', '', { type: 'email', name: 'loginfmt' });
-  makeEl('input', '', { type: 'password', name: 'passwd' });
+  var kPass = makeEl('input', '', { type: 'password', name: 'passwd' });
   var rk1 = E.fillStep('email', { email: 'a@outlook.com' });
-  check('7a email chain starts (waiting, chain active)', rk1 && rk1.waiting === true && E.isTypingActive() === true, rk1);
+  check('7a email fills FULL in ONE synchronous call (no chain, no waiting)', rk1 && rk1.filled === true && kEmail.value === 'a@outlook.com' && rk1.waiting !== true, rk1);
   var rk2 = E.fillStep('password', { password: 'Xk9#mQ2' });
-  check('7b password WAITS while the email chain runs (chain NOT killed)', rk2 && rk2.waiting === true && rk2.filled !== true && E.isTypingActive() === true, rk2);
-  var rkE = null;
-  for (var i7 = 0; i7 < 40; i7++) {
-    rkE = E.fillStep('email', { email: 'a@outlook.com' });
-    if (rkE && rkE.filled) break;
-    await sleep(200);
-  }
-  check('7c email chain survived and completed with the FULL address', rkE && rkE.filled === true && kEmail.value === 'a@outlook.com', { r: rkE, v: kEmail.value });
-  var kPass = null;
-  for (var j7 = 0; j7 < ALL.length; j7++) { if (ALL[j7].type === 'password') kPass = ALL[j7]; }
-  var rkP = null;
-  for (var i7p = 0; i7p < 40; i7p++) {
-    rkP = E.fillStep('password', { password: 'Xk9#mQ2' });
-    if (rkP && rkP.filled) break;
-    await sleep(200);
-  }
-  check('7d password fills after the email chain finished', rkP && rkP.filled === true && kPass && kPass.value === 'Xk9#mQ2', { r: rkP, v: kPass && kPass.value });
+  check('7b password fills FULL right after, in ONE call (nothing left running)', rk2 && rk2.filled === true && kPass.value === 'Xk9#mQ2', rk2);
+  check('7c no typing API remains (isTypingActive / setHumanTyping deleted)', E.isTypingActive === undefined && E.setHumanTyping === undefined);
 
-  // 8. Detached element: the page re-renders mid-type (React) — the
-  // chain aborts on the detached node and the live element fills.
+  // 8. v0.34 — re-rendered element: the page re-renders (React) and
+  // the old node leaves the DOM — the live element fills in ONE call,
+  // the detached node never gets the value.
   resetDom('Create account');
   var dEl1 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
-  var rd1 = E.fillStep('email', { email: 'a@outlook.com' });
-  check('8a chain starts on the first element', rd1 && rd1.waiting === true && E.isTypingActive() === true, rd1);
   var idx = ALL.indexOf(dEl1);
   if (idx !== -1) ALL.splice(idx, 1); // re-render: old node leaves the DOM
   var dEl2 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
-  await sleep(400); // let the in-flight chain step fire and abort
-  check('8b chain aborted on the detached element (no longer active)', E.isTypingActive() === false);
-  var rd2 = null;
-  for (var i8 = 0; i8 < 40; i8++) {
-    rd2 = E.fillStep('email', { email: 'a@outlook.com' });
-    if (rd2 && rd2.filled) break;
-    await sleep(200);
-  }
-  check('8c live element fills after the re-render (detached node never got the value)', rd2 && rd2.filled === true && dEl2.value === 'a@outlook.com' && dEl1.value !== 'a@outlook.com', { r: rd2, v2: dEl2.value, v1: dEl1.value });
+  var rd2 = E.fillStep('email', { email: 'a@outlook.com' });
+  check('8 live element fills after the re-render (detached node never got the value)', rd2 && rd2.filled === true && dEl2.value === 'a@outlook.com' && dEl1.value !== 'a@outlook.com', { r: rd2, v2: dEl2.value, v1: dEl1.value });
 
   // 10. Item 11 — type->clear loop: a domain selector sits next to
-  // the email field (the old ensureDomainOutlook opened it and the
-  // re-render cleared the typed email). Typing ON, many ticks: the
-  // address must fill FULL and the domain control must never move.
+  // the email field. The address must fill FULL in one call and the
+  // domain control must never move.
   resetDom('Create account');
   var domCtl = mkControl('domain', ['@outlook.com', '@hotmail.com'], '@outlook.com');
   var e11 = makeEl('input', '', { type: 'email', name: 'loginfmt' });
-  var r11 = null;
-  for (var i10 = 0; i10 < 40; i10++) {
-    r11 = E.fillStep('email', { email: FULL_EMAIL });
-    if (r11 && r11.filled) break;
-    await sleep(200);
-  }
+  var r11 = E.fillStep('email', { email: FULL_EMAIL });
   check('10a email fills FULL with a domain selector on the page (no type-clear loop)', r11 && r11.filled === true && e11.value === FULL_EMAIL, { r: r11, v: e11.value });
   check('10b domain dropdown NEVER touched on the email step (Item 11)', domCtl.clicked !== true, { clicked: domCtl.clicked });
   check('10c ensureDomainOutlook is deleted (no domain drive anywhere)', E.ensureDomainOutlook === undefined && E.findDomainSelect === undefined && E.domainShowsOutlook === undefined);
@@ -454,6 +426,10 @@ async function runTypingCases() {
   mkControl('month', MONTH_NAMES, 'Month');
   mkControl('day', daysList(), 'Day');
   mkControl('year', yearsList(), 'Year');
+  // (The DOB custom dropdowns are a per-call state machine —
+  // open, then pick — so this case ticks until the DOB lands, the
+  // same as the old test; the point is the country control is
+  // never opened while it happens.)
   var r11c = null;
   for (var i11 = 0; i11 < 15; i11++) {
     r11c = E.fillStep('country', { dob: DOB, country: 'USA' });
@@ -471,13 +447,8 @@ async function runTypingCases() {
   installReactPrototype();
   resetDom('Create account');
   var rEl = mkReactInput({ type: 'email', name: 'loginfmt' });
-  var r14 = null;
-  for (var i14 = 0; i14 < 40; i14++) {
-    r14 = E.fillStep('email', { email: FULL_EMAIL });
-    if (r14 && r14.filled) break;
-    await sleep(200);
-  }
-  check('14a React-tracked email fills FULL via the native-setter typing path', r14 && r14.filled === true && rEl.value === FULL_EMAIL, { r: r14, v: rEl.value });
+  var r14 = E.fillStep('email', { email: FULL_EMAIL });
+  check('14a React-tracked email fills FULL via the native-setter sync write', r14 && r14.filled === true && rEl.value === FULL_EMAIL, { r: r14, v: rEl.value });
   check('14b React STATE holds the full email (not just the DOM)', rEl._reactState === FULL_EMAIL, { state: rEl._reactState });
   rEl.blur();
   check('14c value survives a blur (no desync — the 07:17 bug is fixed)', rEl.value === FULL_EMAIL, { v: rEl.value });
@@ -497,22 +468,66 @@ async function runTypingCases() {
   dEl.value = FULL_EMAIL; // desynced: DOM shows it, React state is empty
   dEl.dispatchEvent(new Event('input', { bubbles: true }));
   check('16a pre-check: DOM shows the full email but React state is empty', dEl.value === FULL_EMAIL && dEl._reactState === '', { dom: dEl.value, state: dEl._reactState });
-  var r16 = null;
-  for (var i16 = 0; i16 < 40; i16++) {
-    r16 = E.fillStep('email', { email: FULL_EMAIL });
-    if (r16 && r16.filled) break;
-    await sleep(200);
-  }
+  var r16 = E.fillStep('email', { email: FULL_EMAIL });
   check('16b blur test catches the desync + retry repairs it (filled, state synced)', r16 && r16.filled === true && dEl.value === FULL_EMAIL && dEl._reactState === FULL_EMAIL, { r: r16, v: dEl.value, state: dEl._reactState });
   uninstallReactPrototype();
 
-  E.setHumanTyping(false);
+  // 17. v0.34 — LOOP GUARD (the 08:36 screenshot): the email field
+  // holds a PARTIAL value ("jamesmcca") and Microsoft shows the
+  // format error. The engine must NOT retype it — it reports
+  // writeFailure (rejected), leaves the value untouched, and never
+  // reports filled. The user fixes it by hand -> the next tick
+  // resumes by itself (filled, no retype of a good value).
+  resetDom('Create account');
+  var FULL_JAMES = 'jamesmccarthy46@outlook.com';
+  var jEl = makeEl('input', '', { type: 'email', name: 'loginfmt', value: 'jamesmcca' });
+  makeEl('div', 'Enter your email address in the format: someone@example.com.', { role: 'alert' });
+  var r17a = E.fillStep('email', { email: FULL_JAMES });
+  check('17a partial value + visible format error -> writeFailure (rejected), never filled', r17a && typeof r17a.writeFailure === 'string' && r17a.writeFailure.length > 0 && r17a.filled !== true, r17a);
+  check('17b the rejected value is NEVER retyped (still "jamesmcca")', jEl.value === 'jamesmcca', { v: jEl.value });
+  check('17c the reason names the rejection (not a silent write failure)', r17a && r17a.writeFailure && r17a.writeFailure.indexOf('rejected') !== -1, r17a && r17a.writeFailure);
+  check('17d findStepError sees the format error', E.findStepError() === 'Enter your email address in the format: someone@example.com.', E.findStepError());
+  // The user fixes it by hand on the page (the error element stays
+  // in the DOM in this stub — the real page clears it on input; the
+  // equal-value path never consults the error, so the resume works
+  // either way).
+  jEl.value = FULL_JAMES;
+  var r17e = E.fillStep('email', { email: FULL_JAMES });
+  check('17e hand-fixed exact value resumes by itself (filled, no loop)', r17e && r17e.filled === true && jEl.value === FULL_JAMES, { r: r17e, v: jEl.value });
+  check('17f Next gate is TRUE once the hand-fixed email is full', E.allStepFieldsFilled('email', { email: FULL_JAMES }) === true);
+
+  // 18. v0.34 — a TAKEN error is NOT a rejection: the field holds a
+  // taken username and Microsoft shows "already taken" — the loop
+  // guard must not block the retry flow (bare variant + new digits).
+  resetDom('Create account');
+  var tEl = makeEl('input', '', { type: 'email', name: 'loginfmt', value: 'emmawilson05' });
+  makeEl('div', 'This username is already taken. Try another.', { role: 'alert' });
+  var r18 = E.fillStep('email', { username: 'emmawilson47', retryFill: true });
+  check('18a taken error does NOT trigger the loop guard (retry fills)', r18 && r18.filled === true && tEl.value === 'emmawilson47', { r: r18, v: tEl.value });
+  check('18b findStepError ignores a taken error (returns empty)', E.findStepError() === '', E.findStepError());
+
+  // 19. v0.34 — the typing chain is DELETED from the engine: no
+  // typing API on the exports, and no timer/chain code in the source.
+  var fs = require('fs');
+  var engineSrc = fs.readFileSync(__dirname + '/../extension/fill-engine.js', 'utf8');
+  check('19a typing API deleted from the exports', E.setHumanTyping === undefined && E.isTypingActive === undefined && E.typeField === undefined && E.writeTextField === undefined);
+  check('19b no setTimeout( / setInterval( / clearTimeout( calls in fill-engine.js', engineSrc.indexOf('setTimeout(') === -1 && engineSrc.indexOf('setInterval(') === -1 && engineSrc.indexOf('clearTimeout(') === -1);
+  check('19c no typing-chain identifiers in fill-engine.js', engineSrc.indexOf('typingChain') === -1 && engineSrc.indexOf('humanTypingEnabled') === -1 && engineSrc.indexOf('typingDoneFor') === -1);
+  check('19d sync write API exported (typeTextSync + findStepError + rejectedText)', typeof E.typeTextSync === 'function' && typeof E.findStepError === 'function' && typeof E.rejectedText === 'function');
+
+  // 20. v0.34 — the user is typing in the field right now (focused,
+  // non-empty): the engine WAITS and never clears/rewrites under
+  // their keystrokes; once they leave the field, the next tick fills.
+  resetDom('Create account');
+  var uEl = makeEl('input', '', { type: 'email', name: 'loginfmt', value: 'emmawilson05@out' });
+  global.document.activeElement = uEl;
+  var r20a = E.fillStep('email', { email: FULL_EMAIL });
+  check('20a focused non-empty field -> waiting, value untouched', r20a && r20a.waiting === true && r20a.filled !== true && uEl.value === 'emmawilson05@out', r20a);
+  global.document.activeElement = null;
+  var r20b = E.fillStep('email', { email: FULL_EMAIL });
+  check('20b once the user leaves the field, the next tick fills it', r20b && r20b.filled === true && uEl.value === FULL_EMAIL, { r: r20b, v: uEl.value });
 }
 
-runTypingCases().then(function () {
-  if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-  console.log('test-email-fill OK (16 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / chain-kill: password waits, email chain survives, both land full / detached-element abort + live element fills / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter typing lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it).');
-}).catch(function (e) {
-  console.log('test-email-fill FAILED (async cases threw): ' + (e && e.stack || e));
-  process.exit(1);
-});
+runTypingCases();
+if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
+console.log('test-email-fill OK (20 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / v0.34 sync: back-to-back fills land in one call each, no chain / re-rendered element fills, detached node untouched / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter sync write lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it / v0.34 loop guard: partial + format error -> rejected, never retyped, hand-fix resumes / taken error is NOT a rejection / typing chain deleted from engine + no timers / focused field waits, never rewrites under the user).');
