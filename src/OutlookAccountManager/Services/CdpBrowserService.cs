@@ -146,10 +146,14 @@ public sealed class CdpBrowserService
     // CDP session on the wizard pages never ticked at all. Added for
     // parity; the signup driver returns 'unknown' there, and the
     // account-home page counts as done (engine + driver script).
+    // v0.37 (Item 3 + Item 4): account.live.com was missing — the
+    // post-creation Protect page and the EnableTfa wizard live there,
+    // so the signup tick AND the 2FA tick both stopped dead after
+    // creation (same list as BrowserWindow.FillHosts).
     private static readonly string[] FillHosts =
     {
         "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com",
-        "account.microsoft.com"
+        "account.microsoft.com", "account.live.com"
     };
 
     // How long to wait for the browser's /json endpoint to answer
@@ -872,6 +876,18 @@ public sealed class CdpBrowserService
         _originalEmail = originalEmail;
         _currentUsername = fill.Username ?? "";
         _baseUsername = _currentUsername;
+        // v0.37 (Item 2): a bulk row retried after taken-exhaustion
+        // restarts in retry mode — a FRESH bare variant (attempt 1 of
+        // a new budget), never the known-taken username FULL again.
+        if (fill.TakenAttempts > 0)
+        {
+            _takenAttempts = 1;
+            var seedVariant = MakeVariant(_baseUsername, 1, fill.FirstName, fill.LastName);
+            _currentUsername = seedVariant;
+            _forceEmail = seedVariant;
+            fill.Username = seedVariant;
+            fill.Email = seedVariant + "@outlook.com";
+        }
         // v0.27 (Item 1b): Firefox never touches the account's
         // persistent profile dir — its temp dir is created per
         // launch inside LaunchAttemptAsync. Creating the account
@@ -2060,7 +2076,9 @@ public sealed class CdpBrowserService
             {
                 _currentUsername = manual;
                 _baseUsername = manual;
-                _takenAttempts = 0;
+                // v0.37 (Item 2): the taken count is NOT reset — the
+                // adopted name follows a taken error, so it must
+                // fill BARE (retryFill stays true), never FULL.
                 _takenReported = false;
                 if (_fill != null) { _fill.Username = manual; _fill.Email = manual + "@outlook.com"; }
             }
@@ -2153,7 +2171,7 @@ public sealed class CdpBrowserService
         // (redirected elsewhere) — after 30 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
-        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done")
+        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
             _twoFactorProgressSeen = true;
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
@@ -2259,6 +2277,11 @@ public sealed class CdpBrowserService
         _fillDone = true;
         Raise(() => FillFinished?.Invoke(this, EventArgs.Empty));
     }
+
+    // v0.37 (Item 2): taken-username retries used by this session —
+    // read by the bulk row on exit so a row retry can seed the next
+    // session in retry mode instead of FULL-filling a known-taken name.
+    public int TakenAttempts => _takenAttempts;
 
     // v0.25 (Item 11): what this session ended as, for
     // MainWindow.OnBulkWindowClosed — same meaning as

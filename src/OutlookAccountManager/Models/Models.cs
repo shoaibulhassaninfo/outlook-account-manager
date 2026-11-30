@@ -182,6 +182,11 @@ public sealed class BrowserFillData
     // identity-verify step pauses for the user; only the authenticator
     // code itself is auto-entered (from the saved key).
     public bool SetupTwoFactor { get; set; } = true;
+    // v0.37 (Item 2): how many taken-username retries the PREVIOUS
+    // attempt of this signup already used (> 0 = the username is
+    // known-taken). A retried session starts in retry mode with a
+    // fresh BARE variant instead of the taken username FULL again.
+    public int TakenAttempts { get; set; }
 }
 
 public sealed class EmulatorInstance

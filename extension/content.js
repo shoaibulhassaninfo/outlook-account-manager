@@ -301,6 +301,16 @@
       fillData.retryFill = true; // engine: bare value + leave the domain alone
       E.fillField(emailEl, E.usernameValueForRetry({ username: variant }));
       fillData.username = variant;
+      // v0.37 (Item 2): persist the retry state — a tab navigation /
+      // reload mid-retry re-reads the stored fill, and startSession
+      // used to reset retryFill=false + usernameAttempts=0 there, so
+      // the retry filled the ORIGINAL username FULL again.
+      try {
+        var stored = {};
+        for (var k in fillData) { if (Object.prototype.hasOwnProperty.call(fillData, k)) stored[k] = fillData[k]; }
+        stored.username = variant; stored.retryFill = true; stored.usernameAttempts = usernameAttempts;
+        chrome.storage.local.set({ pendingFill: stored });
+      } catch (e) {}
       E.clickNext();
       waitingForTakenCheck = true;
       return true;
@@ -356,7 +366,12 @@
     try {
       var res = E.twoFactorStep();
       if (!res) return;
-      var email = twoFactorEmail || '';
+      // v0.37 (Item 4): the wizard can start without the app's 2FA
+      // request (creation finished but FillFinished never fired) —
+      // fall back to the stored signup fill's email so the key /
+      // recovery code / done are still reported and a TOTP code is
+      // still requested. Without an email nothing is reported at all.
+      var email = twoFactorEmail || (fillData && (fillData.originalEmail || fillData.email)) || '';
       if (res.step === 'done' && res.done) {
         if (email && !twoFactorDoneReported) {
           twoFactorDoneReported = true;
@@ -726,13 +741,18 @@
       // data. The wizard is driven by twoFactorTick(), not fillStep().
       if (isTwoFactorPage()) return;
       fillData = data;
-      fillData.retryFill = false; // fresh session — first fill is FULL
+      // v0.37 (Item 2): a stored retry resumes in retry mode — the
+      // first fill after a navigation/reload mid-retry is the BARE
+      // variant, never the original username FULL again. A fresh
+      // session (no stored retry) still fills FULL first.
+      var resumingRetry = data.retryFill === true || data.retryFill === 'true';
+      fillData.retryFill = resumingRetry;
       // v0.14 (Task 4): the native host writes the pending fill as a
       // string dict, so skipRecovery arrives as "true"/"false" — the
       // built-in driver passes a real boolean. Accept both.
       fillData.skipRecovery = data.skipRecovery === true || data.skipRecovery === 'true';
       lang = (data.lang && STRINGS[data.lang]) ? data.lang : 'en';
-      usernameAttempts = 0;
+      usernameAttempts = resumingRetry ? (parseInt(data.usernameAttempts, 10) || 0) : 0;
       usernameBase = E.sanitizeUsername(data.username || data.email || '');
       waitingForTakenCheck = false;
       pausedForDob = false;
@@ -777,6 +797,15 @@
           });
         } catch (e) {}
         twoFactorActive = true;
+        // v0.37 (Item 4): remember the creation email from the stored
+        // fill, so the wizard reports even without the app's 2FA
+        // request (see twoFactorTick's fallback). No signup fill ever
+        // runs on these hosts — the email is only used for reporting.
+        try {
+          chrome.storage.local.get('pendingFill', function (res) {
+            try { if (res && res.pendingFill && (res.pendingFill.originalEmail || res.pendingFill.email)) fillData = res.pendingFill; } catch (e) {}
+          });
+        } catch (e) {}
         startPolling();
         return;
       }

@@ -215,7 +215,11 @@
 (function () {
   'use strict';
 
-  var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com'];
+  // v0.37 (Item 3 + Item 4): the post-creation pages live on
+  // account.live.com (Protect page, EnableTfa wizard) — without it
+  // the drivers never tick there and the signup fill + the 2FA
+  // wizard both stop dead after creation.
+  var HOSTS = ['login.live.com', 'signup.live.com', 'outlook.live.com', 'login.microsoftonline.com', 'account.live.com'];
   var MAX_USERNAME_ATTEMPTS = 8;
 
   // ---------- step table: AUTO vs PAUSE (v0.25, Item 6 update (c)) ----------
@@ -1218,12 +1222,14 @@
   // pauses so the user can type it on the page.
   function findAddEmailButton() {
     try {
-      var btns = document.querySelectorAll('button, [role="button"], a');
+      // v0.37 (Item 3): the "Add email" control can also be a submit
+      // input (value="Add email") — buttons/links alone missed it.
+      var btns = document.querySelectorAll('button, [role="button"], a, input[type="submit"]');
       for (var i = 0; i < btns.length; i++) {
         var b = btns[i];
         if (!isVisible(b)) continue;
         try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e) {}
-        var t = (b.textContent || '').trim();
+        var t = (b.tagName === 'INPUT' ? (b.value || '') : (b.textContent || '')).trim();
         if (/^add email$/i.test(t)) return b;
       }
     } catch (e) {}
@@ -1280,6 +1286,42 @@
       }
       var ctl = findCustomControl('country');
       return !!ctl && controlShowsValue(ctl, 'country', want);
+    } catch (e) { return false; }
+  }
+
+  // v0.37 (Item 1): the text the country control shows right now
+  // (native select's selected option, or a custom dropdown's own
+  // display text). Used to accept a country Microsoft already
+  // shows — the dropdown itself is NEVER opened (v0.29 Item 11,
+  // standing rule); the page's own value is simply accepted, so a
+  // filled DOB is not held hostage by a country the app did not ask
+  // for. A placeholder / empty control still blocks Next (never
+  // Next on an empty country) with a clear reason.
+  function countryShownText() {
+    try {
+      var cEl = findCountry();
+      if (cEl) {
+        if (cEl.tagName === 'SELECT') {
+          var opts = cEl.options || [];
+          var idx = cEl.selectedIndex;
+          if (idx >= 0 && opts[idx]) return String(opts[idx].text || opts[idx].value || '').trim();
+          return (cEl.value || '').trim();
+        }
+        return (cEl.value || '').trim();
+      }
+      var ctl = findCustomControl('country');
+      if (!ctl) return '';
+      return controlShownText(ctl);
+    } catch (e) { return ''; }
+  }
+  function countryShowsAnyValue() {
+    try {
+      var t = countryShownText();
+      if (!t) return false;
+      // Placeholders — the control is still unpicked.
+      if (/^(select|choose|pick)(\s+a)?\s+(a\s+)?(country|region)/i.test(t)) return false;
+      if (/^(country|region)(\/region)?$/i.test(t)) return false;
+      return true;
     } catch (e) { return false; }
   }
 
@@ -1383,10 +1425,15 @@
       // your account" / "Keep your account secure" fell through to
       // 'unknown' and nothing happened at all. All variants below are
       // the same step: ask for a recovery contact (or skip it).
-      if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|help us secure your account|secure your account|keep your account secure|add security info|more information required/i.test(h)) return true;
+      if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|help us secure your account|secure your account|keep your account secure|add security info|more information required|add an email address/i.test(h)) return true;
       var bodyText = '';
       try { bodyText = (document.body && (document.body.innerText || document.body.textContent)) || ''; } catch (e) {}
-      if (/add an email so you can safely sign in|add a recovery email|help us secure your account|let.?s protect your account|add (a|an) (recovery|alternate|alternative) (email|phone)/i.test(bodyText)) return true;
+      // v0.37 (Item 3): the second Protect page says "Add an email
+      // address" + "We'll send codes and security alerts…" — neither
+      // the old heading nor the old body patterns matched it, so it
+      // fell through to the 'email' step and the engine would have
+      // filled the USERNAME into the recovery field.
+      if (/add an email so you can safely sign in|add a recovery email|help us secure your account|let.?s protect your account|add (a|an) (recovery|alternate|alternative) (email|phone)|we.?ll send codes and security alerts/i.test(bodyText)) return true;
     } catch (e) {}
     return false;
   }
@@ -1813,7 +1860,7 @@
         if (!cEl.value) return fillField(cEl, want) ? 'done' : 'failed';
         return 'done';
       }
-      noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick it by hand');
+      noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + want + '" by hand');
       return 'failed';
     } catch (e) { return 'failed'; }
   }
@@ -1967,11 +2014,29 @@
           // country the USER picked by hand meanwhile still counts
           // (checked cheaply, no drive) and clears the failure.
           if (countryShowsWant(wantCountry)) { countryFailedFor = ''; rc = 'done'; }
-          else rc = 'failed';
+          else {
+            rc = 'failed';
+            // v0.37 (Item 1): re-record the reason every tick — the
+            // DOB drive clears lastDobFailure when it fills, so
+            // without this the banner/log degrades to the bare
+            // 'country: control-not-found' fallback after tick 1.
+            noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + wantCountry + '" by hand');
+          }
         } else {
           rc = fillCountryField(data);
           if (rc === 'failed') countryFailedFor = wantCountry;
           else if (rc === 'done') countryFailedFor = '';
+        }
+        // v0.37 (Item 1): the page already shows a country (not the
+        // wanted one, but a real one — e.g. Microsoft pre-selected
+        // the IP country) — accept it. The DOB below still fills and
+        // Next clicks; the shown value is logged so the driver can
+        // say which country the account got.
+        if (rc === 'failed' && countryShowsAnyValue()) {
+          countryFailedFor = '';
+          rc = 'done';
+          res.countryShown = countryShownText();
+          noteDobLog('country shows "' + res.countryShown + '" — accepted, not "' + wantCountry + '"');
         }
         if (rc === 'waiting') { res.waiting = true; return res; }
         if (rc === 'failed') {
@@ -2015,6 +2080,7 @@
         // DOB (the driver's allStepFieldsFilled('country') gates it
         // too). The surfaced reason above is what un-sticks it.
         if (rc === 'failed') return res;
+        if (res.countryShown) res.dobLog = dobLogText();
         res.filled = true;
         return res;
       }
@@ -2073,7 +2139,12 @@
             // Capture the reason NOW: a clean DOB fill below clears
             // the remembered failure, and the reason would be lost.
             countryReason = dobFailureText() || 'country: control-not-found';
-            if (!countryShowsWant(countryDisplay(data.country))) countryOk = false;
+            // v0.37 (Item 1): same acceptance as the 'country'
+            // branch — a real shown country counts, whatever it is.
+            if (countryShowsAnyValue()) {
+              res.countryShown = countryShownText();
+              noteDobLog('country shows "' + res.countryShown + '" — accepted, not "' + countryDisplay(data.country) + '"');
+            } else if (!countryShowsWant(countryDisplay(data.country))) countryOk = false;
           }
         }
         var d = fillDobFields(data);
@@ -2451,7 +2522,11 @@
   function twoFactorReadRecoveryCode() {
     try {
       var bodyText = (document.body ? (document.body.innerText || '') : '');
-      if (!/recovery code/i.test(bodyText)) return '';
+      // v0.37 (Item 4): the wizard's "Two-step verification is turned
+      // on" page shows the code as "Your new code is XXXXX-XXXXX-XXXXX"
+      // and never says the words "recovery code" — accept that page
+      // shape too, or the code is never saved and Next clicks past it.
+      if (!/recovery code/i.test(bodyText) && !(/your new code is/i.test(bodyText) || /print code/i.test(bodyText))) return '';
       var els = document.querySelectorAll('div, span, p, td, code, strong, b');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
@@ -2526,6 +2601,11 @@
       // (clicking Generate twice would invalidate the first code).
       if (/\/proofs\/manage\/additional/.test(path) && findTwoFactorGenerateRecovery() && !twoFactorReadRecoveryCode()) return 'recovery-generate';
       if (/recovery code/i.test(h) || (/recovery code/i.test(bodyText) && /save|write (it |this )down|print/i.test(bodyText))) return 'recovery';
+      // v0.37 (Item 4): the "turned on" page shows the recovery code
+      // as "Your new code is …" — it IS the recovery step (save the
+      // code first), not 'finishing' (which would click Next and lose
+      // the once-shown code forever).
+      if (/two-step verification is turned on/i.test(h) && twoFactorReadRecoveryCode()) return 'recovery';
       // v0.25 (Item 10, Update 6 step 3): the wizard's last screen
       // says verification is on AND shows Finish/Done — one click
       // still owed; only a button-less "is on" page counts as done.
@@ -2533,6 +2613,11 @@
         || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText);
       if (doneHeading && findWizardAdvanceButton()) return 'finishing';
       if (doneHeading) return 'done';
+      // v0.37 (Item 4): the wizard tail — the app-password page and
+      // the final Finish page have no other marker; without these the
+      // step is 'unknown' and the wizard stalls on its last screens.
+      if (/set up your (smart )?phone with an app password/i.test(h) && findWizardAdvanceButton()) return 'app-password';
+      if (/some other apps and devices need an app password/i.test(h) && findWizardAdvanceButton()) return 'finishing';
       if (twoFactorReadKey()) return 'key';
       // v0.25 (Item 10, Update 5): the QR page ALSO shows the
       // "Code generated by app" input — the 'qr' (Can't scan) check
@@ -2633,6 +2718,14 @@
           return out;
         }
         return out; // recovery heading, code not readable yet — wait
+      }
+      if (out.step === 'app-password') {
+        // v0.37 (Item 4): "Set up your smart phone with an app
+        // password" — informational tail page, one Next owed.
+        var appBtn = findWizardAdvanceButton();
+        if (!appBtn) return out;
+        appBtn.click();
+        out.action = 'clickedAppPasswordNext'; out.waiting = true; return out;
       }
       if (out.step === 'key') {
         var key = twoFactorReadKey();
@@ -2742,6 +2835,10 @@
     // verify, Next) — surfaced as res.dobLog; the drivers log the
     // changed lines so a live log shows where the step stopped.
     dobLogText: dobLogText,
+    // v0.37 (Item 1): country acceptance helpers — a real shown
+    // country counts even when it is not the wanted one.
+    countryShowsAnyValue: countryShowsAnyValue,
+    countryShownText: countryShownText,
     // v0.16 (Task 5): two-step-verification wizard driver.
     detectTwoFactorStep: detectTwoFactorStep,
     twoFactorStep: twoFactorStep,

@@ -3903,6 +3903,11 @@ public partial class MainWindow : Window
         // Start — "System" when the block was on a Custom proxy).
         // "" = no override, the entry's own IP mode applies.
         public string RetryIpMode { get; set; } = "";
+        // v0.37 (Item 2): taken-username retries used by the last
+        // attempt of this row (captured from the driver on close).
+        // A row retry seeds the new session from this — a fresh BARE
+        // variant, never the known-taken username FULL again.
+        public int TakenAttempts { get; set; }
         // Retry is a Failed-rows-only action (the XAML button is
         // visible only on Failed rows; the code-behind guard uses
         // this too). A live or finished entry can never be retried.
@@ -4539,13 +4544,13 @@ public partial class MainWindow : Window
         var freshProfile = entry.UseFreshProfile;
         entry.UseFreshProfile = false;
         entry.RetryIpMode = "";
-        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, SetupTwoFactor = entry.SetupTwoFactor, Password = entry.Password };
+        var fill = new BrowserFillData { Username = entry.Username, FirstName = entry.FirstName, LastName = entry.LastName, Dob = entry.Dob, Country = entry.Country, RecoveryEmail = entry.RecoveryEmail, SkipRecoveryEmail = entry.SkipRecoveryEmail, SetupTwoFactor = entry.SetupTwoFactor, Password = entry.Password, TakenAttempts = entry.TakenAttempts };
         var (window, cdp) = await StartSignupAsync(fill, entry.DisplayName, entry.Browser, ipModeOverride ?? entry.IpMode, resolvedProxy, proxyResolved, false, isBulk: true, bulkEntry: entry, freshProfile: freshProfile);
         if (window != null)
         {
             // v0.16 (Task 8): a window closed BY the Edge fallback is
             // not a failed entry — its Edge retry is still Creating.
-            window.Closed += (_, _) => { if (_bulkFallbackClosing.Remove(window)) return; OnBulkWindowClosed(entry, window.Outcome); };
+            window.Closed += (_, _) => { entry.TakenAttempts = Math.Max(entry.TakenAttempts, window.TakenAttempts); if (_bulkFallbackClosing.Remove(window)) return; OnBulkWindowClosed(entry, window.Outcome); };
             // The fill engine reached the mailbox for THIS entry: save it
             // as Done (per-window precision — not the oldest-active guess).
             window.FillFinished += (_, _) =>
@@ -4651,7 +4656,7 @@ public partial class MainWindow : Window
         }
         else if (cdp != null)
         {
-            cdp.Exited += (_, _) => OnBulkWindowClosed(entry, cdp.Outcome);
+            cdp.Exited += (_, _) => { entry.TakenAttempts = Math.Max(entry.TakenAttempts, cdp.TakenAttempts); OnBulkWindowClosed(entry, cdp.Outcome); };
             // CDP session (v0.14, Task 2): same per-entry precision as
             // the built-in window above — FillFinished saves THIS row.
             cdp.FillFinished += (_, _) =>

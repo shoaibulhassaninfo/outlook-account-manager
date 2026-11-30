@@ -241,6 +241,53 @@ if (Test-Path $emailTest10) {
   }
 } else { $errors += 'scripts/test-email-fill.js missing (loop-guard cases live there)' }
 
+# 12. v0.37 (Item 2 — the 13:00 taken-retry report): a retry NEVER fills
+# the FULL address again. In-flow RetryTaken fills the bare variant
+# (usernameValueForRetry); a manual-username adopt keeps the count
+# (no `_takenAttempts = 0` reset anywhere); a bulk row retry seeds the
+# fresh session from entry.TakenAttempts (Models.cs BrowserFillData
+# field + MainWindow seed/capture); the extension persists the retry
+# state in stored pendingFill and resumes it on navigation/reload.
+if (-not $engine.Contains('function usernameValueForRetry(data)')) { $errors += 'fill-engine: usernameValueForRetry missing (taken-retry would fill the FULL address)' }
+if (-not $engine.Contains('usernameValueForRetry: usernameValueForRetry,')) { $errors += 'fill-engine: usernameValueForRetry is not exported' }
+foreach ($drv in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrowserService'; Text = $cdp })) {
+  if ($drv.Text.Contains('_takenAttempts = 0')) { $errors += "$($drv.Name): _takenAttempts is reset to 0 (a manual adopt would fill the known-taken name FULL again)" }
+  if (-not $drv.Text.Contains('public int TakenAttempts => _takenAttempts')) { $errors += "$($drv.Name): TakenAttempts property missing (bulk cannot read the retry count back)" }
+}
+if (-not $mw.Contains('TakenAttempts = entry.TakenAttempts')) { $errors += 'MainWindow: bulk retry does not seed fill.TakenAttempts from the entry (fresh session would fill the ORIGINAL name FULL)' }
+if (-not $mw.Contains('entry.TakenAttempts = Math.Max(entry.TakenAttempts, window.TakenAttempts)')) { $errors += 'MainWindow: built-in bulk close does not capture TakenAttempts back to the entry' }
+if (-not $mw.Contains('entry.TakenAttempts = Math.Max(entry.TakenAttempts, cdp.TakenAttempts)')) { $errors += 'MainWindow: CDP bulk exit does not capture TakenAttempts back to the entry' }
+if (-not $content.Contains('resumingRetry')) { $errors += 'content.js: stored retry state is not resumed on startSession (a reload mid-retry restarts FULL)' }
+if (-not $content.Contains('chrome.storage.local.set({ pendingFill: stored })')) { $errors += 'content.js: tryUsernameVariant does not persist the retry state (a reload mid-retry restarts FULL)' }
+$retryTest = Join-Path $Root 'scripts/test-taken-retry-dotted.js'
+if (Test-Path $retryTest) {
+  $t12 = Get-Content -Raw $retryTest
+  foreach ($marker in 'retries 1-8 all fill BARE', 'retry fill strips a full dotted address', 'first fill stays FULL even for a variant username', 'max attempts is 8') {
+    if (-not $t12.Contains($marker)) { $errors += "test-taken-retry-dotted.js does not cover '$marker' (v0.37 taken-retry pin)" }
+  }
+} else { $errors += 'scripts/test-taken-retry-dotted.js missing (taken-retry cases live there)' }
+
+# 13. v0.37 (Item 3 — the 13:00 Protect-page report): the engine keeps
+# ticking on account.live.com after creation — "Help protect your
+# account" + [Add email] and "Add an email address" both detect as the
+# recovery step, the STORED DefaultRecoveryEmail fills, and Next clicks.
+# An empty recovery setting pauses (never invents an address); the OTP
+# that follows is a pause, never an auto-submit.
+if (-not $engine.Contains("'account.live.com'")) { $errors += 'fill-engine: account.live.com is not in HOSTS (the Protect page never ticks)' }
+foreach ($drv in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrowserService'; Text = $cdp })) {
+  if (-not $drv.Text.Contains('"account.live.com"')) { $errors += "$($drv.Name): account.live.com is not in FillHosts (the Protect page never ticks on this driver)" }
+}
+if (-not $engine.Contains('add an email address')) { $errors += 'fill-engine: isRecoveryPage does not match the "Add an email address" heading (page 2 would fill the USERNAME as the recovery email)' }
+if (-not $engine.Contains('we.?ll send codes and security alerts')) { $errors += 'fill-engine: isRecoveryPage does not match the Protect body text' }
+if (-not $engine.Contains('input[type="submit"]')) { $errors += 'fill-engine: findAddEmailButton does not match a submit input (some Protect pages use one)' }
+$protectTest = Join-Path $Root 'scripts/test-protect-recovery.js'
+if (Test-Path $protectTest) {
+  $t13 = Get-Content -Raw $protectTest
+  foreach ($marker in 'Protect page 1 detects as recovery', 'Protect page 2 detects as recovery', 'the USERNAME is never filled into the recovery field', 'no stored email + skip OFF pauses') {
+    if (-not $t13.Contains($marker)) { $errors += "test-protect-recovery.js does not cover '$marker' (v0.37 Protect pin)" }
+  }
+} else { $errors += 'scripts/test-protect-recovery.js missing (Protect-page cases live there)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-email-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.29) pattern'; exit 1 }
   Write-Host "check-email-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -251,4 +298,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits).'
+Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits + v0.37: taken-retry bare-only on all paths (in-flow + adopt + bulk seed/capture + extension persist/resume) + Protect-page recovery fill on account.live.com + test-protect-recovery.js).'

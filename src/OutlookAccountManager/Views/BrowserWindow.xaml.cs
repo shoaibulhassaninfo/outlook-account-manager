@@ -351,6 +351,11 @@ public partial class BrowserWindow : Window
     public event EventHandler<TwoFactorRecoveryCodeEventArgs>? TwoFactorRecoveryCodeFound;
     public string AccountEmail => _account.Email;
 
+    // v0.37 (Item 2): taken-username retries used by this session —
+    // read by the bulk row on close so a row retry can seed the next
+    // session in retry mode instead of FULL-filling a known-taken name.
+    public int TakenAttempts => _takenAttempts;
+
     public BrowserWindow(Account account, string profileDir, string startUrl, BrowserFillData? fill = null, ResolvedProxy? proxy = null, bool twoFactorSetup = false)
     {
         InitializeComponent();
@@ -361,6 +366,17 @@ public partial class BrowserWindow : Window
         if (string.IsNullOrEmpty(_currentUsername) && !string.IsNullOrEmpty(fill?.Email))
             _currentUsername = fill.Email.Split('@')[0];
         _baseUsername = _currentUsername;
+        // v0.37 (Item 2): a bulk row retried after taken-exhaustion
+        // restarts in retry mode — a FRESH bare variant (attempt 1 of
+        // a new budget), never the known-taken username FULL again.
+        if ((fill?.TakenAttempts ?? 0) > 0)
+        {
+            _takenAttempts = 1;
+            var seedVariant = MakeVariant(_baseUsername, 1, fill?.FirstName, fill?.LastName);
+            _currentUsername = seedVariant;
+            _forceEmail = seedVariant;
+            if (fill != null) { fill.Username = seedVariant; fill.Email = seedVariant + "@outlook.com"; }
+        }
         _originalEmail = fill?.Email ?? (_currentUsername + "@outlook.com");
         AccountLabel.Text = string.IsNullOrEmpty(_account.Email) ? L.T("Bw_Title") : _account.Email;
         Title = string.IsNullOrEmpty(_account.Email) ? L.T("Bw_Title") : "Outlook - " + _account.Email;
@@ -924,7 +940,7 @@ public partial class BrowserWindow : Window
     private static readonly string[] FillHosts =
     {
         "signup.live.com", "login.live.com", "login.microsoftonline.com", "outlook.live.com",
-        "account.microsoft.com"
+        "account.microsoft.com", "account.live.com"
     };
 
     // ---------- Fill engine ----------
@@ -1213,7 +1229,7 @@ public partial class BrowserWindow : Window
         // (redirected elsewhere) — after 30 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
-        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done")
+        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
             _twoFactorProgressSeen = true;
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
@@ -1300,12 +1316,18 @@ public partial class BrowserWindow : Window
         {
             var wv = CurrentWebView;
             if (wv?.CoreWebView2 == null) return;
-            var host = new Uri(wv.Source.ToString()).Host.ToLowerInvariant();
-            if (!FillHosts.Contains(host)) return;
 
             // v0.16 (Task 5): 2FA setup window — the wizard driver, not
             // the signup driver. Same tick, same engine file.
+            // v0.37 (Item 4): dispatched BEFORE the host check (CDP
+            // parity) — the wizard lives on account.live.com, and the
+            // old order returned before ever reaching this branch, so
+            // a queued 2FA wizard never ticked at all in a built-in
+            // window.
             if (_twoFactorMode) { await RunTwoFactorTickAsync(wv); return; }
+
+            var host = new Uri(wv.Source.ToString()).Host.ToLowerInvariant();
+            if (!FillHosts.Contains(host)) return;
 
             // v0.07: make sure the shared fill engine is injected before
             // the driver runs (once per page). Without it the driver
@@ -1521,7 +1543,9 @@ public partial class BrowserWindow : Window
                 {
                     _currentUsername = manual;
                     _baseUsername = manual;
-                    _takenAttempts = 0;
+                    // v0.37 (Item 2): the taken count is NOT reset — the
+                    // adopted name follows a taken error, so it must
+                    // fill BARE (retryFill stays true), never FULL.
                     _takenReported = false;
                     if (_fill != null) { _fill.Username = manual; _fill.Email = manual + "@outlook.com"; }
                 }

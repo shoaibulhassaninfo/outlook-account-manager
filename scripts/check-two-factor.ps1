@@ -571,6 +571,34 @@ foreach ($mf in @($manifest, $manifestFf)) {
 }
 
 
+# v0.37 (Items 4 + 5 — the 13:08-13:10 2FA-wizard reports): the wizard
+# tail was never driven at all — the queue only starts when the signup
+# driver reports done, account.live.com was in NEITHER FillHosts list,
+# the built-in driver checked the host BEFORE the 2FA dispatch, the
+# "turned on" recovery page was read as 'finishing' (the once-shown
+# code would be lost), and the app-password / Finish pages had no
+# step at all. Pins: host coverage + dispatch order + tail steps +
+# recovery-first on the turned-on page + Finish -> done -> auto-close.
+if (-not $engine.Contains("'account.live.com'")) { $errors += 'fill-engine: account.live.com is not in HOSTS (the 2FA wizard never ticks)' }
+foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bwcs }, @{ Name = 'CdpBrowserService'; Text = $cdp })) {
+  if (-not $pair.Text.Contains('"account.live.com"')) { $errors += "$($pair.Name): account.live.com is not in FillHosts (the 2FA wizard never ticks on this driver)" }
+}
+$bwTwo = $bwcs.IndexOf('if (_twoFactorMode)')
+$bwHost = $bwcs.IndexOf('if (!FillHosts.Contains(host))')
+if ($bwTwo -lt 0 -or $bwHost -lt 0 -or $bwTwo -gt $bwHost) { $errors += 'BrowserWindow: the 2FA dispatch must run BEFORE the FillHosts check (otherwise the wizard never ticks on account.live.com)' }
+if (-not $engine.Contains('your new code is')) { $errors += 'fill-engine: the recovery-code reader does not accept the "Your new code is" form (the turned-on page code would be lost)' }
+if (-not $engine.Contains('set up your (smart )?phone with an app password')) { $errors += 'fill-engine: no app-password step (the wizard tail stalls after the recovery code)' }
+if (-not $engine.Contains('some other apps and devices need an app password')) { $errors += 'fill-engine: no Finish step for the app-password tail page' }
+if (-not $engine.Contains('clickedAppPasswordNext')) { $errors += 'fill-engine: the app-password step never clicks Next' }
+$tfTest37 = Join-Path $Root 'scripts/test-two-factor-engine.js'
+if (Test-Path $tfTest37) {
+  $t37 = Get-Content -Raw $tfTest37
+  foreach ($marker in '"turned on" page reports the recovery code', 'app-password page clicks Next', 'Finish page clicks Finish', 'done page (no button) reports done', 'unrelated dash-grouped code is not a recovery code') {
+    if (-not $t37.Contains($marker)) { $errors += "test-two-factor-engine.js does not cover '$marker' (v0.37 2FA-tail pin)" }
+  }
+} else { $errors += 'scripts/test-two-factor-engine.js missing' }
+
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-two-factor NEGATIVE TEST FAILED: script passed on the pre-Task-5 pattern'; exit 1 }
   Write-Host "check-two-factor negative test OK (script correctly fails on the pre-Task-5 pattern: $($errors.Count) error(s))."
@@ -581,4 +609,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-two-factor FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, auto-close only on 2FA completion, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback])."
+Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, auto-close only on 2FA completion, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close])."

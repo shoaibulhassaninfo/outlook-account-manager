@@ -909,8 +909,36 @@ function runNewCases() {
   var log38 = E.dobLogText();
   check('38a dobLog lists every DOB action (month/day/year picked + verify)', res38 && res38.filled === true && log38.indexOf('month selected November') !== -1 && log38.indexOf('day selected 8') !== -1 && log38.indexOf('year filled 1998') !== -1 && log38.indexOf('DOB verified 1998-11-08') !== -1, log38);
   check('38b fillStep surfaces the same dobLog on res.dobLog', typeof res38.dobLog === 'string' && res38.dobLog === log38, res38 && res38.dobLog);
+
+  // 39. v0.37 (Item 1): a custom country dropdown showing a REAL
+  // country (not the wanted one — Microsoft pre-selected the IP
+  // country) counts: the DOB fills and Next clicks. The dropdown
+  // itself is still never opened (Item 11).
+  resetDom('Add some details');
+  var cCb39 = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'United Kingdom', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r39 = null;
+  for (var t39 = 0; t39 < 12; t39++) { r39 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r39 && r39.filled) break; }
+  check('39a shown country (United Kingdom) counts — DOB fills + Next gate TRUE', r39 && r39.filled === true, r39);
+  check('39b the shown country is recorded', r39 && r39.countryShown === 'United Kingdom', r39 && r39.countryShown);
+  check('39c custom country dropdown is still NEVER opened', cCb39.clicked !== true, { clicked: cCb39.clicked });
+
+  // 40. v0.37 (Item 1, guard): a custom country dropdown still
+  // showing its placeholder blocks Next — and the reason now names
+  // the country to pick by hand.
+  resetDom('Add some details');
+  mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country/region', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r40 = null;
+  for (var t40 = 0; t40 < 12; t40++) { r40 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r40 && r40.filled) break; }
+  check('40a placeholder country still blocks Next', r40 && r40.filled !== true, r40);
+  check('40b the reason names the country to pick by hand', r40 && typeof r40.dobFailure === 'string' && r40.dobFailure.indexOf('United States') !== -1, r40 && r40.dobFailure);
 }
 
 runNewCases();
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (38 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog).');
+console.log('test-dob-fill OK (40 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog / v0.37: shown country counts + placeholder still blocks with a named reason).');

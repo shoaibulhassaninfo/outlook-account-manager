@@ -288,5 +288,55 @@ r = E.twoFactorStep();
 check(r.step === 'recovery-generate' && r.action === 'clickedGenerateRecovery' && genBtn.clicked,
   'update6: /additional "Generate a new code" clicked (ordering: not done)');
 
+// 24. v0.37 (Item 4): "Two-step verification is turned on" page
+// shows the recovery code as "Your new code is …" — it IS the
+// recovery step (save first), not 'finishing' (which would click Next
+// and lose the once-shown code forever).
+resetDom('account.live.com', '/proofs/EnableTfa');
+heading('Two-step verification is turned on');
+bodyText('Two-step verification is turned on If you ever need to recover access to your account, this code will help you get back in. Your new code is ABCD-EFGH-IJKL Print code');
+div('ABCD-EFGH-IJKL');
+const recNext2 = btn('Next');
+r = E.twoFactorStep();
+check(r.step === 'recovery' && r.recoveryCode === 'ABCD-EFGH-IJKL' && r.action === 'clickedRecoveryNext' && recNext2.clicked,
+  'v0.37: "turned on" page reports the recovery code and clicks Next (not lost)');
+
+// 25. v0.37 (Item 4): app-password tail page — 'app-password', Next clicked.
+resetDom('account.live.com', '/proofs/EnableTfa');
+heading('Set up your smart phone with an app password');
+bodyText('Set up your smart phone with an app password If you don\'t sync your Outlook.com email with any of the above devices, tap or click Next.');
+const appNext = btn('Next');
+r = E.twoFactorStep();
+check(r.step === 'app-password' && r.action === 'clickedAppPasswordNext' && appNext.clicked,
+  'v0.37: app-password page clicks Next');
+
+// 26. v0.37 (Item 4): final Finish page ("Some other apps…") —
+// 'finishing', Finish clicked (not 'unknown').
+resetDom('account.live.com', '/proofs/EnableTfa');
+heading('Some other apps and devices need an app password too');
+bodyText('Some other apps and devices need an app password too');
+const finBtn2 = btn('Finish');
+r = E.twoFactorStep();
+check(r.step === 'finishing' && r.action === 'clickedFinish' && finBtn2.clicked,
+  'v0.37: Finish page clicks Finish');
+
+// 27. v0.37 (Item 5): done page with NO advance button — 'done'
+// (the driver completes, and the tab auto-closes after it).
+resetDom('account.live.com', '/proofs/EnableTfa');
+heading('Two-step verification is turned on');
+bodyText('Two-step verification is turned on Your account is more secure');
+r = E.twoFactorStep();
+check(r.step === 'done' && r.done === true,
+  'v0.37: done page (no button) reports done');
+
+// 28. v0.37 (Item 4, negative): a dash-grouped code on an unrelated
+// page is NOT read as a recovery code (no recovery/new-code context).
+resetDom('account.live.com', '/proofs/EnableTfa');
+heading('Your order');
+bodyText('Your order ABCD-EFGH-IJKL has shipped');
+div('ABCD-EFGH-IJKL');
+check(E.twoFactorReadRecoveryCode() === '',
+  'v0.37: unrelated dash-grouped code is not a recovery code');
+
 console.log(`\nTwoFactorEngineTest: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

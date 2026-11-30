@@ -199,6 +199,26 @@ if (Test-Path $dobTest) {
   }
 }
 
+# 11. v0.37 (Item 1 — the 13:00/13:04 DOB-Next report, user CONFIRMED
+# on 0.36): the 0.36 gate was correct only when Microsoft pre-selects
+# the WANTED country. When the page shows ANY real country (its IP
+# country), the DOB fills and Next clicks — the custom dropdown itself
+# is still never opened. A placeholder still blocks Next, and the
+# reason now names the country to pick by hand (re-recorded every tick
+# so it survives the DOB drive clearing lastDobFailure).
+if (-not $engine.Contains('function countryShowsAnyValue()')) { $errors += 'fill-engine: countryShowsAnyValue missing (a shown non-US country would stall DOB-Next forever)' }
+if (-not $engine.Contains('function countryShownText()')) { $errors += 'fill-engine: countryShownText missing' }
+if (-not $engine.Contains('countryShowsAnyValue: countryShowsAnyValue,')) { $errors += 'fill-engine: countryShowsAnyValue is not exported' }
+if (-not $engine.Contains('country shows "')) { $errors += 'fill-engine: the shown-country acceptance is not logged (no country shows "..." note)' }
+if (-not $engine.Contains('pick "')) { $errors += 'fill-engine: the country-failure reason does not name the country to pick by hand' }
+$dobTest37 = Join-Path $Root 'scripts/test-dob-fill.js'
+if (Test-Path $dobTest37) {
+  $t11 = Get-Content -Raw $dobTest37
+  foreach ($marker in 'shown country (United Kingdom) counts', 'custom country dropdown is still NEVER opened', 'placeholder country still blocks Next', 'the reason names the country to pick by hand') {
+    if (-not $t11.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.37 DOB-Next pin)" }
+  }
+} else { $errors += 'scripts/test-dob-fill.js missing' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dob-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.15) pattern'; exit 1 }
   Write-Host "check-dob-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -209,4 +229,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next: any shown country counts + placeholder still blocks with a named reason).'

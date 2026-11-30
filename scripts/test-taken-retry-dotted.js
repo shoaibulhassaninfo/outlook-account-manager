@@ -103,5 +103,29 @@ check('17 base ending in digits does not stack (plain retry 1)', /^emmawilson\d{
 var stackedDot = E.makeVariant('emmawilson87', 5, 'Emma', 'Wilson');
 check('17b base ending in digits does not stack (dotted retry 5)', /^emma\.wilson\d{2,4}$/.test(stackedDot), stackedDot);
 
+// 18. v0.37 (Item 2): EVERY retry 1-8 fills the BARE username only —
+// base + fresh 2-4 digits, never '@', never '.com' (the standing rule).
+var bareOk = true, bareBad = '';
+for (var a18 = 1; a18 <= 8; a18++) {
+  var v18 = E.makeVariant('emmawilson', a18, 'Emma', 'Wilson');
+  var filled18 = E.usernameValueForRetry({ username: v18 });
+  if (filled18 !== v18 || filled18.indexOf('@') !== -1 || filled18.indexOf('.com') !== -1 || !/^(emma\.wilson|emmawilson)\d{2,4}$/.test(filled18)) { bareOk = false; bareBad = filled18; break; }
+}
+check('18 retries 1-8 all fill BARE (base + 2-4 digits, no @, no .com)', bareOk, bareBad);
+
+// 19. v0.37 (Item 2): the retry value never carries a domain, even
+// when the stored username is a full address (restart / stale-data guard).
+check('19a retry fill strips a full dotted address to the bare username',
+  E.usernameValueForRetry({ username: 'emma.wilson47@outlook.com' }) === 'emma.wilson47',
+  E.usernameValueForRetry({ username: 'emma.wilson47@outlook.com' }));
+check('19b retry fill of a plain variant is bare',
+  E.usernameValueForRetry({ username: 'emmawilson47', email: 'emmawilson47@outlook.com' }) === 'emmawilson47');
+check('19c first fill stays FULL even for a variant username',
+  E.emailValueForStep({ username: 'emmawilson47' }) === 'emmawilson47@outlook.com');
+
+// 20. v0.37 (Item 2): the variant sequence is 1..8 only — attempt 9
+// does not exist; the driver pauses after MAX_USERNAME_ATTEMPTS.
+check('20 max attempts is 8 (attempt 9 is a pause, not a variant)', E.MAX_USERNAME_ATTEMPTS === 8);
+
 if (failures > 0) { console.log('test-taken-retry-dotted FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-taken-retry-dotted OK (17 cases: max 8 / plain 1-3 / dotted 4-8 / suffix 2-4 / bare retry fill / FULL first fill / no-name fallback / truncation).');
+console.log('test-taken-retry-dotted OK (20 cases: max 8 / plain 1-3 / dotted 4-8 / suffix 2-4 / bare retry fill / FULL first fill / no-name fallback / truncation / v0.37: retries 1-8 all bare, no @, no .com / full-address strip / attempt-9 pause).');

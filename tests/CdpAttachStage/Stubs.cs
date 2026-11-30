@@ -22,6 +22,10 @@ namespace OutlookAccountManager.Models
         public string? Country { get; set; }
         public string? RecoveryEmail { get; set; }
         public bool SkipRecoveryEmail { get; set; } = true;
+        // v0.37 (Item 2): mirror of the REAL Models.cs field — a bulk
+        // row retry seeds the fresh session in retry mode so the
+        // known-taken name is never filled FULL again.
+        public int TakenAttempts { get; set; }
     }
 
     // v0.25 (Item 11): mirror of the REAL CreationOutcome in
