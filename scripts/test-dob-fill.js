@@ -180,6 +180,81 @@ function mkControl(kind, opts, label, ariaLabel) {
   return ctl;
 }
 
+// v0.35 (screenshot model, image-d409974b.png): a Fluent-style
+// dropdown whose options live INSIDE the combobox element — the
+// control's raw textContent includes every option text while the
+// listbox is open — and whose option click selects + ticks but does
+// NOT close the popup. The control toggles its popup on click
+// (real Fluent behaviour) and closes it on Escape.
+function mkComboShot(kind, opts, label, ariaLabel) {
+  var title = label;
+  var boxOpen = false;
+  var clicks = 0;
+  var listbox = makeEl('div', '', { role: 'listbox' });
+  listbox._hidden = true;
+  var options = opts.map(function (o) {
+    var op = makeEl('div', o, { role: 'option' });
+    op._hidden = true;
+    op._onClick = function () { title = o; op._attrs['aria-selected'] = 'true'; };
+    return op;
+  });
+  listbox.querySelectorAll = function (sel) { return boxOpen ? matchAll(sel, options) : []; };
+  listbox.getBoundingClientRect = function () { return boxOpen ? { width: 200, height: 300 } : { width: 0, height: 0 }; };
+  var ctl = makeEl('div', '', { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-label': ariaLabel });
+  Object.defineProperty(ctl, 'textContent', { get: function () { return title + ' ' + opts.join(' '); }, configurable: true });
+  Object.defineProperty(ctl, 'innerText', { get: function () { return title + ' ' + opts.join(' '); }, configurable: true });
+  var titleNode = { nodeType: 3 };
+  Object.defineProperty(titleNode, 'textContent', { get: function () { return title; }, configurable: true });
+  Object.defineProperty(ctl, 'childNodes', { get: function () { return [titleNode, listbox]; }, configurable: true });
+  ctl._onClick = function () {
+    clicks++;
+    if (boxOpen) { boxOpen = false; listbox._hidden = true; options.forEach(function (o) { o._hidden = true; }); }
+    else { boxOpen = true; listbox._hidden = false; options.forEach(function (o) { o._hidden = false; }); }
+  };
+  ctl.dispatchEvent = function (ev) {
+    if (ev && ev.type === 'keydown' && ev.key === 'Escape' && boxOpen) {
+      boxOpen = false; listbox._hidden = true; options.forEach(function (o) { o._hidden = true; });
+    }
+    return true;
+  };
+  return { ctl: ctl, isOpen: function () { return boxOpen; }, title: function () { return title; }, clicks: function () { return clicks; } };
+}
+
+// v0.35: separate-portal listboxes (Fluent Layer style) — the
+// control's text is clean, but an option click does NOT close the
+// popup and opening one does NOT close the other, so two listboxes
+// can stand open at once (the v0.34 screenshot state).
+function mkComboPortal(kind, opts, label, ariaLabel) {
+  var title = label;
+  var boxOpen = false;
+  var clicks = 0;
+  var listbox = makeEl('div', '', { role: 'listbox' });
+  listbox._hidden = true;
+  var options = opts.map(function (o) {
+    var op = makeEl('div', o, { role: 'option' });
+    op._hidden = true;
+    op._onClick = function () { title = o; op._attrs['aria-selected'] = 'true'; };
+    return op;
+  });
+  listbox.querySelectorAll = function (sel) { return boxOpen ? matchAll(sel, options) : []; };
+  listbox.getBoundingClientRect = function () { return boxOpen ? { width: 200, height: 300 } : { width: 0, height: 0 }; };
+  var ctl = makeEl('button', label, { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-label': ariaLabel });
+  Object.defineProperty(ctl, 'textContent', { get: function () { return title; }, set: function (v) { title = v; }, configurable: true });
+  Object.defineProperty(ctl, 'innerText', { get: function () { return title; }, set: function (v) { title = v; }, configurable: true });
+  ctl._onClick = function () {
+    clicks++;
+    if (boxOpen) { boxOpen = false; listbox._hidden = true; options.forEach(function (o) { o._hidden = true; }); }
+    else { boxOpen = true; listbox._hidden = false; options.forEach(function (o) { o._hidden = false; }); }
+  };
+  ctl.dispatchEvent = function (ev) {
+    if (ev && ev.type === 'keydown' && ev.key === 'Escape' && boxOpen) {
+      boxOpen = false; listbox._hidden = true; options.forEach(function (o) { o._hidden = true; });
+    }
+    return true;
+  };
+  return { ctl: ctl, isOpen: function () { return boxOpen; }, title: function () { return title; }, clicks: function () { return clicks; } };
+}
+
 function mkSelect(optVals, name) {
   var s = makeEl('select', '', {});
   s.name = name;
@@ -541,6 +616,16 @@ check('23d skip-ON + no address + no skip control: pauses for a manual skip', r2
 //     no timer calls remain in the engine; a year that can NEVER
 //     be filled pauses with a dobFailure reason after 3 calls —
 //     never a loop, never Next on a partial DOB.
+// 29-33. (v0.35) THE SCREENSHOT LOOP (image-d409974b.png): month
+//     November + day 8 picked, BOTH listboxes open, Year empty —
+//     the control's raw textContent included the open listbox's
+//     option texts, so the pick was never seen as done. Fix:
+//     controlShownText (own display text only) + close after
+//     every pick + multi-listbox search. Cases: 29 screenshot
+//     model fills + lists closed + gate true; 30 select-once (each
+//     dropdown opened exactly once); 31 day found in the SECOND
+//     open listbox; 32 Escape closes a popup; 33 missing option
+//     pauses with option-not-found, bounded re-opens.
 var RULES = E.STEP_RULES;
 check('24a table pins the signup start steps auto', RULES && RULES.email === 'auto' && RULES.password === 'auto' && RULES.name === 'auto' && RULES.country === 'auto' && RULES.dob === 'auto', RULES);
 check('24b recovery + post-creation steps are auto', RULES.recovery === 'auto' && RULES.notice === 'auto' && RULES.passkey === 'auto' && RULES.staysignedin === 'auto' && RULES.done === 'auto', RULES);
@@ -641,8 +726,81 @@ function runNewCases() {
   check('28c unfillable year pauses with a dobFailure reason (never filled, never Next)', r28c && typeof r28c.dobFailure === 'string' && r28c.dobFailure.length > 0 && r28c.filled !== true, r28c);
   check('28d the engine stops writing after 3 calls (year still "19" — no infinite retype loop)', badY.value === '19', { y: badY.value });
   check('28e the DOB Next gate stays FALSE on the partial year', E.allStepFieldsFilled('dob', { dob: DOB }) === false);
+
+  // 29-33. (v0.35) THE SCREENSHOT LOOP (image-d409974b.png,
+  // 2026-11-30 10:06 EST): month November + day 8 picked, BOTH
+  // listboxes open, Year empty, flow stuck re-opening the
+  // dropdowns. Root cause (proven by reproduction): the control's
+  // raw textContent included the open listbox's option texts, so
+  // the pick was never seen as done; and the engine never closed
+  // a listbox after picking. Fix: controlShownText (own display
+  // text only) + close after every pick + multi-listbox search.
+  // The stub needs real event constructors for the Escape path:
+  // the engine builds KeyboardEvent/Event at call time.
+  global.KeyboardEvent = function (type, init) { this.type = type; this.key = init && init.key; this.bubbles = !!(init && init.bubbles); this.cancelable = !!(init && init.cancelable); };
+  global.Event = function (type, init) { this.type = type; this.bubbles = !!(init && init.bubbles); this.cancelable = !!(init && init.cancelable); };
+  global.document.dispatchEvent = function (ev) {
+    ALL.forEach(function (el) { try { if (el.dispatchEvent) el.dispatchEvent(ev); } catch (e) {} });
+    return true;
+  };
+
+  // 29. Screenshot model: options inside the control + no close
+  // on pick -> the drive finishes (month -> day -> close -> Year).
+  resetDom('Add some details');
+  var s29m = mkComboShot('month', MONTH_NAMES, 'Month', 'Birth month');
+  var s29d = mkComboShot('day', daysList(), 'Day', 'Birth day');
+  var s29y = makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+  var r29 = null;
+  for (var t29 = 0; t29 < 6; t29++) { r29 = E.fillStep('dob', { dob: '1998-11-08' }); if (r29 && r29.filled) break; }
+  check('29a screenshot-model DOB fills (month -> day -> Year)', r29 && r29.filled === true && s29m.title() === 'November' && s29d.title() === '8' && s29y.value === '1998', { r: r29, m: s29m.title(), d: s29d.title(), y: s29y.value });
+  check('29b both listboxes are CLOSED once the DOB is filled', s29m.isOpen() === false && s29d.isOpen() === false && E.findOpenListbox() === null);
+  check('29c screenshot-model DOB passes the Next gate', E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === true);
+
+  // 30. Select-once: after the 29 drive + 5 more ticks, each
+  // dropdown was opened exactly ONCE — never re-opened.
+  for (var t30 = 0; t30 < 5; t30++) { E.fillStep('dob', { dob: '1998-11-08' }); }
+  check('30a picked dropdowns are never re-opened (1 click each = open only)', s29m.clicks() === 1 && s29d.clicks() === 1, { m: s29m.clicks(), d: s29d.clicks() });
+  check('30b the DOB still reports filled + gate true after the extra ticks', E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === true);
+
+  // 31. Multi-listbox search: both listboxes open at once, the day
+  // option is found in the SECOND open box (old code searched
+  // only the first and reported option-not-found).
+  resetDom('Add some details');
+  var p31m = mkComboPortal('month', MONTH_NAMES, 'Month', 'Birth month');
+  var p31d = mkComboPortal('day', daysList(), 'Day', 'Birth day');
+  var p31y = makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+  E.fillStep('dob', { dob: '1998-11-08' }); // month opens
+  E.fillStep('dob', { dob: '1998-11-08' }); // month picked + closed, day opens
+  p31m.ctl.click(); // the page left the month listbox open too (screenshot state)
+  check('31a both listboxes are open at once (screenshot state)', p31m.isOpen() === true && p31d.isOpen() === true);
+  var r31 = null;
+  for (var t31 = 0; t31 < 6; t31++) { r31 = E.fillStep('dob', { dob: '1998-11-08' }); if (r31 && r31.filled) break; }
+  check('31b day option found in the SECOND open listbox', r31 && r31.filled === true && p31d.title() === '8' && p31y.value === '1998', { r: r31, d: p31d.title(), y: p31y.value });
+  check('31c both listboxes closed once the DOB is filled', p31m.isOpen() === false && p31d.isOpen() === false && E.findOpenListbox() === null);
+
+  // 32. Escape closes a popup: closeOpenDropdown returns true and
+  // no listbox stays open.
+  resetDom('Add some details');
+  var p32m = mkComboPortal('month', MONTH_NAMES, 'Month', 'Birth month');
+  p32m.ctl.click();
+  check('32a month listbox is open before the close', p32m.isOpen() === true && E.findOpenListbox() !== null);
+  var closed32 = E.closeOpenDropdown(p32m.ctl);
+  check('32b closeOpenDropdown closes it (Escape path)', closed32 === true && p32m.isOpen() === false && E.findOpenListbox() === null);
+
+  // 33. Pause-on-failure, dropdown variant: the wanted month is
+  // not in the list and the listbox stays open — the engine
+  // reports option-not-found (never filled, never Next) and the
+  // control is only re-opened a bounded number of times.
+  resetDom('Add some details');
+  var p33m = mkComboPortal('month', ['January', 'February', 'March'], 'Month', 'Birth month');
+  mkComboPortal('day', daysList(), 'Day', 'Birth day');
+  makeEl('input', '', { type: 'text', 'aria-label': 'Year' });
+  var r33 = null;
+  for (var t33 = 0; t33 < 12; t33++) { r33 = E.fillStep('dob', { dob: '1998-11-08' }); }
+  check('33a missing month option pauses with option-not-found (never filled, never Next)', r33 && r33.filled !== true && typeof r33.dobFailure === 'string' && r33.dobFailure.indexOf('option-not-found') !== -1 && E.allStepFieldsFilled('dob', { dob: '1998-11-08' }) === false, r33 && r33.dobFailure);
+  check('33b the control is re-opened a bounded number of times (no per-tick storm)', p33m.clicks() <= 4, { clicks: p33m.clicks() });
 }
 
 runNewCases();
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (28 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls).');
+console.log('test-dob-fill OK (33 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure).');

@@ -839,16 +839,23 @@
   function pickOption(kind, valueText) {
     // Clicks the option matching valueText inside the open listbox.
     // Returns true when an option was clicked.
+    // v0.35: search EVERY open listbox, not just the first one.
+    // Microsoft's DOB dropdowns do not close when an option is
+    // picked (v0.34 screenshot: month AND day lists open at once),
+    // so the wanted option can sit in the second open box while
+    // findOpenListbox() returns the first — the old code then
+    // reported "option-not-found" for an option that WAS there.
     try {
-      var box = findOpenListbox();
-      var scope = box || document;
-      var opts = scope.querySelectorAll('[role="option"], li, button, [class*="option" i]');
+      var boxes = allVisible(['[role="listbox"]', '[role="menu"]', '[class*="dropdown" i][class*="open" i]', '[class*="menu" i][class*="open" i]']);
+      var scopes = boxes.length ? boxes : [document];
       var want = String(valueText).trim().toLowerCase();
       // Domain options may carry a leading '@' ("@outlook.com") —
       // compare without it so 'outlook.com' matches either form.
       var wantN = want.replace(/^@/, '');
       var monthNum = parseInt(valueText, 10);
       var monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+      for (var s = 0; s < scopes.length; s++) {
+      var opts = scopes[s].querySelectorAll('[role="option"], li, button, [class*="option" i]');
       for (var i = 0; i < opts.length; i++) {
         var o = opts[i];
         if (!isVisible(o)) continue;
@@ -866,8 +873,68 @@
         var t2 = (o2.textContent || '').trim().toLowerCase();
         if (t2 && (t2.indexOf(want) === 0 || t2.replace(/^@/, '').indexOf(wantN) === 0)) { o2.click(); noteWrite(); return true; }
       }
+      }
     } catch (e) {}
     return false;
+  }
+
+  function controlShownText(ctl) {
+    // The text the control ITSELF displays — NOT the text of any
+    // listbox/option subtree inside it. ROOT CAUSE of the v0.34
+    // live loop (screenshot image-d409974b.png, 2026-11-30 10:06
+    // EST): on Microsoft's DOB page the open listbox's options sit
+    // inside the combobox element, so the old code's raw
+    // textContent read "November March April May … December" and
+    // never equalled "November" — the engine concluded the pick
+    // "didn't stick", deleted pickedKinds, re-clicked the control
+    // and re-picked the option on EVERY tick, and never reached
+    // Year. Read only the control's own display text: an input
+    // child's .value first (Fluent ComboBox, v0.17), else the text
+    // of direct text nodes / non-listbox child elements (the title
+    // span), else the first line of textContent as a last resort.
+    try {
+      if (!ctl) return '';
+      if (ctl.value !== undefined && ctl.value !== null && String(ctl.value).trim() !== '') return String(ctl.value).trim();
+      var parts = [];
+      var nodes = ctl.childNodes || [];
+      for (var i = 0; i < nodes.length; i++) {
+        var n = nodes[i];
+        if (!n) continue;
+        if (n.nodeType === 3) { var t = (n.textContent || '').trim(); if (t) parts.push(t); continue; }
+        if (n.nodeType !== 1) continue;
+        var role = ''; try { role = (n.getAttribute && n.getAttribute('role')) || ''; } catch (e) {}
+        var cls = ''; try { cls = n.className || ''; } catch (e2) {}
+        if (/listbox|menu|option/i.test(role) || /listbox|menu|option/i.test(cls)) continue;
+        var ct = (n.textContent || '').trim();
+        if (ct) parts.push(ct);
+      }
+      if (parts.length) return parts.join(' ').trim();
+      var all = (ctl.textContent || '').trim();
+      return all.split('\n')[0].trim();
+    } catch (e) { return ''; }
+  }
+
+  function closeOpenDropdown(ctl) {
+    // v0.35: dismiss any open dropdown popup. Microsoft's DOB
+    // dropdowns do NOT close when an option is picked (the v0.34
+    // screenshot shows both the month and the day list open at
+    // once) — a list left open pollutes the next control's
+    // textContent read AND makes findOpenListbox() return the wrong
+    // box. Escape closes a Fluent popup without moving focus; if
+    // one is still open afterwards, clicking its control toggles
+    // it shut. Returns true when no listbox is open afterwards.
+    try {
+      var esc = null;
+      try { if (typeof KeyboardEvent !== 'undefined') esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }); } catch (e) {}
+      if (!esc) { try { esc = new Event('keydown', { bubbles: true, cancelable: true }); esc.key = 'Escape'; } catch (e2) {} }
+      if (esc) {
+        try { if (ctl) ctl.dispatchEvent(esc); } catch (e3) {}
+        try { document.dispatchEvent(esc); } catch (e4) {}
+      }
+    } catch (e5) {}
+    try { if (findOpenListbox() && ctl) ctl.click(); } catch (e6) {}
+    try { if (ctl && ctl.blur) ctl.blur(); } catch (e7) {}
+    try { return !findOpenListbox(); } catch (e8) { return true; }
   }
 
   function controlShowsValue(ctl, kind, valueText) {
@@ -876,12 +943,10 @@
     // re-open it. After a pick, Microsoft's dropdown button shows the
     // selected value (e.g. "May"), not the placeholder ("Month").
     try {
-      // v0.17 (Task 1): a Fluent ComboBox is an INPUT whose shown
-      // value lives in .value, not .textContent — read that first,
-      // or a "July" sitting in the input is never seen at all.
-      var shown = '';
-      try { if (ctl.value !== undefined && ctl.value !== null && String(ctl.value).trim() !== '') shown = String(ctl.value).trim(); } catch (e) {}
-      if (!shown) shown = (ctl.textContent || '').trim();
+      // v0.35: read the control's OWN shown text (controlShownText),
+      // never raw textContent — an open listbox's option texts sit
+      // inside the control and pollute the read (see controlShownText).
+      var shown = controlShownText(ctl);
       var t = shown.toLowerCase();
       if (!t) return false;
       var want = String(valueText).trim().toLowerCase();
@@ -919,7 +984,15 @@
       }
       if (pendingDropdown && pendingDropdown.kind === kind) {
         pendingDropdown.tries++;
-        if (pickOption(kind, valueText)) { pendingDropdown = null; pickedKinds[kind] = valueText; return 'done'; }
+        if (pickOption(kind, valueText)) {
+          pendingDropdown = null; pickedKinds[kind] = valueText;
+          // v0.35: dismiss the popup right after the pick —
+          // Microsoft's dropdowns do not close themselves, and a
+          // list left open pollutes the next verification read and
+          // makes the next pick search the wrong listbox.
+          closeOpenDropdown(findCustomControl(kind));
+          return 'done';
+        }
         if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 6000) {
           pendingDropdown = null;
           // v0.17 (Task 1): say WHY it failed — the option is not in
@@ -935,6 +1008,10 @@
       var ctl = findCustomControl(kind);
       if (!ctl) { noteDobFailure(kind, 'control-not-found', 'no ' + kind + ' dropdown/button on this page'); return 'failed'; }
       if (controlShowsValue(ctl, kind, valueText)) { pickedKinds[kind] = valueText; return 'done'; }
+      // v0.35: dismiss any other open popup before opening this
+      // one, so at most one listbox is ever open (and pickOption
+      // can never search the wrong box).
+      closeOpenDropdown(null);
       ctl.click();
       pendingDropdown = { kind: kind, value: valueText, tries: 0, at: Date.now() };
       return 'waiting';
@@ -1532,6 +1609,11 @@
         if (rd === 'failed') fail('day', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
       }
       // Year
+      // v0.35: any dropdown left open (month/day) is dismissed
+      // before the year is written, so no popup covers the year
+      // input or steals its focus (v0.34 screenshot: Year focused
+      // but empty while both lists stood open).
+      closeOpenDropdown(null);
       var yEl = findYear();
       if (yEl) {
         if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
@@ -2492,6 +2574,8 @@
     findCustomControl: findCustomControl,
     fillCustomDropdown: fillCustomDropdown,
     controlShowsValue: controlShowsValue,
+    controlShownText: controlShownText,
+    closeOpenDropdown: closeOpenDropdown,
     findOpenListbox: findOpenListbox,
     listOpenOptionTexts: listOpenOptionTexts,
     lastDobFailure: function () { try { return lastDobFailure; } catch (e) { return null; } },

@@ -43,6 +43,16 @@
 #     falls back to the SYNC typed write (typeTextSync, one call —
 #     the typing chain is deleted), each attempt blur-tested. After
 #     3 calls the DOB failure pauses the flow (manual fallback).
+#  9. v0.35 (screenshot loop, image-d409974b.png): month November +
+#     day 8 picked, BOTH listboxes open, Year empty — the control's
+#     raw textContent included the open listbox's option texts, so
+#     the pick was never seen as done and the engine re-opened the
+#     dropdowns forever. Fix: controlShowsValue reads ONLY the
+#     control's own display text (controlShownText — input .value,
+#     else direct title text, never option subtrees); pickOption
+#     searches EVERY open listbox (not just the first); the popup is
+#     dismissed right after every pick, before opening another, and
+#     before the Year write (Escape, else toggle-click).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - aria-label month selector removed, custom-dropdown
 # verification removed from the Next gate.
@@ -71,6 +81,13 @@ if ($Negative) {
   # 'writeYearFieldX', so a suffix would not trip the Contains()
   # pin).
   $engine = $engine.Replace('writeYearField', '')
+  # v0.35: simulate the pre-0.35 screenshot loop — raw textContent
+  # read (option texts pollute it), single-listbox pick, no popup
+  # close after a pick.
+  $engine = $engine.Replace('controlShownText', '')
+  $engine = $engine.Replace('scopes = boxes.length ? boxes : [document]', 'var scope = box || document')
+  $engine = $engine.Replace('closeOpenDropdown(findCustomControl(kind))', '')
+  $engine = $engine.Replace('closeOpenDropdown(null);', '')
 }
 
 # 1. Selectors cover Fluent text fields + single bday input.
@@ -124,6 +141,23 @@ if (Test-Path $dobTest) {
   }
 }
 
+# 9. v0.35 (screenshot loop): the shown value is the control's OWN
+# display text (never raw textContent with option texts in it);
+# pickOption searches EVERY open listbox; the popup is dismissed
+# after every pick, before opening another, and before Year.
+if (-not $engine.Contains('function controlShownText(ctl)')) { $errors += 'fill-engine: controlShownText missing (the shown-value read still uses raw textContent — the v0.34 screenshot loop comes back)' }
+if (-not $engine.Contains('var shown = controlShownText(ctl);')) { $errors += 'fill-engine: controlShowsValue does not read via controlShownText (raw textContent with option texts fails the pick verification)' }
+if ($engine.Contains("if (!shown) shown = (ctl.textContent || '').trim();")) { $errors += 'fill-engine: controlShowsValue still falls back to raw textContent (an open listbox pollutes the read)' }
+if (-not $engine.Contains('scopes = boxes.length ? boxes : [document]')) { $errors += 'fill-engine: pickOption searches only the first open listbox (a wanted option in the second open box reports option-not-found)' }
+if (-not $engine.Contains('closeOpenDropdown(findCustomControl(kind))')) { $errors += 'fill-engine: the popup is not dismissed right after a pick (Microsoft dropdowns do not close themselves — lists pile up open)' }
+if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 2) { $errors += 'fill-engine: closeOpenDropdown(null) is not called both before opening a dropdown and before the Year write (an open popup can cover/steal the Year input)' }
+if (Test-Path $dobTest) {
+  $t9 = Get-Content -Raw $dobTest
+  foreach ($marker in 'screenshot-model DOB fills', 'never re-opened', 'SECOND open listbox', 'Escape') {
+    if (-not $t9.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.35 screenshot-loop pin)" }
+  }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dob-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.15) pattern'; exit 1 }
   Write-Host "check-dob-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -134,4 +168,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year).'

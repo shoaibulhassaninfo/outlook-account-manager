@@ -62,6 +62,13 @@
 #     The year is verified after writing (retry x3, then the SYNC
 #     typed write typeTextSync, one call) and the typing chain is
 #     DELETED — no timers, no typer identifiers anywhere.
+# 11. v0.35 (screenshot loop, image-d409974b.png): the shown value
+#     is the control's OWN display text (controlShownText — never
+#     raw textContent with the open listbox's option texts in it);
+#     pickOption searches EVERY open listbox; the popup is
+#     dismissed right after every pick, before opening another,
+#     and before the Year write — so a picked DOB is seen as done
+#     once (select-once) and the drive reaches Year.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - shared single file, no heading, no month-name
 # correction, no failure reason.
@@ -110,6 +117,12 @@ if ($Negative) {
   # pins in rule 10 must catch them).
   $engine = $engine + "`nvar typingChain = null; function setHumanTyping(on) {} function isTypingActive() { return !!typingChain; } function typeField(el, value) { return 'typing'; }`n"
   $engine = $engine + "`nvar _negTimer = setTimeout(function () {}, 40 + Math.floor(Math.random() * 80));`n"
+  # v0.35: simulate the pre-0.35 screenshot loop — raw textContent
+  # read, single-listbox pick, no popup close after a pick.
+  $engine = $engine.Replace('controlShownText', '')
+  $engine = $engine.Replace('scopes = boxes.length ? boxes : [document]', 'var scope = box || document')
+  $engine = $engine.Replace('closeOpenDropdown(findCustomControl(kind))', '')
+  $engine = $engine.Replace('closeOpenDropdown(null);', '')
 }
 
 # 1. Per-entry fill channel (queue + atomic claim + reclaim + prune).
@@ -223,6 +236,22 @@ if (Test-Path $dobTest10) {
   }
 }
 
+# 11. v0.35 (screenshot loop): shown value = the control's OWN
+# display text; pick searches every open listbox; popup dismissed
+# after every pick, before opening another, and before Year.
+if (-not $engine.Contains('function controlShownText(ctl)')) { $errors += 'fill-engine: controlShownText missing (the v0.34 screenshot loop comes back — raw textContent never sees the pick)' }
+if (-not $engine.Contains('var shown = controlShownText(ctl);')) { $errors += 'fill-engine: controlShowsValue does not read via controlShownText' }
+if (-not $engine.Contains('scopes = boxes.length ? boxes : [document]')) { $errors += 'fill-engine: pickOption searches only the first open listbox (a wanted option in the second open box reports option-not-found)' }
+if (-not $engine.Contains('closeOpenDropdown(findCustomControl(kind))')) { $errors += 'fill-engine: the popup is not dismissed right after a pick (lists pile up open)' }
+if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 2) { $errors += 'fill-engine: closeOpenDropdown(null) is not called both before opening a dropdown and before the Year write' }
+$dobTest11 = Join-Path $Root 'scripts/test-dob-fill.js'
+if (Test-Path $dobTest11) {
+  $t11 = Get-Content -Raw $dobTest11
+  foreach ($marker in 'screenshot-model DOB fills', 'never re-opened', 'SECOND open listbox', 'Escape') {
+    if (-not $t11.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.35 screenshot-loop pin)" }
+  }
+}
+
 # 8. Node tests (skipped in negative mode — the static replacements
 #    above are in-memory only, the files on disk are unchanged).
 if (-not $Negative) {
@@ -257,4 +286,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + year verify/retry/sync-typed-write + v0.34: typing chain deleted, no timers; test-dob-fill.js + test-fill-queue-race.js green).'
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + year verify/retry/sync-typed-write + v0.34: typing chain deleted, no timers; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; test-dob-fill.js + test-fill-queue-race.js green).'
