@@ -243,11 +243,17 @@ if ($mw -notmatch 'Background="\{DynamicResource NoteBlueBgBrush\}"') {
 }
 
 # 12. No "Ready" item in the Manager filter.
-$filter = Get-Block $mw 'x:Name="FilterCombo"' '</ComboBox>'
-if ($null -eq $filter) { $errors += "MainWindow.xaml : FilterCombo not found" }
-elseif ($filter -match 'Mgr_FilterReady') {
+# v0.42: FilterCombo is GONE — replaced by 4 FilterPillButtons
+# (MgrPillAll/Active/Login/NotReady, Click MgrPill_Click). The rule's
+# intent is unchanged: no pill may offer the dead 'Ready' option
+# (removed in v0.16 Task 2, audit §3).
+foreach ($pill in 'MgrPillAll', 'MgrPillActive', 'MgrPillLogin', 'MgrPillNotReady') {
+  if ($mw -notmatch [regex]::Escape("x:Name=`"$pill`"")) { $errors += "MainWindow.xaml : manager filter pill $pill not found (v0.42 — FilterCombo replaced by pills)" }
+}
+if ($mw -match 'MgrPill[^"]*"[^>]*Mgr_FilterReady' -or $mw -match 'Mgr_FilterReady') {
   $errors += "MainWindow.xaml : Manager filter still offers 'Ready' — the dead option was removed in v0.16 Task 2 (audit §3)"
 }
+if ($mw -match 'x:Name="FilterCombo"') { $errors += "MainWindow.xaml : FilterCombo must be gone in v0.42 (replaced by MgrPill* FilterPillButtons)" }
 
 # 13. Pill_Paused short in all 4 languages.
 $pausedShort = @{ en = 'Paused'; ur = 'Ruka hua'; bn = 'থেমে আছে'; es = 'En pausa' }
@@ -302,7 +308,9 @@ $pillSites = @(
   @{ Text = $mw; Marker = 'x:Name="MultiBadge"' }
   @{ Text = $mw; Marker = 'x:Name="BrowserBadge"' }
   @{ Text = $mw; Marker = 'x:Name="ExportBadge"' }
-  @{ Text = $mw; Marker = 'x:Name="LogBadge"' }
+  # v0.42: LogBadge is GONE — the Logs header badge was replaced by 4
+  # stat chips (LogChipTodayText/Success/Warning/Error); chips are
+  # CardBorderStyle cards (radius 12), not radius-5 pills.
   @{ Text = $mw; Marker = 'x:Name="ExtStatusPill"' }
   @{ Text = $bw; Marker = 'x:Name="FillPill"' }
 )
@@ -332,6 +340,14 @@ if ($bw -notmatch 'Grid.Column="4"[^>]*CornerRadius="5"') { $errors += "Views/Br
 #     (Shoaib 👍 2026-11-30 03:33 EST) — not a capsule pill, and
 #     the radius is pinned by check-vpn-tip.ps1, so it cannot
 #     drift. A pill with radius 14 is still an error.
+#     The v0.42 exception is the FilterPillButton template
+#     (App.xaml, x:Key="FilterPillButton", CornerRadius 15): the
+#     HTML .fpill IS a capsule by design (radius 999px in the
+#     mockup; live radius 15 = half of the 30px height, a perfect
+#     capsule) — a FILTER pill, not a status pill. Status pills
+#     stay radius 5. The capsule is pinned by check-clean-design
+#     Rule 12 + check-buttons-parity (15 FilterPillButtons), so it
+#     cannot drift into a status pill.
 foreach ($f in $allXaml) {
   $t = $f.Text
   $circleStart = $t.IndexOf('x:Key="CircleNavButton"')
@@ -340,12 +356,15 @@ foreach ($f in $allXaml) {
   $mobEnd = if ($mobStart -ge 0) { $t.IndexOf('>', $mobStart) } else { -1 }
   $vpnStart = $t.IndexOf('x:Name="CardBorder"')
   $vpnEnd = if ($vpnStart -ge 0) { $t.IndexOf('>', $vpnStart) } else { -1 }
+  $fpStart = $t.IndexOf('x:Key="FilterPillButton"')
+  $fpEnd = if ($fpStart -ge 0) { $t.IndexOf('</Style>', $fpStart) } else { -1 }
   foreach ($m in [regex]::Matches($t, 'CornerRadius="(\d+)"')) {
     $r = [int]$m.Groups[1].Value
     if ($r -lt 14) { continue }
     if ($circleStart -ge 0 -and $m.Index -gt $circleStart -and $m.Index -lt $circleEnd) { continue } # CircleNavButton template — 34x34 comes from style setters
     if ($mobStart -ge 0 -and $m.Index -gt $mobStart -and $m.Index -lt $mobEnd) { continue } # v0.26 Mobile Tab phone frame — 390x844 device frame, not a capsule pill
     if ($vpnStart -ge 0 -and $m.Index -gt $vpnStart -and $m.Index -lt $vpnEnd) { continue } # v0.29 VPN tip window card — 436px card, radius 14 per the approved mockup, not a capsule pill
+    if ($fpStart -ge 0 -and $m.Index -gt $fpStart -and $m.Index -lt $fpEnd) { continue } # v0.42 FilterPillButton template — HTML .fpill capsule, radius 15 = half of 30px height, pinned by check-clean-design Rule 12
     $tagStart = $t.LastIndexOf('<Border', $m.Index)
     if ($tagStart -lt 0) { $errors += "$($f.File) : CornerRadius $r is not on a Border — v0.19"; continue }
     $tag = $t.Substring($tagStart, ($m.Index + $m.Length) - $tagStart)
@@ -367,4 +386,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-pills FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-pills OK (HTML pill palette exact in App.xaml, no Tailwind hex in any pill block, PillBrushes in code-behind, dead TabItem/badges/flow keys gone, status columns 120, MultiBadge live, QueueList pill rows, Logs Category gone, CS badge + blue multi note present, Ready filter gone, Pill_Paused short + 8 new keys in all 4 languages, no CornerRadius 999 anywhere, all 14 pill sites + address pill radius 5, big radii only on square icon borders)."
+Write-Host "check-pills OK (HTML pill palette exact in App.xaml, no Tailwind hex in any pill block, PillBrushes in code-behind, dead TabItem/badges/flow keys gone, status columns 120, MultiBadge live, QueueList pill rows, Logs Category gone, CS badge + blue multi note present, Ready filter gone (v0.42: MgrPill* filter pills, no FilterCombo), Pill_Paused short + 8 new keys in all 4 languages, no CornerRadius 999 anywhere, pill sites + address pill radius 5 (v0.42: LogBadge gone — stat chips; FilterPillButton capsule radius 15 is the HTML .fpill, pinned by check-clean-design), big radii only on square icon borders)."

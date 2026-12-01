@@ -22,8 +22,11 @@
 #  3. Format: all three pickers are SelectedDateFormat="Long"
 #     Language="en-GB" — "29 May 1984", never ragged "5/29/1984".
 #  4. No clip: all three pickers have MinWidth="0" so the row
-#     Grid (* + Auto) can shrink; the regen buttons stay Width 40
-#     with their 8px gap, untouched.
+#     Grid (* + Auto) can shrink; the regen buttons keep their 8px
+#     gap. v0.42: the three icon-only 40px regen buttons became
+#     text MiniButtons ("Regenerate", HTML .mini-btn, Height 36) —
+#     the Width-40 pin is gone with them; the Margin 8 + tooltip +
+#     handler pin stays.
 #  5. Read path untouched: the DOB is still read via SelectedDate
 #     only — no .Text read on any picker (the format change must
 #     not break the fill path).
@@ -73,9 +76,9 @@ foreach ($picker in 'DashCrDob', 'CrDob', 'BulkDob') {
     $errors += "MainWindow.xaml : $picker must have MinWidth=""0"" (the row Grid * + Auto must be able to shrink, or the regen button clips)"
   }
 }
-# Regen buttons untouched: 40px + 8px gap, all three.
-$regen = ([regex]::Matches($mw, 'Width="40" Margin="8,0,0,0" ToolTip="\{DynamicResource Cr_DobRegenTip\}"')).Count
-if ($regen -ne 3) { $errors += "MainWindow.xaml : all three DOB regen buttons must stay Width 40 + Margin 8 (found $regen)" }
+# Regen buttons: v0.42 text MiniButtons ("Regenerate") + 8px gap, all three.
+$regen = ([regex]::Matches($mw, 'Style="\{StaticResource MiniButton\}" Margin="8,0,0,0" ToolTip="\{DynamicResource Cr_DobRegenTip\}" Click="[A-Za-z]+DobRegenBtn_Click"><TextBlock Text="\{DynamicResource Cr_DobRegen\}"')).Count
+if ($regen -ne 3) { $errors += "MainWindow.xaml : all three DOB regen buttons must be MiniButtons 'Regenerate' + Margin 8 (found $regen)" }
 
 # 5. Read path untouched: SelectedDate only, never .Text.
 foreach ($picker in 'DashCrDob', 'CrDob', 'BulkDob') {
@@ -95,4 +98,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-box OK (shared rounded DatePicker template + 36px calendar button + "29 May 1984" on all three pickers + MinWidth 0, regen buttons intact, SelectedDate read path untouched).'
+Write-Host 'check-dob-box OK (shared rounded DatePicker template + 36px calendar button + "29 May 1984" on all three pickers + MinWidth 0, v0.42 regen MiniButtons intact, SelectedDate read path untouched).'

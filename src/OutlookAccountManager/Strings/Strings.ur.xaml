@@ -67,6 +67,7 @@
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
   <system:String x:Key="Br_FirefoxGuide">Firefox: permanent install ke liye Mozilla (AMO) signing chahiye — test ke liye about:debugging → Load Temporary Add-on use karo, ya Firefox Developer Edition. Tafseel: extension/firefox/README-FIREFOX.md.</system:String>
   <system:String x:Key="Br_Installed">Installed</system:String>
+  <system:String x:Key="Br_NotDetected">Detect nahi hua</system:String>
   <system:String x:Key="Br_NotRegistered">Register nahi hua</system:String>
   <system:String x:Key="Br_Partial">Aadha registered</system:String>
   <system:String x:Key="Br_Refresh">Refresh</system:String>
@@ -187,11 +188,11 @@
   <system:String x:Key="Cdp_FirefoxFallback">Firefox WebDriver BiDi se attach nahi ho saka, is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
   <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox WebDriver BiDi se attach nahi ho saka ({0}), is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
-  <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
-  <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
-  <system:String x:Key="Col_Login">LAST LOGIN</system:String>
+  <system:String x:Key="Col_Client">Client</system:String>
+  <system:String x:Key="Col_Email">Email Address</system:String>
+  <system:String x:Key="Col_Login">Last Login</system:String>
   <system:String x:Key="Col_Num">#</system:String>
-  <system:String x:Key="Col_Status">STATUS</system:String>
+  <system:String x:Key="Col_Status">Status</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — kis mein create karein?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Creation ke liye Firefox pehle recommended hai — tumhare apne test mein Firefox par Microsoft ne kam block kiya (guarantee nahi). Koi bhi doosra installed browser + extension bhi chalta hai. Built-in bhi Edge (Chromium) hi hai, lekin embedded hai.</system:String>
@@ -200,6 +201,7 @@
   <system:String x:Key="Cr_Country">Country — naam isi style mein hoga</system:String>
   <system:String x:Key="Cr_DobHint">18+ date use karein — Microsoft ko adult account chahiye.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Nayi random date of birth (18+) generate karein</system:String>
+  <system:String x:Key="Cr_DobRegen">Dobara banayein</system:String>
   <system:String x:Key="Cr_FreeIpWarn">Free IP warning: free proxy se Microsoft blocking aksar BARH jata hai. Creation ke liye System IP ya apni proxy behtar hai.</system:String>
   <system:String x:Key="Cr_GenName">Country ke style mein naam generate karein</system:String>
   <system:String x:Key="Cr_GenPass">Auto Generate</system:String>
@@ -212,6 +214,7 @@
   <system:String x:Key="Cr_Personal">Personal Details</system:String>
   <system:String x:Key="Cr_RecoveryHint">Optional — agar password bhool jayein to kaam aayega.</system:String>
   <system:String x:Key="Cr_SkipRecovery">Recovery email step skip karo</system:String>
+  <system:String x:Key="Dash_SkipRecovery">Recovery step skip karo</system:String>
   <system:String x:Key="Cr_SkipRecoveryNote">Recovery step par Microsoft ka Skip link try karega. Agar Microsoft skip ka option na de to flow ruk jayega — recovery email type karo ya khud skip karo.</system:String>
   <system:String x:Key="Cr_Save">Banaya hua Account save karein</system:String>
   <system:String x:Key="Cr_Start">Account Creation start karein</system:String>
@@ -235,7 +238,8 @@ Agar dobara ho to please ye file bhej dein — ismein asal wajah nazar aayegi.</
   <system:String x:Key="Dash_Banner2">Mehnat se nahi!</system:String>
   <system:String x:Key="Dash_BtnCreate">Naya Account banayein</system:String>
   <system:String x:Key="Dash_BtnOpenSelected">Selected Account kholein</system:String>
-  <system:String x:Key="Dash_ColAction">ACTION</system:String>
+  <system:String x:Key="Dash_ColAction">Action</system:String>
+  <system:String x:Key="Dash_CreateAccount">Account Banayein</system:String>
   <system:String x:Key="Dash_CreateDob">Date of Birth</system:String>
   <system:String x:Key="Dash_CreateName">Account ka naam</system:String>
   <system:String x:Key="Dash_CreatePass">Password</system:String>
@@ -246,6 +250,7 @@ Agar dobara ho to please ye file bhej dein — ismein asal wajah nazar aayegi.</
   <system:String x:Key="Dash_ExpFormat">Format choose karein:</system:String>
   <system:String x:Key="Dash_ExpLoc">Save karne ki jagah:</system:String>
   <system:String x:Key="Dash_ExpNow">Abhi Export karein</system:String>
+  <system:String x:Key="Dash_ExpAccounts">Accounts Export karein</system:String>
   <system:String x:Key="Dash_ExpSub">Naye banaye gaye account ki details apne PC par save karein</system:String>
   <system:String x:Key="Dash_ExpText">Text File (.txt)</system:String>
   <system:String x:Key="Dash_ExpTextSub">Plain text — har account ek line mein</system:String>
@@ -253,15 +258,16 @@ Agar dobara ho to please ye file bhej dein — ismein asal wajah nazar aayegi.</
   <system:String x:Key="Dash_GenPassTip">Password auto generate karein</system:String>
   <system:String x:Key="Dash_LogReady">Tool agle kaam ke liye ready hai...</system:String>
   <system:String x:Key="Dash_LogTitle">Automation Log</system:String>
+  <system:String x:Key="Dash_OpenLogs">Logs Kholein</system:String>
   <system:String x:Key="Dash_QABackground">Background mein chalao</system:String>
-  <system:String x:Key="Dash_QABackgroundSub">(Minimized Mode)</system:String>
+  <system:String x:Key="Dash_QABackgroundSub">Minimized Mode</system:String>
   <system:String x:Key="Dash_QABuiltin">Built-in Browser use karein</system:String>
-  <system:String x:Key="Dash_QABuiltinSub">(Tool ke andar)</system:String>
+  <system:String x:Key="Dash_QABuiltinSub">Tool ke andar</system:String>
   <system:String x:Key="Dash_QAMobileTab">Mobile Tab</system:String>
   <system:String x:Key="Dash_QAMobileTabBadge">Jald aa raha hai</system:String>
-  <system:String x:Key="Dash_QAMobileTabSub">(Android / iPhone view)</system:String>
+  <system:String x:Key="Dash_QAMobileTabSub">Android / iPhone view</system:String>
   <system:String x:Key="Dash_QAInstalled">Installed Browser use karein</system:String>
-  <system:String x:Key="Dash_QAInstalledSub">(Chrome / Edge / Firefox)</system:String>
+  <system:String x:Key="Dash_QAInstalledSub">Chrome / Edge / Firefox</system:String>
   <system:String x:Key="Dash_QATitle">Quick Access</system:String>
   <system:String x:Key="Dash_ResTitle">Resource Monitor</system:String>
   <system:String x:Key="Dash_RowOpen">Kholein</system:String>
@@ -271,6 +277,7 @@ Agar dobara ho to please ye file bhej dein — ismein asal wajah nazar aayegi.</
   <system:String x:Key="Dash_StatTotal">Total Accounts</system:String>
   <system:String x:Key="Dash_Tip">Tip: Kisi bhi account par Open dabayein — browser us account ki saved profile ke saath khulega.</system:String>
   <system:String x:Key="Mob_ComingText">Halka-phulka mobile view jald aa raha hai — accounts app ke andar phone-size window mein chalenge (mobile size, mobile pehchan, touch), koi emulator install nahi karna. Jab live hoga to wahi automatic fill isay bhi chalaye ga.</system:String>
+  <system:String x:Key="Mob_Address">Address</system:String>
   <system:String x:Key="Mob_ComingTitle">Mobile Tab — Jald aa raha hai</system:String>
   <system:String x:Key="Mob_Device">Device</system:String>
   <system:String x:Key="Mob_DeviceAndroid">Android</system:String>
@@ -326,9 +333,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Eye_Show">Dikhayein</system:String>
   <system:String x:Key="F_Dob">Date of Birth *</system:String>
   <system:String x:Key="F_First">First Name *</system:String>
+  <system:String x:Key="F_Hide">Hide</system:String>
   <system:String x:Key="F_Last">Last Name *</system:String>
   <system:String x:Key="F_Password">Password *</system:String>
   <system:String x:Key="F_Recovery">Recovery Email</system:String>
+  <system:String x:Key="F_Show">Show</system:String>
   <system:String x:Key="Hdr_About">About</system:String>
   <system:String x:Key="Hdr_Settings">Settings</system:String>
   <system:String x:Key="Hdr_Subtitle">Manage  •  Login  •  Create  •  Export</system:String>
@@ -439,6 +448,8 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_FilterNotReady">Not Ready</system:String>
   <system:String x:Key="Mgr_FilterOnline">Online</system:String>
   <system:String x:Key="Mgr_Hint">Select All se saare accounts ek saath select ho jate hain. Neeche wale actions aapke tick kiye hue accounts par chalenge.</system:String>
+  <system:String x:Key="Mgr_PillActive">Active</system:String>
+  <system:String x:Key="Mgr_PillAll">All</system:String>
   <system:String x:Key="Mgr_NoteRemove">Remove: pehle confirmation aayegi. Export ki hui files delete nahi hongi — sirf account tool se remove hoga.</system:String>
   <system:String x:Key="Mgr_NoteTest">Test Login: selected account ka login browser mein khulega — agar mailbox khul gaya to status automatically update ho jayega.</system:String>
   <system:String x:Key="Mgr_SelectAll">Sab select karo</system:String>
@@ -447,7 +458,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_SortLogin">Sort: Last Login</system:String>
   <system:String x:Key="Mgr_SortName">Sort: Naam A–Z</system:String>
   <system:String x:Key="Mgr_SortStatus">Sort: Status</system:String>
-  <system:String x:Key="Mgr_Subtitle">Saare saved accounts — search, filter, sort aur bulk actions ek jagah.</system:String>
+  <system:String x:Key="Mgr_Subtitle">Saare saved accounts — ek jagah search, filter aur open karein.</system:String>
   <system:String x:Key="Mgr_Title">Account Manager</system:String>
   <system:String x:Key="Msg_AccountSaved2">Account save ho gaya. Mailbox khulne ki tasdeeq ke baad isay Active mark karein.</system:String>
   <system:String x:Key="Msg_BulkComplete">Bulk creation complete ho gayi: {0} of {1} account(s) save ho gaye.</system:String>
@@ -511,6 +522,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft ne built-in browser mein is creation ko block kar diya: {0}. Ab installed Edge mein dobara try ho raha hai — wahan creation behtar chalti hai. Built-in window band ho jayegi.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} Account Manager mein auto-save ho gaya.</system:String>
   <system:String x:Key="Msg_SelectAccount">Pehle account select karein.</system:String>
+  <system:String x:Key="Msg_OpenNoSavedLogin">Is account ke browser profile mein koi saved sign-in nahi mila, is liye ye Microsoft sign-in page par khulega. Ek dafa sign in kar lein — us ke baad login save ho jayega.</system:String>
   <system:String x:Key="Msg_SelectOneOrMore">Pehle ek ya zyada accounts select karein.</system:String>
   <system:String x:Key="Msg_SettingsFailed">Settings save nahi ho sakin: {0}</system:String>
   <system:String x:Key="Msg_SettingsRestored">Settings defaults par restore ho gayi hain.</system:String>
@@ -593,9 +605,11 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_AboutVersion">Version</system:String>
   <system:String x:Key="Set_AlwaysEncrypted">Exports hamesha encrypted hote hain (password required).</system:String>
   <system:String x:Key="Set_AutoExport">Account banne ke baad details auto-export karein.</system:String>
+  <system:String x:Key="Set_AutoFill">Open par auto-fill karein</system:String>
   <system:String x:Key="Set_AutoStart">Windows ke saath tool auto-start karein.</system:String>
   <system:String x:Key="Set_CheckNow">Abhi Updates check karein</system:String>
   <system:String x:Key="Set_CheckUpdates">Startup par updates check karein (official GitHub Releases)</system:String>
+  <system:String x:Key="Set_ClearSession">Har dafa kholne se pehle purana session clear karein</system:String>
   <system:String x:Key="Set_UpdateInterval">Update check interval (ghante, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columns</system:String>
   <system:String x:Key="Set_CustomLayout">Custom Layout (Grid)</system:String>
@@ -611,6 +625,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_LanguageNote">Language save karte hi foran apply ho jati hai.</system:String>
   <system:String x:Key="Set_Layout">Window Layout</system:String>
   <system:String x:Key="Set_LogRetention">Log Retention (days)</system:String>
+  <system:String x:Key="Set_LogosNote">Browser logos kabhi nahi badalte: theme sirf app ko rang deta hai. Chrome, Firefox, Edge aur har browser ka logo fixed brand artwork hai — har theme mein full-colour rehta hai, bilkul jaisa browser deta hai.</system:String>
   <system:String x:Key="Set_LowResource">Low-resource mode — purane / slow PCs par halka chalta hai.</system:String>
   <system:String x:Key="Set_SkipRecovery">Signup ke waqt recovery email step skip karo</system:String>
   <system:String x:Key="Set_SetupTwoFactor">Account banne ke baad two-step verification set up karein</system:String>
@@ -626,6 +641,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_Save">Settings save karein</system:String>
   <system:String x:Key="Set_Screen">Screen Index (0 = primary)</system:String>
   <system:String x:Key="Set_SecureStorage">Saved passwords encryption ke saath store karein.</system:String>
+  <system:String x:Key="Set_SepProfile">Har account ke liye alag browser profile use karein</system:String>
   <system:String x:Key="Set_StartupBehaviour">Startup Behaviour</system:String>
   <system:String x:Key="Set_Subtitle">Tool ka behaviour, aapki marzi se — tab by tab saaf grouped settings.</system:String>
   <system:String x:Key="Set_TabAbout">About</system:String>
@@ -670,6 +686,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Title_MissingAccountName">Account ka naam missing hai</system:String>
   <system:String x:Key="Title_MissingName">Naam missing hai</system:String>
   <system:String x:Key="Title_NoAccountSelected">Koi account select nahi hua</system:String>
+  <system:String x:Key="Title_NoSavedLogin">Koi saved login nahi</system:String>
   <system:String x:Key="Title_NoAccounts">Koi account nahi</system:String>
   <system:String x:Key="Title_NoInstalledBrowser">Koi installed browser nahi</system:String>
   <system:String x:Key="Title_NoRunningInstance">Koi running instance nahi</system:String>
@@ -694,7 +711,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="TwoFa_NotEnabled">Is account ke liye two-step verification abhi set up nahi hai.</system:String>
   <system:String x:Key="TwoFa_QueuedFmt">{0} ke liye two-step setup queue mein hai — maujooda setup khatam hote hi khule ga.</system:String>
   <system:String x:Key="TwoFa_RecoveryLabel">Recovery code</system:String>
-  <system:String x:Key="TwoFa_SetupAfterCreate">Account banne ke baad two-step verification set up karein</system:String>
+  <system:String x:Key="TwoFa_SetupAfterCreate">Creation ke baad 2FA set up karein</system:String>
   <system:String x:Key="TwoFa_SetupAfterCreateNote">Account banne ke baad two-step setup built-in browser mein khul jata hai. Identity step aap ka hai; sirf authenticator code khud bhar jata hai.</system:String>
   <system:String x:Key="TwoFa_SetupBtn">2FA set up karein</system:String>
   <system:String x:Key="TwoFa_Title">Two-Step Verification</system:String>

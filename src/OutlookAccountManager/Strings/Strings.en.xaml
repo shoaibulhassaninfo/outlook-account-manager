@@ -67,6 +67,7 @@
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
   <system:String x:Key="Br_FirefoxGuide">Firefox: a permanent install needs Mozilla (AMO) signing — test it with about:debugging → Load Temporary Add-on, or Firefox Developer Edition. Details: extension/firefox/README-FIREFOX.md.</system:String>
   <system:String x:Key="Br_Installed">Installed</system:String>
+  <system:String x:Key="Br_NotDetected">Not detected</system:String>
   <system:String x:Key="Br_NotRegistered">Not registered</system:String>
   <system:String x:Key="Br_Partial">Partially registered</system:String>
   <system:String x:Key="Br_Refresh">Refresh</system:String>
@@ -187,11 +188,11 @@
   <system:String x:Key="Cdp_FirefoxFallback">Firefox could not be attached over WebDriver BiDi, so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
   <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox could not be attached over WebDriver BiDi ({0}), so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
-  <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
-  <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
-  <system:String x:Key="Col_Login">LAST LOGIN</system:String>
+  <system:String x:Key="Col_Client">Client</system:String>
+  <system:String x:Key="Col_Email">Email Address</system:String>
+  <system:String x:Key="Col_Login">Last Login</system:String>
   <system:String x:Key="Col_Num">#</system:String>
-  <system:String x:Key="Col_Status">STATUS</system:String>
+  <system:String x:Key="Col_Status">Status</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — create in which one?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Firefox is recommended first for creation — in your own test, Microsoft blocked signups less often on Firefox (not a guarantee). Any other installed browser + extension also works. Built-in is Edge (Chromium) too, but embedded.</system:String>
@@ -200,6 +201,7 @@
   <system:String x:Key="Cr_Country">Country — the name will follow this style</system:String>
   <system:String x:Key="Cr_DobHint">Use an 18+ date — Microsoft needs an adult account.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generate a new random date of birth (18+)</system:String>
+  <system:String x:Key="Cr_DobRegen">Regenerate</system:String>
   <system:String x:Key="Cr_FreeIpWarn">Free IP warning: free proxies often INCREASE Microsoft blocking. For creation, System IP or your own proxy is better.</system:String>
   <system:String x:Key="Cr_GenName">Generate a name in the country's style</system:String>
   <system:String x:Key="Cr_GenPass">Auto Generate</system:String>
@@ -212,6 +214,7 @@
   <system:String x:Key="Cr_Personal">Personal Details</system:String>
   <system:String x:Key="Cr_RecoveryHint">Optional — helps if you forget the password.</system:String>
   <system:String x:Key="Cr_SkipRecovery">Skip recovery email step</system:String>
+  <system:String x:Key="Dash_SkipRecovery">Skip recovery step</system:String>
   <system:String x:Key="Cr_SkipRecoveryNote">Tries Microsoft's Skip link on the recovery step. If Microsoft offers no skip, the flow pauses so you can type the recovery email or skip it yourself.</system:String>
   <system:String x:Key="Cr_Save">Save Created Account</system:String>
   <system:String x:Key="Cr_Start">Start Account Creation</system:String>
@@ -235,7 +238,8 @@ If it happens again, please send this file — it shows the real cause.</system:
   <system:String x:Key="Dash_Banner2">Not Harder!</system:String>
   <system:String x:Key="Dash_BtnCreate">Create New Account</system:String>
   <system:String x:Key="Dash_BtnOpenSelected">Open Selected Account</system:String>
-  <system:String x:Key="Dash_ColAction">ACTION</system:String>
+  <system:String x:Key="Dash_ColAction">Action</system:String>
+  <system:String x:Key="Dash_CreateAccount">Create Account</system:String>
   <system:String x:Key="Dash_CreateDob">Date of Birth</system:String>
   <system:String x:Key="Dash_CreateName">Account Name</system:String>
   <system:String x:Key="Dash_CreatePass">Password</system:String>
@@ -246,6 +250,7 @@ If it happens again, please send this file — it shows the real cause.</system:
   <system:String x:Key="Dash_ExpFormat">Choose Format:</system:String>
   <system:String x:Key="Dash_ExpLoc">Save Location:</system:String>
   <system:String x:Key="Dash_ExpNow">Export Now</system:String>
+  <system:String x:Key="Dash_ExpAccounts">Export Accounts</system:String>
   <system:String x:Key="Dash_ExpSub">Save newly created account details to your PC</system:String>
   <system:String x:Key="Dash_ExpText">Text File (.txt)</system:String>
   <system:String x:Key="Dash_ExpTextSub">Plain text — one line per account</system:String>
@@ -253,15 +258,16 @@ If it happens again, please send this file — it shows the real cause.</system:
   <system:String x:Key="Dash_GenPassTip">Auto Generate password</system:String>
   <system:String x:Key="Dash_LogReady">Tool is ready for next task...</system:String>
   <system:String x:Key="Dash_LogTitle">Automation Log</system:String>
+  <system:String x:Key="Dash_OpenLogs">Open Logs</system:String>
   <system:String x:Key="Dash_QABackground">Run in Background</system:String>
-  <system:String x:Key="Dash_QABackgroundSub">(Minimized Mode)</system:String>
+  <system:String x:Key="Dash_QABackgroundSub">Minimized Mode</system:String>
   <system:String x:Key="Dash_QABuiltin">Use Built-in Browser</system:String>
-  <system:String x:Key="Dash_QABuiltinSub">(Inside Tool)</system:String>
+  <system:String x:Key="Dash_QABuiltinSub">Inside Tool</system:String>
   <system:String x:Key="Dash_QAMobileTab">Mobile Tab</system:String>
   <system:String x:Key="Dash_QAMobileTabBadge">Coming Soon</system:String>
-  <system:String x:Key="Dash_QAMobileTabSub">(Android / iPhone view)</system:String>
+  <system:String x:Key="Dash_QAMobileTabSub">Android / iPhone view</system:String>
   <system:String x:Key="Dash_QAInstalled">Use Installed Browser</system:String>
-  <system:String x:Key="Dash_QAInstalledSub">(Chrome / Edge / Firefox)</system:String>
+  <system:String x:Key="Dash_QAInstalledSub">Chrome / Edge / Firefox</system:String>
   <system:String x:Key="Dash_QATitle">Quick Access</system:String>
   <system:String x:Key="Dash_ResTitle">Resource Monitor</system:String>
   <system:String x:Key="Dash_RowOpen">Open</system:String>
@@ -271,6 +277,7 @@ If it happens again, please send this file — it shows the real cause.</system:
   <system:String x:Key="Dash_StatTotal">Total Accounts</system:String>
   <system:String x:Key="Dash_Tip">Tip: Press Open on any account — the browser opens with that account's saved profile.</system:String>
   <system:String x:Key="Mob_ComingText">A lightweight mobile view is coming — your accounts will run in a phone-sized window inside the app (mobile size, mobile identity, touch), with no emulator to install. When it goes live, the same automatic fill will drive it.</system:String>
+  <system:String x:Key="Mob_Address">Address</system:String>
   <system:String x:Key="Mob_ComingTitle">Mobile Tab — Coming Soon</system:String>
   <system:String x:Key="Mob_Device">Device</system:String>
   <system:String x:Key="Mob_DeviceAndroid">Android</system:String>
@@ -326,9 +333,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Eye_Show">Show</system:String>
   <system:String x:Key="F_Dob">Date of Birth *</system:String>
   <system:String x:Key="F_First">First Name *</system:String>
+  <system:String x:Key="F_Hide">Hide</system:String>
   <system:String x:Key="F_Last">Last Name *</system:String>
   <system:String x:Key="F_Password">Password *</system:String>
   <system:String x:Key="F_Recovery">Recovery Email</system:String>
+  <system:String x:Key="F_Show">Show</system:String>
   <system:String x:Key="Hdr_About">About</system:String>
   <system:String x:Key="Hdr_Settings">Settings</system:String>
   <system:String x:Key="Hdr_Subtitle">Manage  •  Login  •  Create  •  Export</system:String>
@@ -439,6 +448,8 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_FilterNotReady">Not Ready</system:String>
   <system:String x:Key="Mgr_FilterOnline">Online</system:String>
   <system:String x:Key="Mgr_Hint">Select All selects every account at once. The actions below run on the accounts you tick.</system:String>
+  <system:String x:Key="Mgr_PillActive">Active</system:String>
+  <system:String x:Key="Mgr_PillAll">All</system:String>
   <system:String x:Key="Mgr_NoteRemove">Remove: a confirmation appears first. Exported files are not deleted — only the account is removed from the tool.</system:String>
   <system:String x:Key="Mgr_NoteTest">Test Login: the selected account's login opens in the browser — if the mailbox opens, the status updates automatically.</system:String>
   <system:String x:Key="Mgr_SelectAll">Select all</system:String>
@@ -447,7 +458,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_SortLogin">Sort: Last Login</system:String>
   <system:String x:Key="Mgr_SortName">Sort: Name A–Z</system:String>
   <system:String x:Key="Mgr_SortStatus">Sort: Status</system:String>
-  <system:String x:Key="Mgr_Subtitle">All saved accounts — search, filter, sort and bulk actions in one place.</system:String>
+  <system:String x:Key="Mgr_Subtitle">All saved accounts — search, filter and open from one place.</system:String>
   <system:String x:Key="Mgr_Title">Account Manager</system:String>
   <system:String x:Key="Msg_AccountSaved2">Account saved. Mark it Active after you confirm the mailbox opens.</system:String>
   <system:String x:Key="Msg_BulkComplete">Bulk creation complete: {0} of {1} account(s) saved.</system:String>
@@ -511,6 +522,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft blocked this creation in the built-in browser: {0}. Trying again in installed Edge, where creation works better. The built-in window will close.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} auto-saved to Account Manager.</system:String>
   <system:String x:Key="Msg_SelectAccount">Select an account first.</system:String>
+  <system:String x:Key="Msg_OpenNoSavedLogin">No saved sign-in was found in this account's browser profile, so it will open on the Microsoft sign-in page. Sign in once — the login is then saved for next time.</system:String>
   <system:String x:Key="Msg_SelectOneOrMore">Select one or more accounts first.</system:String>
   <system:String x:Key="Msg_SettingsFailed">Could not save settings: {0}</system:String>
   <system:String x:Key="Msg_SettingsRestored">Settings restored to defaults.</system:String>
@@ -593,9 +605,11 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_AboutVersion">Version</system:String>
   <system:String x:Key="Set_AlwaysEncrypted">Exports are always encrypted (password required).</system:String>
   <system:String x:Key="Set_AutoExport">Auto-export details after an account is created.</system:String>
+  <system:String x:Key="Set_AutoFill">Auto-fill on open</system:String>
   <system:String x:Key="Set_AutoStart">Auto-start the tool with Windows.</system:String>
   <system:String x:Key="Set_CheckNow">Check for Updates Now</system:String>
   <system:String x:Key="Set_CheckUpdates">Check for updates on startup (official GitHub Releases)</system:String>
+  <system:String x:Key="Set_ClearSession">Clear the old session before every open</system:String>
   <system:String x:Key="Set_UpdateInterval">Update check interval (hours, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columns</system:String>
   <system:String x:Key="Set_CustomLayout">Custom Layout (Grid)</system:String>
@@ -611,6 +625,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_LanguageNote">Language applies immediately when you save.</system:String>
   <system:String x:Key="Set_Layout">Window Layout</system:String>
   <system:String x:Key="Set_LogRetention">Log Retention (days)</system:String>
+  <system:String x:Key="Set_LogosNote">Browser logos never change: the theme recolours the app only. Chrome, Firefox, Edge and every other browser logo is fixed brand artwork — it stays full-colour in every theme, exactly as the browser ships it.</system:String>
   <system:String x:Key="Set_LowResource">Low-resource mode — runs lighter on old / slow PCs.</system:String>
   <system:String x:Key="Set_SkipRecovery">Skip recovery email step during signup</system:String>
   <system:String x:Key="Set_SetupTwoFactor">Set up two-step verification after creation</system:String>
@@ -626,6 +641,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_Save">Save Settings</system:String>
   <system:String x:Key="Set_Screen">Screen Index (0 = primary)</system:String>
   <system:String x:Key="Set_SecureStorage">Store saved passwords with encryption.</system:String>
+  <system:String x:Key="Set_SepProfile">Use a separate browser profile for each account</system:String>
   <system:String x:Key="Set_StartupBehaviour">Startup Behaviour</system:String>
   <system:String x:Key="Set_Subtitle">The tool's behaviour, your way — neatly grouped settings, tab by tab.</system:String>
   <system:String x:Key="Set_TabAbout">About</system:String>
@@ -670,6 +686,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Title_MissingAccountName">Missing account name</system:String>
   <system:String x:Key="Title_MissingName">Missing name</system:String>
   <system:String x:Key="Title_NoAccountSelected">No account selected</system:String>
+  <system:String x:Key="Title_NoSavedLogin">No saved login</system:String>
   <system:String x:Key="Title_NoAccounts">No accounts</system:String>
   <system:String x:Key="Title_NoInstalledBrowser">No installed browser</system:String>
   <system:String x:Key="Title_NoRunningInstance">No running instance</system:String>
@@ -694,7 +711,7 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="TwoFa_NotEnabled">Two-step verification is not set up for this account yet.</system:String>
   <system:String x:Key="TwoFa_QueuedFmt">Two-step setup queued for {0} — it opens after the current setup finishes.</system:String>
   <system:String x:Key="TwoFa_RecoveryLabel">Recovery code</system:String>
-  <system:String x:Key="TwoFa_SetupAfterCreate">Set up two-step verification after creation</system:String>
+  <system:String x:Key="TwoFa_SetupAfterCreate">Setup 2FA after creation</system:String>
   <system:String x:Key="TwoFa_SetupAfterCreateNote">After the account is created, the two-step setup opens in the built-in browser. The identity step is yours; only the authenticator code is entered automatically.</system:String>
   <system:String x:Key="TwoFa_SetupBtn">Set up 2FA</system:String>
   <system:String x:Key="TwoFa_Title">Two-Step Verification</system:String>

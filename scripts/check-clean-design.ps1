@@ -51,9 +51,21 @@
 # 11. v0.32 (re-audit): the Dashboard is the only page that had no
 #     title — PageDashboard now opens with PageTitle Nav_Dashboard
 #     + PageSubtitle Dash_Subtitle, like every other page.
+# 12. v0.42 (HTML -> LIVE button parity, Shoaib's order 2026-12-01):
+#     buttons match the HTML .btn/.btn-orange/.btn-green/.btn-purple/
+#     .btn-light/.mini-btn/.fpill/.seg exactly — gradient brushes
+#     with hardcoded HTML hexes (brand buttons stay HTML-identical
+#     in every theme, same rule as the brand logos), ActionButtonTemplate
+#     (radius 10 + shadow 2/6/270/0.14 + pressed translateY(1px)),
+#     Primary/Green/Purple on the gradients + ExtraBold 800,
+#     Secondary hover #FFFBF1, MiniButton (36px/12px/800/radius 9/
+#     bg #FFFDF8), FilterPillButton (30px/radius 15/12px/800),
+#     SegButton (32px/12.5px/800/transparent), PillOff brushes
+#     #F1EBDD/#9A8874.
 # Negative test: run with -Negative to verify the script FAILS
 # on the old patterns (Amber Bg back to blue, PageTitle back
-# to 20, a page dropped, default theme back to LightBlue).
+# to 20, a page dropped, default theme back to LightBlue, a
+# gradient brush flattened back to a solid fill).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -77,6 +89,8 @@ if ($Negative) {
   $models = $models -replace 'Theme \{ get; set; \} = "Amber"', 'Theme { get; set; } = "Outlook Automation (Light)"'
   # Rule 9: an Export radio loses its group — both formats would check at once again.
   $mw = $mw -replace 'x:Name="ExportFormatText" GroupName="ExportFormat"', 'x:Name="ExportFormatText"'
+  # Rule 12: the orange gradient flattened back to a solid fill.
+  $app = $app -replace 'x:Key="PrimaryGradientBrush"', 'x:Key="PrimaryGradientBrush_REMOVED"'
 }
 
 # ---- Rule 1: Amber palette mockup hexes ----
@@ -126,10 +140,10 @@ if ($app -notmatch '<sys:Double x:Key="AppFontSize">13</sys:Double>') { $errors 
 if ($app -notmatch '(?s)<Style x:Key="PageTitle".*?<Setter Property="FontSize" Value="17"/>') { $errors += 'Rule 4: PageTitle is not 17 (mockup page title)' }
 if ($app -notmatch '(?s)<Style x:Key="CardTitle".*?<Setter Property="FontSize" Value="14"/>') { $errors += 'Rule 4: CardTitle is not 14 (mockup card title)' }
 if ($app -notmatch '(?s)<Style x:Key="FieldLabel".*?<Setter Property="FontSize" Value="12"/>') { $errors += 'Rule 4: FieldLabel is not 12 (mockup label)' }
-if (([regex]::Matches($mw, 'FontSize="22" FontWeight="Bold"')).Count -ne 4) { $errors += 'Rule 4: expected 4 stat numbers at FontSize 22 (mockup stat numbers)' }
+if (([regex]::Matches($mw, 'FontSize="22" FontWeight="Bold"')).Count -ne 8) { $errors += 'Rule 4: expected 8 stat numbers at FontSize 22 (4 dashboard + 4 Logs chips, v0.42 — mockup stat numbers)' }
 if ($app -notmatch '(?s)<Style TargetType="DataGrid">.*?<Setter Property="FontSize" Value="12.5"/>') { $errors += 'Rule 4: DataGrid font is not 12.5 (mockup table)' }
 if (([regex]::Matches($mw, 'FontSize="13" TextTrimming="CharacterEllipsis"')).Count -ne 11) { $errors += 'Rule 4: expected 11 nav labels at FontSize 13 (mockup sidebar)' }
-if ($fontCs -notmatch '"Large" => 15\.0' -or $fontCs -notmatch '"Compact" => 12\.0' -or $fontCs -notmatch '_ => 13\.0') { $errors += 'Rule 4: FontService SizeFor is not Compact 12.0 / Normal 13.0 / Large 15.0' }
+if ($fontCs -notmatch '"Large" => 15\.0' -or $fontCs -notmatch '"Compact" => 12\.0' -or $fontCs -notmatch '_ => 13\.0') { $errors += 'Rule 4: FontService SizeFor is not Compact 12.0 / Default 13.0 / Large 15.0 (v0.42: "Normal" renamed "Default")' }
 
 # ---- Rule 5: layout ----
 if ($app -notmatch '(?s)<Style x:Key="CardBorderStyle".*?<Setter Property="CornerRadius" Value="12"/>') { $errors += 'Rule 5: CardBorderStyle CornerRadius is not 12 (mockup card radius)' }
@@ -138,7 +152,7 @@ if ($mw -notmatch 'x:Name="MainScrollViewer"[^>]*Padding="18"') { $errors += 'Ru
 if ($mw -notmatch '<ColumnDefinition Width="196"/>') { $errors += 'Rule 5: sidebar Width is not 196 (mockup .sidebar)' }
 if (([regex]::Matches($mw, 'Height="36" Margin="0,0,0,4"')).Count -ne 11) { $errors += 'Rule 5: expected 11 nav buttons at Height 36 (mockup .nav-item)' }
 if ($mw -notmatch '<RowDefinition Height="56"/>') { $errors += 'Rule 5: header RowDefinition Height is not 56 (mockup titlebar)' }
-if (([regex]::Matches($mw, '<Border Width="42" Height="42" CornerRadius="21"')).Count -ne 4) { $errors += 'Rule 5: expected 4 stat discs at 42px (mockup .stat .ic)' }
+if (([regex]::Matches($mw, '<Border Width="42" Height="42" CornerRadius="21"')).Count -ne 8) { $errors += 'Rule 5: expected 8 stat discs at 42px (4 dashboard + 4 Logs chips, v0.42 — mockup .stat .ic)' }
 
 # ---- Rule 6: all 11 pages present ----
 foreach ($page in @('PageDashboard','PageAccountManager','PageAddAccount','PageCreateAccount','PageMultiWindow','PageBrowserOptions','PageMobileTab','PageExport','PageLogs','PageSettings')) {
@@ -205,6 +219,51 @@ foreach ($pair in @(
 if ($mw -notmatch 'Text="\{DynamicResource Nav_Dashboard\}" Style="\{StaticResource PageTitle\}"') { $errors += 'Rule 11: Dashboard has no PageTitle (Nav_Dashboard) — it was the only page without one (v0.32 fix)' }
 if ($mw -notmatch 'Text="\{DynamicResource Dash_Subtitle\}" Style="\{StaticResource PageSubtitle\}"') { $errors += 'Rule 11: Dashboard has no PageSubtitle (Dash_Subtitle) (v0.32 fix)' }
 
+# ---- Rule 12: HTML -> LIVE button parity (v0.42) ----
+foreach ($pair in @(
+  @('PrimaryGradientBrush', '#D96C1B', '#C85A10'), @('PrimaryHoverGradientBrush', '#E07A28', '#B34F0C'),
+  @('GreenGradientBrush', '#1DB954', '#16A34A'), @('GreenHoverGradientBrush', '#22C55E', '#128A3E'),
+  @('PurpleGradientBrush', '#8B5CF6', '#7C3AED'), @('PurpleHoverGradientBrush', '#9668F7', '#6D28D9')
+)) {
+  $brush = [regex]::Match($app, "(?s)<LinearGradientBrush x:Key=`"$($pair[0])`".*?</LinearGradientBrush>").Value
+  if ($brush -eq '') { $errors += "Rule 12: gradient brush $($pair[0]) missing (HTML .btn gradient, v0.42)" }
+  else {
+    if ($brush -notmatch [regex]::Escape("<GradientStop Color=`"$($pair[1])`" Offset=`"0`"/>")) { $errors += "Rule 12: $($pair[0]) stop 0 is not $($pair[1]) (HTML gradient)" }
+    if ($brush -notmatch [regex]::Escape("<GradientStop Color=`"$($pair[2])`" Offset=`"1`"/>")) { $errors += "Rule 12: $($pair[0]) stop 1 is not $($pair[2]) (HTML gradient)" }
+  }
+}
+if ($app -notmatch '(?s)<ControlTemplate x:Key="ActionButtonTemplate".*?CornerRadius="10"') { $errors += 'Rule 12: ActionButtonTemplate missing or radius is not 10 (HTML .btn)' }
+if ($app -notmatch '(?s)<ControlTemplate x:Key="ActionButtonTemplate".*?<DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270"') { $errors += 'Rule 12: ActionButtonTemplate has no HTML shadow (Depth 2, Blur 6, Direction 270)' }
+if ($app -notmatch '(?s)<ControlTemplate x:Key="ActionButtonTemplate".*?<TranslateTransform Y="1"/>') { $errors += 'Rule 12: ActionButtonTemplate has no pressed translateY(1px) (HTML .btn:active)' }
+foreach ($pair in @(
+  @('PrimaryButton', 'PrimaryGradientBrush', 'PrimaryHoverGradientBrush'),
+  @('GreenButton', 'GreenGradientBrush', 'GreenHoverGradientBrush'),
+  @('PurpleButton', 'PurpleGradientBrush', 'PurpleHoverGradientBrush')
+)) {
+  $st = [regex]::Match($app, "(?s)<Style x:Key=`"$($pair[0])`".*?</Style>").Value
+  if ($st -eq '') { $errors += "Rule 12: style $($pair[0]) missing" }
+  else {
+    if ($st -notmatch [regex]::Escape("Background`" Value=`"{StaticResource $($pair[1])}`"")) { $errors += "Rule 12: $($pair[0]) Background is not $($pair[1]) (HTML gradient, v0.42)" }
+    if ($st -notmatch [regex]::Escape("Background`" Value=`"{StaticResource $($pair[2])}`"")) { $errors += "Rule 12: $($pair[0]) hover Background is not $($pair[2]) (HTML :hover gradient)" }
+    if ($st -notmatch 'Template" Value="\{StaticResource ActionButtonTemplate\}"') { $errors += "Rule 12: $($pair[0]) does not use ActionButtonTemplate (radius + shadow + press)" }
+    if ($st -notmatch 'FontWeight" Value="ExtraBold"') { $errors += "Rule 12: $($pair[0]) FontWeight is not ExtraBold 800 (HTML .btn)" }
+  }
+}
+if ($app -notmatch '(?s)<Style x:Key="SecondaryButton".*?Background" Value="\{DynamicResource BtnLightHoverBrush\}"') { $errors += 'Rule 12: SecondaryButton hover is not BtnLightHoverBrush #FFFBF1 (HTML .btn-light:hover; DynamicResource since check-appearance Rule 10)' }
+if ($app -notmatch '(?s)<Style x:Key="MiniButton".*?<Setter Property="Height" Value="36"/>') { $errors += 'Rule 12: MiniButton missing or Height is not 36 (HTML .mini-btn)' }
+if ($app -notmatch '(?s)<Style x:Key="MiniButton".*?CornerRadius="9"') { $errors += 'Rule 12: MiniButton radius is not 9 (HTML .mini-btn)' }
+if ($app -notmatch '(?s)<Style x:Key="FilterPillButton".*?<Setter Property="Height" Value="30"/>') { $errors += 'Rule 12: FilterPillButton missing or Height is not 30 (HTML .fpill)' }
+if ($app -notmatch '(?s)<Style x:Key="FilterPillButton".*?CornerRadius="15"') { $errors += 'Rule 12: FilterPillButton radius is not 15 (HTML .fpill pill)' }
+if ($app -notmatch '(?s)<Style x:Key="SegButton".*?<Setter Property="Height" Value="32"/>') { $errors += 'Rule 12: SegButton missing or Height is not 32 (HTML .seg cell)' }
+if ($app -notmatch '(?s)<Style x:Key="SegButton".*?<Setter Property="FontSize" Value="12.5"/>') { $errors += 'Rule 12: SegButton FontSize is not 12.5 (HTML .seg)' }
+# v0.42 (gate fix): the brushes reference Color TOKENS now
+# (check-appearance Rule 3 bans literal hex in brush definitions)
+# — pin the token reference + the token value.
+if ($app -notmatch '<SolidColorBrush x:Key="PillOffBgBrush" Color="\{StaticResource PillOffBg\}"/>') { $errors += 'Rule 12: PillOffBgBrush does not reference the PillOffBg token (HTML .pill-off)' }
+if ($app -notmatch '<Color x:Key="PillOffBg">#F1EBDD</Color>') { $errors += 'Rule 12: PillOffBg token is not #F1EBDD (HTML .pill-off)' }
+if ($app -notmatch '<SolidColorBrush x:Key="PillOffFgBrush" Color="\{StaticResource PillOffFg\}"/>') { $errors += 'Rule 12: PillOffFgBrush does not reference the PillOffFg token (HTML .pill-off)' }
+if ($app -notmatch '<Color x:Key="PillOffFg">#9A8874</Color>') { $errors += 'Rule 12: PillOffFg token is not #9A8874 (HTML .pill-off)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-clean-design NEGATIVE TEST FAILED: script passed on the old (blue) pattern'; exit 1 }
   Write-Host "check-clean-design negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -215,4 +274,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-clean-design OK (mockup palette + type scale + layout + 11 pages + Amber default + Built-in Browser window + LightBlue unchanged + RadioButton groups + placeholder watermarks + Dashboard title)'
+Write-Host 'check-clean-design OK (mockup palette + type scale + layout + 11 pages + Amber default + Built-in Browser window + LightBlue unchanged + RadioButton groups + placeholder watermarks + Dashboard title + HTML button parity: gradients/800/shadow/press, MiniButton, FilterPillButton, SegButton, PillOff)'

@@ -112,6 +112,13 @@ public static class ThemeService
             ["GreenPressedBrush"] = "#166534", ["PurplePressedBrush"] = "#5B21B6",
             ["NavPressedBrush"] = "#1E4A7A", ["HeaderHoverBrush"] = "#2E86DE",
             ["HeaderPressedBrush"] = "#1E5AA8",
+            // v0.42: HTML button + not-detected-row colours —
+            // per theme from the muted/border tones, so the
+            // not-detected rows read faded in every theme
+            // while the logo IMAGES stay brand-coloured.
+            ["BtnLightHoverBrush"] = "#F4F8FD", ["MiniBtnBgBrush"] = "#FFFFFF",
+            ["MiniBtnBorderHoverBrush"] = "#C9D8EC",
+            ["PillOffBgBrush"] = "#E1EAF6", ["PillOffFgBrush"] = "#5B6B84",
             ["HeaderGradient:0"] = "#083B8A", ["HeaderGradient:1"] = "#0F6CBD", ["HeaderGradient:2"] = "#2B8FE8",
             ["BannerGradient:0"] = "#0B2A5B", ["BannerGradient:1"] = "#0F6CBD",
         },
@@ -150,6 +157,13 @@ public static class ThemeService
             ["GreenPressedBrush"] = "#14532D", ["PurplePressedBrush"] = "#4C1D95",
             ["NavPressedBrush"] = "#2C3A55", ["HeaderHoverBrush"] = "#2E6DA8",
             ["HeaderPressedBrush"] = "#1D4E7A",
+            // v0.42: HTML button + not-detected-row colours —
+            // per theme from the muted/border tones, so the
+            // not-detected rows read faded in every theme
+            // while the logo IMAGES stay brand-coloured.
+            ["BtnLightHoverBrush"] = "#2C3444", ["MiniBtnBgBrush"] = "#2C3444",
+            ["MiniBtnBorderHoverBrush"] = "#4A5568",
+            ["PillOffBgBrush"] = "#333B4A", ["PillOffFgBrush"] = "#9AA8C0",
             ["HeaderGradient:0"] = "#0E1320", ["HeaderGradient:1"] = "#16406E", ["HeaderGradient:2"] = "#1D5C96",
             ["BannerGradient:0"] = "#0E1320", ["BannerGradient:1"] = "#16406E",
         },
@@ -188,6 +202,13 @@ public static class ThemeService
             ["GreenPressedBrush"] = "#14532D", ["PurplePressedBrush"] = "#4C1D95",
             ["NavPressedBrush"] = "#14594C", ["HeaderHoverBrush"] = "#14957F",
             ["HeaderPressedBrush"] = "#0B6B5C",
+            // v0.42: HTML button + not-detected-row colours —
+            // per theme from the muted/border tones, so the
+            // not-detected rows read faded in every theme
+            // while the logo IMAGES stay brand-coloured.
+            ["BtnLightHoverBrush"] = "#F2F8F5", ["MiniBtnBgBrush"] = "#FFFFFF",
+            ["MiniBtnBorderHoverBrush"] = "#B8D8CF",
+            ["PillOffBgBrush"] = "#D5E8E2", ["PillOffFgBrush"] = "#5B7A6E",
             ["HeaderGradient:0"] = "#095C4F", ["HeaderGradient:1"] = "#0E7C6B", ["HeaderGradient:2"] = "#14A085",
             ["BannerGradient:0"] = "#0B3D33", ["BannerGradient:1"] = "#0E7C6B",
         },
@@ -236,6 +257,13 @@ public static class ThemeService
             ["GreenPressedBrush"] = "#128A3E", ["PurplePressedBrush"] = "#6D28D9",
             ["NavPressedBrush"] = "#463322", ["HeaderHoverBrush"] = "#D96C1B",
             ["HeaderPressedBrush"] = "#8A3D06",
+            // v0.42: HTML button + not-detected-row colours —
+            // per theme from the muted/border tones, so the
+            // not-detected rows read faded in every theme
+            // while the logo IMAGES stay brand-coloured.
+            ["BtnLightHoverBrush"] = "#FFFBF1", ["MiniBtnBgBrush"] = "#FFFDF8",
+            ["MiniBtnBorderHoverBrush"] = "#EAD9B8",
+            ["PillOffBgBrush"] = "#F1EBDD", ["PillOffFgBrush"] = "#9A8874",
             ["HeaderGradient:0"] = "#C85A10", ["HeaderGradient:1"] = "#A64E0B", ["HeaderGradient:2"] = "#8A3D06",
             ["BannerGradient:0"] = "#5A3418", ["BannerGradient:1"] = "#3A2A1C",
         },

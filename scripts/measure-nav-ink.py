@@ -19,6 +19,14 @@ v0.18 (Style 3 Accent): shapes restyled (grid / single user / user-plus /
 sparkle / monitor / FILLED download / list) but the geometry rule is
 unchanged — every icon still fills (Export included: the old stroke
 Export is gone, so no StrokeThickness is read for it any more).
+
+v0.42 (filled multi-colour icons, Shoaib's pick): every icon is now
+SEVERAL <Path> shapes with FIXED hex fills (mockup colours) instead of
+one Path bound to Foreground — this script unions ALL Data="..." in a
+button. Also fixes the stale 'Emulator' name: the button is NavMobileTab
+since the Mobile Tab rename, and the old name crashed this script on
+v0.41 (AttributeError, never run in the gate — check-nav-ink.ps1 only
+checks the tooling files exist).
 """
 import math
 import re
@@ -303,23 +311,32 @@ def main():
         print('FAIL: RenderTransform still present in nav — bake it into the path data (scripts/bake-nav-ink.py).')
         sys.exit(1)
     order = ['Dashboard', 'Accounts', 'Add', 'Create', 'Multi', 'Browser',
-             'Builtin', 'Emulator', 'Export', 'Logs', 'Settings']
+             'Builtin', 'MobileTab', 'Export', 'Logs', 'Settings']
     icons = {}
     for key in order:
         name = 'Nav' + key
         m = re.search(r'x:Name="' + name + r'"', xaml)
         end = xaml.find('</Button>', m.start())
         seg = xaml[m.start():end]
-        dm = re.search(r'Data="([^"]+)"', seg)
-        assert dm, name
+        # v0.42: several <Path> shapes per icon — union ALL of them.
+        # v0.42 (gate fix): the Settings gear carries its geometry in
+        # a nested PathGeometry Figures="..." (FillRule is a Geometry
+        # property, not a Path property — a Path FillRule="EvenOdd"
+        # does not compile, MC3072). Figures counts as geometry.
+        datas = re.findall(r'Data="([^"]+)"', seg) + re.findall(r'Figures="([^"]+)"', seg)
+        assert datas, name
         sw = re.search(r'StrokeThickness="([\d.]+)"', seg)
         stroke_half = float(sw.group(1)) / 2 if sw else 0.0
-        icons[name] = (dm.group(1), stroke_half)
+        icons[name] = (datas, stroke_half)
     assert len(icons) == 11, 'expected 11 nav icons, found %d' % len(icons)
     print('%-12s %6s %6s %6s %6s %6s %6s' % ('icon', 'x_min', 'x_max', 'x_ctr', 'y_min', 'y_max', 'y_ctr'))
     bad = []
-    for name, (d, sh) in icons.items():
-        x0, x1, y0, y1 = bounds(parse_absolute(d), sh)
+    for name, (datas, sh) in icons.items():
+        x0 = y0 = 1e9
+        x1 = y1 = -1e9
+        for d in datas:
+            bx0, bx1, by0, by1 = bounds(parse_absolute(d), sh)
+            x0, x1, y0, y1 = min(x0, bx0), max(x1, bx1), min(y0, by0), max(y1, by1)
         xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
         print('%-12s %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f' % (name, x0, x1, xc, y0, y1, yc))
         if abs(x0) > 0.05 or abs(yc - 12) > 0.05:

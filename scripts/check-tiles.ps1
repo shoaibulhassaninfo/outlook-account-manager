@@ -12,7 +12,9 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. All 4 TileButtons are Height="148" (uniform).
-#  2. All 4 tile icons are 28x28.
+#  2. v0.42: 3 tile Path icons are 28x28 — the Installed tile's
+#     GeoGlobe is GONE, replaced by 3 real browser logo Images
+#     (chrome/edge/firefox, 24x24, HTML .tic-logos).
 #  3. All 4 tile subtitles carry TextWrapping="Wrap" (the Installed
 #     subtitle is 150px in a 128px content width — without wrap it
 #     clips, as on the screenshot).
@@ -21,10 +23,12 @@
 #     the badge Border follows the Mobile Tab subtitle inside the same
 #     StackPanel (in-flow, cannot overlap).
 #  5. Icon fills are the HTML palette, one each in the tile grid:
-#     GeoGlobe AmberBrush, GeoDesktop GreenLightBrush, GeoPhone
-#     OrangeBrush, GeoMinWindow PurpleBrush — not one blue for all
-#     four. v0.18 (Item 8): fills are brush references now (LightBlue
-#     values pinned by check-appearance Rule 2), not literal hexes.
+#     GeoDesktop GreenLightBrush, GeoPhone OrangeBrush, GeoMinWindow
+#     PurpleBrush — not one blue for all three. v0.18 (Item 8):
+#     fills are brush references now (LightBlue values pinned by
+#     check-appearance Rule 2), not literal hexes.
+#     v0.42: GeoGlobe is GONE from the grid — the Installed tile
+#     shows 3 real browser logos instead (rule 5b).
 #  6. TileButton Padding is 10,12 (the 148px height leaves room for
 #     the 3-line worst-case title + 2-line subtitle with even bands).
 #  7. scripts/render-tiles.py exists (the visual proof for this fix).
@@ -66,13 +70,20 @@ else {
     $errors += "Tile heights are not uniform 148 (found: $($heights -join ','))"
   }
   $icons = [regex]::Matches($qa, 'Data="\{StaticResource (Geo\w+)\}" Fill="(\{DynamicResource [A-Za-z]+Brush\})" Width="(\d+)" Height="(\d+)"')
-  if ($icons.Count -ne 4) { $errors += "Expected 4 tile icons, found $($icons.Count)" }
+  if ($icons.Count -ne 3) { $errors += "Expected 3 tile icons, found $($icons.Count) (v0.42 — Installed tile uses 3 logo Images, not a GeoGlobe Path)" }
   foreach ($ic in $icons) {
     if ($ic.Groups[3].Value -ne '28' -or $ic.Groups[4].Value -ne '28') {
       $errors += "Tile icon $($ic.Groups[1].Value) is not 28x28 ($($ic.Groups[3].Value)x$($ic.Groups[4].Value))"
     }
   }
-  $wantFill = @{ GeoGlobe = '{DynamicResource AmberBrush}'; GeoDesktop = '{DynamicResource GreenLightBrush}'; GeoPhone = '{DynamicResource OrangeBrush}'; GeoMinWindow = '{DynamicResource PurpleBrush}' }
+  $wantFill = @{ GeoDesktop = '{DynamicResource GreenLightBrush}'; GeoPhone = '{DynamicResource OrangeBrush}'; GeoMinWindow = '{DynamicResource PurpleBrush}' }
+  # 5b. v0.42: the Installed tile shows 3 real browser logos (24x24).
+  foreach ($logo in 'chrome','edge','firefox') {
+    if ($qa -notmatch [regex]::Escape("Source=`"pack://application:,,,/Assets/BrowserLogos/$logo.png`" Width=`"24`" Height=`"24`"")) {
+      $errors += "Installed tile is missing the real $logo logo Image (24x24, v0.42 — GeoGlobe replaced by .tic-logos)"
+    }
+  }
+  if ($qa -match 'GeoGlobe') { $errors += 'GeoGlobe must be gone from the tile grid in v0.42 (Installed tile shows real browser logos)' }
   foreach ($geo in $wantFill.Keys) {
     $m = [regex]::Match($qa, "Data=`"\{StaticResource $geo\}`" Fill=`"(\{DynamicResource [A-Za-z]+Brush\})`"")
     if (-not $m.Success) { $errors += "Tile icon $geo not found in the tile grid" }

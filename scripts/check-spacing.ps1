@@ -44,9 +44,12 @@
 #    Dashboard stat cards (all ~80px, equal).
 #
 # Rules enforced (any hit = ERROR, exit 1):
-#  1. All 8 shorter cards carry VerticalAlignment="Top",
+#  1. The 5 shorter cards carry VerticalAlignment="Top",
 #     pinned by the unique title/content anchor right after
-#     each card's Border.
+#     each card's Border. v0.42: the 3 dashboard cards (table
+#     card + bottom Export + bottom Log) STRETCH by design —
+#     the dashboard gap fix removed their Top so the row fills
+#     evenly (check-dashboard-gap.ps1 pins the stretch).
 #  2. Content intact — a per-page checklist of named controls
 #     (nothing removed or moved, only spacing/alignment), plus
 #     a floor on the total named-control count (280 in v0.32).
@@ -67,7 +70,7 @@ $errors = @()
 $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 
 if ($Negative) {
-  # Simulate the pre-0.29 layout: strip Top from the 8 card
+  # Simulate the pre-0.29 layout: strip Top from the 5 card
   # Borders (only <Border ... Grid.Column= ones — the inner
   # Path VerticalAlignment="Top" attributes are untouched),
   # rename one control away, drop the interval field.
@@ -76,14 +79,15 @@ if ($Negative) {
   $xaml = $xaml -replace 'x:Name="SetUpdateInterval"', 'x:Name="SetUpdateInterval_REMOVED"'
 }
 
-# 1. The 8 shorter cards hug their content (anchor = the unique
+# 1. The 5 shorter cards hug their content (anchor = the unique
 #    title/content key right after each card's Border, within
 #    1200 chars so no match can cross into another page).
 $topCards = @(
-  @{ Page = 'Dashboard accounts row (table card)';    Border = '<Border VerticalAlignment="Top" Grid.Column="0" Style="\{StaticResource CardBorderStyle\}" Margin="0,0,7,0">'; Anchor = 'Dash_AccountsTitle' },
+  # v0.42: the Dashboard table card + bottom Export/Log cards are
+  # NOT here — they stretch (gap fix); check-dashboard-gap.ps1
+  # pins the stretch, and the Quick Access card below stays Top
+  # because it is the row's height driver.
   @{ Page = 'Dashboard accounts row (Quick Access)';  Border = '<Border VerticalAlignment="Top" Grid.Column="1" Style="\{StaticResource CardBorderStyle\}" Margin="7,0,0,0">'; Anchor = 'Dash_QATitle' },
-  @{ Page = 'Dashboard bottom row (Export card)';    Border = '<Border VerticalAlignment="Top" Grid.Column="1" Style="\{StaticResource CardBorderStyle\}" Margin="7,0,7,0">'; Anchor = 'Dash_ExpTitle' },
-  @{ Page = 'Dashboard bottom row (Log card)';       Border = '<Border VerticalAlignment="Top" Grid.Column="2" Style="\{StaticResource CardBorderStyle\}" Margin="7,0,0,0">'; Anchor = 'Dash_LogTitle' },
   @{ Page = 'Create Account (Personal card)';        Border = '<Border VerticalAlignment="Top" Grid.Column="0" Style="\{StaticResource CardBorderStyle\}" Margin="0,0,7,0">'; Anchor = 'Cr_Personal' },
   @{ Page = 'Multi-Window (queue card)';             Border = '<Border VerticalAlignment="Top" Grid.Column="1" Style="\{StaticResource CardBorderStyle\}" Margin="7,0,0,0">'; Anchor = 'Multi_QueueTitle' },
   @{ Page = 'Browser Options (detected card)';       Border = '<Border VerticalAlignment="Top" Grid.Column="0" Style="\{StaticResource CardBorderStyle\}" Margin="0,0,7,0">'; Anchor = 'Br_DetectedTitle' },
@@ -105,7 +109,7 @@ $mustExist = @(
   'DashCrFirstName', 'DashCrLastName', 'DashCrRecovery', 'DashCrPassword',
   'DashExportFolder', 'DashLogsList', 'CpuBar', 'RamBar',
   # Accounts
-  'SearchBox', 'AccountsGrid', 'FilterCombo', 'SortCombo',
+  'SearchBox', 'AccountsGrid', 'MgrPillAll', 'MgrPillActive', 'MgrPillLogin', 'MgrPillNotReady', 'SortCombo',
   'ManagerBrowserCombo', 'ManagerSelectAllCheck',
   # Add Account
   'AddClientName', 'AddAccountName', 'AddEmail', 'AddRecovery',
@@ -118,7 +122,7 @@ $mustExist = @(
   # Bulk Create
   'BulkFirstName', 'BulkDob', 'BulkUsername', 'BulkRecovery',
   'BulkBrowserCombo', 'BulkNoBrowserNote', 'BulkPassword',
-  'BulkConcurrencyCombo', 'BulkQueueList', 'BulkStartBtn',
+  'BulkSeg2', 'BulkSeg3', 'BulkSeg4', 'BulkSeg5', 'BulkQueueList', 'BulkStartBtn',
   'BulkNextBtn', 'BulkSkipBtn', 'BulkClearBtn',
   # Multi-Window
   'ModeSingle', 'ModeMulti', 'WinCountCombo', 'LaunchBrowserCombo',
@@ -137,8 +141,9 @@ $mustExist = @(
   'ExportIncludeTwoFactorCheck', 'ExportPreviewGrid',
   'RecentExportsList', 'ExportStatusText',
   # Logs
-  'LogFilterCombo', 'LogDateCombo', 'LogSearchBox', 'LogsList',
-  'LogsEmptyText', 'LogSumTodayText', 'LogSumSuccessText',
+  'LogPillAll', 'LogPillInfo', 'LogPillSuccess', 'LogPillWarning', 'LogPillError', 'LogPillCreate', 'LogPillExports',
+  'LogDatePillAll', 'LogDatePillToday', 'LogDatePillYesterday', 'LogDatePillWeek', 'LogSearchBox', 'LogsList',
+  'LogsEmptyText', 'LogChipTodayText', 'LogChipSuccessText', 'LogChipWarningText', 'LogChipErrorText',
   'LogDetailText',
   # Settings + About
   'SetLanguage', 'SetStartupBehaviour', 'SetStartup',
@@ -178,4 +183,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-spacing OK (8 shorter cards top-aligned + 120 named controls intact + About 2-pair grid + SetUpdateInterval restored).'
+Write-Host 'check-spacing OK (5 shorter cards top-aligned + 3 dashboard cards stretched (v0.42 gap fix) + named controls intact (301) + About 2-pair grid + SetUpdateInterval restored).'

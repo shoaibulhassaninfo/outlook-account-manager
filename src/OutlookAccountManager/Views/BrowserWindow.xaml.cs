@@ -1296,6 +1296,10 @@ public partial class BrowserWindow : Window
         }
         if (Flag("needIdentity")) { PauseForChallenge("twofactor-identity"); return; }
         if (Flag("needSignIn") || Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
+        // v0.42 (2FA combined page): the page wants a code but the code
+        // input cannot be found — pause with guidance, never click Next
+        // on an empty code box.
+        if (Flag("codeInputMissing")) { PauseForChallenge("twofactor-help"); return; }
         if (Flag("needCode"))
         {
             // No key, no code — the key step was missed (page reloaded,
@@ -1819,7 +1823,10 @@ var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',cha
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
-if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
+// v0.42 (Edge live): a post-creation overlay can sit on the inbox
+// page too — ask the engine first (same Item B pattern as
+// account.microsoft.com below); only a plain inbox is done.
+if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){var _os=E.detectStep();if(_os!=='notice'&&_os!=='passkey'&&_os!=='staysignedin'){R.done=true;return JSON.stringify(R);}}
 // v0.25 (Item 10): post-creation landing — after the notice /
 // passkey / stay-signed-in steps the browser lands on the Microsoft
 // account home page, NOT the inbox. That IS done (the account
@@ -1871,11 +1878,11 @@ return JSON.stringify(R);
     // else. C# decides what the result means (save the key, generate
     // the code, pause for the user, finish).
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 
     private async void BackButton_Click(object s, RoutedEventArgs e)
     {

@@ -21,13 +21,17 @@
 #  2. Search icons: all three GeoSearch Paths (Dashboard, Manager,
 #     Logs) Fill AmberBrush, never grey.
 #  3. Refresh icons: all GeoRefresh Paths in MainWindow.xaml are
-#     AmberBrush (8x: 5 regen + 3 refresh buttons) except one white
-#     on a primary button; no grey refresh fill anywhere.
+#     AmberBrush (7x: DashCrGenerate, CrGenerate, BulkSuggestNames,
+#     BulkGenPass, BulkRegenRow, bulk Retry, bottom-row Refresh) and
+#     zero white (v0.42: the 3 DOB regen icon-buttons became text
+#     MiniButtons, the Browsers Refresh went light with an amber icon);
+#     no grey refresh fill anywhere.
 #  4. Card-title Path colours (design badges):
 #       GeoPlus GreenLightBrush x2 (Create/Personal, green badge);
 #       GeoDownload PurpleBrush x2 (Export, purple badge);
 #       GeoInfo AmberBrush x2, GeoMenu AmberBrush x2, GeoPeople
-#       AmberBrush x2, GeoDesktop AmberBrush x1 (Multi-Launch card
+#       AmberBrush x3 (v0.42: +1 Accounts card title "Your Outlook
+#       Accounts", HTML parity), GeoDesktop AmberBrush x1 (Multi-Launch card
 #       title — the second blue desktop was the Quick Access tile,
 #       which v0.18 Item 3 recoloured green, see rule 4b),
 #       GeoEnvelope AmberBrush x1, GeoGear AmberBrush x1.
@@ -43,7 +47,9 @@
 #     GreenLightBrush; UpdateWindow GeoRefresh is White.
 #  7. Sidebar untouched: zero BlueBrush/GreenLightBrush/PurpleBrush/
 #     RedBrush inside the nav block (NavDashboard..NavSettings) —
-#     nav icons keep their Foreground binding.
+#     v0.42: nav icons are fixed multi-colour hex fills, never theme
+#     brushes, and never a Foreground binding (owned by
+#     check-nav-ink.ps1 rules 2c/2d; this rule is the second pin).
 # Negative test: run with -Negative to verify the script FAILS on
 # the old patterns - a grey search icon, a grey eye fill, and a
 # grey browser nav fill.
@@ -79,10 +85,18 @@ if ((Count-Fill $mw 'GeoEye' '{DynamicResource AmberBrush}') -ne 7) { $errors +=
 # 2. Search icons blue x3, none grey (literal grey hex OR a grey brush).
 if ((Count-Fill $mw 'GeoSearch' '{DynamicResource AmberBrush}') -ne 3) { $errors += 'Expected 3 blue search icons, found ' + (Count-Fill $mw 'GeoSearch' '{DynamicResource AmberBrush}') }
 if ($mw -match 'GeoSearch" Fill="(#(64748B|5B6B84|33465E)|\{DynamicResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey search icon remains' }
-# 3. Refresh icons blue x9 + one white, none grey.
-# (v0.16 Task 6: the 9th is the bulk Failed-row Retry button.)
-if ((Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') -ne 9) { $errors += 'Expected 9 blue refresh icons in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') }
-if ((Count-Fill $mw 'GeoRefresh' '#FFFFFF') -ne 1) { $errors += 'Expected 1 white refresh icon in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '#FFFFFF') }
+# 3. Refresh icons blue x7 + zero white, none grey.
+# (v0.16 Task 6: the 7th is the bulk Failed-row Retry button.)
+# v0.42: was 9 blue + 1 white. The 3 DOB "Regenerate" icon-only
+# buttons (Create / Bulk / Dashboard, GeoRefresh Width 40) became
+# text MiniButtons ("Regenerate", HTML.mini-btn) — no icon any more;
+# the Browsers Refresh button moved to the page-bottom row as a
+# SecondaryButton with an AmberBrush icon (was PrimaryButton with a
+# white icon). The 7 now: DashCrGenerate, CrGenerate,
+# BulkSuggestNames, BulkGenPass, BulkRegenRow, bulk Retry,
+# bottom-row RefreshBrowsersBtn.
+if ((Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') -ne 7) { $errors += 'Expected 7 blue refresh icons in MainWindow, found ' + (Count-Fill $mw 'GeoRefresh' '{DynamicResource AmberBrush}') }
+if ((Count-Fill $mw 'GeoRefresh' '#FFFFFF') -ne 0) { $errors += 'Expected 0 white refresh icons in MainWindow (v0.42: the Browsers Refresh button is a light SecondaryButton now), found ' + (Count-Fill $mw 'GeoRefresh' '#FFFFFF') }
 if ($mw -match 'GeoRefresh" Fill="(#(64748B|5B6B84|33465E)|\{DynamicResource (MutedBrush|LabelTextBrush|TextBrush)\})"') { $errors += 'A grey refresh icon remains' }
 # 4. Card-title Path colours. (v0.16 Task 2 note: GeoEnvelope is 1,
 #    not 3 — the shipped design has exactly one envelope card title
@@ -92,9 +106,11 @@ if ($mw -match 'GeoRefresh" Fill="(#(64748B|5B6B84|33465E)|\{DynamicResource (Mu
 #    v0.18 Item 3: GeoDesktop is 1 here — the Quick Access tile
 #    monitor went green (rule 4b), it no longer counts as a blue
 #    card-title icon.
+#    v0.42: GeoPeople is 3 — the Accounts card gained its HTML title
+#    "Your Outlook Accounts" with a people icon (see rule 4 count).
 $expect = @{
   'GeoPlus|{DynamicResource GreenLightBrush}' = 2; 'GeoDownload|{DynamicResource PurpleBrush}' = 2; 'GeoInfo|{DynamicResource AmberBrush}' = 2
-  'GeoMenu|{DynamicResource AmberBrush}' = 2; 'GeoPeople|{DynamicResource AmberBrush}' = 2; 'GeoDesktop|{DynamicResource AmberBrush}' = 1
+  'GeoMenu|{DynamicResource AmberBrush}' = 2; 'GeoPeople|{DynamicResource AmberBrush}' = 3; 'GeoDesktop|{DynamicResource AmberBrush}' = 1
   'GeoEnvelope|{DynamicResource AmberBrush}' = 1; 'GeoGear|{DynamicResource AmberBrush}' = 1
 }
 foreach ($k in $expect.Keys) {
@@ -119,15 +135,17 @@ if ($bwCs -notmatch 'FindResource\("RedBrush"\)') { $errors += 'Tab close Path i
 if ((Count-Fill $toast 'GeoClose' '{DynamicResource RedBrush}') -ne 1) { $errors += 'Toast dismiss GeoClose is not RedBrush' }
 if ((Count-Fill $toast 'GeoCheck' '{DynamicResource GreenLightBrush}') -ne 1) { $errors += 'Toast check GeoCheck is not GreenLightBrush' }
 if ((Count-Fill $upd 'GeoRefresh' 'White') -ne 1) { $errors += 'UpdateWindow GeoRefresh is not White' }
-# 7. Sidebar untouched.
+# 7. Sidebar untouched (v0.42: nav icons are fixed multi-colour hex
+# fills — no theme brush, no Foreground binding — in the nav block).
 $navStart = $mw.IndexOf('NavDashboard')
 $navEnd = $mw.IndexOf('NavSettings')
 if ($navStart -lt 0 -or $navEnd -lt $navStart) { $errors += 'Nav block not found — cannot prove the sidebar is untouched' }
 else {
   $nav = $mw.Substring($navStart, ($navEnd - $navStart) + 2000)
   foreach ($b in 'BlueBrush', 'GreenLightBrush', 'PurpleBrush', 'RedBrush') {
-    if ($nav -match [regex]::Escape($b)) { $errors += "Sidebar nav block contains $b — nav icons must keep their Foreground binding" }
+    if ($nav -match [regex]::Escape($b)) { $errors += "Sidebar nav block contains $b — v0.42 nav icons use fixed multi-colour hex fills, never theme brushes" }
   }
+  if ($nav -match 'Fill="\{Binding Foreground') { $errors += 'Sidebar nav block binds Foreground — v0.42 nav icons use fixed multi-colour hex fills only' }
 }
 
 if ($errors.Count -gt 0) {

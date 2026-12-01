@@ -67,6 +67,7 @@
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
   <system:String x:Key="Br_FirefoxGuide">Firefox: la instalación permanente necesita la firma de Mozilla (AMO). Para probarla, usa about:debugging → Load Temporary Add-on, o Firefox Developer Edition. Detalles: extension/firefox/README-FIREFOX.md.</system:String>
   <system:String x:Key="Br_Installed">Instalado</system:String>
+  <system:String x:Key="Br_NotDetected">No detectado</system:String>
   <system:String x:Key="Br_NotRegistered">No registrado</system:String>
   <system:String x:Key="Br_Partial">Parcialmente registrado</system:String>
   <system:String x:Key="Br_Refresh">Actualizar</system:String>
@@ -187,11 +188,11 @@
   <system:String x:Key="Cdp_FirefoxFallback">No se pudo conectar a Firefox por WebDriver BiDi, así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
   <system:String x:Key="Cdp_FirefoxFallbackFmt">No se pudo conectar a Firefox por WebDriver BiDi ({0}), así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
-  <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
-  <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
-  <system:String x:Key="Col_Login">LAST LOGIN</system:String>
+  <system:String x:Key="Col_Client">Cliente</system:String>
+  <system:String x:Key="Col_Email">Correo electrónico</system:String>
+  <system:String x:Key="Col_Login">Último acceso</system:String>
   <system:String x:Key="Col_Num">#</system:String>
-  <system:String x:Key="Col_Status">STATUS</system:String>
+  <system:String x:Key="Col_Status">Estado</system:String>
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Navegador: ¿en cuál crearla?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Para crear cuentas se recomienda Firefox primero: en tu propia prueba, Microsoft bloqueó menos en Firefox (sin garantía). Cualquier otro navegador instalado + extensión también funciona. El integrado también es Edge (Chromium), pero es integrado.</system:String>
@@ -200,6 +201,7 @@
   <system:String x:Key="Cr_Country">País: el nombre seguirá este estilo</system:String>
   <system:String x:Key="Cr_DobHint">Use una fecha de 18 años o más; Microsoft necesita una cuenta de adulto.</system:String>
   <system:String x:Key="Cr_DobRegenTip">Generar una nueva fecha de nacimiento aleatoria (18+)</system:String>
+  <system:String x:Key="Cr_DobRegen">Regenerar</system:String>
   <system:String x:Key="Cr_FreeIpWarn">Advertencia de IP gratuita: los proxies gratuitos suelen AUMENTAR el bloqueo de Microsoft. Para crear cuentas, mejor IP del sistema o tu propio proxy.</system:String>
   <system:String x:Key="Cr_GenName">Generar un nombre al estilo del país</system:String>
   <system:String x:Key="Cr_GenPass">Generar automáticamente</system:String>
@@ -212,6 +214,7 @@
   <system:String x:Key="Cr_Personal">Datos personales</system:String>
   <system:String x:Key="Cr_RecoveryHint">Opcional: ayuda si olvida la contraseña.</system:String>
   <system:String x:Key="Cr_SkipRecovery">Omitir el paso del correo de recuperación</system:String>
+  <system:String x:Key="Dash_SkipRecovery">Omitir el paso de recuperación</system:String>
   <system:String x:Key="Cr_SkipRecoveryNote">Intentará usar el enlace Omitir de Microsoft en el paso de recuperación. Si Microsoft no ofrece omitirlo, el flujo se pausará para que escribas el correo o lo omitas tú.</system:String>
   <system:String x:Key="Cr_Save">Guardar cuenta creada</system:String>
   <system:String x:Key="Cr_Start">Iniciar creación de cuenta</system:String>
@@ -235,7 +238,8 @@ Si vuelve a ocurrir, envíe este archivo; muestra la causa real.</system:String>
   <system:String x:Key="Dash_Banner2">¡no con esfuerzo!</system:String>
   <system:String x:Key="Dash_BtnCreate">Crear cuenta nueva</system:String>
   <system:String x:Key="Dash_BtnOpenSelected">Abrir cuenta seleccionada</system:String>
-  <system:String x:Key="Dash_ColAction">ACCIÓN</system:String>
+  <system:String x:Key="Dash_ColAction">Acción</system:String>
+  <system:String x:Key="Dash_CreateAccount">Crear cuenta</system:String>
   <system:String x:Key="Dash_CreateDob">Fecha de nacimiento</system:String>
   <system:String x:Key="Dash_CreateName">Nombre de la cuenta</system:String>
   <system:String x:Key="Dash_CreatePass">Contraseña</system:String>
@@ -246,6 +250,7 @@ Si vuelve a ocurrir, envíe este archivo; muestra la causa real.</system:String>
   <system:String x:Key="Dash_ExpFormat">Elija el formato:</system:String>
   <system:String x:Key="Dash_ExpLoc">Ubicación de guardado:</system:String>
   <system:String x:Key="Dash_ExpNow">Exportar ahora</system:String>
+  <system:String x:Key="Dash_ExpAccounts">Exportar cuentas</system:String>
   <system:String x:Key="Dash_ExpSub">Guarde los datos de la cuenta recién creada en su PC</system:String>
   <system:String x:Key="Dash_ExpText">Archivo de texto (.txt)</system:String>
   <system:String x:Key="Dash_ExpTextSub">Texto sin formato: una línea por cuenta</system:String>
@@ -253,15 +258,16 @@ Si vuelve a ocurrir, envíe este archivo; muestra la causa real.</system:String>
   <system:String x:Key="Dash_GenPassTip">Generar contraseña automáticamente</system:String>
   <system:String x:Key="Dash_LogReady">La herramienta está lista para la siguiente tarea...</system:String>
   <system:String x:Key="Dash_LogTitle">Registro de automatización</system:String>
+  <system:String x:Key="Dash_OpenLogs">Abrir registros</system:String>
   <system:String x:Key="Dash_QABackground">Ejecutar en segundo plano</system:String>
-  <system:String x:Key="Dash_QABackgroundSub">(Modo minimizado)</system:String>
+  <system:String x:Key="Dash_QABackgroundSub">Modo minimizado</system:String>
   <system:String x:Key="Dash_QABuiltin">Usar el Built-in Browser</system:String>
-  <system:String x:Key="Dash_QABuiltinSub">(Dentro de la herramienta)</system:String>
+  <system:String x:Key="Dash_QABuiltinSub">Dentro de la herramienta</system:String>
   <system:String x:Key="Dash_QAMobileTab">Pestaña móvil</system:String>
   <system:String x:Key="Dash_QAMobileTabBadge">Próximamente</system:String>
-  <system:String x:Key="Dash_QAMobileTabSub">(Vista de Android / iPhone)</system:String>
+  <system:String x:Key="Dash_QAMobileTabSub">Vista de Android / iPhone</system:String>
   <system:String x:Key="Dash_QAInstalled">Usar el navegador instalado</system:String>
-  <system:String x:Key="Dash_QAInstalledSub">(Chrome / Edge / Firefox)</system:String>
+  <system:String x:Key="Dash_QAInstalledSub">Chrome / Edge / Firefox</system:String>
   <system:String x:Key="Dash_QATitle">Acceso rápido</system:String>
   <system:String x:Key="Dash_ResTitle">Monitor de recursos</system:String>
   <system:String x:Key="Dash_RowOpen">Abrir</system:String>
@@ -271,6 +277,7 @@ Si vuelve a ocurrir, envíe este archivo; muestra la causa real.</system:String>
   <system:String x:Key="Dash_StatTotal">Cuentas totales</system:String>
   <system:String x:Key="Dash_Tip">Consejo: pulse Open en cualquier cuenta y el navegador se abrirá con el perfil guardado de esa cuenta.</system:String>
   <system:String x:Key="Mob_ComingText">Llega una vista móvil ligera: tus cuentas se ejecutarán en una ventana de tamaño teléfono dentro de la aplicación (tamaño móvil, identidad móvil, táctil), sin instalar ningún emulador. Cuando esté disponible, el mismo autocompletado la controlará.</system:String>
+  <system:String x:Key="Mob_Address">Dirección</system:String>
   <system:String x:Key="Mob_ComingTitle">Pestaña móvil — Próximamente</system:String>
   <system:String x:Key="Mob_Device">Dispositivo</system:String>
   <system:String x:Key="Mob_DeviceAndroid">Android</system:String>
@@ -326,9 +333,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Eye_Show">Mostrar</system:String>
   <system:String x:Key="F_Dob">Fecha de nacimiento *</system:String>
   <system:String x:Key="F_First">Nombre *</system:String>
+  <system:String x:Key="F_Hide">Ocultar</system:String>
   <system:String x:Key="F_Last">Apellido *</system:String>
   <system:String x:Key="F_Password">Contraseña *</system:String>
   <system:String x:Key="F_Recovery">Correo de recuperación</system:String>
+  <system:String x:Key="F_Show">Mostrar</system:String>
   <system:String x:Key="Hdr_About">Acerca de</system:String>
   <system:String x:Key="Hdr_Settings">Ajustes</system:String>
   <system:String x:Key="Hdr_Subtitle">Gestionar  •  Iniciar sesión  •  Crear  •  Exportar</system:String>
@@ -439,6 +448,8 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_FilterNotReady">No listo</system:String>
   <system:String x:Key="Mgr_FilterOnline">En línea</system:String>
   <system:String x:Key="Mgr_Hint">Select All selecciona todas las cuentas a la vez. Las acciones de abajo se ejecutan en las cuentas que marque.</system:String>
+  <system:String x:Key="Mgr_PillActive">Activa</system:String>
+  <system:String x:Key="Mgr_PillAll">Todas</system:String>
   <system:String x:Key="Mgr_NoteRemove">Remove: primero aparece una confirmación. Los archivos exportados no se eliminan; solo se quita la cuenta de la herramienta.</system:String>
   <system:String x:Key="Mgr_NoteTest">Test Login: el inicio de sesión de la cuenta seleccionada se abre en el navegador; si se abre el buzón, el estado se actualiza automáticamente.</system:String>
   <system:String x:Key="Mgr_SelectAll">Seleccionar todo</system:String>
@@ -447,7 +458,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Mgr_SortLogin">Ordenar: último inicio de sesión</system:String>
   <system:String x:Key="Mgr_SortName">Ordenar: nombre A–Z</system:String>
   <system:String x:Key="Mgr_SortStatus">Ordenar: estado</system:String>
-  <system:String x:Key="Mgr_Subtitle">Todas las cuentas guardadas: buscar, filtrar, ordenar y acciones en bloque en un solo lugar.</system:String>
+  <system:String x:Key="Mgr_Subtitle">Todas las cuentas guardadas: busca, filtra y abre desde un lugar.</system:String>
   <system:String x:Key="Mgr_Title">Administrador de cuentas</system:String>
   <system:String x:Key="Msg_AccountSaved2">Cuenta guardada. Márquela como Active después de confirmar que se abre el buzón.</system:String>
   <system:String x:Key="Msg_BulkComplete">Creación en bloque completada: se guardaron {0} de {1} cuenta(s).</system:String>
@@ -511,6 +522,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft bloqueó esta creación en el navegador integrado: {0}. Se intentará de nuevo en Edge instalado, donde la creación funciona mejor. La ventana integrada se cerrará.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Cuenta {0} guardada automáticamente en el Administrador de cuentas.</system:String>
   <system:String x:Key="Msg_SelectAccount">Seleccione primero una cuenta.</system:String>
+  <system:String x:Key="Msg_OpenNoSavedLogin">No se encontró ningún inicio de sesión guardado en el perfil del navegador de esta cuenta, así que se abrirá la página de inicio de sesión de Microsoft. Inicia sesión una vez y el inicio de sesión quedará guardado para la próxima vez.</system:String>
   <system:String x:Key="Msg_SelectOneOrMore">Seleccione primero una o más cuentas.</system:String>
   <system:String x:Key="Msg_SettingsFailed">No se pudieron guardar los ajustes: {0}</system:String>
   <system:String x:Key="Msg_SettingsRestored">Ajustes restablecidos a los valores predeterminados.</system:String>
@@ -593,9 +605,11 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_AboutVersion">Versión</system:String>
   <system:String x:Key="Set_AlwaysEncrypted">Las exportaciones siempre están cifradas (se requiere contraseña).</system:String>
   <system:String x:Key="Set_AutoExport">Exportar automáticamente los datos después de crear una cuenta.</system:String>
+  <system:String x:Key="Set_AutoFill">Autorrellenar al abrir</system:String>
   <system:String x:Key="Set_AutoStart">Iniciar la herramienta automáticamente con Windows.</system:String>
   <system:String x:Key="Set_CheckNow">Buscar actualizaciones ahora</system:String>
   <system:String x:Key="Set_CheckUpdates">Buscar actualizaciones al iniciar (GitHub Releases oficial)</system:String>
+  <system:String x:Key="Set_ClearSession">Borrar la sesión anterior antes de cada apertura</system:String>
   <system:String x:Key="Set_UpdateInterval">Intervalo de comprobación de actualizaciones (horas, 1-24)</system:String>
   <system:String x:Key="Set_Cols">Columnas</system:String>
   <system:String x:Key="Set_CustomLayout">Diseño personalizado (cuadrícula)</system:String>
@@ -611,6 +625,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_LanguageNote">El idioma se aplica inmediatamente al guardar.</system:String>
   <system:String x:Key="Set_Layout">Diseño de ventanas</system:String>
   <system:String x:Key="Set_LogRetention">Conservación de registros (días)</system:String>
+  <system:String x:Key="Set_LogosNote">Los logotipos de los navegadores nunca cambian: el tema solo recolorea la aplicación. El logotipo de Chrome, Firefox, Edge y de cualquier otro navegador es arte de marca fijo: se mantiene a todo color en todos los temas, exactamente como lo distribuye el navegador.</system:String>
   <system:String x:Key="Set_LowResource">Modo de pocos recursos: funciona más ligero en PCs antiguos / lentos.</system:String>
   <system:String x:Key="Set_SkipRecovery">Omitir el paso del correo de recuperación al registrarse</system:String>
   <system:String x:Key="Set_SetupTwoFactor">Configurar la verificación en dos pasos después de crear la cuenta</system:String>
@@ -626,6 +641,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_Save">Guardar ajustes</system:String>
   <system:String x:Key="Set_Screen">Índice de pantalla (0 = principal)</system:String>
   <system:String x:Key="Set_SecureStorage">Guardar las contraseñas con cifrado.</system:String>
+  <system:String x:Key="Set_SepProfile">Usar un perfil de navegador distinto para cada cuenta</system:String>
   <system:String x:Key="Set_StartupBehaviour">Comportamiento al inicio</system:String>
   <system:String x:Key="Set_Subtitle">El comportamiento de la herramienta, a su manera: ajustes agrupados ordenadamente, pestaña por pestaña.</system:String>
   <system:String x:Key="Set_TabAbout">Acerca de</system:String>
@@ -670,6 +686,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Title_MissingAccountName">Falta el nombre de la cuenta</system:String>
   <system:String x:Key="Title_MissingName">Falta el nombre</system:String>
   <system:String x:Key="Title_NoAccountSelected">Ninguna cuenta seleccionada</system:String>
+  <system:String x:Key="Title_NoSavedLogin">Sin inicio de sesión guardado</system:String>
   <system:String x:Key="Title_NoAccounts">Sin cuentas</system:String>
   <system:String x:Key="Title_NoInstalledBrowser">Sin navegador instalado</system:String>
   <system:String x:Key="Title_NoRunningInstance">Sin instancia en ejecución</system:String>
@@ -694,7 +711,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="TwoFa_NotEnabled">La verificación en dos pasos aún no está configurada para esta cuenta.</system:String>
   <system:String x:Key="TwoFa_QueuedFmt">Configuración en dos pasos en cola para {0} — se abrirá cuando termine la configuración actual.</system:String>
   <system:String x:Key="TwoFa_RecoveryLabel">Código de recuperación</system:String>
-  <system:String x:Key="TwoFa_SetupAfterCreate">Configurar la verificación en dos pasos después de crear la cuenta</system:String>
+  <system:String x:Key="TwoFa_SetupAfterCreate">Configurar 2FA después de crear la cuenta</system:String>
   <system:String x:Key="TwoFa_SetupAfterCreateNote">Después de crear la cuenta, la configuración en dos pasos se abre en el navegador integrado. El paso de identidad es tuyo; solo el código del autenticador se introduce automáticamente.</system:String>
   <system:String x:Key="TwoFa_SetupBtn">Configurar 2FA</system:String>
   <system:String x:Key="TwoFa_Title">Verificación en dos pasos</system:String>

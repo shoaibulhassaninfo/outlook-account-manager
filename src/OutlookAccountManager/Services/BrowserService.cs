@@ -269,6 +269,16 @@ public sealed class BrowserService
           "CCleaner", "Dragon", "Torch", "Slimjet", "Whale", "Floorp", "Zen", "PaleMoon",
           "SeaMonkey", "Thorium", "Mullvad" };
 
+    // v0.42: display name for a known kind (used for the faded
+    // not-detected rows — the detection record only exists when the
+    // browser IS installed). Falls back to the kind itself.
+    public static string DisplayNameForKind(string kind)
+    {
+        foreach (var k in Known)
+            if (string.Equals(k.Kind, kind, StringComparison.OrdinalIgnoreCase)) return k.Name;
+        return kind;
+    }
+
     // Engine test: only firefox.exe is the Firefox engine (BiDi
     // route, v0.28); everything else detected here launches as
     // Chromium (CDP debugging port).
@@ -752,6 +762,78 @@ public sealed class BrowserService
     // "http://user:pass@host:port"); Chromium browsers (Edge/Chrome) take it
     // as a launch arg. Firefox has no --proxy-server CLI flag, so a proxy
     // cannot be applied to Firefox from here — it opens without one.
+    // v0.42 (login persist): the extension path launched Firefox with
+    // "-profile <dir>" and NO -no-remote — the same swallow the CDP
+    // path fixed in 0.14/0.15. If the user's Firefox was already
+    // running (their default profile), the new process handed its
+    // command line to the running instance and exited at once: the
+    // window opened in the DEFAULT Firefox profile (the sign-in was
+    // saved there), the tool's per-account dir stayed empty, and a
+    // later Dashboard Open (Firefox no longer running) opened the
+    // empty per-account profile and asked to sign in again. Launch
+    // WITH -no-remote when the profile is free (a foreign Firefox
+    // cannot swallow it); when the TOOL's own Firefox already holds
+    // this dir, launch WITHOUT -no-remote so the URL opens in the
+    // existing window on the same profile.
+    private static string FirefoxProfileArgs(string profile)
+    {
+        if (CdpBrowserService.IsProfileLockLive(profile, out _))
+            return $"-profile \"{profile}\"";
+        CdpBrowserService.TryClearStaleProfileLock(profile);
+        return $"-no-remote -profile \"{profile}\"";
+    }
+
+    // v0.42 (login persist): true when the profile dir holds any
+    // browser state at all (cookies, history, prefs, …) — i.e. a
+    // sign-in COULD be saved there. An empty / fresh dir has none.
+    // Markers are checked at depth ≤ 2, capped, so a huge profile
+    // never stalls the open. The built-in + proxy env dir is
+    // <base>-px<hash> (BrowserWindow.EnvProfileDir) — the base itself
+    // stays empty, so its -px* siblings count too.
+    private static readonly string[] SavedLoginMarkers =
+        { "Cookies", "cookies.sqlite", "Login Data", "History", "Preferences", "places.sqlite", "prefs.js", "Web Data", "Network", "Local Storage", "Session Storage", "EBWebView", "Default" };
+    public static bool ProfileHasSavedLogin(string profileDir)
+    {
+        if (string.IsNullOrEmpty(profileDir)) return false;
+        if (HasSavedLoginMarkers(profileDir)) return true;
+        try
+        {
+            var parent = Path.GetDirectoryName(profileDir);
+            var leaf = Path.GetFileName(profileDir);
+            if (!string.IsNullOrEmpty(parent) && !string.IsNullOrEmpty(leaf) && Directory.Exists(parent))
+            {
+                foreach (var sib in Directory.EnumerateDirectories(parent, leaf + "-px*"))
+                {
+                    if (HasSavedLoginMarkers(sib)) return true;
+                }
+            }
+        }
+        catch { /* a warning that fails changes nothing */ }
+        return false;
+    }
+    private static bool HasSavedLoginMarkers(string dir)
+    {
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+        try
+        {
+            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            {
+                var name = Path.GetFileName(entry);
+                if (SavedLoginMarkers.Contains(name, StringComparer.OrdinalIgnoreCase)) return true;
+                if (Directory.Exists(entry))
+                {
+                    foreach (var sub in Directory.EnumerateFileSystemEntries(entry))
+                    {
+                        var subName = Path.GetFileName(sub);
+                        if (SavedLoginMarkers.Contains(subName, StringComparer.OrdinalIgnoreCase)) return true;
+                    }
+                }
+            }
+        }
+        catch { return false; }
+        return false;
+    }
+
     public Process? OpenAccount(Account a, string url, List<BrowserWindowInfo> running, string? proxyArg = null)
     {
         if (a.Browser == "BuiltIn") return null; // handled by BrowserWindow (WebView2)
@@ -792,7 +874,7 @@ public sealed class BrowserService
         // what the Store app opens; the proxy switch still applies.
         var args = browser.Kind switch
         {
-            "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            "Firefox" => $"{FirefoxProfileArgs(profile)}{FirefoxMobileSizeFlags} -new-window \"{url}\"",
             _ when IsAliasLaunchedBrowser(browser.Kind) => $"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} \"{url}\"{proxy}",
             _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\"{proxy}"
         };
@@ -831,7 +913,7 @@ public sealed class BrowserService
         // (no --user-data-dir / --new-window; CEF ignores them).
         var args = browser.Kind switch
         {
-            "Firefox" => $"-profile \"{profile}\"{FirefoxMobileSizeFlags} -new-window \"{url}\"",
+            "Firefox" => $"{FirefoxProfileArgs(profile)}{FirefoxMobileSizeFlags} -new-window \"{url}\"",
             _ when IsAliasLaunchedBrowser(browser.Kind) => $"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} \"{url}\"",
             _ => $"--user-data-dir=\"{profile}\"{ChromiumMobileSizeFlags}{ChromiumFirstRunFlags} --new-window \"{url}\""
         };

@@ -28,18 +28,22 @@
 #  NavAccent.IsActive attached DP + template trigger; NavBuiltin has no
 #  Tag and is not in the ShowPage loop (window, not a page).
 #
-# v0.19 (Item 2 — Shoaib, 2026-11-29: live icons mock-up jaise nahi):
-#  (a) Multi / Builtin / MobileTab ke thin-frame outlines SOLID filled
-#  shapes bane (mock-up ka filled set); (b) NavBuiltin ab accent loop
-#  MEIN hai — ApplyNavAccent helper covers ALL 11 buttons (ShowPage
-#  finds its button by Tag and calls it; NavBuiltin_Click calls it
-#  directly). Rule 11 REWRITTEN: NavBuiltin STILL has no Tag (it opens
-#  a window, not a page) but MUST be in the accent array — the old
-#  "not in the loop" clause was the bug (previous tab stayed amber);
-#  (c) DropShadowEffect on the active row is now BANNED — the Style 3
-#  mock-up is flat (tint + bar only); the shadow was extra noise that
-#  made the live row look different from the mock-up. Rule 9 checks
-#  the accent code (ShowPage + ApplyNavAccent) as one region.
+# v0.42 (MULTI-COLOUR FILLED ICONS, Shoaib, 2026-12-01):
+#  The Style-3 single-ink icons are GONE. Every nav icon is now a set
+#  of FILLED Paths with FIXED brand hex fills, converted 1:1 from the
+#  clean-design mockup's SVGs (scripts/convert-mockup-nav-icons.py).
+#  RULE 2c REWRITTEN (again): Export is a FILLED download with fixed
+#  fills — arrow #A3E635 + tray #38BDF8, NO Foreground binding, NO
+#  Stroke. The v0.18 rule (Fill bound to Foreground) is OVERRIDDEN by
+#  his multi-colour pick — do NOT "fix" rule 2c back to a binding.
+#  NEW RULE 2d: NO nav icon Path binds Foreground (or any DynamicResource)
+#  — every Fill in the nav is a fixed #RRGGBB hex, so the icons look
+#  identical in the active and inactive rows. NavButton Foreground
+#  #BFD3EC (rule 7) now colours the TEXT only; the active text goes
+#  amber #F5A623 + tint + bar (rule 9, unchanged — the ShowPage loop
+#  still sets Foreground, it just no longer recolors the icons).
+#  If an icon ever changes, re-run the converter +
+#  scripts/measure-nav-ink.py — this gate fails otherwise.
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. All 11 nav buttons exist, share the same Grid template
@@ -47,8 +51,11 @@
 #  2. NO RenderTransform anywhere in the nav (comments excluded —
 #     the history comment above the nav mentions it in prose).
 #  2b. Every nav Viewbox has HorizontalAlignment="Left" (11 total).
-#  2c. Export icon is a FILLED download: Fill bound to Foreground,
-#      NO Stroke anywhere in the nav (all 11 icons are filled paths).
+#  2c. Export icon is a FILLED download with FIXED fills: arrow
+#      #A3E635 + tray #38BDF8, NO Stroke, NO Foreground binding.
+#  2d. NO nav icon Path binds Foreground/DynamicResource — every
+#      Fill in the nav is a fixed #RRGGBB hex (multi-colour icons
+#      are identical in both states by construction).
 #  3. No MDL2 glyph in the nav (only the XAML comment may mention MDL2).
 #  4. The NavButton style never changes layout in any trigger
 #     (no Padding/Margin/FontSize/Height setter inside a trigger —
@@ -56,7 +63,8 @@
 #  5. The nav tooling exists: measure-nav-ink.py (geometry check),
 #     render-nav-icons.py (visual pixel check), bake-nav-ink.py (re-bake
 #     after any path change). Run measure + render after ANY nav change.
-#  7. NavButton default Foreground is #BFD3EC (inactive icon+text).
+#  7. NavButton default Foreground is #BFD3EC (inactive TEXT — the
+#     icons no longer bind it, v0.42).
 #  8. The NavButton template carries the amber left bar: a 3px
 #     AccentBar Rectangle (Fill #F5A623, Collapsed by default) at the
 #     template Border's left edge, shown only by a trigger on
@@ -75,7 +83,7 @@
 #      in the accent array (v0.19 — see the v0.19 header note).
 #
 # Negative test: run with -Negative. It mutates in-memory copies of the
-# three sources (stroke Export back in, old #DCE8FA inactive colour,
+# three sources (Foreground-bound Export back in, old #DCE8FA inactive colour,
 # AccentBar removed, old blue tint, SetIsActive dropped, a
 # RenderTransform reintroduced, NavBuiltin dropped from the accent
 # array, a DropShadowEffect reintroduced) and expects the gate to catch
@@ -113,19 +121,39 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
   $leftBoxes = [regex]::Matches($navNoComments, '<Viewbox[^>]*HorizontalAlignment="Left"[^>]*>').Count
   if ($leftBoxes -ne 11) { $errors += "MainWindow: expected 11 nav Viewboxes with HorizontalAlignment=`"Left`", found $leftBoxes" }
 
-  # 2c. Export icon must be a FILLED download (v0.18 Accent pick — the
-  # old stroke rule is overridden by Shoaib's explicit pick, see header).
+  # 2c. Export icon must be a FILLED download with FIXED fills (v0.42
+  # multi-colour pick — the v0.18 Foreground-binding rule is overridden,
+  # see header). Arrow #A3E635 + tray #38BDF8, no Stroke anywhere.
   $expStart = $xaml.IndexOf('x:Name="NavExport"')
   $expEnd = $xaml.IndexOf('</Button>', $expStart)
   $expSeg = $xaml.Substring($expStart, $expEnd - $expStart)
-  if ($expSeg -notmatch 'Fill="\{Binding Foreground') {
-    $errors += "NavExport: icon must be FILLED (Fill bound to Foreground) — v0.18 Accent pick, the old stroke rule was rewritten"
+  if ($expSeg -notmatch 'Fill="#A3E635"') {
+    $errors += "NavExport: arrow must be FILLED #A3E635 (fixed multi-colour fill, v0.42 — the old Foreground-binding rule was rewritten)"
+  }
+  if ($expSeg -notmatch 'Fill="#38BDF8"') {
+    $errors += "NavExport: tray must be FILLED #38BDF8 (fixed multi-colour fill, v0.42)"
   }
   if ($expSeg -match 'Stroke') {
-    $errors += "NavExport: icon must NOT be stroke-rendered (no Stroke/StrokeThickness) — v0.18 Accent pick"
+    $errors += "NavExport: icon must NOT be stroke-rendered (no Stroke/StrokeThickness) — v0.42 multi-colour icons are filled paths"
   }
   if ($navNoComments -match 'Stroke') {
-    $errors += "MainWindow: a Stroke attribute remains in the nav — all 11 Accent icons are filled paths"
+    $errors += "MainWindow: a Stroke attribute remains in the nav — all 11 multi-colour icons are filled paths"
+  }
+
+  # 2d. NO nav icon binds Foreground or any DynamicResource — every
+  # Fill in the nav is a fixed hex colour (the icons are identical in
+  # the active and inactive rows by construction, v0.42).
+  if ($navNoComments -match 'Fill="\{Binding Foreground') {
+    $errors += "MainWindow: a nav icon Fill binds Foreground — v0.42 multi-colour icons use fixed hex fills only"
+  }
+  if ($navNoComments -match 'Fill="\{DynamicResource') {
+    $errors += "MainWindow: a nav icon Fill binds a DynamicResource (theme brush) — v0.42 multi-colour icons use fixed hex fills only"
+  }
+  $navFills = [regex]::Matches($navNoComments, 'Fill="([^"]+)"')
+  foreach ($m in $navFills) {
+    if ($m.Groups[1].Value -notmatch '^#[0-9A-Fa-f]{6}$') {
+      $errors += "MainWindow: nav icon Fill '$($m.Groups[1].Value)' is not a fixed #RRGGBB hex — v0.42 multi-colour icons use fixed hex fills only"
+    }
   }
 
   # 3. No MDL2 glyph rendered in the nav (comment mentions are fine).
@@ -145,9 +173,11 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
     }
   }
 
-  # 7. Inactive icon+text colour is #BFD3EC (style default Foreground).
+  # 7. Inactive TEXT colour is #BFD3EC (style default Foreground).
+  # v0.42: the icons no longer bind Foreground, so this colours the
+  # text only — the icons stay multi-colour in both states.
   if ($style -notmatch 'Foreground" Value="#BFD3EC"') {
-    $errors += "NavButton: default Foreground must be #BFD3EC (inactive icon+text, v0.18 Accent)"
+    $errors += "NavButton: default Foreground must be #BFD3EC (inactive text, v0.18 Accent; icons are fixed multi-colour since v0.42)"
   }
 
   # 8. Amber left bar in the template (3px, amber, hidden by default,
@@ -218,12 +248,13 @@ if ($Negative) {
   # Mutate in-memory copies with the old/broken patterns; the gate must
   # catch every one. (Same checks as the real run, run on bad input.)
   $xamlNeg = $xaml; $appNeg = $app; $csNeg = $cs
-  # (a) Stroke Export back in (old pre-0.18 rule).
+  # (a) Foreground-bound Export back in (old v0.18 rule — superseded
+  # by the v0.42 multi-colour pick; rules 2c + 2d must catch it).
   $expStart = $xamlNeg.IndexOf('x:Name="NavExport"')
   $expEnd = $xamlNeg.IndexOf('</Button>', $expStart)
   $expSeg = $xamlNeg.Substring($expStart, $expEnd - $expStart)
-  $expSegNeg = $expSeg -replace 'Fill="\{Binding Foreground, RelativeSource=\{RelativeSource AncestorType=\{x:Type Button\}\}\}"',
-    'Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" StrokeThickness="1.8"'
+  $expSegNeg = $expSeg -replace 'Fill="#A3E635"',
+    'Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"'
   $xamlNeg = $xamlNeg.Substring(0, $expStart) + $expSegNeg + $xamlNeg.Substring($expEnd)
   # (b) Old inactive colour #DCE8FA back in the NavButton default.
   $nb = $appNeg.IndexOf('x:Key="NavButton"')
@@ -249,7 +280,7 @@ if ($Negative) {
 
   $negErrors = Test-NavInk $xamlNeg $appNeg $csNeg
   if ($negErrors.Count -ge 8) {
-    Write-Host "check-nav-ink NEGATIVE OK: gate caught $($negErrors.Count) errors on bad input (stroke Export, old #DCE8FA, AccentBar removed, old blue tint, SetIsActive dropped, RenderTransform, NavBuiltin dropped from accent array, DropShadowEffect reintroduced)."
+    Write-Host "check-nav-ink NEGATIVE OK: gate caught $($negErrors.Count) errors on bad input (Foreground-bound Export, old #DCE8FA, AccentBar removed, old blue tint, SetIsActive dropped, RenderTransform, NavBuiltin dropped from accent array, DropShadowEffect reintroduced)."
     exit 0
   }
   Write-Host "check-nav-ink NEGATIVE FAILED: gate caught only $($negErrors.Count) errors on bad input (expected >= 8):"
@@ -263,4 +294,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-nav-ink FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-nav-ink OK (11/11 nav icons baked, left edges 0.00, no RenderTransform, Viewboxes left-aligned, Export FILLED download, one template, no MDL2 in nav, selected state layout-stable, inactive #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged but in the accent array, no DropShadowEffect on the active row)."
+Write-Host "check-nav-ink OK (11/11 nav icons baked multi-colour (fixed hex fills, left edges 0.00), no RenderTransform, Viewboxes left-aligned, Export FILLED download #A3E635/#38BDF8, one template, no MDL2 in nav, selected state layout-stable, inactive text #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged but in the accent array, no DropShadowEffect on the active row)."

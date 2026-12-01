@@ -33,6 +33,12 @@
 #     close-hover red #E81123, input hover border #94A3B8, glow #16A34A,
 #     brand yellow #FFC83D, scrollbar thumb #B9C9DE (a fixed mid-tone
 #     that reads on light and dark alike).
+#     v0.42: the NAV ICON BLOCK in MainWindow.xaml is exempt — the 11
+#     icons carry FIXED multi-colour hex fills by design (Shoaib's
+#     multi-colour pick, 2026-12-01: the icons never change with the
+#     theme, same rule as the brand logos). The exemption is scoped
+#     to Fill="#..." inside the NavDashboard..NavSettings button
+#     range only — a hardcoded hex anywhere else still fails.
 #  4. Settings UI: Appearance is its own subtab now (General /
 #     Browser / Appearance / Export / About — the HTML mockup's
 #     order, with Export kept), theme is 4 cards (Tag = LightBlue/
@@ -53,7 +59,7 @@
 #     keys Set_TabAppearance + Set_ThemeDesc*).
 #  8. ThemeService.NormalizeKey maps the old theme names to LightBlue,
 #     and FontService offers Segoe UI/Calibri/Verdana +
-#     Compact/Normal/Large.
+#     Compact/Default/Large (v0.42 renames Normal to Default).
 #  9. v0.25: Apply NEVER mutates a looked-up brush — no `.Color =` and
 #     no SetValue in ThemeService.cs (a frozen Freezable throws
 #     InvalidOperationException on either; that was the 0.24 crash).
@@ -171,13 +177,24 @@ $xamlFiles = @('App.xaml','MainWindow.xaml','Views/BrowserWindow.xaml','Views/Up
 foreach ($f in $xamlFiles) {
   $text = Get-Content -Raw (Join-Path $src $f)
   $text = [regex]::Replace($text, '<!--.*?-->', '', [System.Text.RegularExpressions.RegexOptions]::Singleline)
+  # v0.42: nav-icon range in MainWindow.xaml (NavDashboard button ..
+  # NavSettings button close) — fixed multi-colour Fill hexes only.
+  $navStart = -1; $navEnd = -1
+  if ($f -eq 'MainWindow.xaml') {
+    $navStart = $text.IndexOf('x:Name="NavDashboard"')
+    $ns = $text.IndexOf('x:Name="NavSettings"')
+    if ($navStart -ge 0 -and $ns -gt $navStart) { $navEnd = $text.IndexOf('</Button>', $ns) }
+  }
   $lines = $text -split "`n"
+  $off = 0
   for ($i = 0; $i -lt $lines.Count; $i++) {
+    $lineStart = $off; $off += $lines[$i].Length + 1
     foreach ($m in [regex]::Matches($lines[$i], '#[0-9A-Fa-f]{6}\b|#[0-9A-Fa-f]{8}\b')) {
       $hex = $m.Value.ToUpper()
       if ($lines[$i] -match '<Color x:Key=') { continue }          # token definition (the source)
       if ($lines[$i] -match 'GradientStop') { continue }            # gradient stop (the source)
       if ($allowedHex -contains $hex) { continue }
+      if ($navStart -ge 0 -and ($lineStart + $m.Index) -ge $navStart -and ($lineStart + $m.Index) -le $navEnd -and $lines[$i] -match 'Fill="#') { continue }  # v0.42 fixed multi-colour nav icon fill
       $errors += "Rule 3: ${f}:$($i+1) hardcoded theme hex $hex — use a brush reference: $($lines[$i].Trim())"
     }
   }
@@ -209,8 +226,8 @@ if ($mw -notmatch 'x:Name="SetFontSize" SelectionChanged="AppearanceCombo_Change
 foreach ($fam in @('Segoe UI', 'Calibri', 'Verdana')) {
   if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$fam`"")) { $errors += "Rule 4: SetFontFamily is missing $fam" }
 }
-foreach ($sz in @('Compact', 'Normal', 'Large')) {
-  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$sz`"")) { $errors += "Rule 4: SetFontSize is missing $sz (v0.32 adds Compact)" }
+foreach ($sz in @('Compact', 'Default', 'Large')) {
+  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$sz`"")) { $errors += "Rule 4: SetFontSize is missing $sz (v0.32 adds Compact; v0.42 renames Normal to Default, the HTML label)" }
 }
 # "Open Browser Options" button in the Browser tab.
 if ($mw -notmatch 'Tag="BrowserOptions"[^>]*Click="Nav_Click"') { $errors += 'Rule 4: Settings Browser tab has no "Open Browser Options" button (Tag BrowserOptions + Nav_Click, v0.32 fix)' }
@@ -253,7 +270,7 @@ foreach ($lang in @('en','ur','bn','es')) {
 if ($themeCs -notmatch 'Outlook Automation \(Light\)') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Outlook Automation (Light)" name' }
 if ($themeCs -notmatch 'Command Workspace') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Command Workspace" name' }
 if ($fontCs -notmatch '"Segoe UI"' -or $fontCs -notmatch '"Calibri"' -or $fontCs -notmatch '"Verdana"') { $errors += 'Rule 8: FontService does not offer Segoe UI/Calibri/Verdana' }
-if ($fontCs -notmatch '"Normal"' -or $fontCs -notmatch '"Large"' -or $fontCs -notmatch '"Compact"') { $errors += 'Rule 8: FontService does not offer Compact/Normal/Large sizes' }
+if ($fontCs -notmatch '"Default"' -or $fontCs -notmatch '"Large"' -or $fontCs -notmatch '"Compact"') { $errors += 'Rule 8: FontService does not offer Compact/Default/Large sizes (v0.42 renames Normal to Default; old saved Normal still maps to Default)' }
 
 # ---- Rule 9: Apply never mutates a looked-up brush (v0.25) ----
 # The 0.18 design assigned .Color on the shared brush instances; WPF

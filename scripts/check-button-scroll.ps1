@@ -116,7 +116,14 @@ $guardedHandlers = @(
   'CopyTwoFactorKeyBtn_Click', 'AddSetupTwoFactorBtn_Click', 'LicenseChangeKeyBtn_Click',
   # Theme/font change (a Changed handler, not a button — same class as
   # LanguageService.Apply: a full resource reload).
-  'AppearanceCombo_Changed', 'BulkConcurrencyCombo_Changed'
+  # v0.42: BulkConcurrencyCombo_Changed is GONE (the 2/3/4/5 seg
+  # control calls BulkSeg_Click instead). BulkSeg_Click only sets
+  # a field + seg visuals + the low-resource note — it never reloads
+  # a list, shows a toast/dialog, or touches the ScrollViewer, so
+  # it cannot move the page and is NOT listed here (same as the
+  # filter-combo handlers, which were never listed either — their
+  # offset handling lives in ApplyFilter/ApplyLogFilter).
+  'AppearanceCombo_Changed'
 )
 foreach ($h in $guardedHandlers) {
   $g = Test-Guarded $h

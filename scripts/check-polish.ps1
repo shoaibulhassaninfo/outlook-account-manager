@@ -14,18 +14,19 @@
 #     "Abrir cuenta seleccionada" needs 190px at a 1366px window).
 #  4. Bulk default country is USA, not UK (single Create defaults USA,
 #     the design lists USA first, code falls back to "USA").
-#  5. Log filter icons are per-level colours (design: green/blue/orange/
-#     red), not all #0F6CBD: GeoCheck #16A34A, GeoInfo #0F6CBD,
-#     GeoWarning #E67E00, GeoClose #D13438 — exactly 1 each in the
-#     LogFilterCombo block.
-#  6. Log filter icon items are Grid (Auto/*), not StackPanel — a
-#     horizontal StackPanel measures its TextBlock infinite, so
-#     TextTrimming can never apply; each icon TextBlock ellipsises.
-#  7. Every DynamicResource ComboBoxItem in Manager Filter / Sort /
-#     Browser + Logs filter-plain + Logs date is an explicit TextBlock
-#     with TextTrimming="CharacterEllipsis" (Spanish items are up to
-#     2x the combo width: "Ordenar: último inicio de sesión" 207px
-#     in a 102px slot).
+#  5. v0.42: LogFilterCombo/LogDateCombo are GONE — replaced by
+#     7 level pills + 4 date pills (FilterPillButton, HTML .fpill).
+#     The per-level colours now live in the log ROW icons, which are
+#     data-bound through IconBrushConverter (no literal Geo paths).
+#  6. v0.42: the filter pills carry the filter keys as plain Button
+#     Content (no StackPanel icon items, no Grid ellipsis — the old
+#     ComboBoxItem shape is gone with the combos).
+#  7. Every DynamicResource ComboBoxItem in the REMAINING combos
+#     (Manager Sort + Manager Browser) is an explicit TextBlock with
+#     TextTrimming="CharacterEllipsis" (Spanish items are up to 2x
+#     the combo width: "Ordenar: último inicio de sesión" 207px in
+#     a 102px slot). Mgr_Filter / Log_Filter / Log_Date keys must
+#     NOT appear in any ComboBoxItem — they live on pills now.
 #  8. UpdateWindow Cancel / Later / Primary buttons use MinWidth
 #     (100/110/140), never fixed Width (Roman Urdu "Abhi Update
 #     karein" needs 141px of text; Width 140 clips it).
@@ -111,58 +112,50 @@ if ($mw -match '<ComboBoxItem Content="UK" IsSelected="True"/>') {
   $errors += 'MainWindow.xaml : BulkCountryCombo still defaults to UK'
 }
 
-# 5. Log filter icon colours (inside the LogFilterCombo block only).
-#    v0.18 (Item 8): fills are brush references now (LightBlue values
-#    pinned by check-appearance Rule 2), not literal hexes.
-#    v0.25 (Item 3): fills are {DynamicResource ...} (theme replace,
-#    never mutate) — geometries stay {StaticResource Geo*}.
-$lfStart = $mw.IndexOf('x:Name="LogFilterCombo"')
-$lfEnd = $mw.IndexOf('</ComboBox>', $lfStart)
-if ($lfStart -lt 0 -or $lfEnd -lt 0) { $errors += 'MainWindow.xaml : LogFilterCombo block not found' }
-else {
-  $lf = $mw.Substring($lfStart, $lfEnd - $lfStart)
-  $expect = @{ 'GeoCheck|{DynamicResource GreenLightBrush}' = 1; 'GeoInfo|{DynamicResource AmberBrush}' = 1;
-               'GeoWarning|{DynamicResource OrangeBrush}' = 1; 'GeoClose|{DynamicResource RedBrush}' = 1 }
-  foreach ($k in $expect.Keys) {
-    $geo, $fill = $k -split '\|'
-    $n = ([regex]::Matches($lf, [regex]::Escape("Data=`"{StaticResource $geo}`" Fill=`"$fill`""))).Count
-    if ($n -ne $expect[$k]) { $errors += "MainWindow.xaml : LogFilterCombo expected $($expect[$k])x $geo $fill, found $n" }
-  }
-  if ($lf -match 'Geo(Check|Info|Warning|Close)" Fill="\{DynamicResource AmberBrush\}"') {
-    # Info is the only one allowed to stay blue; the others were rechecked
-    # by count above, but a second blue Check/Warning/Close must not hide.
-    $blueCheck = ([regex]::Matches($lf, 'GeoCheck" Fill="\{DynamicResource AmberBrush\}"')).Count
-    $blueWarn  = ([regex]::Matches($lf, 'GeoWarning" Fill="\{DynamicResource AmberBrush\}"')).Count
-    $blueClose = ([regex]::Matches($lf, 'GeoClose" Fill="\{DynamicResource AmberBrush\}"')).Count
-    if ($blueCheck -gt 0 -or $blueWarn -gt 0 -or $blueClose -gt 0) {
-      $errors += 'MainWindow.xaml : a Log filter Success/Warning/Error icon is still blue (AmberBrush)'
-    }
-  }
+# 5. v0.42: Log filter pills exist (7 level + 4 date), combos gone,
+#    row icons still converter-bound (per-level colours live there).
+foreach ($pill in 'LogPillAll','LogPillInfo','LogPillSuccess','LogPillWarning','LogPillError','LogPillCreate','LogPillExports') {
+  if ($mw -notmatch [regex]::Escape("x:Name=`"$pill`"")) { $errors += "MainWindow.xaml : Logs level pill $pill not found (v0.42 — LogFilterCombo replaced by pills)" }
+}
+foreach ($pill in 'LogDatePillAll','LogDatePillToday','LogDatePillYesterday','LogDatePillWeek') {
+  if ($mw -notmatch [regex]::Escape("x:Name=`"$pill`"")) { $errors += "MainWindow.xaml : Logs date pill $pill not found (v0.42 — LogDateCombo replaced by pills)" }
+}
+if ($mw -match 'x:Name="LogFilterCombo"' -or $mw -match 'x:Name="LogDateCombo"') {
+  $errors += 'MainWindow.xaml : LogFilterCombo/LogDateCombo must be gone in v0.42 (replaced by LogPill*/LogDatePill* FilterPillButtons)'
+}
+$logsList = [regex]::Match($mw, 'x:Name="LogsList"[\s\S]*?</ListBox>').Value
+if ([string]::IsNullOrEmpty($logsList)) { $errors += 'MainWindow.xaml : LogsList not found' }
+elseif ($logsList -notmatch 'IconBrushConverter') {
+  $errors += 'MainWindow.xaml : LogsList row icon is no longer IconBrushConverter-bound (per-level row colours live there since v0.42)'
 }
 
-# 6. Log filter icon items are Grids with ellipsised text.
-foreach ($k in 'Log_FilterSuccess','Log_FilterInfo','Log_FilterWarn','Log_FilterError') {
-  if ($mw -notmatch [regex]::Escape("<TextBlock Grid.Column=`"1`" Text=`"{DynamicResource $k}`" TextTrimming=`"CharacterEllipsis`"")) {
-    $errors += "MainWindow.xaml : Log filter item '$k' is not a Grid with an ellipsised TextBlock"
+# 6. v0.42: filter pills carry the filter keys as plain Button
+#    Content — no StackPanel icon ComboBoxItem may remain.
+foreach ($k in 'Log_FilterAll','Log_FilterInfo','Log_FilterSuccess','Log_FilterWarn','Log_FilterError','Log_FilterCreate','Log_FilterExports',
+              'Log_DateAll','Log_DateToday','Log_DateYesterday','Log_DateWeek') {
+  if ($mw -notmatch [regex]::Escape("<TextBlock Text=`"{DynamicResource $k}`"/>")) {
+    $errors += "MainWindow.xaml : Logs filter pill key '$k' is not a pill TextBlock (v0.42 — keys live on pills, not combo items)"
   }
 }
 if ($mw -match '<ComboBoxItem><StackPanel Orientation="Horizontal"><Path Data="\{StaticResource Geo(Check|Info|Warning|Close)\}"') {
-  $errors += 'MainWindow.xaml : a Log filter icon item is still a StackPanel (TextTrimming cannot apply there)'
+  $errors += 'MainWindow.xaml : a Log filter icon item is still a StackPanel (gone with LogFilterCombo in v0.42)'
 }
 
 # 7. Combo items are explicit ellipsised TextBlocks.
-$comboKeys = @('Mgr_FilterAll','Mgr_FilterOnline','Mgr_FilterLogin','Mgr_FilterNotReady',
-               'Mgr_SortName','Mgr_SortLogin','Mgr_SortStatus','Mgr_SortAdded',
-               'Mgr_BrowserAll','Mgr_BrowserBuiltin',
-               'Log_FilterAll','Log_FilterCreate','Log_FilterExports',
-               'Log_DateToday','Log_DateYesterday','Log_DateWeek','Log_DateAll')
+# v0.42: only Sort + ManagerBrowser combos survive (FilterCombo,
+# LogFilterCombo, LogDateCombo are pills now) — 6 keys, not 18.
+$comboKeys = @('Mgr_SortName','Mgr_SortLogin','Mgr_SortStatus','Mgr_SortAdded',
+               'Mgr_BrowserAll','Mgr_BrowserBuiltin')
 foreach ($k in $comboKeys) {
   if ($mw -notmatch [regex]::Escape("<TextBlock Text=`"{DynamicResource $k}`" TextTrimming=`"CharacterEllipsis`"")) {
     $errors += "MainWindow.xaml : combo item '$k' is not an ellipsised TextBlock (Spanish text hard-clips)"
   }
 }
-if ($mw -match '<ComboBoxItem Content="\{DynamicResource (Mgr_Filter|Mgr_Sort|Mgr_Browser|Log_Filter|Log_Date)[A-Za-z]*\}') {
-  $errors += 'MainWindow.xaml : a Manager/Logs combo item still uses plain Content (no ellipsis)'
+if ($mw -match '<ComboBoxItem Content="\{DynamicResource (Mgr_Sort|Mgr_Browser)[A-Za-z]*\}') {
+  $errors += 'MainWindow.xaml : a Manager combo item still uses plain Content (no ellipsis)'
+}
+if ($mw -match '<ComboBoxItem[^>]*\{DynamicResource (Mgr_Filter|Log_Filter|Log_Date)[A-Za-z]*\}') {
+  $errors += 'MainWindow.xaml : a filter/date key still sits in a ComboBoxItem (v0.42 — those keys live on pills now)'
 }
 
 # 8. UpdateWindow buttons MinWidth, never Width.
@@ -248,12 +241,25 @@ else {
   }
   # v0.29 (Item 9): SetUpdateInterval is BACK — Item 2 had retired
   # it, but the 0.28 screenshot proves the interval field belongs
-  # on the About tab, so it drives the timer again (1-24h,
-  # default 1h). The list pins all the controls that must exist.
-  foreach ($n in 'AboutVersionText','LicenseStatusText','LicenseChangeKeyBtn','SetCheckUpdates','SetUpdateInterval','CheckUpdatesBtn') {
+  # in the app, so it drives the timer again (1-24h, default 1h).
+  # v0.42: the whole Updates section MOVED from the About subtab to
+  # the General subtab (HTML parity — the mockup's General tab has
+  # the Updates card). Only the tool-info controls stay on About.
+  foreach ($n in 'AboutVersionText','LicenseStatusText','LicenseChangeKeyBtn') {
     if ($about -notmatch [regex]::Escape("x:Name=`"$n`"")) {
       $errors += "MainWindow.xaml : About tab lost '$n' in the single-column rebuild"
     }
+  }
+  $genStart = $mw.IndexOf('x:Name="SettingsTabGeneral"')
+  $genEnd = $mw.IndexOf('x:Name="SettingsTabBrowser"', $genStart)
+  $general = if ($genStart -ge 0 -and $genEnd -gt $genStart) { $mw.Substring($genStart, $genEnd - $genStart) } else { '' }
+  foreach ($n in 'SetCheckUpdates','SetUpdateInterval','CheckUpdatesBtn') {
+    if ($general -notmatch [regex]::Escape("x:Name=`"$n`"")) {
+      $errors += "MainWindow.xaml : General tab lost '$n' (v0.42 — Updates section lives on General, not About)"
+    }
+  }
+  if ($general -notmatch 'Set_UpdatesTitle' -or $general -notmatch 'UpdateStatusText') {
+    $errors += 'MainWindow.xaml : General tab Updates section lost its title/status (v0.42 move from About)'
   }
   foreach ($f in 'Set_AboutFeat1','Set_AboutFeat2','Set_AboutFeat3','Set_AboutFeat4') {
     if ($about -notmatch [regex]::Escape($f)) {
@@ -267,5 +273,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-polish OK (nav ellipsis 11/11, Action col 120, dash buttons 12,0, bulk USA, log icons per-level + Grid ellipsis, combo ellipsis 18/18, MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
+Write-Host 'check-polish OK (nav ellipsis 11/11, Action col 120, dash buttons 12,0, bulk USA, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
 exit 0

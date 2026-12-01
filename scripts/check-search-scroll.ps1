@@ -26,8 +26,9 @@
 #  5. Typing is debounced (~250 ms DispatcherTimer via
 #     ScheduleFilterRefresh): SearchBox + DashSearchBox schedule,
 #     they never call ApplyFilter() directly on a keystroke; the
-#     combo handlers still apply immediately (a deliberate selection
-#     gets immediate feedback).
+#     filter PILL handler still applies immediately (a deliberate
+#     selection gets immediate feedback; v0.42 — FilterCombo is
+#     pills now).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - ItemsSource replaced per keystroke, no debounce.
 param(
@@ -77,12 +78,17 @@ foreach ($sem in '(a.ClientName + " " + a.AccountName + " " + a.Email).ToLowerIn
   if (-not $mw.Contains($sem)) { $errors += "MainWindow: AccountFilter lost the old semantics: $sem" }
 }
 
-# 5. Typing is debounced; combos still apply immediately.
+# 5. Typing is debounced; pills still apply immediately.
+# v0.42: FilterCombo is GONE (4 MgrPill* filter pills) — the
+# immediate-apply pin moves to MgrPill_Click (Tag -> index +
+# SetManagerPillVisuals + ApplyFilter, no debounce).
 if (-not $mw.Contains('TimeSpan.FromMilliseconds(250)')) { $errors += 'MainWindow: filter debounce is not ~250 ms' }
 if (-not $mw.Contains('private void ScheduleFilterRefresh()')) { $errors += 'MainWindow: ScheduleFilterRefresh missing (no debounce)' }
 if (-not $mw.Contains('SearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ScheduleFilterRefresh(); }')) { $errors += 'MainWindow: SearchBox_TextChanged still calls ApplyFilter() on every keystroke (no debounce)' }
 if (-not $mw.Contains('so schedule here too; a restart is harmless.')) { $errors += 'MainWindow: DashSearchBox_TextChanged does not schedule a debounced refresh (falls back to an immediate ApplyFilter on the dashboard search box)' }
-if (-not $mw.Contains('private void FilterCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }')) { $errors += 'MainWindow: FilterCombo no longer applies immediately (combo selections must not wait for the debounce)' }
+if (-not $mw.Contains('private void MgrPill_Click(object s, RoutedEventArgs e)')) { $errors += 'MainWindow: MgrPill_Click missing (v0.42 — filter pills must apply immediately, no debounce)' }
+if (-not $mw.Contains('_managerFilterIndex = idx;')) { $errors += 'MainWindow: MgrPill_Click does not store the pill Tag index' }
+if ($mw.Contains('private void FilterCombo_Changed(')) { $errors += 'MainWindow: FilterCombo_Changed must be gone in v0.42 (replaced by MgrPill_Click)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-search-scroll NEGATIVE TEST FAILED: script passed on the old (pre-0.29) pattern'; exit 1 }

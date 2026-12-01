@@ -146,14 +146,19 @@ check(E.detectStep() === 'passkey', '3a passkey prompt detects as passkey (not d
 var r3 = E.fillStep('passkey', {});
 check(cancelBtn.clicked === true && r3.waiting === true, '3b passkey Cancel is clicked');
 
-// 4. v0.25 (Item 9): "Stay signed in?" — his order is NO.
+// 4. v0.42 (Edge live): "Stay signed in?" — YES, not NO. v0.25 ordered
+// NO, but NO issues a session-only cookie: the login dies the moment
+// the browser closes, so Dashboard Open asks to sign in again (live
+// v0.41 Edge). The per-account profile is the login's persistent home,
+// so YES persists the session. Reversal of the v0.25 order.
 resetDom('login.live.com', '/');
 heading('Stay signed in?');
 bodyText('Stay signed in?');
+const yesBtn = btn('Yes');
 const noBtn = btn('No');
 check(E.detectStep() === 'staysignedin', '4a "Stay signed in?" detects as staysignedin');
 var r4 = E.fillStep('staysignedin', {});
-check(noBtn.clicked === true && r4.waiting === true, '4b "Stay signed in?" No is clicked');
+check(yesBtn.clicked === true && noBtn.clicked === false && r4.waiting === true, '4b "Stay signed in?" Yes is clicked (No is not)');
 
 // 5. Negative: a plain account home page with NO notice/passkey/stay
 // text still reports 'done' — the overlay check must not break the

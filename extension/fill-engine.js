@@ -1047,6 +1047,21 @@
     try {
       if (!ctl) return '';
       if (ctl.value !== undefined && ctl.value !== null && String(ctl.value).trim() !== '') return String(ctl.value).trim();
+      // v0.42 (Edge live): a Fluent ComboBox shows its selected value
+      // ONLY in its filter <input>'s .value — the container/button text
+      // stays the placeholder. The child-text loop below never reads an
+      // input's value (an input's textContent is ''), so a picked DOB
+      // verified as '' and the step failed after one re-drive while
+      // the inputs showed the values (live v0.41 Edge: DOB bhara hua,
+      // Next nahi). The same hole hid a pre-selected country from the
+      // country gate. Read a descendant input's value first.
+      try {
+        var _ins = ctl.querySelectorAll ? ctl.querySelectorAll('input') : [];
+        for (var _ii = 0; _ii < _ins.length; _ii++) {
+          var _iv = ((_ins[_ii].value || '') + '').trim();
+          if (_iv) return _iv;
+        }
+      } catch (e2) {}
       var parts = [];
       var nodes = ctl.childNodes || [];
       for (var i = 0; i < nodes.length; i++) {
@@ -1551,6 +1566,31 @@
     return '';
   }
 
+  // v0.42 (Edge live): a post-creation overlay (notice / passkey /
+  // "Stay signed in?") can sit on the account home OR the inbox page.
+  // The old code only checked the FIRST heading on account.microsoft.com
+  // (a page h1 "Welcome back" hid the modal's later h2) and never
+  // checked outlook.live.com at all (its branch returned done first),
+  // so the notice OK was never clicked on v0.41 Edge. Scan ALL
+  // headings; the body text counts only for the notice's exact title
+  // phrase (a bare "passkey" / "stay signed in" in body text is a
+  // settings link, not a modal — headings only for those two).
+  function postCreationOverlay() {
+    try {
+      var heads = '';
+      var hs = document.querySelectorAll('h1, h2, [role="heading"]');
+      for (var i = 0; i < hs.length; i++) { var ht = (hs[i].innerText || '').trim(); if (ht) heads += ' ' + ht; }
+      if (/a quick note/i.test(heads)) return 'notice';
+      if (/stay signed in/i.test(heads)) return 'staysignedin';
+      if (/create a passkey|set up a passkey|passkey/i.test(heads)) return 'passkey';
+      try {
+        var b = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+        if (/a quick note about your microsoft account/i.test(String(b))) return 'notice';
+      } catch (e2) {}
+    } catch (e) {}
+    return '';
+  }
+
   function detectStep() {
     try {
       var host = window.location.hostname;
@@ -1559,7 +1599,10 @@
       // FIRST, before any field/heading test, so a setup page's own
       // Continue button is never mistaken for a signup step.
       if (isSetupPage()) return 'setup';
-      if (host === 'outlook.live.com' && (path.indexOf('/mail') === 0 || path.indexOf('/owa') === 0 || path === '/')) return 'done';
+      // v0.42 (Edge live): the overlay wins over 'done' on the inbox
+      // page too — a notice modal can sit on /mail|/owa, and the old
+      // unconditional return reported done without ever looking.
+      if (host === 'outlook.live.com' && (path.indexOf('/mail') === 0 || path.indexOf('/owa') === 0 || path === '/')) { var _ov0 = postCreationOverlay(); if (_ov0) return _ov0; return 'done'; }
       // v0.25 (Item 10): post-creation landing — after the notice /
       // passkey / stay-signed-in steps the browser lands on the
       // Microsoft account home page, NOT the inbox. That IS done:
@@ -1574,10 +1617,10 @@
         // branch (auto-OK) was dead code on that page shape and the
         // flow sat on the notice forever. The overlay wins over
         // 'done'; a plain home page (no overlay) still returns done.
-        var hb = pageHeading();
-        if (/a quick note/i.test(hb)) return 'notice';
-        if (/stay signed in/i.test(hb)) return 'staysignedin';
-        if (/create a passkey|set up a passkey|passkey/i.test(hb)) return 'passkey';
+        // v0.42: first-heading-only hid the modal behind a page h1 —
+        // scan all headings (postCreationOverlay), same rule as above.
+        var _ovH = postCreationOverlay();
+        if (_ovH) return _ovH;
         return 'done';
       }
       if (findPassword()) return 'password';
@@ -2251,11 +2294,17 @@
         return res; // no page-level cancel — OS dialog or wait
       }
       if (step === 'staysignedin') {
-        // Item 9: login.live.com "Stay signed in?" — his order is
-        // NO (never stay signed in on a creation browser).
-        var noBtn = findButtonByText(/^no$/i);
-        if (noBtn) { noBtn.click(); res.waiting = true; return res; }
-        return res; // no No button yet — wait
+        // v0.42 (Edge live): YES, not NO. v0.25 ordered NO ("never stay
+        // signed in on a creation browser") — but NO issues a SESSION-only
+        // cookie: the login dies the moment the browser closes, so a
+        // Dashboard Open after any close/update asks to sign in again
+        // (live v0.41 Edge). The per-account profile IS this login's
+        // persistent home — the session must survive browser restarts,
+        // so YES persists it. Reversal of the v0.25 order, flagged in
+        // the v0.42 delivery report: say the word and it goes back to NO.
+        var yesBtn = findButtonByText(/^yes$/i);
+        if (yesBtn) { yesBtn.click(); res.waiting = true; return res; }
+        return res; // no Yes button yet — wait
       }
       if (step === 'dob') {
         // v0.17 (Task 1): country + DOB share one page ("Add some
@@ -2650,12 +2699,64 @@
   // The 6-digit authenticator-code input on the verify step.
   function findTwoFactorCodeInput() {
     try {
-      return firstVisible([
+      var found = firstVisible([
         'input[name*="verification" i]', 'input[name*="otp" i]',
         'input[name*="code" i]', 'input[inputmode="numeric"]',
-        'input[autocomplete="one-time-code"]', 'input[maxlength="6"]'
+        'input[autocomplete="one-time-code"]', 'input[maxlength="6"]',
+        'input[aria-label*="code generated" i]',
+        'input[aria-label*="authenticator code" i]',
+        'input[aria-label*="verification code" i]'
       ]);
+      if (found) return found;
+      // v0.42 (2FA combined page): the input can be a bare <input>
+      // with NO identifying attributes — only its LABEL names it
+      // ('Code generated by app'). The label is the stable marker;
+      // the real page's input attributes are unknown.
+      // (a) <label for="...">Code generated by app</label>
+      var labels = document.querySelectorAll('label');
+      for (var i = 0; i < labels.length; i++) {
+        var lb = labels[i];
+        if (!isVisible(lb)) continue;
+        if (!/code generated by/i.test(twoFactorOptionText(lb))) continue;
+        var f = lb.getAttribute ? lb.getAttribute('for') : '';
+        if (f) {
+          var byId = document.querySelector('#' + f);
+          if (byId && byId.tagName === 'INPUT' && isVisible(byId)) return byId;
+        }
+        // (b) the input wrapped inside the label itself
+        try {
+          var wrapped = lb.querySelectorAll ? lb.querySelectorAll('input') : [];
+          for (var w = 0; w < wrapped.length; w++) {
+            if (isVisible(wrapped[w])) return wrapped[w];
+          }
+        } catch (e2) {}
+      }
+      // (c) a text input inside a container that says
+      // 'Code generated by app' (label text, input nested below it).
+      // Never the secret-key field: its container says 'secret key',
+      // and a readonly key input is skipped outright.
+      var ins = document.querySelectorAll('input');
+      for (var j = 0; j < ins.length; j++) {
+        var inp = ins[j];
+        if (!isVisible(inp)) continue;
+        var ro = false;
+        try { ro = !!inp.readOnly; } catch (e3) {}
+        if (!ro) {
+          try { var ra = inp.getAttribute ? inp.getAttribute('readonly') : null; ro = (ra !== null && ra !== undefined && ra !== ''); } catch (e4) {}
+        }
+        if (ro) continue;
+        var ty = (inp.type || '').toLowerCase();
+        if (ty && ty !== 'text' && ty !== 'tel' && ty !== 'number' && ty !== 'password') continue;
+        var node = inp.parentElement, depth = 0;
+        while (node && depth < 4) {
+          var nt = '';
+          try { nt = (node.textContent || ''); } catch (e5) {}
+          if (/code generated by/i.test(nt) && !/secret key/i.test(nt)) return inp;
+          node = node.parentElement; depth++;
+        }
+      }
     } catch (e) { return null; }
+    return null;
   }
 
   // v0.41 (Item D): is this regex hit the secret key, or ordinary
@@ -2665,6 +2766,12 @@
   // words "secret"/"key" appear within 60 chars before it (its label),
   // (b) the text IS (almost) just the key, or (c) the hit carries a
   // digit (prose words almost never do; real keys usually do).
+  // v0.42 (2FA combined page): rule (c) applies ONLY to GROUPED
+  // matches (with a space/dash separator). A CONTIGUOUS 16+ run must
+  // satisfy (a) or (b) — a digit alone is NOT enough there, or the
+  // account name on the same page (a long username with digits,
+  // e.g. the local part of Microsoft:<user>@outlook.com) reads as
+  // the key, the real key is never saved, and the TOTP is garbage.
   function keyMatchValid(text, m) {
     try {
       var t = String(text);
@@ -2672,9 +2779,33 @@
       if (/secret|key/i.test(before)) return true;
       var rest = (t.slice(0, m.index) + t.slice(m.index + m[0].length));
       if (!rest.replace(/[\s\-:]/g, '')) return true;
-      if (/\d/.test(m[0])) return true;
+      if (/[ \-]/.test(m[0]) && /\d/.test(m[0])) return true;
       return false;
     } catch (e) { return false; }
+  }
+
+  // v0.42 (2FA combined page): the FIRST regex hit in a text is not
+  // necessarily the key — it can be prose ('code with your auth
+  // apps') or the account username, with the real key later in the
+  // same text. Iterate EVERY match and return the first VALID one.
+  // labeledOnly: only matches preceded by 'secret'/'key' count (pass
+  // 1 of the element scan — a labelled key beats any earlier
+  // unlabeled token, whatever the DOM order).
+  function firstValidKeyIn(text, labeledOnly) {
+    try {
+      var t = String(text);
+      var re = new RegExp(TWOFACTOR_KEY_RE.source, 'gi');
+      var m;
+      while ((m = re.exec(t)) !== null) {
+        if (labeledOnly) {
+          var before = t.slice(Math.max(0, m.index - 60), m.index);
+          if (!/secret|key/i.test(before)) continue;
+        }
+        if (keyMatchValid(t, m)) return m[0].replace(/[\- ]/g, '').toUpperCase();
+        if (m[0].length === 0) re.lastIndex++;
+      }
+    } catch (e) {}
+    return '';
   }
 
   // Reads the manual secret key from the page (after the "Can't scan"
@@ -2692,14 +2823,22 @@
       // which matches NONE of those, so the key was never read at
       // all and no code was ever generated.
       if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) return '';
+      // v0.42 (2FA combined page): TWO PASSES over the elements.
+      // Pass 1 takes only a match labelled 'secret'/'key' in its own
+      // element — the real key beats the account username (which sits
+      // in an EARLIER element on the combined page) whatever the DOM
+      // order. Pass 2 takes any other valid match. Each element is
+      // scanned for EVERY match, not just the first.
       var els = document.querySelectorAll('div, span, p, td, code, strong, b, li');
-      for (var i = 0; i < els.length; i++) {
-        var el = els[i];
-        if (!isVisible(el)) continue;
-        var t = (el.textContent || '').trim();
-        if (!t || t.length > 80) continue;
-        var m = t.match(TWOFACTOR_KEY_RE);
-        if (m && keyMatchValid(t, m)) return m[0].replace(/[\- ]/g, '').toUpperCase();
+      for (var pass = 0; pass < 2; pass++) {
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          if (!isVisible(el)) continue;
+          var t = (el.textContent || '').trim();
+          if (!t || t.length > 80) continue;
+          var k = firstValidKeyIn(t, pass === 0);
+          if (k) return k;
+        }
       }
       // v0.40: the key can sit in a readonly INPUT (a value, not
       // text) — the element scan above never sees it.
@@ -2708,17 +2847,19 @@
         var inv = ins[j];
         if (!isVisible(inv)) continue;
         var v = (inv.value || '').trim();
-        var m2 = v.match(TWOFACTOR_KEY_RE);
-        if (m2 && keyMatchValid(v, m2)) return m2[0].replace(/[\- ]/g, '').toUpperCase();
+        var k2 = firstValidKeyIn(v, false);
+        if (k2) return k2;
       }
       // v0.40: the key can be split across per-group spans (no
       // single element holds the full key) — fall back to the body
       // text itself. Narrow gate for this fallback only (the QR
       // page also says "authenticator app" but never "secret key" /
       // "enter the key", so it can never false-positive there).
+      // v0.42: iterate EVERY match in the body — the first one can
+      // be prose and the real key later in the same text.
       if (/secret key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
-        var bm = bodyText.match(TWOFACTOR_KEY_RE);
-        if (bm && keyMatchValid(bodyText, bm)) return bm[0].replace(/[\- ]/g, '').toUpperCase();
+        var bk = firstValidKeyIn(bodyText, false);
+        if (bk) return bk;
       }
     } catch (e) {}
     return '';
@@ -2889,6 +3030,21 @@
     } catch (e) { return 'unknown'; }
   }
 
+  // v0.42 (2FA combined page): the page can ASK for a code ('Code
+  // generated by app' / 'entering a code below') while the input
+  // itself is not findable (unknown markup). Clicking Next then
+  // would submit an EMPTY code box and loop forever — the 'key'
+  // branch reports codeInputMissing instead, so the driver pauses
+  // for the user. The old key-only page ('Enter the following key
+  // into your authenticator app') does NOT match: it asks for a key,
+  // never a code.
+  function pageWantsCode() {
+    try {
+      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      return /code generated by|enter(ing)? (a|the) (verification |authenticator )?code|six-digit/i.test(bodyText);
+    } catch (e) { return false; }
+  }
+
   // One driver step for the 2FA wizard. Returns an object the C#
   // driver acts on:
   //   {step, needIdentity} — wizard wants an identity code first
@@ -2907,6 +3063,10 @@
   //     never an SMS/email OTP.
   //   {step, needCode:true} — C# generates the TOTP code from the
   //     saved key and calls twoFactorEnterCode.
+  //   {step, key, codeInputMissing:true} — the page wants a code
+  //     ('Code generated by app') but no input can be found: the
+  //     driver must pause for the user, never click Next on the
+  //     empty code box (v0.42 combined page).
   //   {step, recoveryCode[, action:'clickedRecoveryNext']} — the
   //     wizard's recovery code (save it). When a Next button is
   //     present the engine clicks it so the wizard finishes
@@ -3007,6 +3167,11 @@
           // on 'key' forever: the key stays visible, so the step
           // never changed to 'verify-code' and no code was entered.
           if (findTwoFactorCodeInput()) { out.needCode = true; return out; }
+          // v0.42 (2FA combined page): the page wants a code but
+          // no input can be found — NEVER click Next on the empty
+          // code box (it loops forever on a validation error).
+          // Report it so the driver pauses for the user instead.
+          if (pageWantsCode()) { out.codeInputMissing = true; return out; }
           // v0.40 (Item 5, link 2 — DEADLOCK): the live key page
           // shows NO code input — the code input only appears after
           // this page's Next/Continue. Nothing ever clicked it: the
@@ -3024,7 +3189,14 @@
         }
         return out;
       }
-      if (out.step === 'verify-code') { out.needCode = true; return out; }
+      if (out.step === 'verify-code') {
+        // v0.42: the key can sit on this page too (combined page
+        // that detected as verify-code) — report it so the driver
+        // saves it before asking for a code, never the reverse.
+        var vk = twoFactorReadKey();
+        if (vk) out.key = vk;
+        out.needCode = true; return out;
+      }
       if (out.step === 'setup-app') {
         var setupBtn = findTwoFactorSetupButton();
         if (!setupBtn) { out.needOther = true; return out; }
@@ -3137,6 +3309,9 @@
     twoFactorReadKey: twoFactorReadKey,
     twoFactorReadRecoveryCode: twoFactorReadRecoveryCode,
     twoFactorEnterCode: twoFactorEnterCode,
+    // v0.42 (2FA combined page): the code-input finder, exported so
+    // the node tests can drive it directly (label-only inputs).
+    findTwoFactorCodeInput: findTwoFactorCodeInput,
     // v0.25 (Item 6 update (c)): the AUTO-vs-PAUSE step table.
     STEP_RULES: STEP_RULES
   };

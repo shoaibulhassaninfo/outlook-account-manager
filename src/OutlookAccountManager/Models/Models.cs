@@ -116,6 +116,19 @@ public sealed class BrowserRow
     public string Path { get; set; } = "";
     public string Status { get; set; } = "Installed";
     public bool AlwaysReady { get; set; }
+    // v0.42: real official brand logo. Logo is the loaded ImageSource
+    // (null when the kind has no logo asset — the template falls back
+    // to the globe Path); IsDetected drives the faded not-detected
+    // look; HasLogo is the template switch.
+    // Typed object? (NOT ImageSource?) on purpose: Models.cs is shared
+    // source, compiled into tests/LicenseTest on plain net8.0 Linux
+    // (no WPF) — System.Windows.Media does not exist there. The
+    // runtime value is always an ImageSource (or null); the XAML
+    // binding casts it onto Image.Source.
+    public object? Logo { get; set; }
+    public string LogoPath { get; set; } = "";
+    public bool IsDetected { get; set; } = true;
+    public bool HasLogo => Logo != null;
 }
 
 public sealed class LogEntry

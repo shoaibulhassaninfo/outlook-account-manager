@@ -830,8 +830,9 @@ public sealed class CdpBrowserService
     // guessing a profile conflict.
     private bool _duckDuckGoAlreadyRunning;
     private int _duckDuckGoAlreadyRunningCount;
-    // v0.27 (Item 1b): the fresh temp profile this Firefox launch
-    // runs on ("" for Chromium, which keeps its resolved dir).
+    // v0.27 (Item 1b): the throwaway profile this Firefox launch ran
+    // on ("" for Chromium, which keeps its resolved dir). v0.41: this
+    // is always false now — Firefox runs on the persistent dir.
     private bool _isFirefoxTempProfile;
     private string _firefoxTempProfileDir = "";
     // v0.27 (Item 4-CDP): proxy login for the Fetch auth answer.
@@ -1374,7 +1375,7 @@ public sealed class CdpBrowserService
             Port = AllocatePortLocked();
             // v0.41 (Item G): Firefox launches run on the account's
             // PERSISTENT profile dir (same lock-probe resolution as
-            // Chromium) — the old fresh temp profile per launch
+            // Chromium) — the old throwaway profile per launch
             // DELETED the sign-in on stop. A live holder gets a
             // suffixed dir from the resolver, never a temp dir.
             // The first-run + proxy prefs go into the resolved dir.
@@ -1623,9 +1624,10 @@ public sealed class CdpBrowserService
         Note(AttachStage.Launch + ": process started (pid " + (Process?.Id.ToString() ?? "?") + ", port " + Port + ")");
         // v0.27 (Item 1a): an already-running Firefox is a proven
         // fact in the trace — and the launch cannot be swallowed by
-        // it (fresh temp profile + -no-remote, see LaunchAttempt).
+        // it (persistent profile + -no-remote, see LaunchAttempt;
+        // v0.42: the temp-profile wording was stale since v0.41).
         if (isFirefox && _firefoxAlreadyRunning)
-            Note("FirefoxAlreadyRunning: " + _firefoxAlreadyRunningCount + " firefox.exe process(es) already running — launch uses a fresh temp profile + -no-remote, so it cannot be swallowed");
+            Note("FirefoxAlreadyRunning: " + _firefoxAlreadyRunningCount + " firefox.exe process(es) already running — launch uses a persistent profile + -no-remote, so it cannot be swallowed");
         // v0.38: the alias fact belongs in the trace too — the alias
         // exit is NOT a failure, and an already-running DuckDuckGo
         // is the one case where no port can ever open.
@@ -1692,7 +1694,7 @@ public sealed class CdpBrowserService
                     // the wrong cause.
                     var hint = "";
                     if (isFirefox && _firefoxAlreadyRunning)
-                        hint = " A Firefox window was already running when this launch started (" + _firefoxAlreadyRunningCount + " process(es)) — this launch used a fresh temp profile + -no-remote, so the running copy did not swallow it; the exit has another cause.";
+                        hint = " A Firefox window was already running when this launch started (" + _firefoxAlreadyRunningCount + " process(es)) — this launch used a persistent profile + -no-remote, so the running copy did not swallow it; the exit has another cause.";
                     else if (isFirefox && _profileDirWasLiveLocked)
                         hint = " The requested profile was already in use by a live Firefox window, so this launch used a fresh profile dir — the browser still closed, so the profile was not the cause.";
                     else if (isFirefox && _profileDirStaleCleared)
@@ -2604,6 +2606,10 @@ public sealed class CdpBrowserService
         }
         if (Flag("needIdentity")) { PauseForChallenge("twofactor-identity"); return; }
         if (Flag("needSignIn") || Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
+        // v0.42 (2FA combined page): the page wants a code but the code
+        // input cannot be found — pause with guidance, never click Next
+        // on an empty code box.
+        if (Flag("codeInputMissing")) { PauseForChallenge("twofactor-help"); return; }
         if (Flag("needCode"))
         {
             // No key, no code — the key step was missed (page reloaded,
@@ -2861,7 +2867,10 @@ var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',cha
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
-if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){R.done=true;return JSON.stringify(R);}
+// v0.42 (Edge live): a post-creation overlay can sit on the inbox
+// page too — ask the engine first (same Item B pattern as
+// account.microsoft.com below); only a plain inbox is done.
+if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.pathname.indexOf('/owa')===0)){var _os=E.detectStep();if(_os!=='notice'&&_os!=='passkey'&&_os!=='staysignedin'){R.done=true;return JSON.stringify(R);}}
 // v0.25 (Item 10): post-creation landing — after the notice /
 // passkey / stay-signed-in steps the browser lands on the Microsoft
 // account home page, NOT the inbox. That IS done (the account
@@ -2907,9 +2916,9 @@ return JSON.stringify(R);
     // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
     // driver, whichever window runs it.
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }

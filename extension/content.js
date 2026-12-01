@@ -442,6 +442,18 @@
         }
         return;
       }
+      // v0.42 (2FA combined page): the page wants a code but the code
+      // input cannot be found — loud help banner, never a silent stall
+      // and never a Next click on an empty code box (the engine
+      // returns codeInputMissing for this; see fill-engine.js).
+      if (res.codeInputMissing) {
+        if (twoFactorBannerStep !== 'help') {
+          twoFactorBannerStep = 'help';
+          reportStatus('twofactor-help', '');
+          showBanner(t('twoFactorHelpTitle'), true);
+        }
+        return;
+      }
       // Past the pauses — drop any pause banner.
       if (twoFactorBannerStep) { twoFactorBannerStep = ''; hideBanner(); }
       if (res.needCode) {

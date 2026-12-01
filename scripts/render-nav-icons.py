@@ -1,44 +1,64 @@
 #!/usr/bin/env python3
-"""render-nav-icons.py — VISUAL verification for the v0.12 sidebar fix.
+"""render-nav-icons.py — VISUAL verification for the nav icons.
 
 Rasterises the EXACT baked path data from MainWindow.xaml (and the raw
-HTML icons for comparison) to real pixels with PIL and measures the
-leftmost ink pixel of every icon on the IMAGE — not path math.
+HTML icons from the CLEAN mockup for comparison) to real pixels with
+PIL and measures the leftmost ink pixel of every icon on the IMAGE —
+not path math.
 
 Why this exists: 0.10 (centres 12.00, script PASS) and 0.11 (left edges
 0.00, script PASS) both looked wrong on Shoaib's screen. Script numbers
 are not proof of the render. This script draws the icons the way a
-renderer does (fill/stroke, supersampled, downscaled) and measures
-pixels. It also fails if any Nav Path still carries a RenderTransform.
+renderer does (fill, supersampled, downscaled) and measures pixels. It
+also fails if any Nav Path still carries a RenderTransform.
 
 Writes: <outdir>/nav-icons-visual-check.png — 11 rows, WPF baked | HTML
 raw, icons at 40px, with a 1px left-edge guide line.
 Exit 0 only if every WPF baked icon's left edge is 0px (tolerance 1px
 at the 20px render) AND no RenderTransform remains in the nav.
 
-v0.18 (Style 3 Accent): inactive ink is now #BFD3EC (was #DCE8FA).
-Also writes <outdir>/nav-accent-row-check.png — ONE active row vs ONE
-inactive row, simulated at real button geometry (220x44, Padding 12,
-icon 20px at x=12, 3px amber bar at x 0..3, tint composited over navy):
-asserts the bar never overlaps the icon ink (bar right < ink left),
-the tint reads visibly different from navy, and the active icon is
-amber. The values (inactive/active/tint/bar) are parsed from App.xaml
-and MainWindow.xaml.cs, not hardcoded — the check fails if the code
-and the render disagree. NOTE: the HTML column is a stale reference
-for Export now — the HTML design still has the stroke download, WPF
-has the FILLED download by Shoaib's explicit Accent pick (rule 2c
-rewrite in check-nav-ink.ps1); only the WPF left edge is gated.
+v0.42 (MULTI-COLOUR FILLED ICONS, Shoaib, 2026-12-01): the rewrite.
+* read_wpf_icons is MULTI-SHAPE now — every nav button holds several
+  <Path> elements, each with its own FIXED hex Fill (converted 1:1
+  from the mockup by scripts/convert-mockup-nav-icons.py). The old
+  reader crashed on v0.41 ('NavEmulator' — the button is NavMobileTab
+  since the rename) and read only the FIRST Path's Data.
+* read_html_icons reads the CLEAN mockup now
+  (~/workspace/your_files/dashboard-clean-redesign/dashboard-clean-redesign.html,
+  <span class="nav-ic"> SVGs), not the old light-blue design. It reuses
+  convert-mockup-nav-icons.py's parser (rect/circle/ellipse -> path data)
+  so the two scripts can never drift apart.
+* rasterize_multi renders each shape with its own fill colour
+  (even-odd per shape, Opacity blended toward the background).
+* The sidebar BG is #3A2A1C (58,42,28) — the old (11,42,91) #0B2A5B
+  was the LightBlue sidebar, stale since v0.31.
+* accent_row_check is rewritten for fixed-colour icons: the icon
+  colours must be IDENTICAL in the active and inactive rows (only the
+  TEXT goes amber + the 3px bar + the tint); the amber bar must be
+  present in the active row only and never overlap the icon ink.
+* left_edge measures colour DISTANCE from the sidebar bg, not raw
+  brightness — the dark #3A2A1C plus-sign inside the Add icon is a
+  cut-out (same colour as the bg) and must not read as ink, while the
+  white #FFF7E8 details must.
 
-Usage: render-nav-icons.py [outdir]  (defaults to the v0.12-push folder)
+Usage: render-nav-icons.py [outdir]  (defaults to the v0.42-push folder)
 """
 import math
 import os
 import re
 import sys
 
-BG = (11, 42, 91)      # sidebar #0B2A5B
-FG = (191, 211, 236)   # nav icon inactive #BFD3EC (v0.18 Accent)
-AMBER = (245, 166, 35)  # active icon + left bar #F5A623 (v0.18 Accent)
+BG = (58, 42, 28)       # sidebar #3A2A1C (clean design, v0.31+)
+AMBER = (245, 166, 35)  # active text + left bar #F5A623
+TEXT_INACTIVE = (191, 211, 236)  # inactive nav text #BFD3EC
+
+NAV_NAMES = ['NavDashboard', 'NavAccounts', 'NavAdd', 'NavCreate', 'NavMulti',
+             'NavBrowser', 'NavBuiltin', 'NavMobileTab', 'NavExport', 'NavLogs', 'NavSettings']
+PAGE_TO_NAV = {'dashboard': 'NavDashboard', 'accounts': 'NavAccounts',
+               'add': 'NavAdd', 'create': 'NavCreate', 'multi': 'NavMulti',
+               'browsers': 'NavBrowser', 'builtin': 'NavBuiltin',
+               'mobile': 'NavMobileTab', 'export': 'NavExport',
+               'logs': 'NavLogs', 'settings': 'NavSettings'}
 
 
 def tokenize(d):
@@ -313,138 +333,159 @@ def subpaths(cmds):
     return subs
 
 
-def signed_area(poly):
-    s = 0.0
-    for i in range(len(poly)):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % len(poly)]
-        s += x1 * y2 - x2 * y1
-    return s / 2.0
-
-
-def point_in_poly(pt, poly):
-    x, y = pt
-    inside = False
-    n = len(poly)
-    for i in range(n):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % n]
-        if ((y1 > y) != (y2 > y)) and (x < (x2 - x1) * (y - y1) / (y2 - y1) + x1):
-            inside = not inside
-    return inside
-
-
-def rasterize(subs, fill, stroke_width, size=20, ss=8, bg=BG, fg=FG):
-    """Render one icon to a PIL image of `size` px (24-space -> size px).
-
-    Fill uses the EVEN-ODD rule (XOR of subpath masks) — that is WPF's
-    default FillRule, so this is what the app actually draws: the gear's
-    inner circle is a hole, the browser window's page area is a hole with
-    solid bars on top, the globe's graticule lines are holes. A naive
-    "draw every subpath solid" erases the Builtin/Settings icons entirely
-    (their holes cover everything); XOR is the faithful model.
-    Stroke icons draw their polylines additively (a crossing must stay
-    ink, so no XOR there). `bg`/`fg` let the accent-row check render the
-    active state (amber icon on the amber tint) as well as inactive."""
-    from PIL import Image, ImageDraw, ImageChops
-    S = size * ss
-    img = Image.new('RGB', (S, S), bg)
-    k = size / 24.0 * ss
-    if fill:
-        acc = Image.new('1', (S, S), 0)
-        for sp in subs:
-            m = Image.new('1', (S, S), 0)
-            pts = [(p[0] * k, p[1] * k) for p in sp]
-            ImageDraw.Draw(m).polygon(pts, fill=1)
-            acc = ImageChops.logical_xor(acc, m)
-        fg_img = Image.new('RGB', (S, S), fg)
-        img.paste(fg_img, (0, 0), acc.convert('L'))
-    else:
-        d = ImageDraw.Draw(img)
-        w = max(1, round(stroke_width * k))
-        for sp in subs:
-            pts = [(p[0] * k, p[1] * k) for p in sp]
-            if len(pts) >= 2:
-                d.line(pts, fill=fg, width=w, joint='curve')
-    return img.resize((size, size), Image.LANCZOS)
-
-
-def left_edge(img):
-    """Leftmost x with ink (brightness clearly above the sidebar bg)."""
-    px = img.load()
-    w, h = img.size
-    for x in range(w):
-        for y in range(h):
-            r, g, b = px[x, y]
-            if (r + g + b) // 3 > 110:
-                return x
-    return None
-
-
-def read_wpf_icons(xaml_path):
-    xaml = open(xaml_path, encoding='utf-8').read()
-    nav_start = xaml.find('x:Name="NavDashboard"')
-    nav_end = xaml.find('</Button>', xaml.find('x:Name="NavSettings"')) + len('</Button>')
-    nav = xaml[nav_start:nav_end]
-    assert 'RenderTransform' not in nav, 'RenderTransform still present in nav!'
-    order = ['Dashboard', 'Accounts', 'Add', 'Create', 'Multi', 'Browser',
-             'Builtin', 'Emulator', 'Export', 'Logs', 'Settings']
-    icons = {}
-    for key in order:
-        name = 'Nav' + key
-        m = re.search(r'x:Name="' + name + r'"', xaml)
-        end = xaml.find('</Button>', m.start())
-        seg = xaml[m.start():end]
-        dm = re.search(r'Data="([^"]+)"', seg)
-        assert dm, name
-        sm = re.search(r'<Path\b([^>]*?)/>', seg)
-        attrs = sm.group(1)
-        fill = 'Fill="Transparent"' not in attrs
-        swm = re.search(r'StrokeThickness="([\d.]+)"', attrs)
-        icons[name] = {
-            'data': dm.group(1),
-            'fill': fill,
-            'stroke': float(swm.group(1)) if swm else 0.0,
-        }
-    return icons
-
-
-def read_html_icons(html_path):
-    html = open(html_path, encoding='utf-8').read()
-    tab2nav = {'dashboard': 'NavDashboard', 'manager': 'NavAccounts',
-               'add': 'NavAdd', 'create': 'NavCreate', 'multi': 'NavMulti',
-               'browser': 'NavBrowser', 'builtin': 'NavBuiltin',
-               'emulator': 'NavEmulator', 'export': 'NavExport',
-               'logs': 'NavLogs', 'settings': 'NavSettings'}
-    icons = {}
-    for m in re.finditer(r'<button class="navbtn[^"]*" data-tab="(\w+)"><svg viewBox="0 0 24 24"[^>]*><path d="([^"]+)"([^>]*)/></svg>', html):
-        tab, d, rest = m.group(1), m.group(2), m.group(3)
-        name = tab2nav[tab]
-        fill = 'fill="none"' not in rest
-        swm = re.search(r'stroke-width="([\d.]+)"', rest)
-        tm = re.search(r'transform="scale\(\.92\) translate\(1,1\)"', rest)
-        icons[name] = {
-            'data': d,
-            'fill': fill,
-            'stroke': float(swm.group(1)) if swm else 0.0,
-            'html_transform': bool(tm),
-        }
-    assert len(icons) == 11, 'expected 11 HTML nav icons, got %d' % len(icons)
-    return icons
-
-
 def _hex_rgb(h):
     h = h.lstrip('#')
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
+def rasterize_multi(shapes, size=20, ss=8, bg=BG):
+    """Render one MULTI-COLOUR icon to a PIL image of `size` px.
+
+    shapes: list of (data, fill_hex, fill_rule, opacity). Each shape is
+    rendered with its own fill colour under the EVEN-ODD rule (XOR of
+    its subpath masks) — that is WPF's default FillRule, so this is
+    what the app actually draws (the gear's inner circle is a hole).
+    Opacity blends the fill toward the background. Shapes render in
+    order, later shapes on top (like the XAML).
+    """
+    from PIL import Image, ImageDraw, ImageChops
+    S = size * ss
+    img = Image.new('RGB', (S, S), bg)
+    k = size / 24.0 * ss
+    for data, fill_hex, fill_rule, opacity in shapes:
+        subs = subpaths(parse_absolute(data))
+        fg = _hex_rgb(fill_hex)
+        if opacity < 1.0:
+            fg = tuple(round(opacity * c + (1 - opacity) * b) for c, b in zip(fg, bg))
+        if fill_rule == 'EvenOdd':
+            acc = Image.new('1', (S, S), 0)
+            for sp in subs:
+                m = Image.new('1', (S, S), 0)
+                pts = [(p[0] * k, p[1] * k) for p in sp]
+                ImageDraw.Draw(m).polygon(pts, fill=1)
+                acc = ImageChops.logical_xor(acc, m)
+            mask = acc.convert('L')
+        else:
+            mask = Image.new('L', (S, S), 0)
+            d = ImageDraw.Draw(mask)
+            for sp in subs:
+                pts = [(p[0] * k, p[1] * k) for p in sp]
+                d.polygon(pts, fill=255)
+        fg_img = Image.new('RGB', (S, S), fg)
+        img.paste(fg_img, (0, 0), mask)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def is_ink(px, bg=BG, thresh=60):
+    """A pixel counts as ink when its colour differs from the sidebar
+    bg by more than `thresh` (sum of channel diffs). The dark #3A2A1C
+    plus-sign inside the Add icon is a cut-out (same colour as the bg)
+    and must NOT read as ink; the white #FFF7E8 details must."""
+    return sum(abs(px[i] - bg[i]) for i in range(3)) > thresh
+
+
+def left_edge(img, bg=BG, x_from=0):
+    px = img.load()
+    w, h = img.size
+    for x in range(x_from, w):
+        for y in range(h):
+            if is_ink(px[x, y], bg):
+                return x
+    return None
+
+
+def right_edge(img, bg=BG):
+    px = img.load()
+    w, h = img.size
+    for x in range(w - 1, -1, -1):
+        for y in range(h):
+            if is_ink(px[x, y], bg):
+                return x
+    return None
+
+
+def read_wpf_icons(xaml_path):
+    """All 11 nav buttons, EVERY Path per button (multi-colour)."""
+    xaml = open(xaml_path, encoding='utf-8').read()
+    nav_start = xaml.find('x:Name="NavDashboard"')
+    nav_end = xaml.find('</Button>', xaml.find('x:Name="NavSettings"')) + len('</Button>')
+    nav = xaml[nav_start:nav_end]
+    assert 'RenderTransform' not in nav, 'RenderTransform still present in nav!'
+    icons = {}
+    for name in NAV_NAMES:
+        m = re.search(r'x:Name="' + name + r'"', xaml)
+        assert m, name + ' button missing'
+        end = xaml.find('</Button>', m.start())
+        seg = xaml[m.start():end]
+        shapes = []
+        for pm in re.finditer(r'<Path\b([^>]*?)/>', seg):
+            attrs = pm.group(1)
+            dm = re.search(r'Data="([^"]+)"', attrs)
+            fm = re.search(r'Fill="([^"]+)"', attrs)
+            assert dm and fm, name + ': a nav Path has no Data or no Fill'
+            fill = fm.group(1)
+            assert re.fullmatch(r'#[0-9A-Fa-f]{6}', fill), \
+                '%s: nav Fill %r is not a fixed hex colour (v0.42 multi-colour)' % (name, fill)
+            rm = re.search(r'FillRule="([^"]+)"', attrs)
+            om = re.search(r'Opacity="([\d.]+)"', attrs)
+            shapes.append((dm.group(1), fill,
+                           rm.group(1) if rm else 'Nonzero',
+                           float(om.group(1)) if om else 1.0))
+        # v0.42 (gate fix): nested PathGeometry form — FillRule is a
+        # Geometry property, so the Settings gear is
+        # <Path Fill="..."><Path.Data><PathGeometry
+        # FillRule="EvenOdd" Figures="..."/></Path.Data></Path>.
+        for gm in re.finditer(r'<Path\s+Fill="([^"]+)"[^>]*><Path\.Data><PathGeometry(?:\s+FillRule="([^"]+)")?\s+Figures="([^"]+)"/>', seg):
+            fill = gm.group(1)
+            assert re.fullmatch(r'#[0-9A-Fa-f]{6}', fill), \
+                '%s: nav Fill %r is not a fixed hex colour (v0.42 multi-colour)' % (name, fill)
+            shapes.append((gm.group(3), fill,
+                           gm.group(2) if gm.group(2) else 'Nonzero', 1.0))
+        assert shapes, name + ': no nav Paths found'
+        icons[name] = {'shapes': shapes}
+    return icons
+
+
+def _load_converter():
+    """Load convert-mockup-nav-icons.py as a module (same loader it uses)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'convert-mockup-nav-icons.py')
+    spec = importlib.util.spec_from_file_location('conv_nav_icons', path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def read_html_icons(html_path):
+    """The CLEAN mockup's .nav-ic SVGs, via the converter's own parser
+    (rect/circle/ellipse -> path data) so the two scripts never drift.
+    parse_mockup_nav returns {NavName: [{data, fill, evenodd, opacity}]}."""
+    conv = _load_converter()
+    html = open(html_path, encoding='utf-8').read()
+    parsed = conv.parse_mockup_nav(html)
+    assert len(parsed) == 11, 'expected 11 mockup nav icons, got %d' % len(parsed)
+    icons = {}
+    for name, shapes in parsed.items():
+        assert name in NAV_NAMES, 'unexpected nav icon %r from the mockup' % name
+        out = []
+        for s in shapes:
+            out.append((s['data'], s['fill'],
+                        'EvenOdd' if s.get('evenodd') else 'Nonzero',
+                        float(s['opacity']) if s.get('opacity') else 1.0))
+        icons[name] = {'shapes': out}
+    return icons
+
+
 def accent_row_check(wpf_icons, xaml_path, outdir):
-    """v0.18 Accent: render ONE active row vs ONE inactive row at real
-    button geometry (220x44, Padding 12, icon 20px at x=12, 3px amber bar
-    at x 0..3, Margin 0,7) and measure pixels. The colour values are
-    parsed from App.xaml / MainWindow.xaml.cs, not hardcoded — the check
-    fails if the code and the render disagree. Returns (failures, lines,
-    out_path)."""
+    """v0.42 Accent for FIXED-COLOUR icons: render ONE active row vs ONE
+    inactive row at real button geometry (220x44, Padding 12, icon 20px
+    at x=12, 3px amber bar at x 0..3) and measure pixels. The icon
+    colours must be IDENTICAL in both rows (only the TEXT goes amber +
+    the bar + the tint) — that is the whole point of fixed fills. The
+    colour values are parsed from App.xaml / MainWindow.xaml.cs, not
+    hardcoded — the check fails if the code and the render disagree.
+    Returns (failures, lines, out_path)."""
     from PIL import Image, ImageDraw, ImageFont
     base = os.path.dirname(xaml_path)
     app = open(os.path.join(base, 'App.xaml'), encoding='utf-8').read()
@@ -458,9 +499,9 @@ def accent_row_check(wpf_icons, xaml_path, outdir):
     # 1. Parse the spec values out of the real sources.
     si = app.find('x:Key="NavButton"')
     sm = re.search(r'Foreground" Value="#([0-9A-Fa-f]{6})"', app[si:si + 800])
-    inactive = _hex_rgb(sm.group(1)) if sm else None
-    if inactive != (191, 211, 236):
-        fail('NavButton default Foreground is %s, expected #BFD3EC' % (sm.group(1) if sm else 'MISSING'))
+    inactive_text = _hex_rgb(sm.group(1)) if sm else None
+    if inactive_text != TEXT_INACTIVE:
+        fail('NavButton default Foreground is %s, expected #BFD3EC (inactive TEXT, v0.42)' % (sm.group(1) if sm else 'MISSING'))
     bm = re.search(r'x:Name="AccentBar"[^>]*Width="3"[^>]*Fill="#F5A623"', app)
     if not bm:
         fail('AccentBar (Width 3, Fill #F5A623) not found in the NavButton template')
@@ -474,42 +515,30 @@ def accent_row_check(wpf_icons, xaml_path, outdir):
         fail('ShowPage loop is missing the inactive Foreground #BFD3EC')
     if 'NavAccent.SetIsActive(b, active)' not in cs:
         fail('ShowPage loop does not set NavAccent.IsActive')
-    amber = (245, 166, 35)
     a = 0x33 / 255.0
-    tint = tuple(round(a * c + (1 - a) * b) for c, b in zip(amber, BG))
-    lines.append('  inactive #%02X%02X%02X  active #%02X%02X%02X  tint #33F5A623 over navy -> #%02X%02X%02X'
-                 % ((inactive or (0, 0, 0)) + amber + tint))
+    tint = tuple(round(a * c + (1 - a) * b) for c, b in zip(AMBER, BG))
+    lines.append('  inactive text #%02X%02X%02X  active text #%02X%02X%02X  tint #33F5A623 over #3A2A1C -> #%02X%02X%02X'
+                 % ((inactive_text or (0, 0, 0)) + AMBER + tint))
 
-    # 2. Render the two rows (Dashboard icon — its ink x_min is 0.00).
-    d = wpf_icons['NavDashboard']
-    subs = subpaths(parse_absolute(d['data']))
+    # 2. Render the two rows (Dashboard icon — 4-colour grid, ink x_min 0.00).
+    shapes = wpf_icons['NavDashboard']['shapes']
     W, H = 220, 44
     rows = {}
-    for state, bg, fg in (('inactive', BG, inactive or FG), ('active', tint, amber)):
+    for state, bg in (('inactive', BG), ('active', tint)):
         img = Image.new('RGB', (W, H), bg)
-        icon = rasterize(subs, d['fill'], d['stroke'], size=20, bg=bg, fg=fg)
+        icon = rasterize_multi(shapes, size=20, bg=bg)
         img.paste(icon, (12, 12))
         if state == 'active':
-            ImageDraw.Draw(img).rectangle([0, 7, 2, 36], fill=amber)
+            ImageDraw.Draw(img).rectangle([0, 7, 2, 36], fill=AMBER)
         rows[state] = img
-
-    def bright(px):
-        return (px[0] + px[1] + px[2]) // 3
-
-    def left_ink(img, x_from):
-        px = img.load()
-        for x in range(x_from, W):
-            for y in range(H):
-                if bright(px[x, y]) > 110:
-                    return x
-        return None
 
     def close(px, ref, tol=30):
         return all(abs(px[i] - ref[i]) <= tol for i in range(3))
 
-    # 3. Measure.
-    in_ink = left_ink(rows['inactive'], 12)
-    ac_ink = left_ink(rows['active'], 12)
+    # 3. Measure (scan from x=12 — the amber bar lives at x 0..2 and
+    # is not icon ink).
+    in_ink = left_edge(rows['inactive'], BG, x_from=12)
+    ac_ink = left_edge(rows['active'], tint, x_from=12)
     lines.append('  inactive icon ink left x=%s (expect 12), active icon ink left x=%s (expect 12)' % (in_ink, ac_ink))
     if in_ink != 12:
         fail('inactive icon ink starts at x=%s, expected 12 (Padding)' % in_ink)
@@ -517,7 +546,7 @@ def accent_row_check(wpf_icons, xaml_path, outdir):
         fail('active icon ink starts at x=%s, expected 12 (Padding)' % ac_ink)
     # Bar extent: amber pixels in the strip x 0..11 of the active row.
     px = rows['active'].load()
-    bar_xs = [x for x in range(12) for y in range(H) if close(px[x, y], amber)]
+    bar_xs = [x for x in range(12) for y in range(H) if close(px[x, y], AMBER)]
     bar_l, bar_r = (min(bar_xs), max(bar_xs)) if bar_xs else (None, None)
     lines.append('  amber bar x=%s..%s (expect 0..2), icon ink left x=%s -> gap %s px'
                  % (bar_l, bar_r, ac_ink, (ac_ink - bar_r - 1) if bar_r is not None and ac_ink is not None else None))
@@ -525,25 +554,54 @@ def accent_row_check(wpf_icons, xaml_path, outdir):
         fail('amber bar spans x=%s..%s, expected exactly 0..2 (3px at the template edge)' % (bar_l, bar_r))
     if bar_r is not None and ac_ink is not None and bar_r >= ac_ink:
         fail('amber bar overlaps the icon ink (bar right %s >= ink left %s)' % (bar_r, ac_ink))
-    # Tint must read visibly different from navy; inactive row stays navy.
+    # No bar on the inactive row.
+    px_in = rows['inactive'].load()
+    bar_in = [x for x in range(12) for y in range(H) if close(px_in[x, y], AMBER)]
+    if bar_in:
+        fail('inactive row shows an amber bar (x=%s) — the bar belongs to the active row only' % bar_in[:3])
+    # 4. ICON COLOURS IDENTICAL in both rows (fixed fills, v0.42).
+    # Compare only PURE-fill pixels inside the icon box (within 25 of
+    # one of the icon's own fill colours in BOTH rows): anti-aliased
+    # edge pixels blend with the row bg, so they legitimately differ
+    # by the tint — they are not proof the icon changed. Pure fill
+    # (opaque Path interior) must match exactly.
+    fills = [_hex_rgb(s[1]) for s in shapes]
+
+    def pure_fill(px):
+        return min(sum(abs(px[i] - f[i]) for i in range(3)) for f in fills)
+
+    diffs = 0
+    for x in range(12, 32):
+        for y in range(12, 32):
+            pin, pac = px_in[x, y], px[x, y]
+            if pure_fill(pin) < 25 and pure_fill(pac) < 25:
+                if any(abs(pin[i] - pac[i]) > 12 for i in range(3)):
+                    diffs += 1
+    lines.append('  icon-box pure-fill pixel diffs active-vs-inactive: %d (expect 0 — fixed multi-colour fills)' % diffs)
+    if diffs:
+        fail('%d icon-box pixels differ between the active and inactive rows — the icon must be identical in both states (v0.42 fixed fills)' % diffs)
+    # Tint must read visibly different from the sidebar; inactive stays sidebar.
     sample_ac = rows['active'].getpixel((100, 22))
     sample_in = rows['inactive'].getpixel((100, 22))
     tint_diff = sum(abs(sample_ac[i] - BG[i]) for i in range(3)) // 3
-    lines.append('  active row bg %s (expect tint %s, mean diff from navy %s), inactive row bg %s (expect navy %s)'
+    lines.append('  active row bg %s (expect tint %s, mean diff from sidebar %s), inactive row bg %s (expect sidebar %s)'
                  % (sample_ac, tint, tint_diff, sample_in, BG))
     if any(abs(sample_ac[i] - tint[i]) > 3 for i in range(3)):
         fail('active row background %s does not match the composited tint %s' % (sample_ac, tint))
     if tint_diff < 15:
-        fail('active tint is indistinguishable from navy (mean diff %s < 15)' % tint_diff)
+        fail('active tint is indistinguishable from the sidebar (mean diff %s < 15)' % tint_diff)
     if sample_in != BG:
-        fail('inactive row background %s is not the navy sidebar %s' % (sample_in, BG))
-    # Active icon really amber: an amber pixel inside the icon box.
-    found_amber = any(close(px[x, y], amber) for x in range(12, 32) for y in range(12, 32))
-    lines.append('  amber pixel inside the active icon box: %s' % found_amber)
+        fail('inactive row background %s is not the sidebar %s' % (sample_in, BG))
+    # Active icon really multi-colour: an amber AND a pink pixel inside the box.
+    found_amber = any(close(px[x, y], AMBER) for x in range(12, 32) for y in range(12, 32))
+    found_pink = any(close(px[x, y], (244, 114, 182)) for x in range(12, 32) for y in range(12, 32))
+    lines.append('  amber pixel in active icon box: %s, pink pixel: %s (Dashboard grid is 4-colour)' % (found_amber, found_pink))
     if not found_amber:
-        fail('no amber pixel inside the active icon box — the active icon is not #F5A623')
+        fail('no amber pixel inside the active icon box — the Dashboard grid lost its amber square')
+    if not found_pink:
+        fail('no pink pixel inside the active icon box — the Dashboard grid lost its pink square')
 
-    # 4. Side-by-side strip for the human eye.
+    # 5. Side-by-side strip for the human eye.
     try:
         font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 11)
     except Exception:
@@ -563,63 +621,35 @@ def accent_row_check(wpf_icons, xaml_path, outdir):
 def main():
     from PIL import Image, ImageDraw, ImageFont
     outdir = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser(
-        '~/workspace/outlook-account-manager-delivery/v0.12-push')
+        '~/workspace/outlook-account-manager-delivery/v0.42-push')
     xaml_path = os.path.expanduser(
         '~/workspace/outlook-account-manager/src/OutlookAccountManager/MainWindow.xaml')
     html_path = os.path.expanduser(
-        '~/workspace/your_files/outlook-am-all-tabs-design-light-blue/outlook-am-all-tabs-design-light-blue.html')
+        '~/workspace/your_files/dashboard-clean-redesign/dashboard-clean-redesign.html')
     wpf = read_wpf_icons(xaml_path)
     html = read_html_icons(html_path)
-    order = ['NavDashboard', 'NavAccounts', 'NavAdd', 'NavCreate', 'NavMulti',
-             'NavBrowser', 'NavBuiltin', 'NavEmulator', 'NavExport', 'NavLogs', 'NavSettings']
-    print('%-12s %10s %10s %10s' % ('icon', 'WPF left', 'HTML left', 'WPF width'))
+    print('%-12s %10s %10s %10s %8s' % ('icon', 'WPF left', 'HTML left', 'WPF width', 'shapes'))
     bad = []
     rows = []
-    for name in order:
+    for name in NAV_NAMES:
         w = wpf[name]
         h = html[name]
-        w_cmds = parse_absolute(w['data'])
-        h_cmds = parse_absolute(h['data'])
-        if h.get('html_transform'):
-            # SVG transform="scale(.92) translate(1,1)": p' = 0.92*(p+1)
-            def _tp(cmds):
-                out = []
-                for c in cmds:
-                    if c[0] in ('M', 'L'):
-                        out.append((c[0], 0.92 * (c[1] + 1), 0.92 * (c[2] + 1)))
-                    elif c[0] == 'C':
-                        out.append(('C', 0.92 * (c[1] + 1), 0.92 * (c[2] + 1),
-                                    0.92 * (c[3] + 1), 0.92 * (c[4] + 1),
-                                    0.92 * (c[5] + 1), 0.92 * (c[6] + 1)))
-                    elif c[0] == 'Q':
-                        out.append(('Q', 0.92 * (c[1] + 1), 0.92 * (c[2] + 1),
-                                    0.92 * (c[3] + 1), 0.92 * (c[4] + 1)))
-                    elif c[0] == 'A':
-                        out.append(('A', c[1] * 0.92, c[2] * 0.92, c[3], c[4], c[5],
-                                    0.92 * (c[6] + 1), 0.92 * (c[7] + 1)))
-                    else:
-                        out.append(c)
-                return out
-            h_cmds = _tp(h_cmds)
-        w_img20 = rasterize(subpaths(w_cmds), w['fill'], w['stroke'], size=20)
-        h_img20 = rasterize(subpaths(h_cmds), h['fill'], h['stroke'], size=20)
+        w_img20 = rasterize_multi(w['shapes'], size=20)
+        h_img20 = rasterize_multi(h['shapes'], size=20)
         wl, hl = left_edge(w_img20), left_edge(h_img20)
-        # width at 20px render: rightmost ink - leftmost ink
-        def right_edge(img):
-            px = img.load()
-            w, h = img.size
-            for x in range(w - 1, -1, -1):
-                for y in range(h):
-                    r, g, b = px[x, y]
-                    if (r + g + b) // 3 > 110:
-                        return x
-            return None
         wr = right_edge(w_img20)
-        print('%-12s %10s %10s %10s' % (name, wl, hl, (wr - wl + 1) if wl is not None and wr is not None else None))
+        print('%-12s %10s %10s %10s %8s' % (name, wl, hl,
+              (wr - wl + 1) if wl is not None and wr is not None else None, len(w['shapes'])))
         if wl is None or wl > 1:
             bad.append(name)
-        w_img40 = rasterize(subpaths(w_cmds), w['fill'], w['stroke'], size=40)
-        h_img40 = rasterize(subpaths(h_cmds), h['fill'], h['stroke'], size=40)
+        # WPF fills must equal the HTML fills, shape by shape (same order).
+        w_fills = [s[1].upper() for s in w['shapes']]
+        h_fills = [s[1].upper() for s in h['shapes']]
+        if w_fills != h_fills:
+            print('  FILL MISMATCH %s: WPF %s vs HTML %s' % (name, w_fills, h_fills))
+            bad.append(name + ':fills')
+        w_img40 = rasterize_multi(w['shapes'], size=40)
+        h_img40 = rasterize_multi(h['shapes'], size=40)
         rows.append((name, w_img40, h_img40, wl, hl))
     # side-by-side strip
     cell, pad, lab = 40, 8, 110
@@ -638,29 +668,26 @@ def main():
     for i, (name, wim, him, wl, hl) in enumerate(rows):
         y = 26 + i * (cell + 6)
         d.text((4, y + 14), name.replace('Nav', ''), fill=(30, 30, 30), font=font)
-        # dark cell backgrounds like the sidebar
         d.rectangle([lab, y, lab + cell, y + cell], fill=BG)
         d.rectangle([lab + cell + pad, y, lab + 2 * cell + pad, y + cell], fill=BG)
         strip.paste(wim, (lab, y))
         strip.paste(him, (lab + cell + pad, y))
-        # 1px left-edge guide (red) at the cell's left edge
         d.line([(lab, y), (lab, y + cell)], fill=(255, 60, 60), width=1)
         d.line([(lab + cell + pad, y), (lab + cell + pad, y + cell)], fill=(255, 60, 60), width=1)
-        d.text((lab + 2 * cell + 2 * pad - 40, y + 14), '', fill=(30, 30, 30), font=font)
     out_path = os.path.join(outdir, 'nav-icons-visual-check.png')
     strip.save(out_path)
     print('strip:', out_path)
-    # v0.18 Accent: one active row vs one inactive row, measured in pixels.
+    # v0.42 Accent: one active row vs one inactive row, measured in pixels.
     ac_failures, ac_lines, ac_path = accent_row_check(wpf, xaml_path, outdir)
     print('accent rows:')
     for ln in ac_lines:
         print(ln)
     bad += ['accent: ' + f for f in ac_failures]
     if bad:
-        print('FAIL (visual left edge > 1px):', ', '.join(bad))
+        print('FAIL (visual left edge > 1px / fill mismatch / accent):', ', '.join(bad))
         sys.exit(1)
-    print('VISUAL PASS: all 11 WPF baked icons start at pixel 0 (<=1px) on the rendered image.')
-    print('ACCENT PASS: active row (amber icon + 3px bar + tint, no overlap) vs inactive row verified; strip: ' + ac_path)
+    print('VISUAL PASS: all 11 WPF baked multi-colour icons start at pixel 0 (<=1px) and match the HTML fills shape by shape.')
+    print('ACCENT PASS: icon identical in active/inactive rows (fixed fills), 3px bar + tint, no overlap; strip: ' + ac_path)
 
 
 if __name__ == '__main__':

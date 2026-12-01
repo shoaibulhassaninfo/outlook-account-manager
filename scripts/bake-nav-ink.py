@@ -9,26 +9,18 @@ approach is therefore abandoned: whatever the runtime does with
 Baking the translation into the DATA leaves nothing for the runtime to
 ignore: the geometry itself starts at x = 0.00.
 
-For every Nav Path: parse Data (or PathGeometry Figures for Settings),
-convert to absolute M/L/C/Q/A commands, apply (dx, dy) from the old
-RenderTransform (Settings: geometry Transform scale(.92) translate(1,1)
-first, then the RenderTransform), emit absolute path data, and drop the
-<Path.RenderTransform> element entirely. Viewbox gets an explicit
-HorizontalAlignment="Left". The icon box stays 20px in Grid column 0.
+v0.42: this script is now a RE-ALIGN tool, not the one-time 0.12
+migration (that migration's RenderTransform input is long gone — the old
+main() asserted a transform exists and could never run again). It reads
+the CURRENT baked data, unions ALL <Path> shapes of each icon (the
+multi-colour icons have several shapes per button), and bakes only the
+RESIDUAL delta into every Data="..." — idempotent: an aligned icon gets
+(0, 0) and is left byte-identical. Viewbox keeps HorizontalAlignment=
+"Left". The icon box stays 20px in Grid column 0.
 
 Usage: bake-nav-ink.py <in.xaml> <out.xaml>  (writes out, does not modify in)
 Verifies itself: re-parses the emitted data and asserts x_min == 0.00
 (within 0.01) and y centre == 12.00 (within 0.05) for all 11 icons.
-
-v0.18 WARNING (proven in the Style 3 cross-check): the NavSettings
-scale(.92) translate(1,1) step below is a ONE-TIME 0.12 migration — it
-is NOT idempotent. Feeding already-baked Settings data through this
-script applies the scale a second time (x_min 0.92, y centre 11.96,
-self-check FAILs). To re-bake a NEW Settings path, start from the raw
-pre-0.12 geometry; to re-bake any other icon, the (dx,dy) translation
-is idempotent-safe only if the input still carries its RenderTransform.
-Never run this script on the shipped MainWindow.xaml as-is (it has no
-RenderTransforms left — the assert will stop you, by design).
 """
 import re
 import sys
@@ -371,8 +363,9 @@ def main():
     src, dst = sys.argv[1], sys.argv[2]
     xaml = open(src, encoding='utf-8').read()
     order = ['Dashboard', 'Accounts', 'Add', 'Create', 'Multi', 'Browser',
-             'Builtin', 'Emulator', 'Export', 'Logs', 'Settings']
+             'Builtin', 'MobileTab', 'Export', 'Logs', 'Settings']
     results = []
+    changed = []
     for key in order:
         name = 'Nav' + key
         m = re.search(r'x:Name="' + name + r'"', xaml)
@@ -380,62 +373,43 @@ def main():
         end = xaml.find('</Button>', m.start())
         assert end > 0, name
         seg = xaml[m.start():end]
-        # Viewbox: add HorizontalAlignment="Left"
+        # Viewbox: add HorizontalAlignment="Left" if missing.
         vm = re.search(r'<Viewbox\b[^>]*>', seg)
         assert vm, name + ' viewbox'
         vtag = vm.group(0)
         if 'HorizontalAlignment' not in vtag:
             new_vtag = vtag[:-1] + ' HorizontalAlignment="Left">'
             seg = seg[:vm.start()] + new_vtag + seg[vm.end():]
-        # Path data (Data="..." or nested PathGeometry Figures="...")
-        dm = re.search(r'Data="([^"]+)"', seg)
-        if dm:
-            data = dm.group(1)
-            is_figures = False
-        else:
-            fm = re.search(r'Figures="([^"]+)"', seg)
-            assert fm, name + ' figures'
-            data = fm.group(1)
-            is_figures = True
-        # RenderTransform on the Path
-        tm = re.search(r'<Path\.RenderTransform><TranslateTransform X="([-\d.]+)" Y="([-\d.]+)"/></Path\.RenderTransform>', seg)
-        assert tm, name + ' rendertransform (already baked?)'
-        dx, dy = float(tm.group(1)), float(tm.group(2))
-        # Stroke (affects nothing in the bake — width is unchanged — but
-        # keep the attribute on the rebuilt Path)
-        sm = re.search(r'<Path\b([^>]*)>', seg)
-        attrs = sm.group(1)
-        fill_m = re.search(r'Fill="([^"]+)"', attrs)
-        stroke_m = re.search(r'Stroke="([^"]+)"', attrs)
-        sw_m = re.search(r'StrokeThickness="([\d.]+)"', attrs)
-        # Bake
-        cmds = parse_absolute(data)
-        if name == 'NavSettings':
-            # PathGeometry.Transform: Translate(1,1) then Scale 0.92
-            baked = bake(cmds, dx, dy, scale=0.92, tx=1.0, ty=1.0)
-        else:
-            baked = bake(cmds, dx, dy)
-        new_data = emit(baked)
-        # Verify baked bounds (stroke included, same as measure script)
-        sh = float(sw_m.group(1)) / 2 if sw_m else 0.0
-        x0, x1, y0, y1 = flattened_points(baked, sh)
-        xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
-        results.append((name, x0, x1, xc, y0, y1, yc))
-        # Rebuild the Path element (self-closing, no RenderTransform,
-        # no nested PathGeometry)
-        new_attrs = ' Data="%s"' % new_data
-        if fill_m:
-            new_attrs += ' Fill="%s"' % fill_m.group(1)
-        if stroke_m:
-            new_attrs += ' Stroke="%s"' % stroke_m.group(1)
-        if sw_m:
-            new_attrs += ' StrokeThickness="%s"' % sw_m.group(1)
-        new_path = '<Path%s/>' % new_attrs
-        # Replace the whole <Path ...>...</Path> block
-        pm = re.search(r'<Path\b[\s\S]*?</Path>', seg)
-        assert pm, name + ' path element'
-        seg = seg[:pm.start()] + new_path + seg[pm.end():]
-        assert 'RenderTransform' not in seg, name + ' transform left over'
+        # v0.42: several <Path> shapes per icon — union bounds, then bake
+        # the RESIDUAL delta into EVERY Data="..." in the button. This is
+        # idempotent: already-aligned icons get (0, 0) and are untouched.
+        # v0.42 (gate fix): also Figures="..." — the Settings gear
+        # geometry lives in a nested PathGeometry (FillRule is a
+        # Geometry property, not a Path property).
+        datas = re.findall(r'Data="([^"]+)"', seg) + re.findall(r'Figures="([^"]+)"', seg)
+        assert datas, name + ' path data'
+        x0 = y0 = 1e9
+        x1 = y1 = -1e9
+        for d in datas:
+            bx0, bx1, by0, by1 = flattened_points(parse_absolute(d))
+            x0, x1, y0, y1 = min(x0, bx0), max(x1, bx1), min(y0, by0), max(y1, by1)
+        dx, dy = -x0, 12.0 - (y0 + y1) / 2
+        if abs(dx) > 0.005 or abs(dy) > 0.005:
+            def _bake_one(mm):
+                return 'Data="%s"' % emit(bake(parse_absolute(mm.group(1)), dx, dy))
+            def _bake_fig(mm):
+                return 'Figures="%s"' % emit(bake(parse_absolute(mm.group(1)), dx, dy))
+            seg = re.sub(r'Data="([^"]+)"', _bake_one, seg)
+            seg = re.sub(r'Figures="([^"]+)"', _bake_fig, seg)
+            changed.append(name)
+        # Verify baked union bounds.
+        vx0 = vy0 = 1e9
+        vx1 = vy1 = -1e9
+        for d in re.findall(r'Data="([^"]+)"', seg) + re.findall(r'Figures="([^"]+)"', seg):
+            bx0, bx1, by0, by1 = flattened_points(parse_absolute(d))
+            vx0, vx1, vy0, vy1 = min(vx0, bx0), max(vx1, bx1), min(vy0, by0), max(vy1, by1)
+        xc, yc = (vx0 + vx1) / 2, (vy0 + vy1) / 2
+        results.append((name, vx0, vx1, xc, vy0, vy1, yc))
         xaml = xaml[:m.start()] + seg + xaml[end:]
     print('%-12s %6s %6s %6s %6s %6s %6s' % ('icon', 'x_min', 'x_max', 'x_ctr', 'y_min', 'y_max', 'y_ctr'))
     bad = []
@@ -443,7 +417,6 @@ def main():
         print('%-12s %6.2f %6.2f %6.2f %6.2f %6.2f %6.2f' % (name, x0, x1, xc, y0, y1, yc))
         if abs(x0) > 0.01 or abs(yc - 12) > 0.05:
             bad.append(name)
-    assert 'RenderTransform' not in xaml[xaml.find('x:Name="NavDashboard"'):xaml.find('</Button>', xaml.find('x:Name="NavSettings"')) + 9] or True
     # Nav section must contain no RenderTransform at all now
     nav_start = xaml.find('x:Name="NavDashboard"')
     nav_end = xaml.find('</Button>', xaml.find('x:Name="NavSettings"')) + len('</Button>')
@@ -451,7 +424,8 @@ def main():
     if bad:
         print('FAIL (bounds):', ', '.join(bad))
         sys.exit(1)
-    print('BAKE OK: all 11 baked ink left edges 0.00, y centres 12.00, no RenderTransform in nav.')
+    print('BAKE OK: all 11 baked ink left edges 0.00, y centres 12.00, no RenderTransform in nav.'
+          + (' Re-aligned: ' + ', '.join(changed) if changed else ' (nothing moved — already aligned).'))
     open(dst, 'w', encoding='utf-8').write(xaml)
 
 

@@ -490,8 +490,9 @@ public partial class MainWindow : Window
         // amber icon+text #F5A623, light amber tint #33F5A623 (20% amber
         // over the navy sidebar), 3px amber left bar via
         // NavAccent.IsActive (template trigger in App.xaml), semibold.
-        // The icon Fill binds to Button Foreground, so setting
-        // Foreground here recolors icon AND text together, by design.
+        // v0.42: the nav icons are fixed multi-colour fills now — they
+        // do NOT bind Foreground, so setting Foreground here recolors
+        // the TEXT only (the icon stays identical in both states).
         // v0.19 (Item 2): ApplyNavAccent covers ALL 11 buttons —
         // NavBuiltin was never in this loop (no Tag, opens a window),
         // so it could never go amber and the previous tab stayed amber.
@@ -784,11 +785,11 @@ public partial class MainWindow : Window
 
     private void ApplyFilter()
     {
-        // Compared by SelectedIndex, never by text: the combo items are
+        // Compared by index, never by text: the pill labels are
         // translated now, so their text differs per language.
-        // Filter: 0=All, 1=Online, 2=Login Required, 3=Not Ready.
+        // Filter: 0=All, 1=Active, 2=Login Required, 3=Not Ready.
         // (v0.16 Task 2: the "Ready" option is gone — no Ready state
-        // exists in the enum, it filtered exactly like Online.)
+        // exists in the enum, it filtered exactly like Active.)
         // Sort: 0=Name A-Z, 1=Last Login, 2=Status, 3=Date Added.
         // Browser: 0=All, 1=Chrome, 2=Edge, 3=Firefox, 4=Built-in.
         if (!_initialized) return;
@@ -804,6 +805,7 @@ public partial class MainWindow : Window
         _accountsView.Refresh();
         UpdateManagerBadge();
         UpdateManagerSelectedText();
+        SetManagerPillVisuals();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             try { MainScrollViewer?.ScrollToVerticalOffset(offset); } catch { }
@@ -851,7 +853,7 @@ public partial class MainWindow : Window
         if (item is not Account a) return false;
         var q = (SearchBox?.Text ?? DashSearchBox?.Text ?? "").Trim().ToLowerInvariant();
         if (!string.IsNullOrEmpty(q) && !(a.ClientName + " " + a.AccountName + " " + a.Email).ToLowerInvariant().Contains(q)) return false;
-        var filter = FilterCombo?.SelectedIndex ?? 0;
+        var filter = _managerFilterIndex;
         if (filter == 1 && a.Status != LoginStatus.Active) return false;
         if (filter == 2 && a.Status != LoginStatus.LoginRequired) return false;
         if (filter == 3 && a.Status != LoginStatus.PendingVerification) return false;
@@ -894,7 +896,44 @@ public partial class MainWindow : Window
         ManagerSelectedText.Text = L.T("Mgr_SelectedFmt", selected);
     }
 
-    private void FilterCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
+    // v0.42: the Accounts filter combo is gone — 4 FilterPillButtons
+    // (All / Active / Login Required / Not Ready, Tag 0-3, HTML order).
+    // The active pill is painted locally (sidebar bg + cream text);
+    // inactive pills clear the local values so the FilterPillButton
+    // style (incl. hover) applies. ApplyFilter calls the visuals at
+    // its end, so the startup state (All active) is painted too.
+    private int _managerFilterIndex;
+    private Button[] MgrPills => new[] { MgrPillAll, MgrPillActive, MgrPillLogin, MgrPillNotReady };
+    private void MgrPill_Click(object s, RoutedEventArgs e)
+    {
+        if (s is Button b && int.TryParse(b.Tag?.ToString(), out int idx))
+        {
+            _managerFilterIndex = idx;
+            SetManagerPillVisuals();
+            ApplyFilter();
+        }
+    }
+    private void SetManagerPillVisuals()
+    {
+        if (MgrPillAll == null) return;
+        foreach (var p in MgrPills)
+        {
+            if (p == null) continue;
+            bool active = int.TryParse(p.Tag?.ToString(), out int idx) && idx == _managerFilterIndex;
+            if (active)
+            {
+                p.Background = (Brush)FindResource("SidebarBrush");
+                p.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xE2));
+                p.BorderBrush = (Brush)FindResource("SidebarBrush");
+            }
+            else
+            {
+                p.ClearValue(Button.BackgroundProperty);
+                p.ClearValue(Button.ForegroundProperty);
+                p.ClearValue(Button.BorderBrushProperty);
+            }
+        }
+    }
     private void SortCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
     private void ManagerBrowserCombo_Changed(object s, SelectionChangedEventArgs e) { if (!_initialized) return; ApplyFilter(); }
 
@@ -1350,8 +1389,26 @@ public partial class MainWindow : Window
         using var _scrollGuard = new ScrollGuard(this);
         var sel = SelectedAccounts();
         if (sel.Count == 0) { DialogService.Show(L.T("Msg_SelectAccount"), L.T("Title_NoAccountSelected"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        foreach (var a in sel) _ = OpenAccountAsync(a, BrowserService.OutlookLoginUrl);
+        foreach (var a in sel) { WarnIfNoSavedLogin(a); _ = OpenAccountAsync(a, BrowserService.OutlookLoginUrl); }
         LoadAccounts();
+    }
+
+    // v0.42 (login persist): a Dashboard/Manager Open on a profile dir
+    // with no browser state at all means the sign-in was never saved
+    // there (swallowed launch, fresh dir, wiped profile) — say so BEFORE
+    // the browser opens, instead of leaving the user on a bare sign-in
+    // page wondering why. Info only (OK) — the open still proceeds so
+    // he can sign in by hand. Cookies-present-but-expired cannot be
+    // detected here; that case still lands on the sign-in page.
+    private void WarnIfNoSavedLogin(Account a)
+    {
+        try
+        {
+            var dir = _browsers.ProfileDirFor(a);
+            if (BrowserService.ProfileHasSavedLogin(dir)) return;
+            DialogService.ShowInfo(L.T("Msg_OpenNoSavedLogin"), L.T("Title_NoSavedLogin"));
+        }
+        catch { /* a warning that fails changes nothing — the open proceeds */ }
     }
 
     private async void TestLoginBtn_Click(object s, RoutedEventArgs e)
@@ -1864,16 +1921,34 @@ public partial class MainWindow : Window
             // The built-in browser is always available. Its Path is a
             // hint, not a second "Always Ready" — the pill already says
             // that (v0.16 Task 2: the old code wrote the same text in
-            // both columns).
-            new() { Icon = "Desktop", Name = "Built-in Browser", Path = L.T("Br_BuiltinHint"), Status = L.T("Br_AlwaysReady"), AlwaysReady = true }
+            // both columns). v0.42: it shows the 3D Orbit O app logo.
+            new() { Icon = "Desktop", Name = "Built-in Browser", Path = L.T("Br_BuiltinHint"), Status = L.T("Br_AlwaysReady"), AlwaysReady = true, Logo = BrowserLogoService.GetLogo("BuiltIn"), IsDetected = true }
         };
         foreach (var b in detected)
-            rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed") });
-        // v0.33 (Shoaib's order, 2026-11-30): the list shows ONLY what
-        // is actually installed — Built-in first, then the detected
-        // browsers. NO "Not detected" rows ever: a browser that is
-        // not installed is simply absent from the list, never shown
-        // as a greyed-out placeholder row.
+            rows.Add(new BrowserRow { Icon = "Globe", Name = b.Name, Path = b.ExePath, Status = L.T("Br_Installed"), Logo = BrowserLogoService.GetLogo(b.Kind), IsDetected = true });
+        // v0.42 (Shoaib's order, 2026-12-01): the seven logo kinds that
+        // are NOT installed show as faded rows at the bottom, in
+        // canonical order (Firefox, Edge, Chrome, Brave, Opera, Vivaldi,
+        // DuckDuckGo) with a "Not detected" pill and an em-dash path.
+        // v0.33's "no not-detected rows" rule is superseded by this —
+        // the faded rows are the HTML mockup's design. The badge count
+        // stays = detected count only. Kinds without a logo asset
+        // (Opera GX, Arc, ...) never get a faded row — they have no
+        // logo to show, and the list must not invent one.
+        var detectedKinds = new HashSet<string>(detected.Select(b => b.Kind), StringComparer.OrdinalIgnoreCase);
+        foreach (var kind in BrowserLogoService.LogoKinds)
+        {
+            if (detectedKinds.Contains(kind)) continue;
+            rows.Add(new BrowserRow
+            {
+                Icon = "Globe",
+                Name = BrowserService.DisplayNameForKind(kind),
+                Path = "—",
+                Status = L.T("Br_NotDetected"),
+                Logo = BrowserLogoService.GetLogo(kind, detected: false),
+                IsDetected = false
+            });
+        }
         DetectedBrowsersList.ItemsSource = rows;
         // v0.29 (Item 1): the same detection fills every browser
         // picker (Create / Bulk / Multi-Window / Add / defaults).
@@ -2460,9 +2535,23 @@ public partial class MainWindow : Window
     private void SetDashCrPassword(string p) { DashCrPassword.Password = p; DashCrPasswordVisible.Text = p; }
     // v0.16 Task 1 — eye buttons hold two drawn Paths (GeoEye /
     // GeoEyeSlash); toggle swaps their Visibility, never a font glyph.
+    // v0.42: the eye buttons are MiniButtons now — Content is a Grid
+    // [icon Grid (2 Paths), "Show"/"Hide" TextBlock]. The icon swap
+    // touches only the inner icon Grid's two children; the label
+    // flips Show<->Hide. The old 2-Path direct shape still works as
+    // a fallback (any button whose Content Grid holds the two Paths
+    // directly).
     private void SetEyeState(Button eye, bool passwordVisible)
     {
         if (eye.Content is not Grid grid || grid.Children.Count < 2) return;
+        if (grid.Children[0] is Grid iconGrid && iconGrid.Children.Count >= 2)
+        {
+            iconGrid.Children[0].Visibility = passwordVisible ? Visibility.Collapsed : Visibility.Visible;
+            iconGrid.Children[1].Visibility = passwordVisible ? Visibility.Visible : Visibility.Collapsed;
+            if (grid.Children[1] is TextBlock label)
+                label.Text = L.T(passwordVisible ? "F_Hide" : "F_Show");
+            return;
+        }
         grid.Children[0].Visibility = passwordVisible ? Visibility.Collapsed : Visibility.Visible;
         grid.Children[1].Visibility = passwordVisible ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -4278,14 +4367,57 @@ public partial class MainWindow : Window
     {
         if (BulkLowResNote == null) return;
         BulkLowResNote.Visibility = _settings.Current.LowResourceMode ? Visibility.Visible : Visibility.Collapsed;
+        // v0.42: Low Resource Mode caps the batch at 2 — the 3/4/5 seg
+        // cells go disabled too, and a saved 3-5 clamps back to 2.
+        if (_settings.Current.LowResourceMode && _bulkConcurrency > 2) _bulkConcurrency = 2;
+        if (BulkSeg2 != null)
+        {
+            foreach (var b in BulkSegButtons)
+            {
+                if (b == null) continue;
+                bool over = int.TryParse(b.Tag?.ToString(), out int n) && n > 2;
+                b.IsEnabled = !_settings.Current.LowResourceMode || !over;
+            }
+            SetBulkSegVisuals();
+        }
     }
 
     // Batch size from the "Ek saath kitne accounts" selector (2-5, default 2).
     // Low Resource Mode caps it at 2 — more parallel windows need more RAM.
+    // v0.42: the combo is gone — 4 .seg buttons (BulkSeg2..5, Tag 2-5).
+    private int _bulkConcurrency = 2;
+    private Button[] BulkSegButtons => new[] { BulkSeg2, BulkSeg3, BulkSeg4, BulkSeg5 };
+    private void BulkSeg_Click(object s, RoutedEventArgs e)
+    {
+        if (s is Button b && int.TryParse(b.Tag?.ToString(), out int n))
+        {
+            _bulkConcurrency = Math.Clamp(n, 1, 5);
+            SetBulkSegVisuals();
+            UpdateBulkLowResNote();
+        }
+    }
+    private void SetBulkSegVisuals()
+    {
+        if (BulkSeg2 == null) return;
+        foreach (var b in BulkSegButtons)
+        {
+            if (b == null) continue;
+            bool active = int.TryParse(b.Tag?.ToString(), out int n) && n == _bulkConcurrency;
+            if (active)
+            {
+                b.Background = new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+                b.Foreground = (Brush)FindResource("SidebarBrush");
+            }
+            else
+            {
+                b.ClearValue(Button.BackgroundProperty);
+                b.ClearValue(Button.ForegroundProperty);
+            }
+        }
+    }
     private int EffectiveBulkConcurrency()
     {
-        var n = 2;
-        try { n = int.Parse(ComboText(BulkConcurrencyCombo)); } catch { n = 2; }
+        var n = _bulkConcurrency;
         if (n < 1) n = 1;
         if (n > 5) n = 5;
         if (_settings.Current.LowResourceMode && n > 2) n = 2;
@@ -5144,15 +5276,6 @@ public partial class MainWindow : Window
         BulkStatusText.Text = L.T("Bulk_Cleared");
     }
 
-    private void BulkConcurrencyCombo_Changed(object s, SelectionChangedEventArgs e)
-    {
-        using var _scrollGuard = new ScrollGuard(this);
-        // Batch size is fixed when Start is pressed — changing the selector
-        // mid-batch does not open more windows. It applies to the next batch.
-        if (!_initialized) return;
-        UpdateBulkLowResNote();
-    }
-
     private void SaveBulkEntry(BulkEntry entry)
     {
         // v0.14 duplicate guard: a bulk row completed twice (built-in
@@ -5912,13 +6035,15 @@ public partial class MainWindow : Window
         var offset = MainScrollViewer?.VerticalOffset ?? 0;
         _logsView.Refresh();
         var shown = _logsView.Cast<LogEntry>().ToList();
-        LogBadge.Text = L.T("Log_BadgeFmt", _logs.Entries.Count(x => x.Time.Date == DateTime.Today));
-        // v0.06: right-side Summary panel counts + empty state.
-        if (LogSumTodayText != null) LogSumTodayText.Text = shown.Count(x => x.Time.Date == DateTime.Today).ToString();
-        if (LogSumSuccessText != null) LogSumSuccessText.Text = shown.Count(x => x.Level == "Success").ToString();
-        if (LogSumWarningText != null) LogSumWarningText.Text = shown.Count(x => x.Level == "Warning").ToString();
-        if (LogSumErrorText != null) LogSumErrorText.Text = shown.Count(x => x.Level == "Error").ToString();
+        // v0.42: the badge + Summary panel are gone — the HTML chips row
+        // above the list carries the same four counts (filtered counts,
+        // like the old Summary panel).
+        if (LogChipTodayText != null) LogChipTodayText.Text = shown.Count(x => x.Time.Date == DateTime.Today).ToString();
+        if (LogChipSuccessText != null) LogChipSuccessText.Text = shown.Count(x => x.Level == "Success").ToString();
+        if (LogChipWarningText != null) LogChipWarningText.Text = shown.Count(x => x.Level == "Warning").ToString();
+        if (LogChipErrorText != null) LogChipErrorText.Text = shown.Count(x => x.Level == "Error").ToString();
         if (LogsEmptyText != null) LogsEmptyText.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetLogPillVisuals();
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
             try { MainScrollViewer?.ScrollToVerticalOffset(offset); } catch { }
@@ -5931,14 +6056,14 @@ public partial class MainWindow : Window
         // the old LINQ chain in ApplyLogFilter (level + date + query),
         // read live at Refresh() time.
         if (item is not LogEntry x) return false;
-        var filter = LogFilterCombo?.SelectedIndex ?? 0;
+        var filter = _logFilterIndex;
         if (filter == 1 && x.Level != "Success") return false;
         if (filter == 2 && x.Level != "Info") return false;
         if (filter == 3 && x.Level != "Warning") return false;
         if (filter == 4 && x.Level != "Error") return false;
         if (filter == 5 && !x.Category.Contains("Account", StringComparison.OrdinalIgnoreCase)) return false;
         if (filter == 6 && !x.Category.Contains("Export", StringComparison.OrdinalIgnoreCase)) return false;
-        var date = LogDateCombo?.SelectedIndex ?? 0;
+        var date = _logDateIndex;
         if (date == 0 && x.Time.Date != DateTime.Today) return false;
         if (date == 1 && x.Time.Date != DateTime.Today.AddDays(-1)) return false;
         if (date == 2 && x.Time.Date < DateTime.Today.AddDays(-6)) return false;
@@ -5972,8 +6097,61 @@ public partial class MainWindow : Window
             LogDetailText.Text = L.T("Log_DetailHint");
     }
 
-    private void LogFilterCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyLogFilter();
-    private void LogDateCombo_Changed(object s, SelectionChangedEventArgs e) => ApplyLogFilter();
+    // v0.42: the Logs filter combos are gone — two pill rows (7 level
+    // pills + 4 date pills, HTML order). Tags carry the OLD combo
+    // indices, so the predicate above is unchanged. Default date is
+    // All Time (3, HTML default) — the old combo defaulted to Today.
+    private int _logFilterIndex;
+    private int _logDateIndex = 3;
+    private Button[] LogPills => new[] { LogPillAll, LogPillInfo, LogPillSuccess, LogPillWarning, LogPillError, LogPillCreate, LogPillExports };
+    private Button[] LogDatePills => new[] { LogDatePillAll, LogDatePillToday, LogDatePillYesterday, LogDatePillWeek };
+    private void LogPill_Click(object s, RoutedEventArgs e)
+    {
+        if (s is Button b && int.TryParse(b.Tag?.ToString(), out int idx))
+        {
+            _logFilterIndex = idx;
+            SetLogPillVisuals();
+            ApplyLogFilter();
+        }
+    }
+    private void LogDatePill_Click(object s, RoutedEventArgs e)
+    {
+        if (s is Button b && int.TryParse(b.Tag?.ToString(), out int idx))
+        {
+            _logDateIndex = idx;
+            SetLogPillVisuals();
+            ApplyLogFilter();
+        }
+    }
+    private void SetLogPillVisuals()
+    {
+        if (LogPillAll == null || LogDatePillAll == null) return;
+        foreach (var p in LogPills)
+        {
+            if (p == null) continue;
+            SetPillActive(p, int.TryParse(p.Tag?.ToString(), out int idx) && idx == _logFilterIndex);
+        }
+        foreach (var p in LogDatePills)
+        {
+            if (p == null) continue;
+            SetPillActive(p, int.TryParse(p.Tag?.ToString(), out int idx) && idx == _logDateIndex);
+        }
+    }
+    private void SetPillActive(Button p, bool active)
+    {
+        if (active)
+        {
+            p.Background = (Brush)FindResource("SidebarBrush");
+            p.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xF4, 0xE2));
+            p.BorderBrush = (Brush)FindResource("SidebarBrush");
+        }
+        else
+        {
+            p.ClearValue(Button.BackgroundProperty);
+            p.ClearValue(Button.ForegroundProperty);
+            p.ClearValue(Button.BorderBrushProperty);
+        }
+    }
     private void LogSearchBox_TextChanged(object s, TextChangedEventArgs e) { if (!_initialized) return; ScheduleLogFilterRefresh(); }
     private void ClearLogsBtn_Click(object s, RoutedEventArgs e)
     {
@@ -6284,7 +6462,11 @@ public partial class MainWindow : Window
         // so schedule here too; a restart is harmless.
         ScheduleFilterRefresh();
     }
-    private async void DashRowOpenBtn_Click(object s, RoutedEventArgs e) { if ((s as Button)?.DataContext is Account a) await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); }
+    private async void DashRowOpenBtn_Click(object s, RoutedEventArgs e) { if ((s as Button)?.DataContext is Account a) { WarnIfNoSavedLogin(a); await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); } }
+    // v0.42: the Accounts table row "Open" button — same as the dashboard row.
+    private async void MgrRowOpenBtn_Click(object s, RoutedEventArgs e) { if ((s as Button)?.DataContext is Account a) { WarnIfNoSavedLogin(a); await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); } }
+    // v0.42: the Automation Log card's "Open Logs" button.
+    private void DashOpenLogsBtn_Click(object s, RoutedEventArgs e) => ShowPage("Logs");
     private void DashOpenSelectedBtn_Click(object s, RoutedEventArgs e) => OpenBtn_Click(s, e);
     private void DashAddBtn_Click(object s, RoutedEventArgs e) => ShowPage("AddAccount");
     private void DashCreateBtn_Click(object s, RoutedEventArgs e) => ShowPage("CreateAccount");

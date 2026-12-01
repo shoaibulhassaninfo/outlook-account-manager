@@ -40,18 +40,23 @@
 #     the Firefox engine, and the CDP launcher still launches it with
 #     -no-remote (BiDi discovery, v0.28) — a new Chromium Kind must
 #     never be mistaken for Firefox.
-#  9. NO "Not detected" rows, ever (v0.33 — Shoaib's order): the
-#     Browsers list shows ONLY what is installed (Built-in +
-#     detected). RefreshBrowsers never references Br_NotDetected or
-#     KnownBrowserCatalog; the Br_NotDetected key exists in NO
-#     Strings file; BrowserService has no KnownBrowserCatalog method
-#     (it existed only to feed those rows). An uninstalled browser
-#     is simply absent — never a greyed-out placeholder row.
+#  9. Faded "Not detected" rows for the 7 logo kinds ONLY (v0.42 —
+#     Shoaib's order, 2026-12-01; SUPERSEDES v0.33's "no rows ever"):
+#     the Browsers list shows Built-in + detected browsers, then the
+#     seven logo kinds (Firefox, Edge, Chrome, Brave, Opera, Vivaldi,
+#     DuckDuckGo) that are NOT installed as faded rows — greyed logo
+#     (BrowserLogoService.GetLogo(kind, detected: false)), "Not
+#     detected" pill (Br_NotDetected key in all 4 Strings files),
+#     IsDetected = false, em-dash path. The rows come from
+#     BrowserLogoService.LogoKinds — NEVER from a KnownBrowserCatalog
+#     (that method must not exist in BrowserService). Kinds without a
+#     logo asset (Opera GX, Arc, ...) get NO faded row.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern — fixed XAML items back in CrBrowserCombo, the registry
 # scan unplugged from DetectInstalled, a named Brave path removed,
-# the generic Application-folder scan removed, and the old 3-name
-# gate back in OpenAccountAsync.
+# the generic Application-folder scan removed, the old 3-name
+# gate back in OpenAccountAsync, and the v0.33 pattern (faded rows
+# removed, Br_NotDetected key removed, KnownBrowserCatalog back).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -80,12 +85,12 @@ if ($Negative) {
   $svc = $svc -replace 'Directory\.GetFiles\(appDir, "\*\.exe"\)', 'new string[0]'
   # Old pattern: the 3-name gate back in OpenAccountAsync (CDP site).
   $main = $main -replace 'BrowserService\.IsExternalBrowser\(a\.Browser\)', '(a.Browser == "Edge" || a.Browser == "Chrome" || a.Browser == "Firefox")'
-  # Old pattern (v0.33 rule 9): a "Not detected" row back in
-  # RefreshBrowsers + the Br_NotDetected key back in Strings.en +
+  # Old pattern (v0.33 rule 9, superseded by v0.42): the faded
+  # not-detected rows removed, the Br_NotDetected key removed, and
   # the KnownBrowserCatalog method back in BrowserService.
-  $main = $main -replace 'DetectedBrowsersList\.ItemsSource = rows;', 'DetectedBrowsersList.ItemsSource = rows; var nd = L.T("Br_NotDetected");'
-  $sxEn = $sxEn -replace 'x:Key="Br_Installed"', 'x:Key="Br_NotDetected"'
-  $svc = $svc -replace 'public static bool IsRealBrowser\(string', 'public static List<object> KnownBrowserCatalog() { return null; } public static bool IsRealBrowser(string'
+  $main = $main -replace 'foreach \(var kind in BrowserLogoService\.LogoKinds\)', '// faded rows removed (old v0.33 pattern)'
+  $sxEn = $sxEn -replace 'x:Key="Br_NotDetected"', 'x:Key="Br_NotDetected_REMOVED"'
+  $svc = $svc -replace 'public static string DisplayNameForKind\(string kind\)', 'public static List<object> KnownBrowserCatalog() { return null; } public static string DisplayNameForKind(string kind)'
 }
 
 # 1. Generic detection: registry + install-root scan, both wired in.
@@ -161,21 +166,25 @@ else {
 # 8. Firefox stays the BiDi route.
 if ($svc -notmatch 'IsFirefoxBrowser\(string\? browser\)') { $errors += "BrowserService: IsFirefoxBrowser helper missing" }
 if ($cdp -notmatch '"Firefox" => \$"-no-remote') { $errors += "CdpBrowserService: Firefox launch lost its -no-remote BiDi args — a Chromium Kind could be mistaken for Firefox (v0.29 Item 1)" }
-# 9. No "Not detected" rows, ever (v0.33 — Shoaib's order).
+# 9. Faded "Not detected" rows for the 7 logo kinds ONLY (v0.42 —
+# Shoaib's order, 2026-12-01; supersedes v0.33's "no rows ever").
 $rbStart9 = $main.IndexOf('private void RefreshBrowsers()')
 $fcStart9 = $main.IndexOf('private void RefreshBrowserCombos(', $rbStart9)
-if ($rbStart9 -lt 0 -or $fcStart9 -le $rbStart9) { $errors += "MainWindow: RefreshBrowsers body not found for the no-not-detected check (v0.33 rule 9)" }
+if ($rbStart9 -lt 0 -or $fcStart9 -le $rbStart9) { $errors += "MainWindow: RefreshBrowsers body not found for the not-detected check (v0.42 rule 9)" }
 else {
   $rbBody = $main.Substring($rbStart9, $fcStart9 - $rbStart9)
-  if ($rbBody -match 'Br_NotDetected') { $errors += "MainWindow: RefreshBrowsers still references Br_NotDetected — the Browsers list must show only installed browsers (v0.33 rule 9)" }
-  if ($rbBody -match 'KnownBrowserCatalog') { $errors += "MainWindow: RefreshBrowsers still uses KnownBrowserCatalog — the not-detected rows are back (v0.33 rule 9)" }
+  if ($rbBody -notmatch 'BrowserLogoService\.LogoKinds') { $errors += "MainWindow: RefreshBrowsers never iterates BrowserLogoService.LogoKinds — the faded not-detected rows are missing (v0.42 rule 9)" }
+  if ($rbBody -notmatch 'Br_NotDetected') { $errors += "MainWindow: RefreshBrowsers never uses Br_NotDetected — the faded rows have no 'Not detected' pill (v0.42 rule 9)" }
+  if ($rbBody -notmatch 'GetLogo\(kind, detected: false\)') { $errors += "MainWindow: faded rows must use the greyed logo (GetLogo(kind, detected: false)) — v0.42 rule 9" }
+  if ($rbBody -notmatch 'IsDetected = false') { $errors += "MainWindow: faded rows must set IsDetected = false (the template fades them) — v0.42 rule 9" }
+  if ($rbBody -match 'KnownBrowserCatalog') { $errors += "MainWindow: RefreshBrowsers still uses KnownBrowserCatalog — the not-detected rows must come from BrowserLogoService.LogoKinds (v0.42 rule 9)" }
 }
 if ($svc -match 'KnownBrowserCatalog') { $errors += "BrowserService: KnownBrowserCatalog still exists — it existed only to feed not-detected rows (v0.33 rule 9)" }
 foreach ($lang in 'en', 'ur', 'bn', 'es') {
   # 'en' uses the in-memory $sxEn (the -Negative mutation rewrites
   # it); the others are read fresh — the negative only mutates 'en'.
   $dict9 = if ($lang -eq 'en') { $sxEn } else { Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml") }
-  if ($dict9 -match 'x:Key="Br_NotDetected"') { $errors += "Strings.$lang.xaml: Br_NotDetected key still present — no 'Not detected' text anywhere (v0.33 rule 9)" }
+  if ($dict9 -notmatch 'x:Key="Br_NotDetected"') { $errors += "Strings.$lang.xaml: Br_NotDetected key missing — the faded 'Not detected' rows need it (v0.42 rule 9)" }
 }
 
 if ($errors.Count -gt 0) {
@@ -183,4 +192,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-browser-autodetect OK (detection is generic: StartMenuInternet registry + install-root scan, both wired in; named Brave/Opera/Vivaldi/Arc/Dodo present; six pickers filled from detection, BuiltIn first; unknown Chromium exe gets a Kind; no-browser note + i18n $($counts['en'])x4; CDP/extension gates use IsExternalBrowser; recommendation Firefox first; Firefox stays BiDi; no 'Not detected' rows — list shows only installed browsers, v0.33 rule 9)."
+Write-Host "check-browser-autodetect OK (detection is generic: StartMenuInternet registry + install-root scan, both wired in; named Brave/Opera/Vivaldi/Arc/Dodo present; six pickers filled from detection, BuiltIn first; unknown Chromium exe gets a Kind; no-browser note + i18n $($counts['en'])x4; CDP/extension gates use IsExternalBrowser; recommendation Firefox first; Firefox stays BiDi; faded 'Not detected' rows for the 7 logo kinds only, v0.42 rule 9)."

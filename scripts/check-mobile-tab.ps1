@@ -8,12 +8,19 @@
 #     Nav_MobileTab 13 + ellipsis, v0.31 mockup sidebar 13px) + Coming Soon badge (radius 5,
 #     PillOrangeBgBrush + NoteAmberBorderBrush, Nav_MobileTabBadge).
 #     NavEmulator / Nav_Emulator are gone from the nav.
+#     v0.42: the nav icon is the mockup's MULTI-COLOUR phone
+#     (coral slab #F87171 + cream screen + yellow detail) — the old
+#     v0.26 single-ink slab is gone with the Style 3 icons.
 #  2. Page: PageMobileTab with Mob_Title/Mob_Subtitle header, DISABLED
 #     device picker (Android selected + iPhone), DISABLED URL bar
 #     (outlook.live.com), MobPhoneFrame 390x844 radius 28, Coming Soon
-#     overlay (badge + Mob_ComingTitle), goto buttons navigate to the
-#     Built-in Browser / Browser Options. NO live browser in the page
-#     (no WebView2), NO enabled input — everything is a preview.
+#     HERO CARD (badge + Mob_ComingTitle + Mob_ComingText, above the
+#     frame), goto buttons navigate to the Built-in Browser /
+#     Browser Options. NO live browser in the page (no WebView2),
+#     NO enabled input — everything is a preview.
+#     v0.42: the 0.88 Coming Soon OVERLAY on the phone frame is GONE
+#     (HTML parity — the mockup shows the phone uncovered; the hero
+#     card + nav badge already say Coming Soon).
 #  3. Quick Access: Mobile Tab tile (Dash_QAMobileTab + Sub + Badge
 #     in-flow) whose click opens the Mobile Tab page.
 #  4. No emulator UI left: no "Emulator" outside XAML comments, no
@@ -61,7 +68,8 @@ else {
   else {
     $mobBtnEnd = $nav.IndexOf('</Button>', $mobBtnStart)
     $mobBtn = $nav.Substring($mobBtnStart, $mobBtnEnd - $mobBtnStart)
-    if ($mobBtn -notmatch 'M2 2H12A2 2 0 0 1 14 4V20') { $errors += 'MainWindow: NavMobileTab icon is not the phone slab (v0.26 mockup)' }
+    if ($mobBtn -notmatch 'M2\.6 2\.4L7\.4 2\.4A2\.6 2\.6 0 0 1 10 5L10 19') { $errors += 'MainWindow: NavMobileTab icon is not the v0.42 multi-colour phone (coral slab, mockup)' }
+    if ($mobBtn -notmatch 'Fill="#F87171"') { $errors += 'MainWindow: NavMobileTab icon slab is not coral #F87171 (v0.42 multi-colour icon)' }
     if ($mobBtn -notmatch 'Nav_MobileTabBadge') { $errors += 'MainWindow: NavMobileTab has no Coming Soon badge (v0.26 mockup)' }
     if ($mobBtn -notmatch 'CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="\{DynamicResource NoteAmberBorderBrush\}"') { $errors += 'MainWindow: nav Coming Soon badge is not the radius-5 orange pill (v0.26)' }
   }
@@ -87,8 +95,11 @@ else {
   if ($frameStart -lt 0) { $errors += 'MainWindow: MobPhoneFrame block not found' }
   else {
     $frame = $page.Substring($frameStart)
-    if ($frame -notmatch 'Nav_MobileTabBadge') { $errors += 'MainWindow: phone frame has no Coming Soon overlay badge' }
-    if ($frame -notmatch 'Mob_ComingTitle') { $errors += 'MainWindow: phone frame overlay has no Coming Soon title' }
+    # v0.42: the Coming Soon OVERLAY is GONE from the phone frame
+    # (HTML parity — phone uncovered; the hero card above the frame
+    # carries badge + Mob_ComingTitle, pinned at page level above).
+    if ($frame -match 'Opacity="0\.88"') { $errors += 'MainWindow: phone frame still has the 0.88 Coming Soon overlay (removed in v0.42 — HTML shows the phone uncovered)' }
+    if ($frame -match 'Mob_ComingTitle') { $errors += 'MainWindow: Mob_ComingTitle must live in the hero card ABOVE the frame, not inside it (v0.42)' }
   }
   if ($page -match 'WebView2|CoreWebView2') { $errors += 'MainWindow: Mobile Tab page contains a live browser control — the feature is Coming Soon, not live (v0.26)' }
   if ($page -notmatch 'Click="MobGotoBuiltinBtn_Click"') { $errors += 'MainWindow: Mobile Tab "Open Built-in Browser" button missing' }
@@ -138,4 +149,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-mobile-tab FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-mobile-tab OK (nav Mobile Tab + Coming Soon badge; page with disabled device picker + URL bar + 390x844 phone frame + Coming Soon overlay, no live browser; Quick Access Mobile Tab tile; no emulator UI left; 17 new i18n keys x4)."
+Write-Host "check-mobile-tab OK (nav Mobile Tab multi-colour icon + Coming Soon badge; page with disabled device picker + URL bar + 390x844 phone frame + Coming Soon hero card (overlay gone in v0.42), no live browser; Quick Access Mobile Tab tile; no emulator UI left; 17 new i18n keys x4)."
