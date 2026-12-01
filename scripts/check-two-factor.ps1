@@ -527,8 +527,15 @@ if ($mwcs -notmatch 'target\.Window\?\.Close\(\)') {
 # v0.41 (Item F): OnTwoFactorCompleted must NOT close anything
 # itself — the silent auto-close is banned. The close lives in
 # ApplyTwoFactorCompletion only.
-$otfc = $mwcs.Substring($mwcs.IndexOf('private void OnTwoFactorCompleted'))
-$otfc = $otfc.Substring(0, $otfc.IndexOf("`n    }`n"))
+# CRLF note (v0.41 CI fix): Windows CI checkout converts sources to
+# CRLF, so NEVER match a trailing "`n" after a closing brace — on
+# CRLF the brace is followed by "`r`n" and IndexOf returns -1, which
+# makes Substring throw. The leading "`n" before the brace matches
+# on BOTH LF and CRLF, and both Substrings are guarded against -1.
+$otfcAt = $mwcs.IndexOf('private void OnTwoFactorCompleted')
+$otfc = if ($otfcAt -ge 0) { $mwcs.Substring($otfcAt) } else { '' }
+$otfcEnd = $otfc.IndexOf("`n    }")
+if ($otfcEnd -ge 0) { $otfc = $otfc.Substring(0, $otfcEnd) }
 if ($otfc -match 'Window\?\.Close\(\)|StopAsync\(\)') {
   $errors += "MainWindow.xaml.cs : OnTwoFactorCompleted must not close the session itself (v0.41 Item F: silent auto-close banned — the finish-confirm dialog owns the close)"
 }
