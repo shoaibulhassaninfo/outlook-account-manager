@@ -1280,9 +1280,15 @@
             var v = String(opts[idx].value || '').trim().toLowerCase();
             if (t === w || v === w) return true;
           }
-          return false;
+          // v0.39: a blank native element must NOT veto the visible
+          // custom dropdown — fall through and check it below (the
+          // live v0.37 stall: the page showed the right country in
+          // the custom control while a blank native element sat
+          // beside it, and this early `false` hid it — a hand-picked
+          // country then never cleared the failure guard).
+        } else if (cEl.value && String(cEl.value).trim().toLowerCase() === w) {
+          return true;
         }
-        return !!cEl.value && String(cEl.value).trim().toLowerCase() === w;
       }
       var ctl = findCustomControl('country');
       return !!ctl && controlShowsValue(ctl, 'country', want);
@@ -1301,13 +1307,23 @@
     try {
       var cEl = findCountry();
       if (cEl) {
+        var t = '';
         if (cEl.tagName === 'SELECT') {
           var opts = cEl.options || [];
           var idx = cEl.selectedIndex;
-          if (idx >= 0 && opts[idx]) return String(opts[idx].text || opts[idx].value || '').trim();
-          return (cEl.value || '').trim();
+          if (idx >= 0 && opts[idx]) t = String(opts[idx].text || opts[idx].value || '').trim();
+          if (!t) t = (cEl.value || '').trim();
+        } else {
+          t = (cEl.value || '').trim();
         }
-        return (cEl.value || '').trim();
+        // v0.39: a blank native element must NOT hide the visible
+        // custom dropdown — only return a non-empty native value;
+        // otherwise fall through and read the custom control below
+        // (the live v0.37 stall: this early-returned '' while the
+        // page showed the correct country, so countryShowsAnyValue
+        // said no, the v0.37 rescue never fired, and Next never
+        // clicked).
+        if (t) return t;
       }
       var ctl = findCustomControl('country');
       if (!ctl) return '';
@@ -2287,9 +2303,16 @@
         return !!(f || l);
       }
       if (step === 'country') {
-        var c = findCountry();
-        if (c && !c.value) return false;
-        return true;
+        // v0.39: SAME acceptance as fillStep (v0.37) — any real
+        // country shown, native or custom. The old native-only check
+        // (`findCountry()` + `!c.value`) vetoed Next whenever the
+        // page carried a blank native element beside a visible custom
+        // dropdown showing the correct country (the live v0.37
+        // stall: DOB + year filled, country correct on screen, Next
+        // never clicked — fillStep accepted the shown country but
+        // this gate said no). Never Next on an empty/placeholder
+        // country.
+        return countryShowsAnyValue();
       }
       if (step === 'dob') {
         // v0.15 (Task 12 — THE DOB BUG): the old code only knew

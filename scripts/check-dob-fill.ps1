@@ -94,6 +94,12 @@ if ($Negative) {
   # resolution (step 1 blind after a pick) and no bounded retry.
   $engine = $engine.Replace("el.getAttribute('aria-labelledby')", '')
   $engine = $engine.Replace('dobRetries[kind]', '')
+  # v0.39: simulate the pre-0.39 live stall — the driver gate reads
+  # only the native .value, countryShownText early-returns the empty
+  # native value, countryShowsWant never checks the custom control.
+  $engine = $engine.Replace('return countryShowsAnyValue();', 'return false;')
+  $engine = $engine.Replace('only return a non-empty native value', '')
+  $engine = $engine.Replace('fall through and check it below', '')
 }
 
 # 1. Selectors cover Fluent text fields + single bday input.
@@ -219,6 +225,28 @@ if (Test-Path $dobTest37) {
   }
 } else { $errors += 'scripts/test-dob-fill.js missing' }
 
+# 12. v0.39 (the live stall, user report 2026-11-30 16:27 EST — DOB
+# fills, year fills, country visibly CORRECT, Next never goes): the
+# page carries a BLANK native country element beside the visible
+# custom dropdown, so the three country reads must all fall through
+# to the custom control instead of trusting / vetoing on the empty
+# native value. The driver gate must use the SAME acceptance as
+# fillStep (any real shown country, native or custom); the old
+# native-only gate (`findCountry()` + `!c.value`) is gone. A
+# placeholder country still blocks Next, and a hand-picked country
+# clears the failure guard.
+if ($engine.Contains('if (c && !c.value) return false;')) { $errors += 'fill-engine: allStepFieldsFilled country branch still uses the old native-only gate (a blank native element vetoes Next even when the shown country is correct — the live v0.37 stall)' }
+if (-not $engine.Contains('SAME acceptance as fillStep')) { $errors += 'fill-engine: country Next gate does not use the same acceptance as fillStep (v0.39)' }
+if (-not $engine.Contains('return countryShowsAnyValue();')) { $errors += 'fill-engine: country Next gate does not return countryShowsAnyValue() (v0.39)' }
+if (-not $engine.Contains('only return a non-empty native value')) { $errors += 'fill-engine: countryShownText does not fall through to the custom control when the native value is blank (v0.39)' }
+if (-not $engine.Contains('fall through and check it below')) { $errors += 'fill-engine: countryShowsWant does not fall through to the custom control when the native element does not match (a hand-picked country never clears the failure guard, v0.39)' }
+if (Test-Path $dobTest37) {
+  $t12 = Get-Content -Raw $dobTest37
+  foreach ($marker in 'blank native (text-only value)', 'blank native + shown custom country', 'placeholder country still blocks Next (filled stays false)', 'hand-picked country clears the failure guard') {
+    if (-not $t12.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.39 blank-native pin)" }
+  }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dob-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.15) pattern'; exit 1 }
   Write-Host "check-dob-fill negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -229,4 +257,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next: any shown country counts + placeholder still blocks with a named reason).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next: any shown country counts + placeholder still blocks with a named reason; v0.39 blank-native stall: country gate uses the shown country + countryShownText/countryShowsWant fall through to the custom control + placeholder still blocks + hand-pick clears the guard).'

@@ -319,6 +319,26 @@ function mkSelect(optVals, name) {
   return s;
 }
 
+// v0.39 (live stall, 2026-11-30 16:27 EST): the real page carries a
+// blank NATIVE country element beside the VISIBLE custom dropdown —
+// a <select> whose selected option shows a country as TEXT but
+// carries an EMPTY value (or is empty altogether), so it can never
+// be set to the wanted country. The engine must read the SHOWN
+// text (native or custom), never trust the native .value alone.
+// pairs: [[value, text], ...] for the native options.
+function mkBlankNativeCountry(pairs) {
+  var s = makeEl('select', '', {});
+  s.name = 'Country';
+  s.options = pairs.map(function (p) { return { value: p[0], text: p[1] }; });
+  s._v = '';
+  Object.defineProperty(s, 'value', {
+    get: function () { if (this.selectedIndex >= 0 && this.options[this.selectedIndex]) return this.options[this.selectedIndex].value; return this._v || ''; },
+    set: function (v) { this._v = v; }, configurable: true
+  });
+  s.selectedIndex = 0;
+  return s;
+}
+
 function daysList() { var a = []; for (var d = 1; d <= 31; d++) a.push(String(d)); return a; }
 function yearsList() { var a = []; for (var y = 1990; y <= 2008; y++) a.push(String(y)); return a; }
 
@@ -937,8 +957,72 @@ function runNewCases() {
   for (var t40 = 0; t40 < 12; t40++) { r40 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r40 && r40.filled) break; }
   check('40a placeholder country still blocks Next', r40 && r40.filled !== true, r40);
   check('40b the reason names the country to pick by hand', r40 && typeof r40.dobFailure === 'string' && r40.dobFailure.indexOf('United States') !== -1, r40 && r40.dobFailure);
+
+  // 41. v0.39 (THE live stall, 2026-11-30 16:27 EST): DOB fills,
+  // year fills, the country is visibly CORRECT — but Next never
+  // goes. The page carries a blank native country <select> (its
+  // selected option shows "Pakistan" as TEXT with an EMPTY value)
+  // beside the visible custom dropdown showing "Pakistan".
+  // fillStep accepts the shown country (v0.37) but the OLD driver
+  // gate read only the native .value ('') and vetoed Next forever.
+  resetDom('Add some details');
+  mkBlankNativeCountry([['', 'Pakistan']]);
+  var cCb41 = mkControl('country', ['Pakistan', 'United States', 'United Kingdom'], 'Pakistan', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r41 = null;
+  for (var t41 = 0; t41 < 12; t41++) { r41 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r41 && r41.filled) break; }
+  check('41a blank native (text-only value) + shown country: DOB fills + fillStep reports filled', r41 && r41.filled === true, r41);
+  check('41b the shown country is the visible one (Pakistan)', r41 && r41.countryShown === 'Pakistan', r41 && r41.countryShown);
+  check('41c the driver gate passes on the shown country — Next clicks', E.allStepFieldsFilled('country', { dob: DOB, country: 'USA' }) === true);
+  check('41d countryShownText reads the shown text, not the empty native value', E.countryShownText() === 'Pakistan', E.countryShownText());
+  check('41e the custom country dropdown is still NEVER opened', cCb41.clicked !== true, { clicked: cCb41.clicked });
+
+  // 42. v0.39 (second hole of the same stall): the native element
+  // is ENTIRELY blank (empty option, empty text) while the visible
+  // custom dropdown shows the real country. The OLD countryShownText
+  // early-returned the empty native value and never looked at the
+  // custom control, so the v0.37 rescue never fired and the flow
+  // sat stuck even though the country was right there on screen.
+  resetDom('Add some details');
+  mkBlankNativeCountry([['', '']]);
+  var cCb42 = mkControl('country', ['Pakistan', 'United States', 'United Kingdom'], 'Pakistan', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r42 = null;
+  for (var t42 = 0; t42 < 12; t42++) { r42 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r42 && r42.filled) break; }
+  check('42a blank native + shown custom country: DOB fills + fillStep reports filled', r42 && r42.filled === true, r42);
+  check('42b countryShownText falls through to the custom control', E.countryShownText() === 'Pakistan', E.countryShownText());
+  check('42c the driver gate passes — Next clicks', E.allStepFieldsFilled('country', { dob: DOB, country: 'USA' }) === true);
+  check('42d the custom country dropdown is still NEVER opened', cCb42.clicked !== true, { clicked: cCb42.clicked });
+
+  // 43. v0.39 (negative + guard): a blank native element beside a
+  // custom dropdown still showing its PLACEHOLDER must still block
+  // Next — never Next on an empty country. And once the user picks
+  // the country by hand on the custom dropdown, the flow resumes
+  // (the old countryShowsWant returned false on the blank native
+  // without ever checking the custom control, so the failure guard
+  // never cleared and the hand-pick stalled too).
+  resetDom('Add some details');
+  mkBlankNativeCountry([['', '']]);
+  var cCb43 = mkControl('country', ['Pakistan', 'United States', 'United Kingdom'], 'Country/region', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month');
+  mkControl('day', daysList(), 'Day');
+  mkControl('year', yearsList(), 'Year');
+  var r43 = null;
+  for (var t43 = 0; t43 < 12; t43++) { r43 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r43 && r43.filled) break; }
+  check('43a placeholder country still blocks Next (filled stays false)', r43 && r43.filled !== true, r43);
+  check('43b the driver gate is FALSE on the placeholder', E.allStepFieldsFilled('country', { dob: DOB, country: 'USA' }) === false);
+  // The user picks the country by hand on the custom dropdown.
+  cCb43.textContent = 'United States'; cCb43.innerText = 'United States';
+  var r43b = null;
+  for (var t43b = 0; t43b < 12; t43b++) { r43b = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r43b && r43b.filled) break; }
+  check('43c hand-picked country clears the failure guard and resumes (filled + Next)', r43b && r43b.filled === true && E.allStepFieldsFilled('country', { dob: DOB, country: 'USA' }) === true, r43b);
+  check('43d the custom country dropdown is still NEVER opened', cCb43.clicked !== true, { clicked: cCb43.clicked });
 }
 
 runNewCases();
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (40 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog / v0.37: shown country counts + placeholder still blocks with a named reason).');
+console.log('test-dob-fill OK (43 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in No / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog / v0.37: shown country counts + placeholder still blocks with a named reason / v0.39: blank native country element + visible custom dropdown — gate uses the shown country, not the empty native value + placeholder still blocks + hand-picked country clears the guard).');
