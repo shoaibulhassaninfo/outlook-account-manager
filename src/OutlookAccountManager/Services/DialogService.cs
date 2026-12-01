@@ -30,8 +30,17 @@ public static class DialogService
         if (dispatcher != null && !dispatcher.CheckAccess())
             return dispatcher.Invoke(() => Show(message, title, button, image, okText, cancelText));
         var dlg = new AppDialog(message, title, button, image, okText, cancelText);
-        var owner = ActiveWindow();
+        // v0.40 (Item 8): the owner used to be whatever window was
+        // ACTIVE — at completion time that is often the creation
+        // BrowserWindow, so the modal centred on (or behind) the
+        // browser window, with no taskbar button to find it by,
+        // while the main window sat disabled: "the tool is stuck
+        // and the pop-up does not click". The MainWindow owns the
+        // dialog whenever it is visible; Topmost keeps the dialog
+        // above the browser window until it is dismissed.
+        var owner = MainWindowOrActive();
         if (owner != null && owner.IsVisible && !ReferenceEquals(owner, dlg)) dlg.Owner = owner;
+        dlg.Topmost = true;
         dlg.ShowDialog();
         return dlg.Result;
     }
@@ -79,6 +88,23 @@ public static class DialogService
             foreach (Window w in app.Windows)
                 if (w.IsActive) return w;
             return app.MainWindow;
+        }
+        catch { return null; }
+    }
+
+    // v0.40 (Item 8): modal dialogs belong to the MainWindow, not to
+    // whichever window happens to be active (often the creation
+    // BrowserWindow at completion time). Falls back to the active
+    // window when the MainWindow is not visible (e.g. early startup).
+    private static Window? MainWindowOrActive()
+    {
+        try
+        {
+            var app = Application.Current;
+            if (app == null) return null;
+            var main = app.MainWindow;
+            if (main != null && main.IsVisible) return main;
+            return ActiveWindow();
         }
         catch { return null; }
     }

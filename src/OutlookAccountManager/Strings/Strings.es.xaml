@@ -60,6 +60,8 @@
   <system:String x:Key="Br_ExtLiveVersionOkFmt">v{0} ({1}) — actualizada</system:String>
   <system:String x:Key="Br_ExtLiveVersionStaleFmt">v{0} ({1}) — DESACTUALIZADA, actualiza a v{2}</system:String>
   <system:String x:Key="Br_ExtLiveVersionUnknown">— (aún no vista — la extensión del navegador puede ser antigua)</system:String>
+  <system:String x:Key="ExtWatchdog_Title">La extensión no responde</system:String>
+  <system:String x:Key="ExtWatchdog_MsgFmt">La extensión no ha informado nada de {0} en {1} en 45 segundos — parece no estar instalada en este perfil de navegador. ¿Cambiar al método CDP? CDP no necesita extensión. Sí = cambiar a CDP, No = seguir esperando.</system:String>
   <system:String x:Key="Br_ExtVersionMismatchFmt">v{0} — se esperaba v{1}; actualiza o reinstala la app</system:String>
   <system:String x:Key="Br_ExtVersionMissing">No instalada</system:String>
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
@@ -193,6 +195,7 @@
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Navegador: ¿en cuál crearla?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Para crear cuentas se recomienda Firefox primero: en tu propia prueba, Microsoft bloqueó menos en Firefox (sin garantía). Cualquier otro navegador instalado + extensión también funciona. El integrado también es Edge (Chromium), pero es integrado.</system:String>
+  <system:String x:Key="Cr_FillMethodFmt">Método de relleno: {0}</system:String>
   <system:String x:Key="Cr_NoBrowserNote">No hay ningún navegador externo instalado — la creación usará el navegador integrado.</system:String>
   <system:String x:Key="Cr_Country">País: el nombre seguirá este estilo</system:String>
   <system:String x:Key="Cr_DobHint">Use una fecha de 18 años o más; Microsoft necesita una cuenta de adulto.</system:String>

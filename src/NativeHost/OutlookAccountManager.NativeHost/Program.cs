@@ -228,6 +228,14 @@ internal static class Program
     private static string DobFailedPath =>
         Path.Combine(PendingDir, "dob-failed.json");
 
+    // v0.40 (routing watchdog): the extension's liveness heartbeat —
+    // forwarded from background.js on every fillStatus change. The
+    // app PEEKS this file (never consumes it): a fresh `at` proves
+    // the extension is alive in the browser; a stale or missing file
+    // after 45 s means the Extension method has no driver at all.
+    private static string FillStatusPath =>
+        Path.Combine(PendingDir, "fill-status.json");
+
     // v0.18 (Item 2): the LIVE extension identifies itself here
     // (same pattern as dob-failed) with its version + browser kind
     // — the app polls it on the 2-second resource timer and shows
@@ -598,6 +606,36 @@ internal static class Program
                     catch (Exception ex)
                     {
                         Console.Error.WriteLine("[NativeHost] dob-failed write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "fillStatus":
+                {
+                    // v0.40 (routing watchdog): the extension's liveness
+                    // heartbeat — forwarded on every fill step change.
+                    // Overwrites fill-status.json (one live record, not
+                    // a queue): the app peeks the `at` timestamp to
+                    // prove the extension is alive for this email.
+                    string originalEmail = GetString(root, "originalEmail");
+                    string step = GetString(root, "step");
+                    string error = GetString(root, "error");
+                    string url = GetString(root, "url");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["step"] = step,
+                            ["error"] = error,
+                            ["url"] = url,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(FillStatusPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] fill-status write failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
                 }

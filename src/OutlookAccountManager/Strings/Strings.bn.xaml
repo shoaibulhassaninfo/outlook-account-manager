@@ -60,6 +60,8 @@
   <system:String x:Key="Br_ExtLiveVersionOkFmt">v{0} ({1}) — ঠিক আছে</system:String>
   <system:String x:Key="Br_ExtLiveVersionStaleFmt">v{0} ({1}) — পুরনো, v{2}-এ আপডেট করুন</system:String>
   <system:String x:Key="Br_ExtLiveVersionUnknown">— (এখনও পাওয়া যায়নি — ব্রাউজারের এক্সটেনশন পুরনো হতে পারে)</system:String>
+  <system:String x:Key="ExtWatchdog_Title">এক্সটেনশন সাড়া দিচ্ছে না</system:String>
+  <system:String x:Key="ExtWatchdog_MsgFmt">এক্সটেনশন ৪৫ সেকেন্ডে {1}-এ {0}-এর জন্য কিছুই জানায়নি — মনে হচ্ছে এই ব্রাউজার প্রোফাইলে এক্সটেনশন ইনস্টল করা নেই। CDP পদ্ধতিতে যাবেন? CDP-এর এক্সটেনশনের প্রয়োজন নেই। Yes = CDP-তে যান, No = অপেক্ষা করুন।</system:String>
   <system:String x:Key="Br_ExtVersionMismatchFmt">v{0} — প্রত্যাশিত v{1}, অ্যাপ আপডেট বা পুনরায় ইনস্টল করুন</system:String>
   <system:String x:Key="Br_ExtVersionMissing">ইনস্টল করা নেই</system:String>
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
@@ -193,6 +195,7 @@
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">ব্রাউজার — কোনটিতে তৈরি করবেন?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">তৈরির জন্য Firefox প্রথমে সুপারিশ করা হয় — আপনার নিজের পরীক্ষায় Firefox-এ Microsoft কম ব্লক করেছে (গ্যারান্টি নয়)। অন্য যেকোনো ইনস্টল করা ব্রাউজার + এক্সটেনশনও চলে। Built-in-ও Edge (Chromium), তবে এমবেডেড।</system:String>
+  <system:String x:Key="Cr_FillMethodFmt">পূরণের পদ্ধতি: {0}</system:String>
   <system:String x:Key="Cr_NoBrowserNote">কোনো এক্সটার্নাল ব্রাউজার ইনস্টল করা নেই — তৈরি বিল্ট-ইন ব্রাউজার দিয়ে হবে।</system:String>
   <system:String x:Key="Cr_Country">দেশ — নাম এই ধরনে হবে</system:String>
   <system:String x:Key="Cr_DobHint">18+ তারিখ ব্যবহার করুন — Microsoft-এর প্রাপ্তবয়স্ক অ্যাকাউন্ট প্রয়োজন।</system:String>

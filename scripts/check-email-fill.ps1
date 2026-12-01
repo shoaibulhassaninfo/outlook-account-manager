@@ -98,6 +98,7 @@ $content = Get-Content -Raw (Join-Path $Root 'extension/content.js')
 $bg = Get-Content -Raw (Join-Path $Root 'extension/background.js')
 $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 
+
 if ($Negative) {
   # Simulate the pre-0.29 pattern: no verify helper (branches fall
   # back to the empty-only writeTextField), no exact-value email
@@ -127,7 +128,7 @@ foreach ($call in "writeVerifiedField(emailEl, val, 'email')", "writeVerifiedFie
 if ($engine.Contains('writeTextField')) { $errors += 'fill-engine: writeTextField still present (the typing chain is deleted in v0.34 — no text branch may use it)' }
 if ($engine.Contains("writeVerifiedField(emailEl, val, true, 'email')")) { $errors += 'fill-engine: email branch still uses the old 4-arg writeVerifiedField (useTyping form — the typing chain is deleted)' }
 # Exact post-checks after each write (a wrong value never counts).
-foreach ($post in 'if (val && emailEl.value !== val) return res;', 'if (data.password && pwEl.value !== data.password) return res;', "if (f && data.firstName && f.value !== data.firstName) return res;", "if (!recEl.value || recEl.value !== rec) return res;") {
+foreach ($post in "if (val && !writeMatches('email', emailEl.value, val)) return res;", 'if (data.password && pwEl.value !== data.password) return res;', "if (f && data.firstName && f.value !== data.firstName) return res;", "if (!recEl.value || recEl.value !== rec) return res;") {
   if (-not $engine.Contains($post)) { $errors += "fill-engine: exact post-check missing: $post" }
 }
 
@@ -146,8 +147,12 @@ if (-not $engine.Contains('entry.el === el')) { $errors += 'fill-engine: verify 
 if (-not $engine.Contains("if (fieldName === 'password') return 'password: 3 attempts, could not complete the password field';")) { $errors += 'fill-engine: writeFailureText does not withhold the password value' }
 
 # 5. Next gate verifies the EXACT wanted value; the old any-value gate is gone.
+# v0.40 nuance: the email gate now uses writeMatches — a FIRST fill
+# accepts the bare username when the page stripped "@outlook.com"
+# (normalised acceptance); a RETRY want is bare, so the full address
+# is still rejected there (case 5d).
 if ($engine.Contains('return e && !!e.value;')) { $errors += 'fill-engine: email Next gate still uses the old any-value check (half-typed email passes)' }
-foreach ($gate in 'e.value !== want', 'p.value !== data.password', 'f.value !== data.firstName', 'r.value !== String(data.recoveryEmail)') {
+foreach ($gate in "writeMatches('email', e.value, want)", 'p.value !== data.password', 'f.value !== data.firstName', 'r.value !== String(data.recoveryEmail)') {
   if (-not $engine.Contains($gate)) { $errors += "fill-engine: Next gate does not verify the exact value ($gate)" }
 }
 if (-not $engine.Contains('usernameValueForRetry(data)')) { $errors += 'fill-engine: email Next gate does not accept the bare retry username' }
@@ -283,10 +288,35 @@ if (-not $engine.Contains('input[type="submit"]')) { $errors += 'fill-engine: fi
 $protectTest = Join-Path $Root 'scripts/test-protect-recovery.js'
 if (Test-Path $protectTest) {
   $t13 = Get-Content -Raw $protectTest
-  foreach ($marker in 'Protect page 1 detects as recovery', 'Protect page 2 detects as recovery', 'the USERNAME is never filled into the recovery field', 'no stored email + skip OFF pauses') {
-    if (-not $t13.Contains($marker)) { $errors += "test-protect-recovery.js does not cover '$marker' (v0.37 Protect pin)" }
+  foreach ($marker in 'Protect page 1 detects as recovery', 'Protect page 2 detects as recovery', 'the USERNAME is never filled into the recovery field', 'no stored email + skip OFF pauses', 'plain-text recovery field is found + filled', 'aria-label-only recovery field is found + filled') {
+    if (-not $t13.Contains($marker)) { $errors += "test-protect-recovery.js does not cover '$marker' (v0.37 Protect pin / v0.40 plain-field pin)" }
   }
 } else { $errors += 'scripts/test-protect-recovery.js missing (Protect-page cases live there)' }
+
+# 14. v0.40 (Item 1 — THE live stall: email fills, then STUCK, Next
+# never clicks). Root: writeVerifiedField + the email Next gate
+# required the EXACT full address, but the live username-mode field
+# strips "@outlook.com" on blur/input — every rewrite was stripped
+# again, 'failed' came back, the gate stayed false, and paceReady()
+# never fired because noteWrite() runs on every rewrite. Pins:
+# writeMatches (normalised acceptance — bare counts on a first
+# fill, never on a retry) is used by writeVerifiedField, the email
+# fillStep final check and the email Next gate; writeVerifiedField
+# falls back to the sync typed write (typeTextSync) when a bulk
+# native set is truncated; a field that holds an acceptable value
+# is never reported 'failed'.
+if (-not $engine.Contains('function writeMatches(')) { $errors += 'fill-engine: writeMatches missing (no normalised acceptance — a page that strips the domain stalls forever)' }
+if (-not $engine.Contains('writeMatches: writeMatches,')) { $errors += 'fill-engine: writeMatches is not exported' }
+if (-not $engine.Contains('writeMatches(fieldName, el.value, value)')) { $errors += 'fill-engine: writeVerifiedField does not use writeMatches (exact-only check returns on a normalised value)' }
+if (-not $engine.Contains("if (val && !writeMatches('email', emailEl.value, val)) return res;")) { $errors += 'fill-engine: email fillStep final check does not use writeMatches (a normalised value reports unfilled)' }
+if (-not $engine.Contains("if (want && !writeMatches('email', e.value, want)) return false;")) { $errors += 'fill-engine: email Next gate does not use writeMatches (a normalised value blocks Next)' }
+if (-not $engine.Contains('typeTextSync(el, value)')) { $errors += 'fill-engine: writeVerifiedField has no typed fallback (a truncated bulk set fails after 3 attempts)' }
+if (Test-Path $emailTest10) {
+  $t14 = Get-Content -Raw $emailTest10
+  foreach ($marker in 'bare username accepted as filled', 'truncated bulk set recovers via the typed fallback', 'retry gate REJECTS the full address') {
+    if (-not $t14.Contains($marker)) { $errors += "test-email-fill.js does not cover '$marker' (v0.40 normalised-acceptance pin)" }
+  }
+} else { $errors += 'scripts/test-email-fill.js missing (v0.40 cases live there)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-email-fill NEGATIVE TEST FAILED: script passed on the old (pre-0.29) pattern'; exit 1 }

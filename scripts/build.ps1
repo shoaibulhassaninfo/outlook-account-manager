@@ -38,7 +38,8 @@ foreach ($g in @(
   'check-sidebar-card.ps1', 'check-dob-box.ps1',
   'check-email-fill.ps1', 'check-search-scroll.ps1',
   'check-clear-logs.ps1', 'check-button-scroll.ps1',
-  'check-spacing.ps1', 'check-clean-design.ps1'
+  'check-spacing.ps1', 'check-clean-design.ps1',
+  'check-post-creation.ps1'
 )) { Invoke-Gate $g }
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -p:EnableWindowsTargeting=true -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'

@@ -89,6 +89,14 @@ public static class NativeHostBridge
     // app polls it on the 2-second resource timer and logs WHY.
     public static string DobFailedPath => Path.Combine(PendingDir, "dob-failed.json");
 
+    // v0.40 (routing watchdog): the extension's liveness heartbeat
+    // (same pattern as the extension version). The native host writes
+    // it on "fillStatus" (every fill step change); the app PEEKS it
+    // on the 2-second resource timer — a fresh `at` proves the
+    // extension is alive for that email, a stale/missing file after
+    // 45 s means the Extension method has no driver at all.
+    public static string FillStatusPath => Path.Combine(PendingDir, "fill-status.json");
+
     // v0.18 (Item 2): the LIVE extension identifies itself here
     // (same pattern as dob-failed). The native host writes it on
     // "hello" (version + browser kind); the app polls it on the
@@ -461,6 +469,33 @@ public static class NativeHostBridge
             string browser = GetString(doc.RootElement, "browser");
             if (string.IsNullOrWhiteSpace(version)) return null;
             return (version, browser);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // v0.40 (routing watchdog): reads the LIVE extension heartbeat
+    // WITHOUT deleting it (like TryPeekExtensionVersion — the
+    // heartbeat must stay visible until a newer fillStatus
+    // overwrites it). Returns the email + step + write time, or
+    // null when no heartbeat was ever written. A stale `at` (or no
+    // file at all) 45 s after an Extension-method launch means the
+    // extension is not installed in that browser profile.
+    public static (string OriginalEmail, string Step, DateTime At)? TryPeekFillStatus()
+    {
+        try
+        {
+            if (!File.Exists(FillStatusPath)) return null;
+            string json = File.ReadAllText(FillStatusPath);
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            string step = GetString(doc.RootElement, "step");
+            string atRaw = GetString(doc.RootElement, "at");
+            if (string.IsNullOrWhiteSpace(originalEmail)) return null;
+            if (!DateTime.TryParse(atRaw, null, System.Globalization.DateTimeStyles.RoundtripKind, out var at)) return null;
+            return (originalEmail, step, at);
         }
         catch
         {

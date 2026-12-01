@@ -60,6 +60,8 @@
   <system:String x:Key="Br_ExtLiveVersionOkFmt">v{0} ({1}) — up to date</system:String>
   <system:String x:Key="Br_ExtLiveVersionStaleFmt">v{0} ({1}) — OUTDATED, update to v{2}</system:String>
   <system:String x:Key="Br_ExtLiveVersionUnknown">— (not seen yet — the browser extension may be old)</system:String>
+  <system:String x:Key="ExtWatchdog_Title">Extension is not responding</system:String>
+  <system:String x:Key="ExtWatchdog_MsgFmt">The extension has not reported anything for {0} in {1} for 45 seconds — it does not look installed in this browser profile. Switch to the CDP method? CDP needs no extension. Yes = switch to CDP, No = keep waiting.</system:String>
   <system:String x:Key="Br_ExtVersionMismatchFmt">v{0} — expected v{1}, update or reinstall the app</system:String>
   <system:String x:Key="Br_ExtVersionMissing">Not installed</system:String>
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
@@ -193,6 +195,7 @@
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — create in which one?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Firefox is recommended first for creation — in your own test, Microsoft blocked signups less often on Firefox (not a guarantee). Any other installed browser + extension also works. Built-in is Edge (Chromium) too, but embedded.</system:String>
+  <system:String x:Key="Cr_FillMethodFmt">Fill method: {0}</system:String>
   <system:String x:Key="Cr_NoBrowserNote">No external browser is installed — creation will use the built-in browser.</system:String>
   <system:String x:Key="Cr_Country">Country — the name will follow this style</system:String>
   <system:String x:Key="Cr_DobHint">Use an 18+ date — Microsoft needs an adult account.</system:String>

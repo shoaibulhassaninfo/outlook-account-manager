@@ -190,5 +190,28 @@ check('6b submit-input "Add email" is clicked', addInput.clicked === true && r6.
 // 7. The engine runs on account.live.com at all (host coverage).
 check('7 engine HOSTS include account.live.com', E.HOSTS.indexOf('account.live.com') !== -1, E.HOSTS);
 
+// 8. v0.40 (Item 3 — THE live stall): page 2 reveals a PLAIN text
+// field — type="text", name="AlternateEmail", no recover/email
+// attribute at all — after "Add email" is clicked. Before the fix
+// findRecoveryEmailField() only matched recover/email/name/type-email
+// selectors, so the click happened and the fill never did.
+var recField8 = makeEl('input', '', { type: 'text', name: 'AlternateEmail', value: '' });
+var nextBtn8 = makeEl('button', 'Next', { type: 'submit' });
+setup(['Add an email address'],
+  "Add an email address We'll send codes and security alerts for your Microsoft account to this email.",
+  [nextBtn8], [recField8]);
+var r8 = E.fillStep('recovery', DATA);
+check('8a plain-text recovery field is found + filled after the reveal', recField8.value === 'recovery@example.com' && r8.filled === true, r8);
+check('8b recovery Next gate passes on the plain-text field', E.allStepFieldsFilled('recovery', DATA) === true);
+
+// 9. v0.40 (Item 3): aria-label-only recovery field (no name/id at all).
+var recField9 = makeEl('input', '', { type: 'text', value: '', 'aria-label': 'Alternate email address' });
+var nextBtn9 = makeEl('button', 'Next', { type: 'submit' });
+setup(['Add an email address'],
+  "Add an email address We'll send codes and security alerts for your Microsoft account to this email.",
+  [nextBtn9], [recField9]);
+var r9 = E.fillStep('recovery', DATA);
+check('9 aria-label-only recovery field is found + filled', recField9.value === 'recovery@example.com' && r9.filled === true, r9);
+
 if (failures > 0) { console.log('test-protect-recovery FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-protect-recovery OK (7 cases: Protect page 1 detect + Add email + fill + Next gate / page 2 detect + fill + username never in recovery field + Next gate / no-address pauses / submit-input Add email / account.live.com host).');
+console.log('test-protect-recovery OK (9 cases: Protect page 1 detect + Add email + fill + Next gate / page 2 detect + fill + username never in recovery field + Next gate / no-address pauses / submit-input Add email / account.live.com host / v0.40 plain-text + aria-label-only recovery fields fill).');

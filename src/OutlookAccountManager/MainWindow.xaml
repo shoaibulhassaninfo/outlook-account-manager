@@ -807,9 +807,11 @@
                   <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">
                     <StackPanel>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoGlobe}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Cr_BrowserIp}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                      <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo"/>
+                      <TextBlock Text="{DynamicResource Cr_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="CrBrowserCombo" SelectionChanged="CrBrowserCombo_Changed"/>
                       <!-- v0.08 (Task 4a): installed browser recommended for creation. -->
                       <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <!-- v0.40 (routing): what will ACTUALLY run for the chosen browser (same decision OpenAccountAsync makes). -->
+                      <TextBlock x:Name="CrFillMethodText" Text="" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                       <!-- v0.29 (Item 1): no browser installed at all — BuiltIn is the only option. -->
                       <TextBlock x:Name="CrNoBrowserNote" Text="{DynamicResource Cr_NoBrowserNote}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                       <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
@@ -864,9 +866,11 @@
                       <TextBlock Text="{DynamicResource F_Recovery}" Style="{StaticResource FieldLabel}"/><TextBox x:Name="BulkRecovery" LostFocus="RecoveryBox_LostFocus"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="6,0,0,0">
-                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo"/>
+                      <TextBlock Text="{DynamicResource Bulk_Browser}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkBrowserCombo" SelectionChanged="BulkBrowserCombo_Changed"/>
                       <!-- v0.08: Firefox added (parity with single Create); installed browser recommended for creation. -->
                       <TextBlock Text="{DynamicResource Cr_BrowserRecommend}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <!-- v0.40 (routing): what will ACTUALLY run for the chosen browser. -->
+                      <TextBlock x:Name="BulkFillMethodText" Text="" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                       <!-- v0.29 (Item 1): no browser installed at all — BuiltIn is the only option. -->
                       <TextBlock x:Name="BulkNoBrowserNote" Text="{DynamicResource Cr_NoBrowserNote}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,12" Visibility="Collapsed"/>
                     </StackPanel>

@@ -1271,6 +1271,14 @@ public partial class BrowserWindow : Window
                 _twoFactorCodeAt = DateTime.UtcNow;
                 SetStatus(L.T("Bw_TwoFactorCodeEntered"));
             }
+            else
+            {
+                // v0.40 (Item 5, link 4): a FAILED enter used to count
+                // for nothing — the driver retried forever with a
+                // fresh code each tick, silently. Count it; the
+                // attempts>=2 guard above pauses on the next tick.
+                _twoFactorCodeAttempts++;
+            }
             return;
         }
         // choose-app / qr clicks and mid-transition steps: the engine

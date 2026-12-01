@@ -49,6 +49,12 @@
 //  20. a focused non-empty field (the user is typing) -> waiting, the
 //      engine never rewrites under their keystrokes; it fills once
 //      they leave the field
+// Cases (v0.40 — Item 1, the live stall):
+//  21. a username-mode field that strips "@outlook.com" on every write
+//      (page normalises the full address to the bare username) — the
+//      bare value is ACCEPTED as filled, the Next gate passes
+//  22. a field that truncates a BULK native set but accepts per-char
+//      appends — writeVerifiedField falls back to the sync typed write
 'use strict';
 
 var ALL = [];
@@ -526,8 +532,55 @@ function runTypingCases() {
   global.document.activeElement = null;
   var r20b = E.fillStep('email', { email: FULL_EMAIL });
   check('20b once the user leaves the field, the next tick fills it', r20b && r20b.filled === true && uEl.value === FULL_EMAIL, { r: r20b, v: uEl.value });
+
+  // 21. v0.40 (Item 1 — THE live stall): a username-mode field that
+  // normalises a full address to the bare username on every write
+  // (the live page strips "@outlook.com" on blur/input) — the engine
+  // must ACCEPT the bare value as filled instead of rewriting it
+  // forever and never clicking Next. Before the fix: writeVerifiedField
+  // rewrote the full address 3x, the page kept stripping it, 'failed'
+  // came back and the Next gate stayed false.
+  function mkDomainStripInput(attrs) {
+    var el = makeEl('input', '', attrs);
+    var stored = el.value || '';
+    Object.defineProperty(el, 'value', {
+      get: function () { return stored; },
+      set: function (v) { v = String(v === null || v === undefined ? '' : v); stored = v.split('@')[0]; },
+      configurable: true
+    });
+    return el;
+  }
+  resetDom('Create account');
+  var el21 = mkDomainStripInput({ type: 'email', id: 'loginfmt', name: 'loginfmt', value: 'emmawilson05' });
+  var r21 = E.fillStep('email', { email: FULL_EMAIL, username: 'emmawilson05' });
+  check('21a bare username accepted as filled (page strips the domain)', r21 && r21.filled === true && el21.value === 'emmawilson05', r21);
+  check('21b email Next gate passes on the bare value', E.allStepFieldsFilled('email', { email: FULL_EMAIL, username: 'emmawilson05' }) === true);
+
+  // 22. v0.40 (Item 1 — typed fallback): a field that truncates a BULK
+  // native set (mirrors the live year field that truncates a bulk set
+  // to "200") but accepts per-char appends — writeVerifiedField must
+  // fall back to the sync typed write instead of failing after 3
+  // bulk attempts.
+  function mkBulkTruncateInput(attrs) {
+    var el = makeEl('input', '', attrs);
+    var stored = el.value || '';
+    Object.defineProperty(el, 'value', {
+      get: function () { return stored; },
+      set: function (v) {
+        v = String(v === null || v === undefined ? '' : v);
+        if (v.length > stored.length + 1) stored = v.slice(0, 3);
+        else stored = v;
+      },
+      configurable: true
+    });
+    return el;
+  }
+  resetDom('Create account');
+  var el22 = mkBulkTruncateInput({ type: 'email', id: 'loginfmt', name: 'loginfmt', value: '' });
+  var r22 = E.fillStep('email', { email: FULL_EMAIL, username: 'emmawilson05' });
+  check('22 truncated bulk set recovers via the typed fallback', r22 && r22.filled === true && el22.value === FULL_EMAIL, r22);
 }
 
 runTypingCases();
 if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-email-fill OK (20 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / v0.34 sync: back-to-back fills land in one call each, no chain / re-rendered element fills, detached node untouched / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter sync write lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it / v0.34 loop guard: partial + format error -> rejected, never retyped, hand-fix resumes / taken error is NOT a rejection / typing chain deleted from engine + no timers / focused field waits, never rewrites under the user).');
+console.log('test-email-fill OK (22 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / v0.34 sync: back-to-back fills land in one call each, no chain / re-rendered element fills, detached node untouched / Item 11: domain dropdown never touched + ensureDomainOutlook deleted + custom country never opened + reason named + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter sync write lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it / v0.34 loop guard: partial + format error -> rejected, never retyped, hand-fix resumes / taken error is NOT a rejection / typing chain deleted from engine + no timers / focused field waits, never rewrites under the user / v0.40: bare username accepted when the page strips the domain + truncated bulk set recovers via the typed fallback).');

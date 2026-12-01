@@ -60,6 +60,8 @@
   <system:String x:Key="Br_ExtLiveVersionOkFmt">v{0} ({1}) — theek hai</system:String>
   <system:String x:Key="Br_ExtLiveVersionStaleFmt">v{0} ({1}) — PURANI hai, v{2} par update karo</system:String>
   <system:String x:Key="Br_ExtLiveVersionUnknown">— (abhi nahi mili — browser wali extension purani ho sakti hai)</system:String>
+  <system:String x:Key="ExtWatchdog_Title">Extension jawab nahi de rahi</system:String>
+  <system:String x:Key="ExtWatchdog_MsgFmt">Extension ne 45 second mein {0} ke liye {1} mein kuch report nahi kiya — lagta hai extension is browser profile mein installed nahi hai. CDP method par switch karein? CDP ko extension ki zaroorat nahi. Yes = CDP par switch, No = intezar jari rakhein.</system:String>
   <system:String x:Key="Br_ExtVersionMismatchFmt">v{0} — expected v{1}, app update ya reinstall karo</system:String>
   <system:String x:Key="Br_ExtVersionMissing">Install nahi hai</system:String>
   <system:String x:Key="Br_ExtVersionOkFmt">v{0}</system:String>
@@ -193,6 +195,7 @@
   <system:String x:Key="Col_TwoFactor">2FA</system:String>
   <system:String x:Key="Cr_Browser">Browser — kis mein create karein?</system:String>
   <system:String x:Key="Cr_BrowserRecommend">Creation ke liye Firefox pehle recommended hai — tumhare apne test mein Firefox par Microsoft ne kam block kiya (guarantee nahi). Koi bhi doosra installed browser + extension bhi chalta hai. Built-in bhi Edge (Chromium) hi hai, lekin embedded hai.</system:String>
+  <system:String x:Key="Cr_FillMethodFmt">Fill karne ka tareeqa: {0}</system:String>
   <system:String x:Key="Cr_NoBrowserNote">Koi external browser install nahi hai — creation built-in browser se hogi.</system:String>
   <system:String x:Key="Cr_Country">Country — naam isi style mein hoga</system:String>
   <system:String x:Key="Cr_DobHint">18+ date use karein — Microsoft ko adult account chahiye.</system:String>

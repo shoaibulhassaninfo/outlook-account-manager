@@ -1978,7 +1978,19 @@ public sealed class CdpBrowserService
             lock (_pendingLock) { _pendingCommands.Remove(id); }
             throw new InvalidOperationException("CDP " + method + " failed: " + RedactProxyCredentials(ex.Message), ex);
         }
-        return await tcs.Task;
+        // v0.40 (Items 1-2 + 8, SYSTEMIC): a reply that never came
+        // used to hang this await FOREVER — the whole driver loop
+        // died silently (no tick, no error, no Next) and the app
+        // looked frozen. 30 s is generous for a page evaluate; a
+        // timeout surfaces as a catchable failure and the loop keeps
+        // ticking instead of dying. A late reply afterwards is
+        // harmless (the receive loop TrySets a removed command).
+        try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
+        catch (TimeoutException)
+        {
+            lock (_pendingLock) { _pendingCommands.Remove(id); }
+            throw new InvalidOperationException("CDP " + method + " timed out after 30 s (no reply from the browser).");
+        }
     }
 
     private Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters) =>
@@ -2398,6 +2410,14 @@ public sealed class CdpBrowserService
             {
                 _twoFactorCodeAttempts++;
                 _twoFactorCodeAt = DateTime.UtcNow;
+            }
+            else
+            {
+                // v0.40 (Item 5, link 4): a FAILED enter used to count
+                // for nothing — the driver retried forever with a
+                // fresh code each tick, silently. Count it; the
+                // attempts>=2 guard above pauses on the next tick.
+                _twoFactorCodeAttempts++;
             }
             return;
         }

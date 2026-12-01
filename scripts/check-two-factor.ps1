@@ -388,7 +388,7 @@ $verifyAt = $engine.IndexOf("return 'verify-code';")
 if ($qrAt -lt 0 -or $verifyAt -lt 0 -or $qrAt -gt $verifyAt) {
   $errors += "extension/fill-engine.js : qr-before-verify order broken — the CantScan check must come BEFORE the verify-code check (Update 5: the QR page also shows a code input)"
 }
-if ($engine -notmatch [regex]::Escape("if (findTwoFactorCodeInput()) out.needCode = true;")) {
+if ($engine -notmatch [regex]::Escape("if (findTwoFactorCodeInput()) { out.needCode = true; return out; }")) {
   $errors += "extension/fill-engine.js : key page with a code input must set needCode (Update 5: TOTP entered on the key page)"
 }
 if ($engine -notmatch "out\.action = 'clickedRecoveryNext'") {
@@ -595,6 +595,33 @@ if (Test-Path $tfTest37) {
   $t37 = Get-Content -Raw $tfTest37
   foreach ($marker in '"turned on" page reports the recovery code', 'app-password page clicks Next', 'Finish page clicks Finish', 'done page (no button) reports done', 'unrelated dash-grouped code is not a recovery code') {
     if (-not $t37.Contains($marker)) { $errors += "test-two-factor-engine.js does not cover '$marker' (v0.37 2FA-tail pin)" }
+  }
+} else { $errors += 'scripts/test-two-factor-engine.js missing' }
+
+
+# v0.40 (Item 5 — the 03:16 live stall: the wizard OPENS but never
+# clicks Next on the key page, never reads the key, never generates
+# or enters the TOTP). Pins: (a) the key reader accepts the live
+# wording ("Enter the following key into your authenticator app" —
+# no "secret" needed) + keys held in an input value + split-group
+# keys via the body fallback; (b) the 'key' step ADVANCES past a
+# key page that shows no code input (clickedKeyNext, 10 s guard) —
+# the v0.25 comment assumed the key page also shows the code input;
+# (c) twoFactorEnterCode clears a stale code first and only clicks
+# Next when the fresh code verified; (d) a failed code enter counts
+# toward the 2-attempt cap on BOTH C# drivers (no infinite silent
+# retry).
+if (-not $engine.Contains('enter (the )?key')) { $errors += 'fill-engine: twoFactorReadKey gate does not accept "enter the key" wording (the live manual-key page has no "secret"/"manual setup" text)' }
+if (-not $engine.Contains('clickedKeyNext')) { $errors += 'fill-engine: the key step never advances past a key page with no code input (deadlock)' }
+if (-not $engine.Contains('lastKeyNextClickAt')) { $errors += 'fill-engine: key-Next re-click guard missing (lastKeyNextClickAt)' }
+if (-not $engine.Contains("if (input.value) input.value = '';")) { $errors += 'fill-engine: twoFactorEnterCode does not clear a stale code first (Next would be clicked on an expired code)' }
+if ($cdp -notmatch '_twoFactorCodeAttempts\+\+') { $errors += 'CdpBrowserService: a failed code enter must count toward the attempt cap (infinite silent retry otherwise)' }
+if ($bwcs -notmatch '_twoFactorCodeAttempts\+\+') { $errors += 'BrowserWindow: a failed code enter must count toward the attempt cap (infinite silent retry otherwise)' }
+$tfTest40 = Join-Path $Root 'scripts/test-two-factor-engine.js'
+if (Test-Path $tfTest40) {
+  $t40 = Get-Content -Raw $tfTest40
+  foreach ($marker in 'key page with NO code input clicks Next', 'manual key held in an input value is read', 'split-group key (one group per element) is read via the body fallback', 'twoFactorEnterCode replaces a stale code and clicks Verify', '"I can\''t scan the bar code" link is found and clicked') {
+    if (-not $t40.Contains($marker)) { $errors += "test-two-factor-engine.js does not cover '$marker' (v0.40 2FA pin)" }
   }
 } else { $errors += 'scripts/test-two-factor-engine.js missing' }
 

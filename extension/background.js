@@ -485,6 +485,15 @@
           // Last fill step / error for the popup (content script only
           // sends when something changes).
           lastFill = { step: msg.step || '', error: msg.error || '', url: msg.url || '', at: Date.now() };
+          // v0.40 (routing watchdog): forward the liveness signal to
+          // the native host, which writes fill-status.json — the
+          // app's ONLY proof the extension is alive in the browser.
+          // Without this the app cannot tell an installed extension
+          // from a missing one, and an Extension-method launch with
+          // no extension stalls silently forever.
+          if (port) {
+            try { port.postMessage({ type: 'fillStatus', originalEmail: msg.originalEmail || '', step: msg.step || '', error: msg.error || '', url: msg.url || '' }); } catch (e) {}
+          }
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }

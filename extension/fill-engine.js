@@ -593,6 +593,25 @@
     } catch (e) { return 'failed'; }
   }
 
+  // v0.40 (Items 1-2, SYSTEMIC): a field the page NORMALISED still
+  // counts — Microsoft's username-mode field strips "@outlook.com"
+  // on blur, so the DOM holds the BARE username while the wanted
+  // value is the FULL address. Comparing exact-only called that a
+  // failure forever (field visibly filled, Next never clicked).
+  // Directional, by the WANTED value (not the field): a FULL want
+  // accepts the bare username (the page stripped the domain); a
+  // BARE want (taken-retry, v0.12) accepts bare ONLY — a full
+  // address on a retry is still rejected (test-email-fill case 5d).
+  // Passwords, names and recovery emails compare exact, trimmed.
+  function writeMatches(fieldName, actual, want) {
+    try {
+      var a = String(actual == null ? '' : actual).trim();
+      var w = String(want == null ? '' : want).trim();
+      if (a === w) return true;
+      if (fieldName === 'email' && w.indexOf('@') >= 0 && a === w.split('@')[0]) return true;
+      return false;
+    } catch (e) { return false; }
+  }
   // Verify-before-Next for the main text fields (v0.29, Item 7;
   // REBUILT v0.34 — the typing chain is gone). Returns
   // 'done' | 'failed' | 'rejected' | 'waiting'.
@@ -614,8 +633,11 @@
     try {
       if (!el || value === undefined || value === null || value === '') return 'failed';
       value = String(value);
-      if (el.value === value) {
-        if (blurHolds(el, value)) { delete verifyAttempts[fieldName + '|' + value]; return 'done'; }
+      if (writeMatches(fieldName, el.value, value)) {
+        // v0.40: the blur test is exact-only — re-check with the
+        // normalised matcher AFTER the blur, or a page that strips
+        // the domain on blur fails this check forever.
+        if (blurHolds(el, value) || writeMatches(fieldName, el.value, value)) { delete verifyAttempts[fieldName + '|' + value]; return 'done'; }
         // Desynced: the blur cleared the field — fall through to rewrite.
       }
       if (isUserTypingIn(el)) return 'waiting';
@@ -628,8 +650,18 @@
         try { setNativeValue(el, ''); } catch (e) {}
         try { if (el.value) el.value = ''; } catch (e2) {}
         if (!fillField(el, value)) continue;
-        if (el.value === value && blurHolds(el, value)) { delete verifyAttempts[key]; return 'done'; }
+        if (writeMatches(fieldName, el.value, value) && (blurHolds(el, value) || writeMatches(fieldName, el.value, value))) { delete verifyAttempts[key]; return 'done'; }
+        // v0.40: the bulk native-setter write did not survive the
+        // blur (React desync on the live page) — a sync per-char
+        // typed write syncs React state where a bulk set does not
+        // (the year field has used this fallback since v0.34).
+        if (typeTextSync(el, value) && writeMatches(fieldName, el.value, value) && (blurHolds(el, value) || writeMatches(fieldName, el.value, value))) { delete verifyAttempts[key]; return 'done'; }
       }
+      // v0.40: the page normalised the value (username-mode field
+      // stripped "@outlook.com") — the field holds an acceptable
+      // value even though the exact blur test failed. Never report
+      // 'failed' on a field that holds the wanted value.
+      if (writeMatches(fieldName, el.value, value)) { delete verifyAttempts[key]; return 'done'; }
       try { if (el.blur) el.blur(); } catch (e3) {}
       return 'failed';
     } catch (e) { return 'failed'; }
@@ -1135,7 +1167,11 @@
           if (!closed) noteDobLog(kind + ' list still open after pick');
           return 'done';
         }
-        if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 6000) {
+        // v0.40 (Item 7, TIMING): 6 s was shorter than two CDP-Chrome
+        // ticks (3.0-4.2 s each) — a slow listbox render timed the
+        // drive out before the pick tick ever ran. 15 s still caps
+        // a genuinely stuck dropdown; the tries>=3 cap is unchanged.
+        if (pendingDropdown.tries >= 3 || Date.now() - pendingDropdown.at > 15000) {
           pendingDropdown = null;
           // v0.17 (Task 1): say WHY it failed — the option is not in
           // the open listbox (name what was there), or the dropdown
@@ -1424,8 +1460,26 @@
   function findRecoveryEmailField() {
     try {
       var els = allVisible(['input[name*="recover" i]', 'input[id*="recover" i]', 'input[type="email"]',
-        'input[autocomplete="email"]', 'input[placeholder*="email" i]']);
+        'input[autocomplete="email"]', 'input[placeholder*="email" i]',
+        // v0.40 (Item 3): the Protect page's revealed field is none
+        // of the above — a plain text input, an "AlternateEmail"
+        // name, or an aria-label-only Fluent field. All of those
+        // missed it, so "Add email" was clicked and the field was
+        // never filled (bare return, silent stall).
+        'input[name*="alternate" i]', 'input[name*="email" i]', 'input[id*="email" i]',
+        'input[aria-label*="email" i]', 'input[aria-label*="recovery" i]']);
       if (els.length) return els[0];
+      // Last resort, recovery step only: the first visible text /
+      // email input that is not a search / phone / code / password
+      // field. On a recovery page the only such input IS the
+      // recovery field — the caller only calls this on that step.
+      var any = allVisible(['input[type="text"]', 'input[type="email"]']);
+      for (var i = 0; i < any.length; i++) {
+        var el = any[i];
+        var s = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute && el.getAttribute('aria-label') || '')).toLowerCase();
+        if (/search|phone|code|password|username|login/.test(s)) continue;
+        return el;
+      }
     } catch (e) {}
     return null;
   }
@@ -1483,7 +1537,19 @@
       // FillFinished (no auto-save, no 2FA queue) and the window
       // just sat there. Only the home page itself — /security and
       // /proofs/* are wizard pages, never done.
-      if (host === 'account.microsoft.com' && (path === '/' || path === '')) return 'done';
+      if (host === 'account.microsoft.com' && (path === '/' || path === '')) {
+        // v0.40 (Item 4): a post-creation notice / passkey prompt /
+        // "Stay signed in?" can be a MODAL on the account home page —
+        // the old code returned 'done' here first, so the notice
+        // branch (auto-OK) was dead code on that page shape and the
+        // flow sat on the notice forever. The overlay wins over
+        // 'done'; a plain home page (no overlay) still returns done.
+        var hb = pageHeading();
+        if (/a quick note/i.test(hb)) return 'notice';
+        if (/stay signed in/i.test(hb)) return 'staysignedin';
+        if (/create a passkey|set up a passkey|passkey/i.test(hb)) return 'passkey';
+        return 'done';
+      }
       if (findPassword()) return 'password';
       if (findFirst() || findLast()) return 'name';
       if (findCountry() || findCustomControl('country')) return 'country';
@@ -1511,7 +1577,7 @@
       // via "sign in" and call it 'email', stalling the flow: there
       // is no email field on that page). These pages have no fillable
       // fields, so the field checks above already passed them by.
-      if (/a quick note about your microsoft account/i.test(h)) return 'notice';
+      if (/a quick note/i.test(h)) return 'notice';
       if (/stay signed in/i.test(h)) return 'staysignedin';
       if (/create a passkey|set up a passkey|passkey/i.test(h)) return 'passkey';
       if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|secure your account|add security info|more information required/i.test(h)) return 'recovery';
@@ -1964,7 +2030,9 @@
           if (ew === 'failed') { res.writeFailure = writeFailureText('email', emailEl, val); return res; }
         }
         if (!emailEl.value) return res;
-        if (val && emailEl.value !== val) return res;
+        // v0.40: normalised acceptance (writeMatches) — a page that
+        // stripped "@outlook.com" on blur still counts as filled.
+        if (val && !writeMatches('email', emailEl.value, val)) return res;
         // v0.29 (Item 11): the domain selector is NEVER touched on
         // the email step — no setSelect, no fillCustomDropdown
         // ('domain'). The old ensureDomainOutlook call stood here
@@ -2284,7 +2352,10 @@
         if (!e || !e.value) return false;
         if (data && (data.username || data.email)) {
           var want = data.retryFill ? usernameValueForRetry(data) : emailValueForStep(data);
-          if (want && e.value !== want) return false;
+          // v0.40: normalised acceptance — a first-fill page that
+          // stripped "@outlook.com" on blur still counts; a retry
+          // want is bare, so a full address is still rejected (5d).
+          if (want && !writeMatches('email', e.value, want)) return false;
         }
         return true;
       }
@@ -2392,7 +2463,7 @@
   // THE USER'S: the driver reports needIdentity and waits.
   var TWOFACTOR_OTHER_RE = /i want to use a different authenticator app|set up a different authenticator app|different authenticator app/i;
   var TWOFACTOR_OTHER_EXACT = /^other$/i;
-  var TWOFACTOR_CANTSCAN_RE = /can.?t scan (the )?(qr )?code|i can.?t scan|enter (the )?code manually|enter the secret key manually|i do not see a key/i;
+  var TWOFACTOR_CANTSCAN_RE = /can.?t scan (the )?(qr )?code|can.?t scan the bar code|i can.?t scan|enter (the )?code manually|enter the (secret )?key manually|i do not see a key/i;
   var TWOFACTOR_KEY_RE = /[A-Z2-7]{4}(?:[ \-]?[A-Z2-7]{4}){3,}/;
   var TWOFACTOR_RECOVERY_RE = /[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,}/;
 
@@ -2526,7 +2597,12 @@
   function twoFactorReadKey() {
     try {
       var bodyText = (document.body ? (document.body.innerText || '') : '');
-      if (!/secret|manual setup|enter (the )?code/i.test(bodyText)) return '';
+      // v0.40 (Item 5, link 1): the old gate demanded "secret" /
+      // "manual setup" / "enter the code" — the live page says
+      // "Enter the following key into your authenticator app",
+      // which matches NONE of those, so the key was never read at
+      // all and no code was ever generated.
+      if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) return '';
       var els = document.querySelectorAll('div, span, p, td, code, strong, b, li');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
@@ -2535,6 +2611,25 @@
         if (!t || t.length > 80) continue;
         var m = t.match(TWOFACTOR_KEY_RE);
         if (m) return m[0].replace(/[\- ]/g, '');
+      }
+      // v0.40: the key can sit in a readonly INPUT (a value, not
+      // text) — the element scan above never sees it.
+      var ins = document.querySelectorAll('input, textarea');
+      for (var j = 0; j < ins.length; j++) {
+        var inv = ins[j];
+        if (!isVisible(inv)) continue;
+        var v = (inv.value || '').trim();
+        var m2 = v.match(TWOFACTOR_KEY_RE);
+        if (m2) return m2[0].replace(/[\- ]/g, '');
+      }
+      // v0.40: the key can be split across per-group spans (no
+      // single element holds the full key) — fall back to the body
+      // text itself. Narrow gate for this fallback only (the QR
+      // page also says "authenticator app" but never "secret key" /
+      // "enter the key", so it can never false-positive there).
+      if (/secret key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
+        var bm = bodyText.match(TWOFACTOR_KEY_RE);
+        if (bm) return bm[0].replace(/[\- ]/g, '');
       }
     } catch (e) {}
     return '';
@@ -2570,8 +2665,19 @@
       if (!code || !/^\d{6}$/.test(String(code))) return false;
       var input = findTwoFactorCodeInput();
       if (!input) return false;
-      if (!input.value) fillField(input, String(code));
-      if (!input.value) return false;
+      // v0.40 (Item 5, link 4): the old code only filled when the
+      // input was EMPTY — a stale code from an earlier attempt was
+      // never replaced with the FRESH code, so Next was clicked on
+      // an expired code again and again. Always clear first, then
+      // refill with the fresh code and verify it stuck (blur test +
+      // typed fallback, same as writeVerifiedField) — never click
+      // Next on a code that did not land. Clearing first also keeps
+      // a previous wrong-code error from tripping the loop guard
+      // (a rejected check only fires on a non-empty field).
+      try { setNativeValue(input, ''); } catch (e) {}
+      try { if (input.value) input.value = ''; } catch (e2) {}
+      var ok = writeVerifiedField(input, String(code), 'two-factor code');
+      if (ok !== 'done') return false;
       var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
       if (btn && !btn.disabled) { btn.click(); return true; }
       var buttons = document.querySelectorAll('button');
@@ -2702,6 +2808,10 @@
   var lastCantScanClickAt = 0; // re-click guard: the link can linger
   // one tick after the click while the key loads — do not click it
   // twice within 10 s.
+  var lastKeyNextClickAt = 0; // v0.40: same guard for the key-page
+  // Next (below) — the key stays visible one tick after the click
+  // while the code page loads; a second Next would click on the
+  // code page with an empty input.
   function twoFactorStep() {
     var out = { step: 'unknown' };
     try {
@@ -2759,7 +2869,20 @@
           // must enter the TOTP on THIS page. The old code stalled
           // on 'key' forever: the key stays visible, so the step
           // never changed to 'verify-code' and no code was entered.
-          if (findTwoFactorCodeInput()) out.needCode = true;
+          if (findTwoFactorCodeInput()) { out.needCode = true; return out; }
+          // v0.40 (Item 5, link 2 — DEADLOCK): the live key page
+          // shows NO code input — the code input only appears after
+          // this page's Next/Continue. Nothing ever clicked it: the
+          // key was reported once, then both drivers did nothing
+          // and the wizard sat on the key page forever. Advance
+          // past it (guarded: one click per 10 s, so a lingering
+          // key page never double-clicks onto the code page).
+          if (Date.now() - lastKeyNextClickAt < 10000) { out.waiting = true; return out; }
+          var keyNext = findWizardAdvanceButton();
+          if (!keyNext) return out; // no Next to click — wait, do not guess
+          lastKeyNextClickAt = Date.now();
+          keyNext.click();
+          out.action = 'clickedKeyNext'; out.waiting = true;
           return out;
         }
         return out;
@@ -2830,6 +2953,8 @@
     writeYearField: writeYearField,
     // v0.29 (Item 7): verify-before-Next for the main text fields.
     writeVerifiedField: writeVerifiedField,
+    // v0.40: normalised value matcher (first-fill bare username).
+    writeMatches: writeMatches,
     writeFailureText: writeFailureText,
     rejectedText: rejectedText,
     clickNext: clickNext,

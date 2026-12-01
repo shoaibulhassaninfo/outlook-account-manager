@@ -184,6 +184,18 @@ public partial class MainWindow : Window
             // .xpi is visible instead of silent.
             try { PollExtensionVersion(); }
             catch (Exception ex) { CrashLog.Write("Extension-version poll", ex); }
+            // Extension heartbeat (v0.40 routing watchdog): the
+            // fillStatus liveness signal (fill-status.json) — the
+            // app's only proof the extension is alive in the
+            // browser for a given account.
+            try { PollExtensionHeartbeat(); }
+            catch (Exception ex) { CrashLog.Write("Extension-heartbeat poll", ex); }
+            // Extension watchdog (v0.40): an Extension-method launch
+            // with no marker activity at all for 45 s means the
+            // extension is not installed in that browser profile —
+            // fail LOUDLY instead of stalling silently.
+            try { PollExtensionWatchdog(); }
+            catch (Exception ex) { CrashLog.Write("Extension-watchdog poll", ex); }
         };
         _resourceTimer.Start();
         // v0.14 (Task 2): stop any live CDP sessions when the app
@@ -1755,7 +1767,45 @@ public partial class MainWindow : Window
         var rec = RecommendedCreateBrowser();
         SetComboByContent(CrBrowserCombo, rec);
         SetComboByContent(BulkBrowserCombo, rec);
+        UpdateFillMethodText();
     }
+
+    // v0.40 (routing): the label that shows what will ACTUALLY run
+    // for the chosen browser — the same decision OpenAccountAsync
+    // makes. BuiltIn runs its own engine; an external browser runs
+    // the saved fill method (CDP needs no extension, Extension
+    // needs the extension installed in that profile). The user
+    // reported the setting showing "Extension" while CDP seemed to
+    // run — whatever the cause, this line always shows the driver
+    // the next Start will use, and the watchdog (PollExtensionWatchdog)
+    // shouts when the chosen method never reports back.
+    private void UpdateFillMethodText()
+    {
+        try
+        {
+            if (CrFillMethodText != null)
+            {
+                var b = ComboText(CrBrowserCombo);
+                CrFillMethodText.Text = string.IsNullOrEmpty(b) ? "" : L.T("Cr_FillMethodFmt", EffectiveFillMethodFor(b));
+            }
+            if (BulkFillMethodText != null)
+            {
+                var b = ComboText(BulkBrowserCombo);
+                BulkFillMethodText.Text = string.IsNullOrEmpty(b) ? "" : L.T("Cr_FillMethodFmt", EffectiveFillMethodFor(b));
+            }
+        }
+        catch { }
+    }
+
+    private string EffectiveFillMethodFor(string browser)
+    {
+        if (string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase)) return "Built-in";
+        return string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase)
+            ? CdpBrowserService.FillMethodCdp : CdpBrowserService.FillMethodExtension;
+    }
+
+    private void CrBrowserCombo_Changed(object s, SelectionChangedEventArgs e) { UpdateFillMethodText(); }
+    private void BulkBrowserCombo_Changed(object s, SelectionChangedEventArgs e) { UpdateFillMethodText(); }
 
     // v0.08 (Task 4d): Free IP par warning — free proxies aksar Microsoft
     // blocking BARHATE hain; creation ke liye System IP ya apni proxy
@@ -1835,6 +1885,7 @@ public partial class MainWindow : Window
         var noneDetected = detected.Count == 0;
         if (CrNoBrowserNote != null) CrNoBrowserNote.Visibility = noneDetected ? Visibility.Visible : Visibility.Collapsed;
         if (BulkNoBrowserNote != null) BulkNoBrowserNote.Visibility = noneDetected ? Visibility.Visible : Visibility.Collapsed;
+        UpdateFillMethodText();
     }
 
     private void FillBrowserCombo(System.Windows.Controls.ComboBox cb, List<string> kinds, string fallback)
@@ -2109,6 +2160,7 @@ public partial class MainWindow : Window
         IpCountryCombo.SelectedIndex = s.ProxyCountry switch { "US" => 1, "GB" => 2, "BD" => 3, "IN" => 4, _ => 0 };
         UpdateIpPanels();
         UpdateIpStatusAsync();
+        UpdateFillMethodText();
     }
 
     private static void SetComboByContent(System.Windows.Controls.ComboBox cb, string? value)
@@ -3960,8 +4012,20 @@ public partial class MainWindow : Window
         // v0.16 (Task 5): 2FA setup after creation (from the fill data —
         // single form checkbox, bulk per-entry flag, or dashboard box).
         public bool SetupTwoFactor { get; set; } = true;
+        // v0.40 (routing watchdog): when this Extension-method launch
+        // started, and whether the watchdog already fired for it.
+        public DateTime StartedAtUtc { get; set; } = DateTime.UtcNow;
+        public bool WatchdogShown { get; set; }
     }
     private readonly Dictionary<string, PendingExternalCreation> _pendingExternalCreations = new(StringComparer.OrdinalIgnoreCase);
+
+    // v0.40 (routing watchdog): last extension activity per email
+    // (any marker — fill-status heartbeat, completed, challenge,
+    // dob-failed, accepted-username, blocked, 2FA). A pending
+    // Extension-method creation with NO activity at all 45 s after
+    // launch means the extension is not installed in that browser
+    // profile — fail LOUDLY instead of stalling silently.
+    private readonly Dictionary<string, DateTime> _extensionLastActivityAt = new(StringComparer.OrdinalIgnoreCase);
 
     private string GetBulkPassword() => BulkPasswordVisible.Visibility == Visibility.Visible ? BulkPasswordVisible.Text : BulkPassword.Password;
 
@@ -4196,6 +4260,7 @@ public partial class MainWindow : Window
         _bulkHadBlock = false;
         var batchSize = Math.Min(EffectiveBulkConcurrency(), pending.Count);
         _bulkRunning = true;
+        _bulkFinishShown = false; // v0.40 (Item 8): a new batch gets its own completion dialog
         BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
         BulkStatusText.Text = L.T("Bulk_BatchFmt", batchSize);
         _logs.Log("Account Creation Started", $"Bulk batch started: {batchSize} account(s) at the same time ({pending.Count} pending in queue).");
@@ -4525,6 +4590,7 @@ public partial class MainWindow : Window
         // BulkStartBtn_Click does per entry). No separate creation
         // path exists for retry.
         _bulkRunning = true;
+        _bulkFinishShown = false; // v0.40 (Item 8): a new batch gets its own completion dialog
         BulkStartBtn.IsEnabled = false; BulkNextBtn.IsEnabled = true; BulkSkipBtn.IsEnabled = true; BulkClearBtn.IsEnabled = false;
         BulkStatusText.Text = L.T("Bulk_RetryingFmt", entry.Email);
         var resolved = await ResolveProxyArgAsync(retryIpMode ?? entry.IpMode);
@@ -4843,8 +4909,18 @@ public partial class MainWindow : Window
         if (ActiveBulkCount() == 0) FinishBulk();
     }
 
+    // v0.40 (Item 8): a second completion event while the dialog is
+    // open used to stack a second modal on top of it — the top one
+    // can end up behind the browser window while the main window
+    // sits disabled, which reads as "the tool is stuck and the
+    // pop-up does not click". One dialog per batch; reset when a new
+    // batch starts (BulkStartBtn_Click / bulk retry).
+    private bool _bulkFinishShown;
+
     private void FinishBulk()
     {
+        if (_bulkFinishShown) return;
+        _bulkFinishShown = true;
         var done = _bulkQueue.Count(IsBulkDone);
         var pending = _bulkQueue.Count(b => b.Status == "Pending");
         _bulkRunning = false;
@@ -4919,6 +4995,7 @@ public partial class MainWindow : Window
     {
         var taken = NativeHostBridge.TryTakeAcceptedUsername();
         if (taken == null) return;
+        NoteExtensionActivity(taken.Value.OriginalEmail);
         ApplyAcceptedUsername(taken.Value.OriginalEmail, taken.Value.Username);
     }
 
@@ -4931,6 +5008,7 @@ public partial class MainWindow : Window
         var blocked = NativeHostBridge.TryTakeBlockedCreation();
         if (blocked == null) return;
         var email = blocked.Value.OriginalEmail;
+        NoteExtensionActivity(email);
         // v0.16 (Task 8): the pending record knows which browser + IP
         // mode this external attempt ran on — the log names them.
         var pendingCtx = _pendingExternalCreations.TryGetValue(email, out var pending)
@@ -4973,7 +5051,75 @@ public partial class MainWindow : Window
     {
         var originalEmail = NativeHostBridge.TryTakeCompletedCreation();
         if (originalEmail == null) return;
+        NoteExtensionActivity(originalEmail);
         ApplyCompletedCreation(originalEmail);
+    }
+
+    // v0.40 (routing watchdog): one place that records "the extension
+    // just reported something for this email" — called by every
+    // marker poll below, so the watchdog sees ALL extension
+    // activity, not just the heartbeat.
+    private void NoteExtensionActivity(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        _extensionLastActivityAt[email] = DateTime.UtcNow;
+    }
+
+    // v0.40: the extension's liveness heartbeat (fill-status.json,
+    // written by the native host on every fill step change). PEEK
+    // only — the file stays for the next poll.
+    private void PollExtensionHeartbeat()
+    {
+        var hs = NativeHostBridge.TryPeekFillStatus();
+        if (hs == null) return;
+        NoteExtensionActivity(hs.Value.OriginalEmail);
+    }
+
+    // v0.40 (routing watchdog): an Extension-method launch with NO
+    // marker activity at all 45 s after launch means the extension
+    // is not installed in that browser profile — the browser opened
+    // with NO driver, and the app would otherwise wait forever on
+    // marker polls that never arrive. Fail LOUDLY: log it, ask once
+    // whether to switch to CDP (which needs no extension), and fail
+    // the entry so the batch moves on. "Keep waiting" (No) silences
+    // this launch only — the pending record stays, so a late
+    // extension report can still complete the creation.
+    private void PollExtensionWatchdog()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var pend in _pendingExternalCreations.Values.ToList())
+        {
+            if (pend.WatchdogShown) continue;
+            if ((now - pend.StartedAtUtc).TotalSeconds < 45) continue;
+            var last = _extensionLastActivityAt.TryGetValue(pend.Email, out var at) ? at : DateTime.MinValue;
+            if (last >= pend.StartedAtUtc) continue; // the extension reported during this launch
+            pend.WatchdogShown = true;
+            _logs.Log("Error Occurred", "Extension ne 45 s mein " + pend.Email + " ke liye " + pend.Browser + " mein kuch report nahi kiya — extension is browser profile mein installed nahi lagti. CDP method par switch kar lein ya extension install karein.");
+            var switchToCdp = DialogService.Confirm(
+                L.T("ExtWatchdog_MsgFmt", pend.Email, pend.Browser),
+                L.T("ExtWatchdog_Title"));
+            if (switchToCdp)
+            {
+                _settings.Current.ExternalFillMethod = CdpBrowserService.FillMethodCdp;
+                try { _settings.Save(); } catch { }
+                LoadBrowserOptions();
+                LoadSettingsIntoUi();
+                UpdateFillMethodText();
+                _logs.Log("Application Started", "Fill method switched to CDP (" + pend.Email + " — extension not responding in " + pend.Browser + "). Dobara Start dabayein — ab CDP se chalega.");
+            }
+            if (pend.Entry != null)
+            {
+                FailBulkEntry(pend.Entry, "Extension not responding in " + pend.Browser + " — extension is profile mein installed nahi. CDP par switch karke dobara try karein.");
+                ClearVerificationFor(pend.Email);
+                UpdateBulkProgress();
+                if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
+            }
+            else
+            {
+                CreateStatusText.Text = "Extension " + pend.Browser + " mein jawab nahi de rahi — CDP par switch kar ke dobara Start dabayein.";
+                ClearVerificationFor(pend.Email);
+            }
+        }
     }
 
     // v0.25 (Item 10, extension path): the 2FA wizard in an installed
@@ -4995,24 +5141,28 @@ public partial class MainWindow : Window
         if (key != null)
         {
             _twoFactorLastActivityAt[key.Value.Email] = DateTime.UtcNow;
+            NoteExtensionActivity(key.Value.Email);
             OnTwoFactorKeyFound(key.Value.Email, key.Value.Key);
         }
         var recovery = NativeHostBridge.TryTakeTwoFactorRecoveryCode();
         if (recovery != null)
         {
             _twoFactorLastActivityAt[recovery.Value.Email] = DateTime.UtcNow;
+            NoteExtensionActivity(recovery.Value.Email);
             OnTwoFactorRecoveryCodeFound(recovery.Value.Email, recovery.Value.Code);
         }
         var done = NativeHostBridge.TryTakeTwoFactorDone();
         if (done != null)
         {
             _twoFactorLastActivityAt[done] = DateTime.UtcNow;
+            NoteExtensionActivity(done);
             OnTwoFactorCompleted(done, null);
         }
         var codeRequest = NativeHostBridge.TryTakeTwoFactorCodeRequest();
         if (codeRequest != null && !_twoFactorFallbackStarted.Contains(codeRequest))
         {
             _twoFactorLastActivityAt[codeRequest] = DateTime.UtcNow;
+            NoteExtensionActivity(codeRequest);
             var savedKey = CredentialService.ReadTwoFactorKey(codeRequest);
             if (string.IsNullOrEmpty(savedKey))
             {
@@ -5155,6 +5305,14 @@ public partial class MainWindow : Window
             _pendingExternalCreations.Remove(originalEmail);
             pend.Email = username + "@outlook.com";
             _pendingExternalCreations[pend.Email] = pend;
+            // v0.40 (routing watchdog): the activity record follows
+            // the rename too, or the watchdog would fire on a live
+            // extension that reported under the old email.
+            if (_extensionLastActivityAt.TryGetValue(originalEmail, out var lastAct))
+            {
+                _extensionLastActivityAt.Remove(originalEmail);
+                _extensionLastActivityAt[pend.Email] = lastAct;
+            }
         }
         var entry = _bulkQueue.FirstOrDefault(e =>
             string.Equals(e.Email, originalEmail, StringComparison.OrdinalIgnoreCase));
@@ -5241,6 +5399,7 @@ public partial class MainWindow : Window
     {
         var challenge = NativeHostBridge.TryTakeChallenge();
         if (challenge == null) return;
+        NoteExtensionActivity(challenge.Value.OriginalEmail);
         RequireVerification(VerificationService.StateForKind(challenge.Value.Kind), challenge.Value.OriginalEmail);
         _logs.Log("Verification Required", $"Extension paused for {challenge.Value.Kind} for {challenge.Value.OriginalEmail}");
     }
@@ -5255,6 +5414,7 @@ public partial class MainWindow : Window
     {
         var failed = NativeHostBridge.TryTakeDobFailed();
         if (failed == null) return;
+        NoteExtensionActivity(failed.Value.OriginalEmail);
         _logs.Log("Error Occurred", $"DOB auto-fill failed for {failed.Value.OriginalEmail}: {failed.Value.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
     }
 
@@ -5742,6 +5902,7 @@ public partial class MainWindow : Window
         // Browser Options combo (ExternalFillMethodCombo).
         SetComboByContent(SetExternalFillMethodCombo, s.ExternalFillMethod);
         UpdateSettingsDataCard();
+        UpdateFillMethodText();
     }
 
     // ---------- Default recovery email (v0.19, Item 3) ----------

@@ -328,7 +328,12 @@
       var key = step + '|' + (error || '');
       if (key === lastReported) return;
       lastReported = key;
-      chrome.runtime.sendMessage({ type: 'fillStatus', step: step, error: error || '', url: window.location.hostname });
+      // v0.40 (routing watchdog): the email travels with the status —
+      // background.js forwards it to the native host, which writes
+      // fill-status.json, the app's ONLY proof the extension is
+      // alive in the browser for THIS account.
+      var statusEmail = (fillData && (fillData.originalEmail || fillData.email)) || '';
+      chrome.runtime.sendMessage({ type: 'fillStatus', step: step, error: error || '', url: window.location.hostname, originalEmail: statusEmail });
     } catch (e) {}
   }
 
