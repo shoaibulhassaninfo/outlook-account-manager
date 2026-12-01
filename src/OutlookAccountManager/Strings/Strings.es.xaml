@@ -184,8 +184,8 @@
   <system:String x:Key="Bw_TakenManual">El nombre de usuario está ocupado; se probaron 8 variantes (3 simples + 5 con punto). Escriba un nombre nuevo — pruebe otra ortografía o añada una palabra — y pulse Resume.</system:String>
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">El nombre de usuario estaba ocupado; se aceptó una nueva variante: {0}</system:String>
-  <system:String x:Key="Cdp_FirefoxFallback">No se pudo conectar a Firefox por CDP, así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
-  <system:String x:Key="Cdp_FirefoxFallbackFmt">No se pudo conectar a Firefox por CDP ({0}), así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallback">No se pudo conectar a Firefox por WebDriver BiDi, así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">No se pudo conectar a Firefox por WebDriver BiDi ({0}), así que esta cuenta se abrió con el método de extensión. El autorrelleno se ejecutará mediante la extensión: asegúrese de que la extensión de Outlook Account Manager esté instalada en Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
@@ -682,6 +682,11 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Title_RemoveAccount">Quitar cuenta</system:String>
   <system:String x:Key="Title_TwoFactor">Verificación en dos pasos</system:String>
   <system:String x:Key="TwoFa_CopyKey">Copiar clave 2FA</system:String>
+  <system:String x:Key="Finish_Title">Verificación en dos pasos completada</system:String>
+  <system:String x:Key="Finish_MessageFmt">La configuración terminó para {0}. Outlook está abierto — revise todo y luego elija. El navegador seguirá abierto hasta que usted lo cierre.</system:String>
+  <system:String x:Key="Finish_CountdownFmt">Este diálogo se cerrará solo en {0} s — el navegador seguirá abierto.</system:String>
+  <system:String x:Key="Finish_Close">Cerrar el navegador</system:String>
+  <system:String x:Key="Finish_Stay">Mantener abierto</system:String>
   <system:String x:Key="TwoFa_DoneFmt">La verificación en dos pasos está ACTIVADA para {0}</system:String>
   <system:String x:Key="TwoFa_Enabled">La verificación en dos pasos está ACTIVADA para esta cuenta.</system:String>
   <system:String x:Key="TwoFa_KeyCopied">Clave 2FA copiada.</system:String>

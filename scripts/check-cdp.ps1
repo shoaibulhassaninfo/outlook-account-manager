@@ -66,15 +66,18 @@
 #     a previous session holding the same dir; the resolver probes
 #     the on-disk lock (IsProfileLockLive), clears a stale lock, or
 #     picks a free suffixed dir (check-cdp-attach-logging rule 10).
-# 13. v0.27 (Item 1, Firefox BiDi + temp profile): Firefox CDP
-#     launches run on a FRESH temp profile per launch
-#     (CreateFirefoxTempProfileDir, "OAM-Firefox-<guid>" under the
-#     temp path — NEVER the account's persistent dir); the temp dir
-#     is best-effort deleted on stop/exit; an already-running
-#     Firefox is detected at launch (CountRunningFirefoxProcesses,
-#     count only, no paths); discovery watches stderr for the
+# 13. v0.27 (Item 1, Firefox BiDi) + v0.41 (Item G): Firefox
+#     launches run on the account's PERSISTENT profile dir (the
+#     same lock-probe resolution as Chromium) — the old fresh temp
+#     profile per launch DELETED the sign-in on stop, so a dashboard
+#     reopen asked for login again. The temp-profile helpers stay
+#     (legacy cleanup guard in the Exited handler) but the launch
+#     never uses them; an already-running Firefox is detected at
+#     launch (CountRunningFirefoxProcesses, count only, no paths);
+#     discovery watches stderr for the
 #     "WebDriver BiDi listening on ws://..." line (TryParseBidiUrl)
-#     and probes it with session.new — BiDi first wins, else /json;
+#     and probes it with session.new — v0.41: BiDi is now the ONLY
+#     route (CDP removed in Firefox 141, /json is never polled);
 #     the BiDi transport drives the same driver over
 #     browsingContext.getTree + browsingContext.navigate +
 #     script.evaluate, with BidiListening/BidiSession stages.
@@ -154,6 +157,10 @@ if ($Negative) {
   $cdp = $cdp.Replace('CountRunningDuckDuckGoProcesses', 'CountRunningDuckDuckGoProcessesOff')
   $cdp = $cdp.Replace('DuckDuckGoAlreadyRunning: ', 'DuckDuckGoAlreadyRunningOff: ')
   $cdp = $cdp.Replace('AliasLaunchShouldFailFast', 'AliasLaunchShouldFailFastOff')
+  # v0.41 (Firefox BiDi-first): no derived /session url, no
+  # normalization, /json polled for Firefox again.
+  $cdp = $cdp.Replace('BuildFirefoxBidiUrl', 'BuildFirefoxBidiUrlOff')
+  $cdp = $cdp.Replace('NormalizeBidiUrl', 'NormalizeBidiUrlOff')
   $browserSvc = $browserSvc.Replace('IsAliasLaunchedBrowser', 'IsAliasLaunchedBrowserOff')
   $browserSvc = $browserSvc.Replace('cannot load this extension', 'cannot load this add-on')
   $mw = $mw.Replace('IsAliasLaunchedBrowser', 'IsAliasLaunchedBrowserOff')
@@ -206,7 +213,8 @@ foreach ($bad in 'Emulation\.', 'setUserAgentOverride', 'Page\.addScriptToEvalua
   if ($cdpCode -match $bad) { $errors += "CdpBrowserService: forbidden fingerprint/override pattern present ($bad)" }
 }
 if ($cdp -notmatch 'controlled by automated software') { $errors += 'CdpBrowserService: the CDP infobar honest-limit note is missing' }
-if ($cdp -notmatch 'Firefox CDP support is partial') { $errors += 'CdpBrowserService: the Firefox-partial honest-limit note is missing' }
+if ($cdp -notmatch 'Firefox no longer speaks CDP') { $errors += 'CdpBrowserService: the Firefox no-CDP honest-limit note is missing (CDP was removed in Firefox 141 — the failure text must say so)' }
+if ($cdp -match 'Firefox CDP support is partial') { $errors += 'CdpBrowserService: stale "Firefox CDP support is partial" text still present (CDP was removed in Firefox 141 — Firefox is BiDi-only now)' }
 
 # 3. Driver parity with BrowserWindow + skipRecovery + pacing.
 foreach ($marker in 'challengePresent', 'findBlockError', 'detectStep', 'fillStep', 'allStepFieldsFilled', 'clickNext', '__FILL_JSON__', 'recoverySkipped', 'needRecoverySkipManual', 'takenError') {
@@ -271,10 +279,11 @@ if ($mw -notmatch '(?s)window\.FillFinished \+= .*?AutoSaveSingleCreated\(effect
 if ($mwXaml -notmatch 'x:Name="SetLowResource"') { $errors += 'MainWindow.xaml: SetLowResource checkbox missing (Task 1 regression)' }
 if ($bw -notmatch 'skipRecovery = _fill\.SkipRecoveryEmail,') { $errors += 'BrowserWindow: fill JSON lost skipRecovery (Task 4 regression)' }
 
-# 13. v0.27 (Item 1): Firefox BiDi + fresh temp profile per launch.
-if ($cdp -notmatch 'CreateFirefoxTempProfileDir') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir missing (Firefox CDP must use a fresh temp profile, never the account dir)' }
+# 13. v0.27 (Item 1): Firefox BiDi + persistent profile dir (v0.41 Item G).
+if ($cdp -notmatch 'CreateFirefoxTempProfileDir') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir missing (legacy temp-profile helper must stay for the Exited-handler cleanup guard)' }
 if ($cdp -notmatch 'OAM-Firefox-') { $errors += 'CdpBrowserService: Firefox temp profile prefix OAM-Firefox- missing' }
-if ($cdp -notmatch 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch does not use the fresh temp profile dir' }
+if ($cdp -match 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch still uses the fresh temp profile dir (v0.41 Item G: the temp profile deleted the sign-in on stop — use the persistent dir)' }
+if ($cdp -notmatch '(?s)if \(isFirefox\)\s*\{[^}]*ResolveLaunchProfileDirLocked\(profileDir') { $errors += 'CdpBrowserService: Firefox launch does not resolve the persistent dir with the lock probe (v0.41 Item G)' }
 if ($cdp -notmatch 'TryDeleteFirefoxTempProfileDir') { $errors += 'CdpBrowserService: Firefox temp profile is never cleaned up (TryDeleteFirefoxTempProfileDir missing)' }
 if ($cdp -notmatch 'public static string CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir is not public static (test must drive it)' }
 if ($cdp -notmatch '(?s)if \(!browser\.Kind\.Equals\("Firefox".*?Directory\.CreateDirectory\(profileDir\)') { $errors += 'CdpBrowserService: LaunchAsync still creates the account profile dir for Firefox (temp profile only)' }
@@ -335,6 +344,38 @@ if ($cdp -notmatch 'public static bool AliasLaunchShouldFailFast\(') { $errors +
 if ($mw -notmatch 'IsAliasLaunchedBrowser\(k\)') { $errors += 'MainWindow: RecommendedCreateBrowser never skips alias-launched browsers (v0.38)' }
 if ($browserSvc -notmatch 'DuckDuckGo cannot load this extension') { $errors += 'BrowserService: OpenBrowserWithExtension does not refuse DuckDuckGo honestly (v0.38)' }
 
+# 17. v0.41 (Firefox BiDi-first: CDP removed in Firefox 141).
+#     The BiDi websocket lives at ws://127.0.0.1:{port}/session on
+#     the SAME port as --remote-debugging-port; the pre-0.41 code
+#     connected to the bare stderr URL (no /session) so the
+#     handshake failed and discovery burned the deadline on /json
+#     (HTTP 404 since Firefox 141). Firefox discovery is BiDi-only
+#     now: the derived /session URL is probed as soon as the port
+#     listens, the stderr URL is a second candidate, /json is never
+#     polled for Firefox, and a deadline failure names the
+#     BidiSession stage with what was actually seen.
+if ($cdp -notmatch 'public static string BuildFirefoxBidiUrl\(int port\)') { $errors += 'CdpBrowserService: BuildFirefoxBidiUrl missing (derived BiDi url builder, v0.41)' }
+if ($cdp -notmatch '"ws://127\.0\.0\.1:" \+ port \+ "/session"') { $errors += 'CdpBrowserService: derived BiDi url does not carry the /session path (v0.41)' }
+if ($cdp -notmatch 'public static string NormalizeBidiUrl\(string url\)') { $errors += 'CdpBrowserService: NormalizeBidiUrl missing (BiDi urls must be normalized to /session, v0.41)' }
+if ($cdp -notmatch 'webSocketUrl = NormalizeBidiUrl\(webSocketUrl\)') { $errors += 'CdpBrowserService: TryParseBidiUrl does not normalize the stderr BiDi url to /session (v0.41)' }
+if ($cdp -notmatch 'bidiUrl = NormalizeBidiUrl\(bidiUrl\)') { $errors += 'CdpBrowserService: TryProbeBidiAsync does not normalize its BiDi url to /session (v0.41)' }
+if ($cdp -notmatch 'BuildFirefoxBidiUrl\(Port\)') { $errors += 'CdpBrowserService: discovery never probes the derived BiDi url (v0.41)' }
+if ($cdp -notmatch '(?s)if \(portListening\)\s*\{.*?if \(!isFirefox\)\s*\{.*?GetAsync\(\$"http://127\.0\.0\.1:\{Port\}/json/list"\)') { $errors += 'CdpBrowserService: /json/list is not guarded to Chromium only — Firefox must never poll it (removed in Firefox 141, v0.41)' }
+if ($cdp -notmatch '(?s)if \(isFirefox\)\s*\{.*?AttachFailedException\(AttachStage\.BidiSession') { $errors += 'CdpBrowserService: Firefox deadline failure does not name the BidiSession stage (v0.41)' }
+if ($cdp -notmatch 'WebDriver BiDi never announced itself') { $errors += 'CdpBrowserService: Firefox deadline detail does not name the BiDi-never-announced case (v0.41)' }
+if ($cdp -notmatch '_bidiHandshakeRejected') { $errors += 'CdpBrowserService: definitive BiDi handshake rejection is not recorded for a fast fail (v0.41)' }
+
+# 18. v0.41 (Item G): graceful close — a killed browser does not
+# flush its in-memory cookies, so the sign-in made during creation
+# was lost on reopen. StopAsync closes cleanly first (CDP
+# Browser.close / BiDi browser.close, ~6 s cap) and kills ONLY a
+# browser that will not die.
+if ($cdp -notmatch 'TryCloseBrowserGracefullyAsync') { $errors += 'CdpBrowserService: TryCloseBrowserGracefullyAsync missing (Item G: graceful close before the kill)' }
+if ($cdp -notmatch 'SendCommandAsync\("Browser\.close"') { $errors += 'CdpBrowserService: graceful close must send CDP Browser.close (Item G)' }
+if ($cdp -notmatch 'SendBidiCommandAsync\("browser\.close"') { $errors += 'CdpBrowserService: graceful close must send BiDi browser.close (Item G)' }
+if ($cdp -notmatch 'if \(!closedGracefully && Process is \{ HasExited: false \}\)') { $errors += 'CdpBrowserService: the kill must run ONLY when the graceful close failed (Item G)' }
+if ($cdp -notmatch 'closedGracefully = await TryCloseBrowserGracefullyAsync\(\)') { $errors += 'CdpBrowserService: StopAsync must attempt the graceful close FIRST (Item G)' }
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp NEGATIVE TEST FAILED: script passed on the old (no-CDP) pattern'; exit 1 }
   Write-Host "check-cdp negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
@@ -345,4 +386,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched; v0.27: Firefox BiDi + fresh temp profile + already-running detection + Fetch proxy auth over CDP (persistent receive loop, credentials never logged) + Chrome tick slower 3.0-4.2 s; v0.38: DuckDuckGo CDP via the Store alias (alias exit ignored, port polled to deadline, already-running fails fast, per-browser failure text, no Chrome-only switches for DDG, silent Create default never picks an alias browser).'
+Write-Host 'check-cdp OK (CDP launch + /json + WS + Page/Runtime + reserved ports + reserved profile dirs + no spoofing + driver parity + skipRecovery + setting default Extension + Browser-tab combo + single/bulk auto-save + Firefox -no-remote + 60 s discovery + Firefox Extension fallback + 6 i18n keys x4 + no new NuGet; extension path + Tasks 1/3/4 untouched; v0.27: Firefox BiDi + fresh temp profile + already-running detection + Fetch proxy auth over CDP (persistent receive loop, credentials never logged) + Chrome tick slower 3.0-4.2 s; v0.38: DuckDuckGo CDP via the Store alias (alias exit ignored, port polled to deadline, already-running fails fast, per-browser failure text, no Chrome-only switches for DDG, silent Create default never picks an alias browser); v0.41: Firefox BiDi-only (CDP removed in Firefox 141 — derived /session url on the debugging port, stderr url normalized, /json never polled for Firefox, BidiSession deadline stage, handshake-reject fast fail) + persistent Firefox profile dir (Item G) + graceful close (Browser.close/browser.close first, kill only on failure).'

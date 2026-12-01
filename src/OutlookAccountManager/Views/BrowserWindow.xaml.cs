@@ -272,6 +272,7 @@ public partial class BrowserWindow : Window
     private bool _twoFactorMode;
     private string? _twoFactorKey;
     private bool _twoFactorKeyReported;
+    private bool _twoFactorRecoveryUnreadableLogged;
     private bool _twoFactorCompleted;
     private string? _twoFactorRecoveryReportedCode;
     private int _twoFactorCodeAttempts;
@@ -282,6 +283,10 @@ public partial class BrowserWindow : Window
     private bool _twoFactorFallbackTried;
     private bool _twoFactorProgressSeen;
     private DateTime _twoFactorStartedAt = DateTime.MinValue;
+    // v0.41 (Item H): post-Finish completion — the Finish click was
+    // seen, and the page after it shows no wizard step at all.
+    private bool _twoFactorFinishClicked;
+    private int _twoFactorUnknownTicks;
 
     private sealed class TabView
     {
@@ -343,6 +348,9 @@ public partial class BrowserWindow : Window
     /// FillFinished is NOT raised for a 2FA window — the account
     /// already exists, there is nothing to auto-save.</summary>
     public event EventHandler<TwoFactorCompletedEventArgs>? TwoFactorCompleted;
+    // v0.41 (Item E): raised once when the wizard's recovery-code page
+    // shows but the code cannot be read. MainWindow logs it (loud).
+    public event EventHandler? TwoFactorRecoveryUnreadable;
     /// <summary>v0.25 (Item 10, Update 6 step 3): the wizard's recovery
     /// code, reported the moment it is readable (once per code). The
     /// main window saves it to Credential Manager immediately; the
@@ -416,12 +424,15 @@ public partial class BrowserWindow : Window
         _twoFactorCompleted = false;
         _twoFactorKey = null;
         _twoFactorKeyReported = false;
+        _twoFactorRecoveryUnreadableLogged = false;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
         _twoFactorFallbackTried = false;
         _twoFactorProgressSeen = false;
         _twoFactorStartedAt = DateTime.UtcNow;
+        _twoFactorFinishClicked = false;
+        _twoFactorUnknownTicks = 0;
         _fillDone = false;
         if (_fillTimer == null && _fill != null)
         {
@@ -585,6 +596,13 @@ public partial class BrowserWindow : Window
     // proxy arg (credentials are never in the arg, so the hash leaks
     // nothing). Same config => same folder (the shared env still
     // works); different config => different folder (no collision, ever).
+    // v0.41 (Item G): the profile dir this window was launched with
+    // (the BASE dir — EnvProfileDir() derives the actual WebView2
+    // env dir from it + the proxy at window start, so the base is
+    // what a reopen must pass in; recording the derived env dir
+    // would double-suffix it on reopen and lose the sign-in).
+    public string EffectiveProfileDir => _profileDir;
+
     private string EnvProfileDir()
     {
         if (string.IsNullOrWhiteSpace(_proxyArg)) return _profileDir;
@@ -924,6 +942,11 @@ public partial class BrowserWindow : Window
         catch { DialogService.Show(L.T("Bw_BadAddress"), L.T("Bw_Title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
+    // v0.41 (Item F/H): public navigation for the finish chain —
+    // after the 2FA wizard the SAME session opens Outlook so the
+    // user can verify everything before the close-confirm dialog.
+    public void NavigateTo(string url) => Navigate(url);
+
     // v0.25 (Item 10, Update 6 step 4): is this tab on the Additional
     // security manage page? The recovery-code fallback completes there
     // (no wizard to finish) once the generated code was reported.
@@ -1205,6 +1228,21 @@ public partial class BrowserWindow : Window
             return;
         }
         if (Flag("done")) { CompleteTwoFactor(null); return; }
+        // v0.41 (Item H): post-Finish completion — after the Finish
+        // click the wizard lands on the account home page, where the
+        // engine sees 'unknown' (no wizard markers) and the 30 s
+        // fallback above never fires (progress WAS seen). Two
+        // consecutive 'unknown' ticks after a Finish click mean the
+        // wizard is over — complete it.
+        if (Text("action") == "clickedFinish") { _twoFactorFinishClicked = true; _twoFactorUnknownTicks = 0; }
+        else if (_twoFactorFinishClicked)
+        {
+            if (step == "unknown")
+            {
+                if (++_twoFactorUnknownTicks >= 2) { CompleteTwoFactor(null); return; }
+            }
+            else _twoFactorUnknownTicks = 0;
+        }
         var recoveryCode = Text("recoveryCode");
         // v0.25 (Item 10, Update 6 step 4): on the /additional fallback
         // page there is no wizard to finish — once the generated code
@@ -1225,11 +1263,19 @@ public partial class BrowserWindow : Window
             try { TwoFactorRecoveryCodeFound?.Invoke(this, new TwoFactorRecoveryCodeEventArgs(_originalEmail, recoveryCode)); } catch { }
             SetStatus(L.T("Bw_TwoFactorRecoveryFound"));
         }
+        // v0.41 (Item E): the recovery page shows but its code cannot
+        // be read — raise it ONCE (loud in the Logs) instead of
+        // stalling silently.
+        if (Flag("recoveryCodeUnreadable") && !_twoFactorRecoveryUnreadableLogged)
+        {
+            _twoFactorRecoveryUnreadableLogged = true;
+            try { TwoFactorRecoveryUnreadable?.Invoke(this, EventArgs.Empty); } catch { }
+        }
         // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
         // (redirected elsewhere) — after 30 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
-        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
+        if (step is "identity" or "intro" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
             _twoFactorProgressSeen = true;
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
@@ -1780,7 +1826,13 @@ if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.
 // exists); without this FillFinished never fires (no auto-save,
 // no 2FA queue) and the window just sits there. Only '/' —
 // /security and /proofs/* are wizard pages, never done.
-if(host==='account.microsoft.com'&&location.pathname==='/'){R.done=true;return JSON.stringify(R);}
+// v0.41 (Item B): the notice / passkey / stay-signed-in pages live
+// on '/' too — the old short-circuit reported done here WITHOUT
+// asking the engine, so the notice OK was never clicked. Ask the
+// engine first: a post-creation step falls through to the normal
+// flow below (its branch clicks OK/Cancel/No); only a plain home
+// page (any other step) is done.
+if(host==='account.microsoft.com'&&location.pathname==='/'){var _ps=E.detectStep();if(_ps!=='notice'&&_ps!=='passkey'&&_ps!=='staysignedin'){R.done=true;return JSON.stringify(R);}}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 // v0.08: Microsoft refused the signup — report it and stop filling.
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}

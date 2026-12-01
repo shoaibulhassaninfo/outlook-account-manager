@@ -56,6 +56,12 @@
   var twoFactorCodeWanted = false;
   var twoFactorCodeRetries = 0;
   var twoFactorCodeTimer = null;
+  // v0.41 (Item F): close-tab poll — after the wizard finishes, the
+  // tab stays open on Outlook until the user clicks Close in the
+  // app's finish-confirm dialog. The poll asks the host every 5 s
+  // for that close request (served once); the timer stops when the
+  // session ends.
+  var twoFactorCloseTimer = null;
 
   // v0.27 (Item 4): proxy auth — the saved proxy password (Windows
   // Credential Manager) answers the browser's proxy login, so the
@@ -288,6 +294,27 @@
     } catch (e) {}
   }
 
+  // v0.41 (Item F): close-tab poll — after the wizard finishes, the
+  // tab stays open on Outlook until the user clicks Close in the
+  // app's finish-confirm dialog. The app writes the close request
+  // file; this poll asks the host for it every 5 s (served once).
+  // Stops when the session ends (tab closed, or a new wizard).
+  function startTwoFactorClosePoll() {
+    try {
+      if (twoFactorCloseTimer) return;
+      twoFactorCloseTimer = setInterval(function () {
+        try {
+          if (!twoFactorSession) { stopTwoFactorClosePoll(); return; }
+          if (port) port.postMessage({ type: 'getTwoFactorCloseTab' });
+        } catch (e) {}
+      }, 5000);
+    } catch (e) {}
+  }
+
+  function stopTwoFactorClosePoll() {
+    try { if (twoFactorCloseTimer) { clearInterval(twoFactorCloseTimer); twoFactorCloseTimer = null; } } catch (e) {}
+  }
+
   function forwardFillToTabs(data) {
     try {
       chrome.tabs.query({}, function (tabs) {
@@ -363,6 +390,19 @@
           forwardTwoFactorCodeToTab(msg.code);
         } else {
           scheduleTwoFactorCodeRetry();
+        }
+        return;
+      }
+      if (msg.type === 'twoFactorCloseTab') {
+        // v0.41 (Item F): the host served the app's close request
+        // (or null — the user has not clicked Close yet). A request
+        // closes ONLY the recorded wizard tab, then the session ends.
+        if (msg.data && msg.data.email) {
+          var closeTabId = twoFactorSession ? twoFactorSession.tabId : null;
+          stopTwoFactorClosePoll();
+          stopTwoFactorCodeRetry();
+          twoFactorSession = null;
+          if (closeTabId !== undefined && closeTabId !== null) { try { chrome.tabs.remove(closeTabId); } catch (e) {} }
         }
         return;
       }
@@ -627,20 +667,20 @@
           return false;
         }
         if (msg.type === 'twoFactorDone') {
-          // v0.25 (Item 10, extension path): the wizard finished —
-          // report it, then CLOSE the wizard tab (the app cannot
-          // close the user's tab itself; the extension closes its
-          // own wizard tab on done — the built-in/CDP equivalent
-          // of the Item 11 auto-close).
+          // v0.41 (Items F + H): the wizard finished — report it and
+          // NOTHING else. The old code closed the wizard tab here
+          // (silent auto-close); that is BANNED now. The tab stays
+          // open on Outlook (content.js navigates it there) until
+          // the user clicks Close in the app's finish-confirm
+          // dialog, which arrives via the close-tab poll
+          // (getTwoFactorCloseTab) below.
           if (port) {
             try { port.postMessage({ type: 'twoFactorDone', email: msg.originalEmail || '' }); } catch (e) {}
           }
-          try {
-            var doneTabId = (sender && sender.tab && sender.tab.id !== undefined) ? sender.tab.id : (twoFactorSession ? twoFactorSession.tabId : null);
-            stopTwoFactorCodeRetry();
-            twoFactorSession = null;
-            if (doneTabId !== undefined && doneTabId !== null) { try { chrome.tabs.remove(doneTabId); } catch (e) {} }
-          } catch (e) {}
+          // v0.41 (Item F): the tab stays open on Outlook — start
+          // polling the host for the user's close request (the
+          // finish-confirm dialog's Close button).
+          try { startTwoFactorClosePoll(); } catch (e) {}
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }

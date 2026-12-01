@@ -64,6 +64,12 @@ public sealed class Account
     public string AccountName { get; set; } = "";
     public string Email { get; set; } = "";
     public string BrowserProfile { get; set; } = "Default";
+    // v0.41 (Item G): the profile dir the account's sign-in ACTUALLY
+    // lives in (a fresh-retry dir or a suffixed session dir, not the
+    // default per-account dir). Empty = the default dir. Dashboard
+    // reopen uses this dir, so the login persists. NEVER the user's
+    // profile NAME (BrowserProfile) — that stays theirs.
+    public string EffectiveProfileDir { get; set; } = "";
     public string Browser { get; set; } = "BuiltIn";
     public string Notes { get; set; } = "";
     public string RecoveryEmail { get; set; } = "";

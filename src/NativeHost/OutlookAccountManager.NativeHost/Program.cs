@@ -33,6 +33,11 @@
 //   {"type":"twoFactorKey","email":..,"key":..}         -> writes two-factor-key.json, {"type":"ok"}
 //   {"type":"twoFactorRecoveryCode","email":..,"code":..} -> writes two-factor-recovery-code.json, {"type":"ok"}
 //   {"type":"twoFactorDone","email":..}                 -> writes two-factor-done.json, {"type":"ok"}
+//   {"type":"getTwoFactorCloseTab"}                      -> {"type":"twoFactorCloseTab","data":<close request JSON or null>}
+//                                                           (v0.41 Item F: the app's WriteTwoFactorCloseTab
+//                                                           file, served ONCE then deleted — the extension
+//                                                           polls it after the wizard finishes; a stale
+//                                                           request must never close a later wizard's tab)
 //   {"type":"getProxyCredentials","requestId":..,"host":..} -> {"type":"proxyCredentials","requestId":..,
 //                                                           "username":..,"password":..} (v0.27 Item 4:
 //                                                           saved proxy password from Windows Credential
@@ -265,6 +270,12 @@ internal static class Program
 
     private static string TwoFactorDonePath =>
         Path.Combine(PendingDir, "two-factor-done.json");
+
+    // v0.41 (Item F): the app's close-tab request (the user clicked
+    // Close in the finish-confirm dialog) — served ONCE on
+    // "getTwoFactorCloseTab", like getTwoFactor.
+    private static string TwoFactorCloseTabPath =>
+        Path.Combine(PendingDir, "two-factor-close-tab.json");
 
     private static int Main(string[] args)
     {
@@ -671,6 +682,20 @@ internal static class Program
                             + ",\"code\":" + JsonSerializer.Serialize(code) + "}";
                     }
                     catch { return "{\"type\":\"twoFactorCode\",\"code\":null}"; }
+                }
+                case "getTwoFactorCloseTab":
+                {
+                    // v0.41 (Item F): the extension asks for the
+                    // close-tab request the app wrote when the user
+                    // clicked Close in the finish-confirm dialog.
+                    // Served ONCE — the file is deleted on serve, so
+                    // a stale request never closes a later wizard's
+                    // tab. Null while the user has not clicked yet —
+                    // the extension keeps polling.
+                    string? closeJson = ReadAndDeleteRaw(TwoFactorCloseTabPath);
+                    return closeJson is null
+                        ? "{\"type\":\"twoFactorCloseTab\",\"data\":null}"
+                        : "{\"type\":\"twoFactorCloseTab\",\"data\":" + closeJson + "}";
                 }
                 case "requestTwoFactorCode":
                 {

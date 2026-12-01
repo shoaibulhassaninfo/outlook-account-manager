@@ -117,6 +117,12 @@ public static class NativeHostBridge
     public static string TwoFactorKeyPath => Path.Combine(PendingDir, "two-factor-key.json");
     public static string TwoFactorRecoveryCodePath => Path.Combine(PendingDir, "two-factor-recovery-code.json");
     public static string TwoFactorDonePath => Path.Combine(PendingDir, "two-factor-done.json");
+    // v0.41 (Item F): the user clicked Close in the finish-confirm
+    // dialog — the app writes this file; the host serves it to the
+    // extension on "getTwoFactorCloseTab" (once), and the extension
+    // closes its wizard tab. Served-once so a stale request never
+    // closes a later wizard's tab.
+    public static string TwoFactorCloseTabPath => Path.Combine(PendingDir, "two-factor-close-tab.json");
 
     // The installer ships the extension folder next to the main exe.
     public static string InstalledExtensionDir =>
@@ -206,6 +212,24 @@ public static class NativeHostBridge
             File.WriteAllText(TwoFactorRequestPath, JsonSerializer.Serialize(payload));
         }
         catch { /* best effort — the 120 s fallback covers a lost request */ }
+    }
+
+    // v0.41 (Item F): the user clicked Close in the finish-confirm
+    // dialog — ask the extension (via the host) to close its wizard
+    // tab. Same file pattern as WriteTwoFactorRequest.
+    public static void WriteTwoFactorCloseTab(string email)
+    {
+        try
+        {
+            Directory.CreateDirectory(PendingDir);
+            var payload = new Dictionary<string, string>
+            {
+                ["email"] = email ?? "",
+                ["at"] = DateTime.UtcNow.ToString("o")
+            };
+            File.WriteAllText(TwoFactorCloseTabPath, JsonSerializer.Serialize(payload));
+        }
+        catch { /* best effort — the tab stays open, the user closes it by hand */ }
     }
 
     // v0.25 (Item 10, extension path): answers the extension's TOTP

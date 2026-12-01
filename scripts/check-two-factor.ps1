@@ -116,6 +116,20 @@ if ($Negative) {
   $engine = $engine.Replace("'recovery-generate'", 'XXXNoRecoveryGenXXX')
   $engine = $engine.Replace('STEP_RULES: STEP_RULES', 'XXXNoStepRulesXXX')
   $mwcs = $mwcs.Replace('_bulkQueue.Count(IsBulkDone)', '_bulkQueue.Count(b => b.Status == "Done")')
+  # v0.41 (Items F + G + H): break the finish-confirm chain, the
+  # post-Finish detection, the graceful close, the effective-profile
+  # recording and the extension close-tab path.
+  $mwcs = $mwcs.Replace('ApplyTwoFactorCompletion', 'XXXNoApplyXXX')
+  $mwcs = $mwcs.Replace('_twoFactorPendingCompletion', 'XXXNoPendingXXX')
+  $mwcs = $mwcs.Replace('SettleAccountStatusOnSessionClose', 'XXXNoSettleXXX')
+  $cdp = $cdp.Replace('TryCloseBrowserGracefullyAsync', 'XXXNoGracefulXXX')
+  $cdp = $cdp.Replace('_twoFactorFinishClicked', 'XXXNoFinishXXX')
+  $bwcs = $bwcs.Replace('_twoFactorFinishClicked', 'XXXNoFinishXXX')
+  $content = $content.Replace('twoFactorFinishClicked', 'XXXNoFinishXXX')
+  $bg = $bg.Replace('startTwoFactorClosePoll', 'XXXNoPollXXX')
+  $bridge = $bridge.Replace('WriteTwoFactorCloseTab', 'XXXNoCloseTabXXX')
+  $nativeHost = $nativeHost.Replace('getTwoFactorCloseTab', 'XXXNoCloseTabXXX')
+  $db = $db.Replace('EffectiveProfileDir', 'XXXNoEpdXXX')
 }
 # 1. TOTP pure C# — no NuGet.
 if ($totp -notmatch 'using System\.Security\.Cryptography;') {
@@ -437,8 +451,13 @@ if ($engine -notmatch 'STEP_RULES: STEP_RULES') {
 }
 
 # 14. v0.25 (Item 11) pins — auto-close + status signal. The close
-# is judged by what the browser DID (Outcome), and auto-close runs
+# is judged by what the browser DID (Outcome), and the close runs
 # ONLY when 2FA completes (never on a plain window close).
+# v0.41 (Items F + H): the v0.25 silent auto-close is GONE — the
+# close now runs ONLY from ApplyTwoFactorCompletion, after the
+# finish-confirm dialog's [Close] (or a hand close). The pin below
+# checks the close still exists in the completion path, not in
+# OnTwoFactorCompleted itself.
 if ($models -notmatch 'public enum CreationOutcomeKind \{ Unknown, Created, TwoFactorDone, Failed \}') {
   $errors += "Models/Models.cs : CreationOutcomeKind { Unknown, Created, TwoFactorDone, Failed } missing"
 }
@@ -503,7 +522,15 @@ if ($closeAt -ge 0) {
   }
 }
 if ($mwcs -notmatch 'target\.Window\?\.Close\(\)') {
-  $errors += "MainWindow.xaml.cs : OnTwoFactorCompleted must auto-close the built-in 2FA window"
+  $errors += "MainWindow.xaml.cs : ApplyTwoFactorCompletion must close the built-in 2FA window (only after the finish-confirm [Close])"
+}
+# v0.41 (Item F): OnTwoFactorCompleted must NOT close anything
+# itself — the silent auto-close is banned. The close lives in
+# ApplyTwoFactorCompletion only.
+$otfc = $mwcs.Substring($mwcs.IndexOf('private void OnTwoFactorCompleted'))
+$otfc = $otfc.Substring(0, $otfc.IndexOf("`n    }`n"))
+if ($otfc -match 'Window\?\.Close\(\)|StopAsync\(\)') {
+  $errors += "MainWindow.xaml.cs : OnTwoFactorCompleted must not close the session itself (v0.41 Item F: silent auto-close banned — the finish-confirm dialog owns the close)"
 }
 if ($mwcs -notmatch 'public bool IsFailed => Status == "Failed";') {
   $errors += "MainWindow.xaml.cs : retry must stay Failed-only (IsFailed => Status == 'Failed')"
@@ -538,7 +565,16 @@ if ($bg -notmatch "msg\.type === 'requestTwoFactorCode'") {
   $errors += "extension/background.js : content 'requestTwoFactorCode' must be forwarded to the host"
 }
 if ($bg -notmatch 'chrome\.tabs\.remove') {
-  $errors += "extension/background.js : wizard tab must close on twoFactorDone (extension auto-close)"
+  $errors += "extension/background.js : wizard tab must close ONLY on the app's close-tab request (v0.41 Item F: silent auto-close on twoFactorDone banned)"
+}
+$doneAt = $bg.IndexOf("msg.type === 'twoFactorDone'")
+if ($doneAt -ge 0) {
+  $doneBody = $bg.Substring($doneAt)
+  $nextMsg = $doneBody.IndexOf("msg.type ===", 10)
+  if ($nextMsg -ge 0) { $doneBody = $doneBody.Substring(0, $nextMsg) }
+  if ($doneBody -match 'chrome\.tabs\.remove') {
+    $errors += "extension/background.js : twoFactorDone must NOT close the tab (v0.41 Item F: silent auto-close banned — the tab closes on the close-tab request)"
+  }
 }
 if ($content -notmatch 'function twoFactorTick\(\)') {
   $errors += "extension/content.js : twoFactorTick() missing (2FA poll on account hosts)"
@@ -626,6 +662,91 @@ if (Test-Path $tfTest40) {
 } else { $errors += 'scripts/test-two-factor-engine.js missing' }
 
 
+# v0.41 (Items F + G + H — the 09:26-09:27 live reports): Finish ->
+# Outlook -> close-confirm (15 s, silent auto-close BANNED) -> only
+# then Active + 2FA; dashboard reopen keeps the login (effective
+# profile dir + graceful close); post-Finish completion when the
+# wizard lands on the account home page.
+# F: the dialog (FinishConfirmDialog, 15 s timer, Close/Stay),
+# DialogService.ShowFinishConfirm, the one-at-a-time queue,
+# ApplyTwoFactorCompletion (Active + 2FA flag + save + refresh,
+# close only on [Close]), the pending set, Outlook navigation in
+# the wizard's own session.
+# G: EffectiveProfileDir column (model + CREATE + migration +
+# SELECT/INSERT/UPDATE), ProfileDirFor honors it (Profiles root,
+# exists), the session records it (built-in + CDP + auto-save),
+# graceful StopAsync (Browser.close / browser.close first, kill
+# only if still alive). Firefox persistent dir is pinned in
+# check-cdp rule 13.
+# H: post-Finish detection on both C# drivers + content.js
+# (clickedFinish + 2 unknown ticks -> complete), the status
+# settles on session close, the creation-finished set.
+$dlgXaml = Get-Content -Raw (Join-Path $src 'Views/FinishConfirmDialog.xaml')
+$dlgCs = Get-Content -Raw (Join-Path $src 'Views/FinishConfirmDialog.xaml.cs')
+$dialogSvc = Get-Content -Raw (Join-Path $src 'Services/DialogService.cs')
+$browserSvc = Get-Content -Raw (Join-Path $src 'Services/BrowserService.cs')
+if ($dlgXaml -notmatch '15') { $errors += 'Views/FinishConfirmDialog.xaml : 15-second countdown missing (Item F dialog)' }
+if ($dlgCs -notmatch 'CloseChosen') { $errors += 'Views/FinishConfirmDialog.xaml.cs : CloseChosen result missing (Item F dialog)' }
+if ($dialogSvc -notmatch 'public static bool ShowFinishConfirm\(string email\)') { $errors += 'Services/DialogService.cs : ShowFinishConfirm(email) missing (Item F dialog)' }
+foreach ($k in @('Finish_Title', 'Finish_MessageFmt', 'Finish_CountdownFmt', 'Finish_Close', 'Finish_Stay')) {
+  foreach ($lang in 'en', 'ur', 'bn', 'es') {
+    $dict = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
+    if ($dict -notmatch [regex]::Escape("x:Key=`"$k`"")) { $errors += "Strings.$lang.xaml : key '$k' missing (Item F dialog)" }
+  }
+}
+if ($mwcs -notmatch '_twoFactorPendingCompletion') { $errors += 'MainWindow.xaml.cs : _twoFactorPendingCompletion missing (Item F/H: status changes only after Finish -> Outlook -> Close)' }
+if ($mwcs -notmatch 'private void QueueFinishConfirm\(string email\)') { $errors += 'MainWindow.xaml.cs : QueueFinishConfirm missing (Item F: one dialog at a time)' }
+if ($mwcs -notmatch 'private void ApplyTwoFactorCompletion\(string email, bool closeSession\)') { $errors += 'MainWindow.xaml.cs : ApplyTwoFactorCompletion missing (Item F/H: THE status change)' }
+if ($mwcs -notmatch 'ApplyTwoFactorCompletion\(email, closeSession: true\)') { $errors += 'MainWindow.xaml.cs : the finish-confirm [Close] must apply the completion (ApplyTwoFactorCompletion closeSession: true)' }
+if ($mwcs -notmatch 'private bool ApplyPendingTwoFactorCompletion\(string email\)') { $errors += 'MainWindow.xaml.cs : ApplyPendingTwoFactorCompletion missing (Item F/H: hand close / dashboard reopen applies the pending status)' }
+if ($mwcs -notmatch 'NavigateTwoFactorSessionToOutlook') { $errors += 'MainWindow.xaml.cs : NavigateTwoFactorSessionToOutlook missing (Item F/H: Outlook opens in the wizard session before the close question)' }
+if ($mwcs -notmatch 'NavigateTo\(BrowserService\.OutlookLoginUrl\)') { $errors += 'MainWindow.xaml.cs : built-in 2FA session must navigate to Outlook after Finish (NavigateTo OutlookLoginUrl)' }
+if ($mwcs -notmatch 'NavigateToAsync\(BrowserService\.OutlookLoginUrl\)') { $errors += 'MainWindow.xaml.cs : CDP 2FA session must navigate to Outlook after Finish (NavigateToAsync OutlookLoginUrl)' }
+if ($mwcs -notmatch 'ShowFinishConfirm\(email\)') { $errors += 'MainWindow.xaml.cs : PumpFinishConfirm must show the finish-confirm dialog (ShowFinishConfirm)' }
+# v0.41 (Item F, race): ApplyTwoFactorCompletion must capture the
+# session BEFORE FreeTwoFactorSlot pumps the queue — the next wizard
+# overwrites _twoFactorRunningTarget, so a read after the free could
+# close the NEXT wizard's session.
+$applyAt = $mwcs.IndexOf('private void ApplyTwoFactorCompletion')
+if ($applyAt -lt 0) { $errors += 'MainWindow.xaml.cs : ApplyTwoFactorCompletion missing (checked above)' }
+else {
+  $applyBody = $mwcs.Substring($applyAt, [Math]::Min(3000, $mwcs.Length - $applyAt))
+  $captureAt = $applyBody.IndexOf('var target = _twoFactorRunningTarget;')
+  $freeAt = $applyBody.IndexOf('FreeTwoFactorSlot(email);')
+  if ($captureAt -lt 0 -or $freeAt -lt 0 -or $captureAt -gt $freeAt) { $errors += 'MainWindow.xaml.cs : ApplyTwoFactorCompletion must capture _twoFactorRunningTarget BEFORE FreeTwoFactorSlot (the queue pump overwrites it)' }
+}
+if ($mwcs -notmatch 'SettleAccountStatusOnSessionClose') { $errors += 'MainWindow.xaml.cs : SettleAccountStatusOnSessionClose missing (Item H: status settles on session close)' }
+if ($mwcs -notmatch '_creationFinishedEmails') { $errors += 'MainWindow.xaml.cs : _creationFinishedEmails missing (Item H: a finished creation with no 2FA becomes Active on close)' }
+$settleCalls = ([regex]::Matches($mwcs, [regex]::Escape('SettleAccountStatusOnSessionClose('))).Count
+if ($settleCalls -lt 5) { $errors += "MainWindow.xaml.cs : SettleAccountStatusOnSessionClose must be called from the Closed/Exited handlers + its own definition (found $settleCalls, need >= 5)" }
+if ($models -notmatch 'public string EffectiveProfileDir') { $errors += 'Models/Models.cs : EffectiveProfileDir property missing (Item G: the dir the sign-in actually lives in)' }
+if ($db -notmatch 'EffectiveProfileDir TEXT NOT NULL DEFAULT') { $errors += 'Services/DatabaseService.cs : EffectiveProfileDir column missing from CREATE TABLE + migration (Item G)' }
+if ($db -notmatch 'ADD COLUMN EffectiveProfileDir') { $errors += 'Services/DatabaseService.cs : EffectiveProfileDir migration missing (old databases gain the column)' }
+if ($db -notmatch 'HasTwoFactor,EffectiveProfileDir FROM Accounts') { $errors += 'Services/DatabaseService.cs : EffectiveProfileDir must be in the SELECT list (Item G)' }
+if ($db -notmatch '\$epd') { $errors += 'Services/DatabaseService.cs : EffectiveProfileDir must be written by INSERT + UPDATE ($epd)' }
+if ($browserSvc -notmatch 'a\.EffectiveProfileDir') { $errors += 'Services/BrowserService.cs : ProfileDirFor must honor the recorded EffectiveProfileDir (Item G)' }
+if ($browserSvc -notmatch 'StartsWith\(root \+ Path\.DirectorySeparatorChar') { $errors += 'Services/BrowserService.cs : the recorded profile dir must be validated under the Profiles root (Item G)' }
+if ($mwcs -notmatch '_effectiveProfileDirByEmail') { $errors += 'MainWindow.xaml.cs : _effectiveProfileDirByEmail missing (Item G: the session dir is stashed at FillFinished)' }
+if ($mwcs -notmatch 'window\.EffectiveProfileDir') { $errors += 'MainWindow.xaml.cs : the built-in FillFinished handler must stash the window profile dir (Item G)' }
+if ($mwcs -notmatch 'cdp\.EffectiveProfileDir') { $errors += 'MainWindow.xaml.cs : the CDP FillFinished handler must stash the session profile dir (Item G)' }
+if ($bwcs -notmatch 'public string EffectiveProfileDir') { $errors += 'Views/BrowserWindow.xaml.cs : EffectiveProfileDir missing (Item G: the base dir the window launched with)' }
+if ($cdp -notmatch 'TryCloseBrowserGracefullyAsync') { $errors += 'Services/CdpBrowserService.cs : TryCloseBrowserGracefullyAsync missing (Item G: a killed browser loses its cookies)' }
+if ($cdp -notmatch 'SendCommandAsync\("Browser\.close"') { $errors += 'Services/CdpBrowserService.cs : graceful close must send CDP Browser.close (Item G)' }
+if ($cdp -notmatch 'SendBidiCommandAsync\("browser\.close"') { $errors += 'Services/CdpBrowserService.cs : graceful close must send BiDi browser.close (Item G)' }
+if ($cdp -notmatch 'if \(!closedGracefully && Process is \{ HasExited: false \}\)') { $errors += 'Services/CdpBrowserService.cs : the kill must run ONLY when the graceful close failed (Item G)' }
+foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'BrowserWindow'; Text = $bwcs })) {
+  if ($pair.Text -notmatch '_twoFactorFinishClicked') { $errors += "$($pair.Name) : _twoFactorFinishClicked missing (Item H: post-Finish completion)" }
+  if ($pair.Text -notmatch '_twoFactorUnknownTicks >= 2') { $errors += "$($pair.Name) : two unknown ticks after Finish must complete the wizard (Item H)" }
+}
+if ($content -notmatch 'twoFactorFinishClicked') { $errors += 'extension/content.js : twoFactorFinishClicked missing (Item H: post-Finish completion on the extension path)' }
+if ($content -notmatch 'twoFactorUnknownTicks >= 2') { $errors += 'extension/content.js : two unknown ticks after Finish must report done (Item H)' }
+if ($content -notmatch "location\.href = 'https://outlook\.live\.com/mail/0/inbox'") { $errors += 'extension/content.js : the wizard tab must open Outlook on done (Item F/H: verify before the close question)' }
+if ($bg -notmatch 'startTwoFactorClosePoll') { $errors += 'extension/background.js : startTwoFactorClosePoll missing (Item F: the tab polls for the close request after Finish)' }
+if ($bg -notmatch "msg\.type === 'twoFactorCloseTab'") { $errors += 'extension/background.js : twoFactorCloseTab host reply missing (Item F: the close request closes the wizard tab)' }
+if ($nativeHost -notmatch [regex]::Escape('case "getTwoFactorCloseTab"')) { $errors += 'NativeHost Program.cs : getTwoFactorCloseTab missing (Item F: the host serves the close request once)' }
+if ($bridge -notmatch 'public static void WriteTwoFactorCloseTab\(string email\)') { $errors += 'Services/NativeHostBridge.cs : WriteTwoFactorCloseTab(email) missing (Item F: the app asks the extension to close the tab)' }
+
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-two-factor NEGATIVE TEST FAILED: script passed on the pre-Task-5 pattern'; exit 1 }
   Write-Host "check-two-factor negative test OK (script correctly fails on the pre-Task-5 pattern: $($errors.Count) error(s))."
@@ -636,4 +757,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-two-factor FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, auto-close only on 2FA completion, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close])."
+Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close], v0.41 F/G/H [finish-confirm dialog 15 s + one-at-a-time queue + ApplyTwoFactorCompletion, silent auto-close banned everywhere, effective profile dir + graceful close, post-Finish completion on both drivers + content.js])."

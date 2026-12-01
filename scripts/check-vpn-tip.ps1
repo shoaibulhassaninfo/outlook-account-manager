@@ -168,7 +168,7 @@ foreach ($lang in 'en', 'ur', 'bn', 'es') {
 if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
   $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
 }
-if ($counts['en'] -ne 769) { $errors += "i18n en count is $($counts['en']), expected 769 (747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40)" }
+if ($counts['en'] -ne 774) { $errors += "i18n en count is $($counts['en']), expected 774 (747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40 + Finish_Title + Finish_MessageFmt + Finish_CountdownFmt + Finish_Close + Finish_Stay v0.41)" }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-vpn-tip NEGATIVE TEST FAILED: script passed on the old (generic-dialog) pattern'; exit 1 }
@@ -180,4 +180,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-vpn-tip OK (approved-mockup premium window: 436px/radius 14/gradient header/VPN card/note/Edge row/amber pill/Auto+* buttons/min-height 47/41px below centre; no DialogService.Show; no host:port; frequency rules + copy keys + i18n 769x4 intact).'
+Write-Host 'check-vpn-tip OK (approved-mockup premium window: 436px/radius 14/gradient header/VPN card/note/Edge row/amber pill/Auto+* buttons/min-height 47/41px below centre; no DialogService.Show; no host:port; frequency rules + copy keys + i18n 774x4 intact).'

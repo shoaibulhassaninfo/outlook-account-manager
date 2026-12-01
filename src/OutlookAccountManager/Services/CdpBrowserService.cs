@@ -21,27 +21,32 @@
 //   (a) Chrome/Edge show a "controlled by automated software"
 //       infobar while a CDP client is attached. That is expected —
 //       it is NOT hidden or suppressed.
-//   (b) Firefox CDP support is partial: Page + Runtime (what this
-//       driver uses) work in recent Firefox, but some domains are
-//       missing and the /json endpoint may not answer at all — in
-//       that case LaunchAsync retries once with a fresh port and
-//       then fails with a clear message, and the caller
-//       (MainWindow.OpenAccountAsync) falls back to the Extension
-//       method for Firefox automatically (v0.15, Task 8). CDP is
-//       never blocked in the UI for Firefox — the fix is tried
-//       first, the fallback is the second line.
-//       v0.27 (Item 1): Firefox's NATIVE protocol is WebDriver
-//       BiDi, not CDP — the 2026-11-30 screenshot proves it:
-//       "WebDriver BiDi listening on ws://127.0.0.1:53833" while
-//       /json never answered and the process exited code 0. So
-//       Firefox discovery now watches stderr for the BiDi URL AND
-//       polls the BiDi websocket directly (session.new); whichever
-//       answers first wins (BiDi or /json). The BiDi transport
-//       drives the SAME FillDriverScript and parses the SAME result
-//       JSON as the CDP path (script.evaluate). Firefox CDP launches
+//   (b) Firefox has NO CDP at all since Firefox 141 (June 2025):
+//       the /json/* discovery endpoints return HTTP 404 and the
+//       protocol was removed from Mozilla's remote-protocols docs
+//       — only Marionette + WebDriver BiDi remain. Firefox is
+//       therefore discovered and driven over WebDriver BiDi ONLY:
+//       the BiDi websocket lives at ws://127.0.0.1:{port}/session
+//       on the SAME port as --remote-debugging-port (NOT a
+//       separate Firefox-owned port — the v0.27 comment claiming
+//       that was wrong), /json/list is never polled for Firefox,
+//       and a deadline failure names the BidiSession stage with
+//       what was actually seen (port silent / BiDi never
+//       announced / session.new never answered). The 2026-11-30
+//       screenshot proves the old shape: "WebDriver BiDi
+//       listening on ws://127.0.0.1:53833" while /json stayed
+//       silent — the pre-0.41 code connected to the BARE stderr
+//       URL (no /session path), so the websocket handshake
+//       failed and both launch attempts burned the whole 60 s
+//       on a /json endpoint that no longer exists. On a BiDi
+//       failure the caller (MainWindow.OpenAccountAsync) still
+//       falls back to the Extension method for Firefox
+//       automatically (v0.15, Task 8). The BiDi transport drives
+//       the SAME FillDriverScript and parses the SAME result
+//       JSON as the CDP path (script.evaluate). Firefox launches
 //       use a FRESH temp profile per launch (never the account's
-//       persistent dir), so no lock conflict and no absorption by
-//       an already-running Firefox.
+//       persistent dir), so no lock conflict and no absorption
+//       by an already-running Firefox.
 //   (c) A proxy can only be applied to Chromium here
 //       (--proxy-server). Firefox has no such launch flag — same
 //       documented limit as BrowserService.OpenAccount.
@@ -326,7 +331,7 @@ public sealed class CdpBrowserService
         return hadLock;
     }
 
-    // v0.27 (Item 1b): Firefox CDP launches NEVER use the account's
+    // v0.27 (Item 1b): Firefox launches NEVER use the account's
     // persistent profile dir — a FRESH temp dir per launch
     // (Path.GetTempPath()/OAM-Firefox-<guid>). No lock conflicts, no
     // stale parent.lock, no absorption by a running Firefox. The
@@ -363,7 +368,7 @@ public sealed class CdpBrowserService
     }
 
     // v0.27 (Item 1a): how many firefox.exe processes are already
-    // running when a Firefox CDP launch starts. A count only — no
+    // running when a Firefox launch starts. A count only — no
     // paths, no usernames, nothing sensitive. 0 when the probe
     // itself fails (never a launch blocker).
     public static int CountRunningFirefoxProcesses()
@@ -399,7 +404,8 @@ public sealed class CdpBrowserService
 
     // v0.38: the per-browser attach-failure text, extracted from
     // LaunchAsync so the attach-stage test can prove it without a
-    // browser. Firefox keeps its partial-support text; an
+    // browser. v0.41: Firefox keeps NO CDP text — CDP was removed
+    // in Firefox 141, so the failure names WebDriver BiDi; an
     // alias-launched browser (DuckDuckGo) NEVER gets the
     // "another copy already running on this profile" line — its
     // launcher exits at once by design, so that guess is always
@@ -409,7 +415,7 @@ public sealed class CdpBrowserService
     public static string BuildAttachFailureMessage(string browserKind, string attachDetail, bool retried)
     {
         var reason = browserKind.Equals("Firefox", StringComparison.OrdinalIgnoreCase)
-            ? " — Firefox CDP support is partial and this Firefox did not answer the debugging endpoint. Use the Extension method for Firefox."
+            ? " — Firefox no longer speaks CDP (removed in Firefox 141); this Firefox did not answer its WebDriver BiDi endpoint. Use the Extension method for Firefox."
             : BrowserService.IsAliasLaunchedBrowser(browserKind)
                 ? " — DuckDuckGo is a Store app launched through its execution alias: the alias exits at once by design, and the browser never opened a debugging port. If DuckDuckGo is already running, close all its windows (and any background DDG.exe in Task Manager) and try again."
                 : " — is another copy of the browser already running on this profile? Close it and try again.";
@@ -427,12 +433,47 @@ public sealed class CdpBrowserService
     public static bool AliasLaunchShouldFailFast(bool alreadyRunning, TimeSpan silentFor) =>
         alreadyRunning && silentFor >= AliasRunningInstanceGrace;
 
+    // v0.41: Firefox's WebDriver BiDi websocket lives at
+    // ws://127.0.0.1:{port}/session — the SAME port as
+    // --remote-debugging-port, with the /session path. Pure +
+    // public so the attach-stage test can prove it. The /session
+    // path is the whole fix: the pre-0.41 code connected to the
+    // bare URL (no path) and the handshake failed, so BiDi never
+    // won and discovery burned the deadline on /json (HTTP 404
+    // since Firefox 141).
+    public static string BuildFirefoxBidiUrl(int port) =>
+        "ws://127.0.0.1:" + port + "/session";
+
+    // v0.41: normalize any BiDi URL to the /session path. A bare
+    // ws://host:port (what Firefox prints on stderr) gets
+    // /session appended; a URL that already carries /session is
+    // left alone; http(s):// is rewritten to ws(s)://. A URL
+    // with some OTHER path is left alone, never guessed at.
+    // Pure + public, test-driven.
+    public static string NormalizeBidiUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return url;
+        var u = url.Trim();
+        if (!Uri.TryCreate(u, UriKind.Absolute, out var uri)) return u;
+        var scheme = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ? "ws"
+            : uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? "wss"
+            : uri.Scheme;
+        var path = uri.AbsolutePath.TrimEnd('/');
+        if (string.IsNullOrEmpty(path)) path = "/session";
+        else if (!path.Equals("/session", StringComparison.OrdinalIgnoreCase)) return u;
+        var portPart = uri.IsDefaultPort ? "" : ":" + uri.Port;
+        return scheme + "://" + uri.Host + portPart + path;
+    }
+
     // v0.27 (Item 1): parse the "WebDriver BiDi listening on
     // ws://..." line out of Firefox's stderr. Pure + public so the
     // test can drive it against the exact 2026-11-30 screenshot
-    // line. The BiDi port is Firefox's OWN port (NOT the
-    // --remote-debugging-port) — that is why /json on the debugging
-    // port stayed silent while BiDi was already listening.
+    // line. v0.41: the returned URL is NORMALIZED to the /session
+    // path (NormalizeBidiUrl) — the bare URL Firefox prints is
+    // only an HTTP server root; the real BiDi websocket is at
+    // ws://<port>/session, on the SAME port as
+    // --remote-debugging-port (the v0.27 "own port" claim was
+    // wrong — every Mozilla doc puts BiDi on the debugging port).
     public static bool TryParseBidiUrl(string? stderrLine, out string? webSocketUrl)
     {
         webSocketUrl = null;
@@ -447,6 +488,9 @@ public sealed class CdpBrowserService
         // The screenshot line runs the URL straight into a comma
         // ("...53833, [ERROR ...") — strip trailing punctuation.
         webSocketUrl = webSocketUrl.TrimEnd(',', ';', ']');
+        // v0.41: the BiDi websocket is at the /session path —
+        // the bare printed URL never handshakes.
+        webSocketUrl = NormalizeBidiUrl(webSocketUrl);
         return webSocketUrl.Length > "ws://".Length;
     }
 
@@ -755,15 +799,24 @@ public sealed class CdpBrowserService
     private string _discoveredTransport = TransportCdp;
     public string TransportKind => _discoveredTransport;
     // v0.27 (Item 1): the BiDi websocket URL parsed out of stderr
-    // (Firefox's own port, NOT the --remote-debugging-port), the
-    // probed-open socket + session id (session.new already done by
-    // the discovery probe), and the page browsing context id.
+    // (normalized to ws://127.0.0.1:{port}/session — the SAME port
+    // as --remote-debugging-port, v0.41), the probed-open socket +
+    // session id (session.new already done by the discovery probe),
+    // and the page browsing context id.
     private string? _bidiWsUrl;
     private ClientWebSocket? _bidiWs;
     private string _bidiSessionId = "";
     private string? _bidiContextId;
     private bool _bidiListeningNoted;
     private DateTime _lastBidiProbe = DateTime.MinValue;
+    // v0.41: a DEFINITIVE BiDi handshake rejection (HTTP 404/403
+    // on the websocket connect — the path does not exist on this
+    // port) is a proven fact, not a timeout: the probe records it
+    // here so discovery fails fast with the BidiSession stage
+    // instead of re-probing a dead path until the deadline.
+    // Reset per attempt in LaunchAttemptAsync.
+    private bool _bidiHandshakeRejected;
+    private string _bidiHandshakeRejectDetail = "";
     // v0.27 (Item 1a): what the launch-time firefox.exe probe found
     // (a count only — no paths). Read by the ProcessExited hint so
     // it names a proven fact, never a guess.
@@ -877,6 +930,7 @@ public sealed class CdpBrowserService
     private bool _twoFactorMode;
     private string? _twoFactorKey;
     private bool _twoFactorKeyReported;
+    private bool _twoFactorRecoveryUnreadableLogged;
     private bool _twoFactorCompleted;
     private string? _twoFactorRecoveryReportedCode;
     private int _twoFactorCodeAttempts;
@@ -887,6 +941,10 @@ public sealed class CdpBrowserService
     private bool _twoFactorFallbackTried;
     private bool _twoFactorProgressSeen;
     private DateTime _twoFactorStartedAt = DateTime.MinValue;
+    // v0.41 (Item H): post-Finish completion — the Finish click was
+    // seen, and the page after it shows no wizard step at all.
+    private bool _twoFactorFinishClicked;
+    private int _twoFactorUnknownTicks;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -935,6 +993,10 @@ public sealed class CdpBrowserService
     /// RecoveryCode is always null from a CDP session. Same shape as
     /// BrowserWindow's event.</summary>
     public event EventHandler<TwoFactorCompletedEventArgs>? TwoFactorCompleted;
+    // v0.41 (Item E): raised once when the wizard's recovery-code page
+    // shows but the code cannot be read — the wizard stalls silently
+    // without it. MainWindow logs it (loud) with the account's email.
+    public event EventHandler? TwoFactorRecoveryUnreadable;
     // Raised once when the browser process exits (any cause).
     public event EventHandler? Exited;
 
@@ -1168,8 +1230,14 @@ public sealed class CdpBrowserService
     // The socket is left OPEN for ConnectBidiAsync to reuse; the
     // caller disposes it on failure. Inline receive here — the
     // persistent loop has not started yet.
+    // v0.41: the URL is normalized to the /session path first
+    // (however it reached us), and a definitive handshake
+    // rejection (HTTP 404/403) is recorded in
+    // _bidiHandshakeRejected so discovery fails fast instead of
+    // re-probing a dead path for 60 s.
     private async Task<(ClientWebSocket Ws, string SessionId)?> TryProbeBidiAsync(string bidiUrl)
     {
+        bidiUrl = NormalizeBidiUrl(bidiUrl);
         var ws = new ClientWebSocket();
         try
         {
@@ -1192,7 +1260,16 @@ public sealed class CdpBrowserService
             { ws.Dispose(); return null; }
             return (ws, sid.GetString()!);
         }
-        catch { try { ws.Dispose(); } catch { } return null; }
+        catch (Exception ex)
+        {
+            var msg = ex.Message ?? "";
+            if (msg.Contains("404", StringComparison.Ordinal) || msg.Contains("403", StringComparison.Ordinal))
+            {
+                _bidiHandshakeRejected = true;
+                _bidiHandshakeRejectDetail = "WebSocket handshake rejected (" + (msg.Contains("404", StringComparison.Ordinal) ? "HTTP 404" : "HTTP 403") + ") at " + bidiUrl;
+            }
+            try { ws.Dispose(); } catch { } return null;
+        }
     }
 
     // Reads ONE complete text message off a websocket (fragmented
@@ -1231,6 +1308,8 @@ public sealed class CdpBrowserService
         _bidiContextId = null;
         _bidiListeningNoted = false;
         _lastBidiProbe = DateTime.MinValue;
+        _bidiHandshakeRejected = false;
+        _bidiHandshakeRejectDetail = "";
         _isFirefoxTempProfile = false;
         _firefoxTempProfileDir = "";
         var isFirefox = browser.Kind.Equals("Firefox", StringComparison.OrdinalIgnoreCase);
@@ -1293,19 +1372,30 @@ public sealed class CdpBrowserService
         lock (LaunchLock)
         {
             Port = AllocatePortLocked();
-            // v0.27 (Item 1b): Firefox CDP launches run on a FRESH
-            // temp profile per launch — NEVER the account's
-            // persistent dir (no lock conflicts, no stale
-            // parent.lock, no absorption by a running Firefox).
-            // The first-run + proxy prefs go into the temp dir.
+            // v0.41 (Item G): Firefox launches run on the account's
+            // PERSISTENT profile dir (same lock-probe resolution as
+            // Chromium) — the old fresh temp profile per launch
+            // DELETED the sign-in on stop. A live holder gets a
+            // suffixed dir from the resolver, never a temp dir.
+            // The first-run + proxy prefs go into the resolved dir.
             // Chromium keeps the resolved per-window dir as before.
             if (isFirefox)
             {
-                attemptDir = CreateFirefoxTempProfileDir();
-                _isFirefoxTempProfile = true;
-                _firefoxTempProfileDir = attemptDir;
-                _profileDirWasLiveLocked = false;
-                _profileDirStaleCleared = false;
+                // v0.41 (Item G): Firefox creation runs on the
+                // account's PERSISTENT profile dir (same as Chromium).
+                // The old temp profile (%TEMP%\OAM-Firefox-<guid>)
+                // was DELETED on stop, so the sign-in made during
+                // creation was destroyed with it and the dashboard
+                // reopen asked for login again. The lock probe below
+                // resolves a live holder to a suffixed dir, exactly
+                // like Chromium — the persistent dir is OAM-owned,
+                // never the user's default Firefox profile, so no
+                // conflict with their own Firefox.
+                attemptDir = ResolveLaunchProfileDirLocked(profileDir, out var liveLocked, out var staleCleared);
+                _isFirefoxTempProfile = false;
+                _firefoxTempProfileDir = "";
+                _profileDirWasLiveLocked = liveLocked;
+                _profileDirStaleCleared = staleCleared;
                 _profileDir = attemptDir;
             }
             else if (isAliasLaunch)
@@ -1627,14 +1717,15 @@ public sealed class CdpBrowserService
             }
             else exitedNoticedAt = null;
 
-            // v0.27 (Item 1c): Firefox BiDi discovery — Firefox
-            // announces "WebDriver BiDi listening on ws://..." on
-            // stderr (its OWN port, not --remote-debugging-port).
-            // Poll that websocket directly with session.new; if it
-            // answers first, BiDi wins and /json is never needed
-            // (the 2026-11-30 screenshot: BiDi listening while
-            // /json stayed silent). Probed at most once a second so
-            // a slow BiDi start does not spin the loop.
+            // v0.41: Firefox BiDi discovery — BiDi-first, /json
+            // never polled (removed in Firefox 141, HTTP 404).
+            // Two candidates, both normalized to the /session
+            // path: (1) the DERIVED URL
+            // ws://127.0.0.1:{Port}/session — probed as soon as
+            // the TCP port listens, so discovery no longer depends
+            // on stderr at all; (2) the URL Firefox announced on
+            // stderr (same port, same path). Probed at most once
+            // a second so a slow BiDi start does not spin the loop.
             string? bidiUrl = null;
             lock (_stderrLock) { bidiUrl = _bidiWsUrl; }
             if (isFirefox && bidiUrl != null && !_bidiListeningNoted)
@@ -1642,73 +1733,125 @@ public sealed class CdpBrowserService
                 _bidiListeningNoted = true;
                 Note(AttachStage.BidiListening + ": " + bidiUrl);
             }
-            if (isFirefox && bidiUrl != null
-                && DateTime.UtcNow - _lastBidiProbe >= TimeSpan.FromSeconds(1))
-            {
-                _lastBidiProbe = DateTime.UtcNow;
-                var probed = await TryProbeBidiAsync(bidiUrl);
-                if (probed != null)
-                {
-                    _bidiWs = probed.Value.Ws;
-                    _bidiSessionId = probed.Value.SessionId;
-                    _discoveredTransport = TransportBidi;
-                    Note(AttachStage.BidiSession + ": session.new answered on " + bidiUrl);
-                    return bidiUrl;
-                }
-                lastError = "BiDi probe to " + bidiUrl + " did not answer yet";
-            }
 
-            // Stage 1: the TCP port must listen before /json/list is
-            // even asked — a refused GET and a silent port are not
-            // the same failure.
+            // Stage 1: the TCP port must listen before anything is
+            // asked — a refused connect and a silent endpoint are
+            // not the same failure. (Firefox's BiDi server and
+            // Chromium's /json server both live on this port.)
             if (!portListening && await IsPortListeningAsync(Port))
             {
                 portListening = true;
                 Note(AttachStage.PortListening + ": TCP port " + Port + " open");
             }
 
+            if (isFirefox && portListening
+                && DateTime.UtcNow - _lastBidiProbe >= TimeSpan.FromSeconds(1))
+            {
+                _lastBidiProbe = DateTime.UtcNow;
+                // Candidate 1: the derived URL on our own port.
+                var derivedBidiUrl = BuildFirefoxBidiUrl(Port);
+                var probed = await TryProbeBidiAsync(derivedBidiUrl);
+                var triedUrl = derivedBidiUrl;
+                // Candidate 2: the stderr-announced URL, when it
+                // differs (a duplicate announcement is not probed
+                // twice in the same round).
+                if (probed == null && bidiUrl != null
+                    && !string.Equals(NormalizeBidiUrl(bidiUrl), derivedBidiUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    triedUrl = bidiUrl;
+                    probed = await TryProbeBidiAsync(bidiUrl);
+                }
+                if (probed != null)
+                {
+                    _bidiWs = probed.Value.Ws;
+                    _bidiSessionId = probed.Value.SessionId;
+                    _discoveredTransport = TransportBidi;
+                    Note(AttachStage.BidiSession + ": session.new answered on " + triedUrl);
+                    return NormalizeBidiUrl(triedUrl);
+                }
+                // v0.41: a definitive handshake rejection is a
+                // proven fact — fail fast with the BidiSession
+                // stage instead of re-probing a dead path until
+                // the deadline.
+                if (_bidiHandshakeRejected)
+                {
+                    var rejectDetail = _bidiHandshakeRejectDetail + " — Firefox's WebDriver BiDi websocket lives at ws://127.0.0.1:" + Port + "/session; a 404 here means the remote agent is not serving BiDi on this port (wrong port, or a Firefox build without the remote agent).";
+                    throw new AttachFailedException(AttachStage.BidiSession, rejectDetail, string.Join(" -> ", trace), Process is { HasExited: false });
+                }
+                lastError = "BiDi probe to " + triedUrl + " did not answer yet";
+            }
+
             if (portListening)
             {
-                try
+                // v0.41: Firefox NEVER polls /json/list — removed
+                // in Firefox 141 (HTTP 404). Chromium only.
+                if (!isFirefox)
                 {
-                    using var res = await _http!.GetAsync($"http://127.0.0.1:{Port}/json/list");
-                    if (!res.IsSuccessStatusCode)
+                    try
                     {
-                        lastError = "HTTP " + (int)res.StatusCode + " " + res.StatusCode;
-                    }
-                    else
-                    {
-                        var body = await res.Content.ReadAsStringAsync();
-                        if (!jsonAnswered)
+                        using var res = await _http!.GetAsync($"http://127.0.0.1:{Port}/json/list");
+                        if (!res.IsSuccessStatusCode)
                         {
-                            jsonAnswered = true;
-                            Note(AttachStage.JsonEndpoint + ": /json/list answered HTTP 200");
+                            lastError = "HTTP " + (int)res.StatusCode + " " + res.StatusCode;
                         }
-                        if (TryPickPageTarget(body, out var wsUrl, out var targetsDetail))
-                            return wsUrl!;
-                        lastTargetsDetail = targetsDetail;
+                        else
+                        {
+                            var body = await res.Content.ReadAsStringAsync();
+                            if (!jsonAnswered)
+                            {
+                                jsonAnswered = true;
+                                Note(AttachStage.JsonEndpoint + ": /json/list answered HTTP 200");
+                            }
+                            if (TryPickPageTarget(body, out var wsUrl, out var targetsDetail))
+                                return wsUrl!;
+                            lastTargetsDetail = targetsDetail;
+                        }
                     }
+                    catch (Exception ex) { lastError = ex.Message; }
                 }
-                catch (Exception ex) { lastError = ex.Message; }
             }
 
             // Fresh-profile first-run stall (v0.17, Task 3): the port
-            // is open and the process is alive, but /json/list stays
-            // silent — Firefox on a fresh profile can sit on its
+            // is open and the process is alive, but the endpoint
+            // stays silent — Firefox on a fresh profile can sit on its
             // first-run page before its debugging server answers.
             // Named as its own stage so it stops looking like a dead
             // port; the loop keeps waiting until the deadline.
+            // v0.41: for Firefox the stalled endpoint is BiDi
+            // session.new, never /json/list (that endpoint does not
+            // exist in Firefox 141+).
             if (portListening && !jsonAnswered && !stallNoted
                 && DateTime.UtcNow - startedAt >= FirstRunStallAfter)
             {
                 stallNoted = true;
-                Note(AttachStage.FirstRunStall + ": port open but /json/list silent for " + (int)FirstRunStallAfter.TotalSeconds + " s (fresh-profile first run?)");
+                if (isFirefox)
+                    Note(AttachStage.BidiSession + ": port open but WebDriver BiDi session.new silent for " + (int)FirstRunStallAfter.TotalSeconds + " s (BiDi URL " + (bidiUrl ?? "not announced on stderr yet") + ")");
+                else
+                    Note(AttachStage.FirstRunStall + ": port open but /json/list silent for " + (int)FirstRunStallAfter.TotalSeconds + " s (fresh-profile first run?)");
             }
 
             await Task.Delay(DiscoveryPollMs);
         }
         // Deadline — name the stage actually stopped at, with the
         // trace of the stages that were passed.
+        // v0.41: Firefox never reaches the /json stages — its
+        // deadline failure names the BidiSession stage with what
+        // was actually seen, never "/json/list never answered"
+        // (that endpoint does not exist in Firefox 141+).
+        if (isFirefox)
+        {
+            string bidiDetail;
+            if (!portListening)
+                bidiDetail = "TCP port " + Port + " never started listening within " + (int)timeout.TotalSeconds + " s (process alive, pid " + (Process?.Id.ToString() ?? "?") + ")" +
+                    (lastError != null ? " Last error: " + lastError : "");
+            else if (_bidiWsUrl == null)
+                bidiDetail = "WebDriver BiDi never announced itself within " + (int)timeout.TotalSeconds + " s (port " + Port + " open, process alive) — Firefox printed no \"WebDriver BiDi listening on\" line on stderr, and session.new on ws://127.0.0.1:" + Port + "/session never answered." +
+                    (lastError != null ? " Last error: " + lastError : "");
+            else
+                bidiDetail = "WebDriver BiDi announced itself (" + _bidiWsUrl + ") but session.new never answered within " + (int)timeout.TotalSeconds + " s (port " + Port + " open, process alive)" +
+                    (lastError != null ? " Last error: " + lastError : "");
+            throw new AttachFailedException(AttachStage.BidiSession, bidiDetail, string.Join(" -> ", trace), Process is { HasExited: false });
+        }
         var traceText = string.Join(" -> ", trace);
         var stage = ClassifyAttachStage(Process is { HasExited: true }, portListening, jsonAnswered, stallNoted);
         var detail = stage switch
@@ -1746,12 +1889,50 @@ public sealed class CdpBrowserService
         return AttachStage.JsonTargets;
     }
 
+    // v0.41 (Item G): close GRACEFULLY first — a killed Chromium
+    // does not flush its in-memory cookies to the profile, so the
+    // sign-in session made during creation was lost and a dashboard
+    // reopen asked for login again. Browser.close (CDP) / browser.close
+    // (BiDi) lets it shut down cleanly (cookies flushed); the kill in
+    // StopAsync is only the fallback for a browser that will not die.
+    // Never throws; never waits more than ~6 s (3 s for the reply +
+    // 3 s for the process to exit). A close that worked but whose
+    // reply never came still counts — the exit poll decides.
+    private async Task<bool> TryCloseBrowserGracefullyAsync()
+    {
+        try
+        {
+            var proc = Process;
+            if (proc == null || proc.HasExited) return true;
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                Task<JsonElement> closeTask;
+                if (string.Equals(_discoveredTransport, TransportBidi, StringComparison.OrdinalIgnoreCase))
+                    closeTask = SendBidiCommandAsync("browser.close", null);
+                else
+                    closeTask = SendCommandAsync("Browser.close", null);
+                await closeTask.WaitAsync(cts.Token);
+            }
+            catch { /* the close may have worked even if the reply never came — the wait below decides */ }
+            for (var i = 0; i < 12 && !proc.HasExited; i++)
+                await Task.Delay(250);
+            return proc.HasExited;
+        }
+        catch { return false; }
+    }
+
     // Stops the fill loop, closes the CDP socket and kills the browser
     // process (whole tree) if it is still alive. Safe to call twice.
     // Releases this session's reserved debugging port + profile dir
     // (v0.15, Task 9) — after the kill, never before it.
     public async Task StopAsync()
     {
+        // v0.41 (Item G): graceful close FIRST — it needs the
+        // transport alive, so it runs before the cancel/fault/teardown
+        // below. A browser that closed cleanly keeps its cookies.
+        var closedGracefully = false;
+        try { closedGracefully = await TryCloseBrowserGracefullyAsync(); } catch { }
         try { _cts?.Cancel(); } catch { }
         // v0.27 (Item 4-CDP): stop the receive loop first — it owns
         // the socket reads. Faulting the pending commands unblocks
@@ -1783,9 +1964,11 @@ public sealed class CdpBrowserService
         // (port) or be silently absorbed (profile). The kill is
         // issued before the release, so by the time another session
         // can reserve them the old browser is already dying.
+        // v0.41 (Item G): only when the graceful close above did NOT
+        // shut it down — a cleanly closed browser keeps its cookies.
         try
         {
-            if (Process is { HasExited: false })
+            if (!closedGracefully && Process is { HasExited: false })
                 Process.Kill(entireProcessTree: true);
         }
         catch { }
@@ -2002,6 +2185,11 @@ public sealed class CdpBrowserService
     // Navigates the page on whichever transport this session uses
     // (v0.27, Item 1): CDP Page.navigate, BiDi
     // browsingContext.navigate on the discovered page context.
+    // v0.41 (Item F/H): public wrapper — after the 2FA wizard the
+    // SAME session opens Outlook so the user can verify everything
+    // before the close-confirm dialog.
+    public Task NavigateToAsync(string url) => NavigateAsync(url);
+
     private async Task NavigateAsync(string url)
     {
         if (string.Equals(_discoveredTransport, TransportBidi, StringComparison.OrdinalIgnoreCase))
@@ -2351,6 +2539,21 @@ public sealed class CdpBrowserService
             return;
         }
         if (Flag("done")) { CompleteTwoFactor(); return; }
+        // v0.41 (Item H): post-Finish completion — after the Finish
+        // click the wizard lands on the account home page, where the
+        // engine sees 'unknown' (no wizard markers) and the 30 s
+        // fallback above never fires (progress WAS seen). Two
+        // consecutive 'unknown' ticks after a Finish click mean the
+        // wizard is over — complete it.
+        if (Text("action") == "clickedFinish") { _twoFactorFinishClicked = true; _twoFactorUnknownTicks = 0; }
+        else if (_twoFactorFinishClicked)
+        {
+            if (step == "unknown")
+            {
+                if (++_twoFactorUnknownTicks >= 2) { CompleteTwoFactor(); return; }
+            }
+            else _twoFactorUnknownTicks = 0;
+        }
         var recoveryCode = Text("recoveryCode");
         // v0.25 (Item 10, Update 6 step 4): on the /additional fallback
         // page there is no wizard to finish — once the generated code
@@ -2367,11 +2570,21 @@ public sealed class CdpBrowserService
             _twoFactorRecoveryReportedCode = recoveryCode;
             Raise(() => TwoFactorRecoveryCodeFound?.Invoke(this, new TwoFactorRecoveryCodeEventArgs(_originalEmail, recoveryCode)));
         }
+        // v0.41 (Item E): the recovery page shows but its code cannot
+        // be read — raise it ONCE (loud in the Logs) instead of
+        // stalling silently. The wizard still advances by hand; the
+        // log names the account so the next report says exactly
+        // where it stopped.
+        if (Flag("recoveryCodeUnreadable") && !_twoFactorRecoveryUnreadableLogged)
+        {
+            _twoFactorRecoveryUnreadableLogged = true;
+            Raise(() => TwoFactorRecoveryUnreadable?.Invoke(this, EventArgs.Empty));
+        }
         // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
         // (redirected elsewhere) — after 30 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
-        if (step is "identity" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
+        if (step is "identity" or "intro" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
             _twoFactorProgressSeen = true;
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
@@ -2464,12 +2677,15 @@ public sealed class CdpBrowserService
         _twoFactorCompleted = false;
         _twoFactorKey = null;
         _twoFactorKeyReported = false;
+        _twoFactorRecoveryUnreadableLogged = false;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
         _twoFactorFallbackTried = false;
         _twoFactorProgressSeen = false;
         _twoFactorStartedAt = DateTime.UtcNow;
+        _twoFactorFinishClicked = false;
+        _twoFactorUnknownTicks = 0;
         _challengePaused = false;
         _fillDone = false;
         await NavigateAsync(url);
@@ -2652,7 +2868,13 @@ if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.
 // exists); without this FillFinished never fires (no auto-save,
 // no 2FA queue) and the window just sits there. Only '/' —
 // /security and /proofs/* are wizard pages, never done.
-if(host==='account.microsoft.com'&&location.pathname==='/'){R.done=true;return JSON.stringify(R);}
+// v0.41 (Item B): the notice / passkey / stay-signed-in pages live
+// on '/' too — the old short-circuit reported done here WITHOUT
+// asking the engine, so the notice OK was never clicked. Ask the
+// engine first: a post-creation step falls through to the normal
+// flow below (its branch clicks OK/Cancel/No); only a plain home
+// page (any other step) is done.
+if(host==='account.microsoft.com'&&location.pathname==='/'){var _ps=E.detectStep();if(_ps!=='notice'&&_ps!=='passkey'&&_ps!=='staysignedin'){R.done=true;return JSON.stringify(R);}}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
 var step=E.detectStep();R.step=step;

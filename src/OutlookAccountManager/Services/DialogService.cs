@@ -60,6 +60,23 @@ public static class DialogService
     public static bool Confirm(string message, string title) =>
         Show(message, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
 
+    // v0.41 (Item F): the finish confirm — 15-second countdown, expiry
+    // means STAY OPEN. Returns true only when the user clicks Close.
+    // Same owner + Topmost placement as Show (v0.40 Item 8): the
+    // MainWindow owns it, so it can never hide behind the browser.
+    public static bool ShowFinishConfirm(string email)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher != null && !dispatcher.CheckAccess())
+            return dispatcher.Invoke(() => ShowFinishConfirm(email));
+        var dlg = new FinishConfirmDialog(email);
+        var owner = MainWindowOrActive();
+        if (owner != null && owner.IsVisible && !ReferenceEquals(owner, dlg)) dlg.Owner = owner;
+        dlg.Topmost = true;
+        dlg.ShowDialog();
+        return dlg.CloseChosen;
+    }
+
     public static void Toast(string message, string? title = null)
     {
         var dispatcher = Application.Current?.Dispatcher;

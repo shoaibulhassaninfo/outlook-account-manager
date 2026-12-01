@@ -75,7 +75,8 @@ public sealed class DatabaseService
                 Browser TEXT NOT NULL DEFAULT 'BuiltIn', Notes TEXT NOT NULL DEFAULT '',
                 RecoveryEmail TEXT NOT NULL DEFAULT '', CreatedAt TEXT NOT NULL,
                 LastAccessed TEXT NULL, Status INTEGER NOT NULL DEFAULT 1,
-                AssignedEmulator TEXT NULL, HasStoredPassword INTEGER NOT NULL DEFAULT 0);
+                AssignedEmulator TEXT NULL, HasStoredPassword INTEGER NOT NULL DEFAULT 0,
+                EffectiveProfileDir TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS Logs (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Time TEXT NOT NULL, Category TEXT NOT NULL, Message TEXT NOT NULL);
@@ -115,6 +116,18 @@ public sealed class DatabaseService
             mig.ExecuteNonQuery();
         }
         catch { }
+        // v0.41 (Item G) migration: the profile dir the account's
+        // sign-in ACTUALLY lives in (fresh-retry / suffixed session
+        // dir). Empty = the default per-account dir. Same defensive
+        // pattern — old databases gain the column with '' (never a
+        // wrong dir; the reopen falls back to the default dir).
+        try
+        {
+            using var mig = c.CreateCommand();
+            mig.CommandText = "ALTER TABLE Accounts ADD COLUMN EffectiveProfileDir TEXT NOT NULL DEFAULT '';";
+            mig.ExecuteNonQuery();
+        }
+        catch { }
     }
 
     public List<Account> GetAccounts()
@@ -122,7 +135,7 @@ public sealed class DatabaseService
         var list = new List<Account>();
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword,IpMode,HasTwoFactor FROM Accounts ORDER BY ClientName, AccountName";
+        cmd.CommandText = "SELECT Id,ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,LastAccessed,Status,AssignedEmulator,HasStoredPassword,IpMode,HasTwoFactor,EffectiveProfileDir FROM Accounts ORDER BY ClientName, AccountName";
         using var r = cmd.ExecuteReader();
         while (r.Read())
         {
@@ -137,7 +150,8 @@ public sealed class DatabaseService
                 AssignedEmulator = r.IsDBNull(11) ? null : r.GetString(11),
                 HasStoredPassword = r.GetInt32(12) == 1,
                 IpMode = r.IsDBNull(13) ? "" : r.GetString(13),
-                HasTwoFactor = r.GetInt32(14) == 1
+                HasTwoFactor = r.GetInt32(14) == 1,
+                EffectiveProfileDir = r.IsDBNull(15) ? "" : r.GetString(15)
             });
         }
         return list;
@@ -162,7 +176,7 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword,IpMode,HasTwoFactor) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp,$ip,$tf); SELECT last_insert_rowid();";
+        cmd.CommandText = "INSERT INTO Accounts (ClientName,AccountName,Email,BrowserProfile,Browser,Notes,RecoveryEmail,CreatedAt,Status,HasStoredPassword,IpMode,HasTwoFactor,EffectiveProfileDir) VALUES ($cn,$an,$em,$bp,$br,$nt,$re,$ca,$st,$hp,$ip,$tf,$epd); SELECT last_insert_rowid();";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
@@ -170,6 +184,7 @@ public sealed class DatabaseService
         cmd.Parameters.AddWithValue("$st", (int)a.Status); cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
         cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
         cmd.Parameters.AddWithValue("$tf", a.HasTwoFactor ? 1 : 0);
+        cmd.Parameters.AddWithValue("$epd", a.EffectiveProfileDir ?? "");
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
@@ -177,7 +192,7 @@ public sealed class DatabaseService
     {
         using var c = Connect();
         using var cmd = c.CreateCommand();
-        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp,IpMode=$ip,HasTwoFactor=$tf WHERE Id=$id";
+        cmd.CommandText = "UPDATE Accounts SET ClientName=$cn,AccountName=$an,Email=$em,BrowserProfile=$bp,Browser=$br,Notes=$nt,RecoveryEmail=$re,LastAccessed=$la,Status=$st,AssignedEmulator=$ae,HasStoredPassword=$hp,IpMode=$ip,HasTwoFactor=$tf,EffectiveProfileDir=$epd WHERE Id=$id";
         cmd.Parameters.AddWithValue("$cn", a.ClientName); cmd.Parameters.AddWithValue("$an", a.AccountName);
         cmd.Parameters.AddWithValue("$em", a.Email); cmd.Parameters.AddWithValue("$bp", a.BrowserProfile);
         cmd.Parameters.AddWithValue("$br", a.Browser); cmd.Parameters.AddWithValue("$nt", a.Notes);
@@ -188,6 +203,7 @@ public sealed class DatabaseService
         cmd.Parameters.AddWithValue("$hp", a.HasStoredPassword ? 1 : 0);
         cmd.Parameters.AddWithValue("$ip", a.IpMode ?? "");
         cmd.Parameters.AddWithValue("$tf", a.HasTwoFactor ? 1 : 0);
+        cmd.Parameters.AddWithValue("$epd", a.EffectiveProfileDir ?? "");
         cmd.Parameters.AddWithValue("$id", a.Id);
         cmd.ExecuteNonQuery();
     }

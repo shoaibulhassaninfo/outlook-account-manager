@@ -168,6 +168,10 @@
   var twoFactorReportedRecovery = '';
   var twoFactorDoneReported = false;
   var twoFactorBannerStep = '';
+  // v0.41 (Item H): post-Finish completion — the Finish click was
+  // seen, and the page after it shows no wizard step at all.
+  var twoFactorFinishClicked = false;
+  var twoFactorUnknownTicks = 0;
 
   function t(key) {
     try {
@@ -377,11 +381,26 @@
       // recovery code / done are still reported and a TOTP code is
       // still requested. Without an email nothing is reported at all.
       var email = twoFactorEmail || (fillData && (fillData.originalEmail || fillData.email)) || '';
-      if (res.step === 'done' && res.done) {
+      // v0.41 (Item H): post-Finish completion — after the Finish
+      // click the wizard lands on the account home page, where the
+      // engine sees 'unknown' (no wizard markers). Two consecutive
+      // 'unknown' ticks after a Finish click mean the wizard is over.
+      if (res.action === 'clickedFinish') { twoFactorFinishClicked = true; twoFactorUnknownTicks = 0; }
+      else if (twoFactorFinishClicked) {
+        if (res.step === 'unknown') { twoFactorUnknownTicks++; }
+        else { twoFactorUnknownTicks = 0; }
+      }
+      if ((res.step === 'done' && res.done) || twoFactorUnknownTicks >= 2) {
         if (email && !twoFactorDoneReported) {
           twoFactorDoneReported = true;
           try { chrome.runtime.sendMessage({ type: 'twoFactorDone', originalEmail: email }); } catch (e) {}
         }
+        // v0.41 (Items F + H): the wizard is done — open Outlook in
+        // this same tab (signed-in) so the user can verify everything
+        // before the close-confirm dialog. The 500 ms delay lets the
+        // done message reach the app before the navigation. The tab
+        // is NEVER closed here (silent auto-close is banned).
+        try { setTimeout(function () { try { location.href = 'https://outlook.live.com/mail/0/inbox'; } catch (e) {} }, 500); } catch (e) {}
         stopPolling();
         return;
       }
@@ -393,6 +412,10 @@
         twoFactorReportedRecovery = res.recoveryCode;
         try { chrome.runtime.sendMessage({ type: 'twoFactorRecoveryCode', originalEmail: email, code: res.recoveryCode }); } catch (e) {}
       }
+      // v0.41 (Item E): the recovery page shows but its code cannot be
+      // read — log it (loud in the extension console) instead of
+      // stalling silently; the wizard still advances by hand.
+      if (res.recoveryCodeUnreadable) log('two-factor recovery code unreadable on this page');
       if (res.needIdentity) {
         // The user's step — banner once per step (not every tick),
         // keep polling so the wizard resumes by itself.
@@ -456,13 +479,20 @@
         twoFactorTick();
         return;
       }
-      // Account host, not a wizard page (home page after creation):
-      // keep asking for the queued 2FA request — the app writes it
-      // when the creation finishes, possibly after this page loaded.
-      // No requestFill is ever sent from here (no signup fill runs
-      // on an account host).
-      askTwoFactorRequest();
-      return;
+      // v0.41 (Item B): the post-creation notice / passkey /
+      // stay-signed-in pages live on these SAME account hosts — the
+      // old code never ran the signup fill here, so the notice OK
+      // was never clicked and the page sat forever. When the signup
+      // engine sees one of those steps (and a fill is queued), fall
+      // through to the signup fill below instead of returning here.
+      // The 2FA wizard itself is untouched: a wizard page still
+      // takes the twoFactorTick branch above.
+      if (fillData) {
+        var postStep = E.detectStep();
+        if (postStep === 'notice' || postStep === 'passkey' || postStep === 'staysignedin') {
+          // fall through to the signup fill below
+        } else { askTwoFactorRequest(); return; }
+      } else { askTwoFactorRequest(); return; }
     }
     if (!fillData) { stopPolling(); return; }
     try {

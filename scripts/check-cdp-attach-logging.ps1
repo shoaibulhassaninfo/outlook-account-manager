@@ -56,13 +56,23 @@
 #     suffixed dir, capture stderr, and hint only what the probe
 #     proved in the ProcessExited detail.
 # 11. v0.27 (Item 1): Firefox WebDriver BiDi stages
-#     (BidiListening + BidiSession) + fresh temp profile. Discovery
-#     watches stderr for the BiDi URL (TryParseBidiUrl) and answers
-#     it with session.new; the Firefox launch runs on a fresh temp
-#     profile (CreateFirefoxTempProfileDir, "OAM-Firefox-<guid>"),
-#     never the account dir; an already-running Firefox is detected
-#     at launch (CountRunningFirefoxProcesses) and named in the
-#     trace (FirefoxAlreadyRunning).
+#     (BidiListening + BidiSession) + persistent profile dir
+#     (v0.41 Item G — the old fresh temp profile per launch deleted
+#     the sign-in on stop). Discovery watches stderr for the BiDi
+#     URL (TryParseBidiUrl) and answers it with session.new; the
+#     Firefox launch resolves the PERSISTENT account dir with the
+#     lock probe (same as Chromium); an already-running Firefox is
+#     detected at launch (CountRunningFirefoxProcesses) and named in
+#     the trace (FirefoxAlreadyRunning).
+# 12. v0.41 (Firefox BiDi-first: CDP removed in Firefox 141).
+#     The BiDi websocket is at ws://127.0.0.1:{port}/session on
+#     the SAME port as --remote-debugging-port — discovery probes
+#     that DERIVED url as soon as the port listens (no longer
+#     depends on stderr), normalizes every BiDi URL to /session,
+#     never polls /json/list for Firefox, and names the
+#     BidiSession stage at the deadline with what was actually
+#     seen. A definitive handshake rejection (HTTP 404/403) fails
+#     fast instead of re-probing until the deadline.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no TCP port wait, no /json tolerance, no stage on the
 # exception, no once-per-session guard, no staged dialog text.
@@ -93,6 +103,10 @@ if ($Negative) {
   $cdp = $cdp.Replace('CountRunningFirefoxProcesses', 'CountRunningFirefoxProcessesOff')
   $cdp = $cdp.Replace('BidiListening', 'BidiListeningOff')
   $cdp = $cdp.Replace('BidiSession', 'BidiSessionOff')
+  # v0.41 (Firefox BiDi-first): no derived /session url, no
+  # normalization — the pre-0.41 bare-URL + /json pattern.
+  $cdp = $cdp.Replace('BuildFirefoxBidiUrl', 'BuildFirefoxBidiUrlOff')
+  $cdp = $cdp.Replace('NormalizeBidiUrl', 'NormalizeBidiUrlOff')
   $cdp = $cdp.Replace('ResolveLaunchProfileDirLocked', 'ReserveProfileDirLocked')
   $cdp = $cdp.Replace('IsProfileLockLive', 'IsProfileLockLiveOff')
   $cdp = $cdp.Replace('TryClearStaleProfileLock', 'TryClearStaleProfileLockOff')
@@ -184,20 +198,29 @@ if ($cdp -notmatch 'ErrorDataReceived') { $errors += 'CdpBrowserService: stderr 
 if ($cdp -notmatch 'BeginErrorReadLine\(\)') { $errors += 'CdpBrowserService: stderr drain is not started (BeginErrorReadLine missing)' }
 if ($cdp -notmatch 'Browser stderr: ') { $errors += 'CdpBrowserService: ProcessExited detail does not include the captured stderr' }
 
-# 11. v0.27 (Item 1): Firefox WebDriver BiDi stages + fresh temp
-#    profile + already-running detection.
+# 11. v0.27 (Item 1): Firefox WebDriver BiDi stages + persistent
+#    profile dir (v0.41 Item G) + already-running detection.
 if ($cdp -notmatch 'public static bool TryParseBidiUrl\(string\? stderrLine, out string\? webSocketUrl\)') { $errors += 'CdpBrowserService: TryParseBidiUrl is not public static (test must drive the real parser)' }
 if ($cdp -notmatch 'WebDriver BiDi listening on ') { $errors += 'CdpBrowserService: BiDi stderr marker ("WebDriver BiDi listening on ") missing' }
 if ($cdp -notmatch 'session\.new') { $errors += 'CdpBrowserService: BiDi session.new missing (BiDi attach never starts a session)' }
 if ($cdp -notmatch 'browsingContext\.getTree') { $errors += 'CdpBrowserService: BiDi browsingContext.getTree missing' }
 if ($cdp -notmatch 'Note\(AttachStage\.BidiListening') { $errors += 'CdpBrowserService: BidiListening is not written to the discovery trace' }
 if ($cdp -notmatch 'Note\(AttachStage\.BidiSession') { $errors += 'CdpBrowserService: BidiSession is not written to the discovery trace' }
-if ($cdp -notmatch 'public static string CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir is not public static (test must drive it)' }
+if ($cdp -notmatch 'public static string CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: CreateFirefoxTempProfileDir is not public static (legacy helper must stay for the cleanup guard)' }
 if ($cdp -notmatch 'OAM-Firefox-') { $errors += 'CdpBrowserService: Firefox temp profile prefix OAM-Firefox- missing' }
-if ($cdp -notmatch 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch does not use the fresh temp profile dir' }
+if ($cdp -match 'attemptDir = CreateFirefoxTempProfileDir\(\)') { $errors += 'CdpBrowserService: Firefox launch still uses the fresh temp profile dir (v0.41 Item G: the temp profile deleted the sign-in on stop — use the persistent dir)' }
+if ($cdp -notmatch '(?s)if \(isFirefox\)\s*\{[^}]*ResolveLaunchProfileDirLocked\(profileDir') { $errors += 'CdpBrowserService: Firefox launch does not resolve the persistent dir with the lock probe (v0.41 Item G)' }
 if ($cdp -notmatch 'TryDeleteFirefoxTempProfileDir') { $errors += 'CdpBrowserService: Firefox temp profile cleanup missing' }
 if ($cdp -notmatch 'CountRunningFirefoxProcesses') { $errors += 'CdpBrowserService: already-running Firefox detection missing (CountRunningFirefoxProcesses)' }
 if ($cdp -notmatch 'FirefoxAlreadyRunning: ') { $errors += 'CdpBrowserService: already-running Firefox is not named in the discovery trace' }
+
+# 12. v0.41 (Firefox BiDi-first: CDP removed in Firefox 141).
+if ($cdp -notmatch 'BuildFirefoxBidiUrl\(Port\)') { $errors += 'CdpBrowserService: discovery never probes the derived BiDi url (BuildFirefoxBidiUrl(Port) missing)' }
+if ($cdp -notmatch 'public static string NormalizeBidiUrl\(string url\)') { $errors += 'CdpBrowserService: NormalizeBidiUrl missing (BiDi urls must be normalized to /session)' }
+if ($cdp -notmatch 'webSocketUrl = NormalizeBidiUrl\(webSocketUrl\)') { $errors += 'CdpBrowserService: TryParseBidiUrl does not normalize the stderr BiDi url to /session' }
+if ($cdp -notmatch '(?s)if \(portListening\)\s*\{.*?if \(!isFirefox\)\s*\{.*?GetAsync\(\$"http://127\.0\.0\.1:\{Port\}/json/list"\)') { $errors += 'CdpBrowserService: /json/list is not guarded to Chromium only — Firefox must never poll it' }
+if ($cdp -notmatch '(?s)if \(isFirefox\)\s*\{.*?AttachFailedException\(AttachStage\.BidiSession') { $errors += 'CdpBrowserService: Firefox deadline failure does not name the BidiSession stage' }
+if ($cdp -notmatch 'if \(_bidiHandshakeRejected\)') { $errors += 'CdpBrowserService: definitive BiDi handshake rejection does not fail fast (no _bidiHandshakeRejected check in discovery)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp-attach-logging NEGATIVE TEST FAILED: script passed on the old (generic-failure) pattern'; exit 1 }
@@ -226,4 +249,4 @@ if ($testOut -match 'SKIPPED live stub-endpoint stages') {
   Write-Host 'WARNING: live stub-endpoint stages SKIPPED in this environment (sandbox blocks loopback TCP from .NET processes) — confirm the full live run on Windows CI / the user''s PC.'
   exit 0
 }
-Write-Host 'check-cdp-attach-logging OK (attach stages named + logged + dialogged once per session + /json tolerance + first-run stall stage + staged dialog x4 + live stub-endpoint test green).'
+Write-Host 'check-cdp-attach-logging OK (attach stages named + logged + dialogged once per session + /json tolerance + first-run stall stage + staged dialog x4 + live stub-endpoint test green; v0.41: Firefox BiDi-first — derived /session url, no /json for Firefox, BidiSession deadline stage, handshake-reject fast fail).'

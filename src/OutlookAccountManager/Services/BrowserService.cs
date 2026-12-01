@@ -708,6 +708,20 @@ public sealed class BrowserService
             Directory.CreateDirectory(blankDir);
             return blankDir;
         }
+        // v0.41 (Item G): the sign-in lives in the EFFECTIVE dir
+        // (recorded at session start — a fresh-retry dir or a
+        // suffixed session dir), not the default dir. Honor it when
+        // it is still there; anything outside the Profiles root or
+        // missing falls back to the default dir below. The stored
+        // value is a full path (machine-local); a leaf alone is
+        // never trusted.
+        if (!string.IsNullOrWhiteSpace(a.EffectiveProfileDir))
+        {
+            var root = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "OutlookAccountManager", "Profiles"));
+            var full = Path.GetFullPath(a.EffectiveProfileDir.Trim());
+            if (full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && Directory.Exists(full)) return full;
+        }
         var safe = string.Concat(a.Email.Select(ch => char.IsLetterOrDigit(ch) || ch is '.' or '-' or '_' ? ch : '_'));
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "OutlookAccountManager", "Profiles", a.Browser, safe);

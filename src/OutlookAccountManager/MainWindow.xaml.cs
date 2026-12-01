@@ -1163,6 +1163,12 @@ public partial class MainWindow : Window
     private async Task<(BrowserWindow? Window, CdpBrowserService? Cdp)> OpenAccountAsync(Account a, string url, BrowserFillData? fill = null, string? ipModeOverride = null, bool suppressAutoFill = false, ResolvedProxy? resolvedProxy = null, bool proxyResolved = false, bool warnOnFreeFailure = true, bool twoFactorSetup = false, bool freshProfile = false)
     {
         _logs.Log("Login Started", $"Login started for {a.Email}");
+        // v0.41 (Items F + H): the user is opening this account — if
+        // a 2FA completion is still pending (dialog Stay / expiry),
+        // the verification is happening now, so the status applies
+        // (Active + 2FA flag, dashboard included). No-op for a fresh
+        // creation (nothing pending yet).
+        ApplyPendingTwoFactorCompletion(a.Email);
         // Login auto-fill: when the caller did not supply fill data
         // (signup does), use the stored credential so the Built-in
         // browser can fill the login form. External browsers ignore
@@ -1213,9 +1219,15 @@ public partial class MainWindow : Window
             // anymore — its pause leaves with it (the Test Login pause
             // is the exception: AskTestLoginResult owns that one, so
             // ClearVerificationFor never clears a security pause).
-            w.Closed += (_, _) => { _builtInWindows.Remove(w); ClearVerificationFor(a.Email); RefreshDashboard(); };
+            // v0.41 (Items F + H): a hand close settles the status —
+            // a pending 2FA completion applies, and a finished
+            // creation with no 2FA becomes Active.
+            w.Closed += (_, _) => { _builtInWindows.Remove(w); ClearVerificationFor(a.Email); SettleAccountStatusOnSessionClose(a.Email); RefreshDashboard(); };
             w.Show();
-            a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
+            // v0.41 (Item G): record the profile dir this window
+            // ACTUALLY runs on (fresh-retry dir) — the sign-in lives
+            // there, so the dashboard reopen must use it.
+            a.LastAccessed = DateTime.Now; a.EffectiveProfileDir = w.EffectiveProfileDir ?? ""; _db.UpdateAccount(a);
             // v0.16 (Task 8): the desktop Edge UA version in effect, so
             // the log shows what Microsoft actually saw.
             _logs.Log("Browser Opened", $"Built-in browser opened for {a.Email} (desktop Edge UA {BrowserWindow.EffectiveEdgeVersion})");
@@ -1284,9 +1296,18 @@ public partial class MainWindow : Window
                     // v0.16 (Task 3, F2): a CDP session that exits
                     // mid-pause takes its pause with it, like a closed
                     // built-in window.
-                    session.Exited += (_, _) => { _cdpSessions.Remove(session); ClearVerificationFor(a.Email); };
+                    // v0.41 (Items F + H): a hand close settles the
+                    // status — a pending 2FA completion applies, and a
+                    // finished creation with no 2FA becomes Active.
+                    // v0.41 (Item G): record the profile dir this
+                    // session ACTUALLY ran on (suffixed/fresh dir) —
+                    // the sign-in lives there, so the dashboard reopen
+                    // must use it.
+                    session.Exited += (_, _) => { _cdpSessions.Remove(session); ClearVerificationFor(a.Email); SettleAccountStatusOnSessionClose(a.Email); };
                     if (session.Process != null) _browserProcesses.Add(session.Process);
-                    a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
+                    a.LastAccessed = DateTime.Now;
+                    a.EffectiveProfileDir = session.EffectiveProfileDir ?? "";
+                    _db.UpdateAccount(a);
                     // v0.15 (Task 9): the session may run on a suffixed
                     // profile dir ("<dir>-2") when the account's own dir
                     // is already held by another CDP window — log it so
@@ -2839,6 +2860,11 @@ public partial class MainWindow : Window
                 // the effective one (a taken retry may have renamed it).
                 ClearVerificationFor(email);
                 ClearVerificationFor(effectiveEmail);
+                // v0.41 (Item G): the profile dir this window ACTUALLY
+                // ran on (fresh-retry dir) — the auto-save below reads
+                // it from this map, so the sign-in is found again on
+                // the dashboard reopen.
+                try { _effectiveProfileDirByEmail[effectiveEmail] = window.EffectiveProfileDir ?? ""; } catch { }
                 if (isBulk) return;
                 AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
@@ -2923,6 +2949,11 @@ public partial class MainWindow : Window
                 // v0.16 (Task 3, F1): same as the built-in window above.
                 ClearVerificationFor(email);
                 ClearVerificationFor(effectiveEmail);
+                // v0.41 (Item G): the profile dir this session ACTUALLY
+                // ran on (fresh-retry / suffixed dir) — the auto-save
+                // below reads it from this map, so the sign-in is found
+                // again on the dashboard reopen.
+                try { _effectiveProfileDirByEmail[effectiveEmail] = cdp.EffectiveProfileDir ?? ""; } catch { }
                 if (isBulk) return;
                 AutoSaveSingleCreated(effectiveEmail, displayName, browser, ipModeOverride,
                     fill.FirstName ?? "", fill.LastName ?? "", fill.RecoveryEmail ?? "", fill.Password);
@@ -3020,9 +3051,16 @@ public partial class MainWindow : Window
                 AccountName = string.IsNullOrWhiteSpace(displayName) ? firstName + " " + lastName : displayName,
                 Email = email, RecoveryEmail = recoveryEmail, BrowserProfile = "Default",
                 Browser = browser, IpMode = IpModeForSave(ipMode),
+                // v0.41 (Item G): the profile dir the creation session
+                // actually ran on (stashed at FillFinished) — the
+                // sign-in lives there, so the dashboard reopen uses it.
+                EffectiveProfileDir = _effectiveProfileDirByEmail.TryGetValue(email, out var dir) ? dir : "",
                 Status = LoginStatus.PendingVerification, CreatedAt = DateTime.Now
             };
             a.Id = _db.AddAccount(a);
+            // v0.41 (Item H): creation finished — a hand close of this
+            // session (no 2FA queued) means the account is Active.
+            _creationFinishedEmails.Add(email);
             if (!string.IsNullOrEmpty(password)) { CredentialService.Save(email, password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
             _logs.Log("Account Creation Completed", "Account creation completed for " + email + " (auto-saved to Account Manager).");
             LoadAccounts();
@@ -3097,6 +3135,26 @@ public partial class MainWindow : Window
     // by OnTwoFactorCompleted to decide the recovery-code fallback.
     private readonly HashSet<string> _twoFactorRecoverySavedEmails = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _twoFactorRecoveryFallbackTried = new(StringComparer.OrdinalIgnoreCase);
+    // v0.41 (Items F + H): the Finish → Outlook → Close chain.
+    // _twoFactorPendingCompletion: emails whose 2FA wizard finished
+    // (Finish clicked) but whose status must NOT change yet — the
+    // user verifies in Outlook first, then the finish-confirm dialog
+    // (or a hand close of the window) applies Active + 2FA. The
+    // status change happens ONLY at that point, never mid-wizard.
+    // _creationFinishedEmails: emails whose signup FillFinished fired
+    // (no 2FA queued) — a hand close of that session means the
+    // account is signed in and ready, so the status becomes Active.
+    // _effectiveProfileDirByEmail: the profile dir each creation
+    // session actually ran on (fresh-retry / suffixed dir), so the
+    // auto-save can persist it (Item G) — the account row is created
+    // AFTER the session starts, so the dir is stashed here first.
+    private readonly HashSet<string> _twoFactorPendingCompletion = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _creationFinishedEmails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> _effectiveProfileDirByEmail = new(StringComparer.OrdinalIgnoreCase);
+    // v0.41 (Item F): finish-confirm dialogs, one at a time — a bulk
+    // batch that finishes several wizards must never stack modals.
+    private readonly Queue<string> _finishConfirmQueue = new();
+    private bool _finishConfirmShowing;
     // v0.25 (Item 10): when the extension 2FA request was written per
     // email (External kind) — the marker poll falls back to a fresh
     // built-in window if the extension never reports back (see
@@ -3231,6 +3289,9 @@ public partial class MainWindow : Window
         };
         win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         win.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
+        // v0.41 (Item E): recovery-code page shows but the code cannot
+        // be read — log it loud (once per session, from the window).
+        win.TwoFactorRecoveryUnreadable += (_, _) => _logs.Log("2FA Setup", "Recovery code page par code parha nahi ja raha (" + email + ") — code khud copy karke save kar lein, phir Next dabayein; wizard aage badhega.");
         win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         win.Closed += (_, _) =>
         {
@@ -3238,7 +3299,11 @@ public partial class MainWindow : Window
             // pause leaves with it and the next queued setup opens.
             // Ownership-guarded: a completed wizard's close frees
             // nothing once the next wizard owns the slot.
+            // v0.41 (Items F + H): a hand close settles the status —
+            // a pending 2FA completion applies (Active + 2FA), and a
+            // finished creation with no 2FA becomes Active.
             ClearVerificationFor(email);
+            SettleAccountStatusOnSessionClose(email);
             FreeTwoFactorSlot(email);
         };
     }
@@ -3253,12 +3318,19 @@ public partial class MainWindow : Window
         };
         cdp.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         cdp.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
+        // v0.41 (Item E): recovery-code page shows but the code cannot
+        // be read — log it loud (once per session, from the session).
+        cdp.TwoFactorRecoveryUnreadable += (_, _) => _logs.Log("2FA Setup", "Recovery code page par code parha nahi ja raha (" + email + ") — code khud copy karke save kar lein, phir Next dabayein; wizard aage badhega.");
         cdp.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         cdp.Exited += (_, _) =>
         {
             // Browser closed (done, skipped, or abandoned) — same as
             // a window close: the pause leaves, the slot frees.
+            // v0.41 (Items F + H): a hand close settles the status —
+            // a pending 2FA completion applies (Active + 2FA), and a
+            // finished creation with no 2FA becomes Active.
             ClearVerificationFor(email);
+            SettleAccountStatusOnSessionClose(email);
             FreeTwoFactorSlot(email);
         };
     }
@@ -3409,30 +3481,116 @@ public partial class MainWindow : Window
             // Fallback could not start — fall through and complete
             // with the honest note below.
         }
-        var a = _accounts.FirstOrDefault(x =>
-            string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
-        if (a != null)
-        {
-            a.HasTwoFactor = true;
-            try { _db.UpdateAccount(a); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not mark 2FA enabled for " + email + ": " + ex.Message); }
-            LoadAccounts();
-        }
+        // v0.41 (Items F + H): the wizard is DONE, but the status
+        // must NOT change yet. His rule: Finish -> Outlook opens
+        // (user verifies) -> close-confirm dialog (15 s) -> user
+        // clicks Close -> ONLY THEN Active + 2FA flag, dashboard
+        // included. The v0.25 silent auto-close is GONE (banned by
+        // his order): no Window.Close / StopAsync here at all.
         ClearVerificationFor(email);
         RefreshAddTwoFactor(email);
         var codeSaved = _twoFactorRecoverySavedEmails.Contains(email);
         _logs.Log("2FA Setup", "Two-step verification is ON for " + email + (codeSaved ? " (recovery code saved)." : " (no recovery code shown)."));
         DialogService.Toast(L.T("TwoFa_DoneFmt", email));
-        // v0.25 (Item 11): 2FA done — the bulk row becomes "Active"
-        // and the 2FA tab closes ITSELF (his order: only after 2FA
-        // completes; an incomplete wizard never auto-closes). The
-        // slot is freed FIRST, so the Closed handler that follows is
-        // a no-op (ownership guard) and the next queued setup can
-        // already start while this window closes.
-        MarkBulkEntryActive(email);
-        FreeTwoFactorSlot(email);
+        // Open Outlook in the SAME session (signed-in) so he can
+        // verify everything before the close question.
+        NavigateTwoFactorSessionToOutlook(target);
+        // Record the pending completion, then ask the close question
+        // (one dialog at a time — bulk completions queue behind it).
+        _twoFactorPendingCompletion.Add(email);
+        QueueFinishConfirm(email);
+    }
+
+    // v0.41 (Items F + H): opens Outlook in the wizard's own session.
+    // External: the extension navigates its tab on done (content.js);
+    // nothing to do here.
+    private void NavigateTwoFactorSessionToOutlook(TwoFactorTarget? target)
+    {
+        if (target == null) return;
         try
         {
-            switch (target?.Kind)
+            switch (target.Kind)
+            {
+                case TwoFactorKind.BuiltIn:
+                    target.Window?.NavigateTo(BrowserService.OutlookLoginUrl);
+                    break;
+                case TwoFactorKind.Cdp:
+                    if (target.Cdp != null) _ = target.Cdp.NavigateToAsync(BrowserService.OutlookLoginUrl);
+                    break;
+                default:
+                    break;
+            }
+        }
+        catch (Exception ex) { _logs.Log("Error Occurred", "Could not open Outlook after 2FA setup for " + (target.Email ?? "?") + ": " + ex.Message); }
+    }
+
+    // v0.41 (Item F): one finish-confirm dialog at a time — a bulk
+    // batch that finishes several wizards must never stack modals.
+    // The dialog runs on the UI thread (ShowFinishConfirm marshals
+    // there); this pump only waits for the answer off-thread.
+    private void QueueFinishConfirm(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        if (_finishConfirmQueue.Contains(email, StringComparer.OrdinalIgnoreCase)) return;
+        _finishConfirmQueue.Enqueue(email);
+        PumpFinishConfirm();
+    }
+
+    private void PumpFinishConfirm()
+    {
+        if (_finishConfirmShowing) return;
+        if (!_finishConfirmQueue.TryDequeue(out var email)) return;
+        _finishConfirmShowing = true;
+        _ = Task.Run(() =>
+        {
+            var close = false;
+            try { close = DialogService.ShowFinishConfirm(email); } catch { }
+            Dispatcher.Invoke(() =>
+            {
+                _finishConfirmShowing = false;
+                if (close) ApplyTwoFactorCompletion(email, closeSession: true);
+                // Stay / expiry: the browser stays open, the completion
+                // stays pending — the window/session close (or the next
+                // dashboard Open) applies it.
+                PumpFinishConfirm();
+            });
+        });
+    }
+
+    // v0.41 (Items F + H): THE status change — Active + 2FA flag,
+    // saved, Accounts + dashboard refreshed, bulk row Active, slot
+    // freed, and (only when the user clicked Close) the session
+    // closed gracefully so its cookies flush. Called ONLY from the
+    // finish-confirm [Close], from a hand close of the session
+    // (ApplyPendingTwoFactorCompletion), or from the next dashboard
+    // Open of that account. Never mid-wizard.
+    private void ApplyTwoFactorCompletion(string email, bool closeSession)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        _twoFactorPendingCompletion.Remove(email);
+        // Capture the session FIRST — FreeTwoFactorSlot pumps the queue
+        // and the next wizard overwrites _twoFactorRunningTarget, so a
+        // read after the free could close the NEXT wizard's session.
+        var target = _twoFactorRunningTarget;
+        var a = _accounts.FirstOrDefault(x =>
+            string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (a != null)
+        {
+            a.HasTwoFactor = true;
+            a.Status = LoginStatus.Active;
+            try { _db.UpdateAccount(a); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not mark 2FA enabled for " + email + ": " + ex.Message); }
+            LoadAccounts();
+            RefreshDashboard();
+        }
+        MarkBulkEntryActive(email);
+        FreeTwoFactorSlot(email);
+        if (!closeSession) return;
+        // Close the session the wizard ran in (graceful — StopAsync
+        // closes cleanly first, so the sign-in cookies flush).
+        if (target == null || !string.Equals(target.Email, email, StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            switch (target.Kind)
             {
                 case TwoFactorKind.BuiltIn:
                     target.Window?.Close();
@@ -3441,14 +3599,46 @@ public partial class MainWindow : Window
                     if (target.Cdp != null) _ = target.Cdp.StopAsync();
                     break;
                 default:
-                    // External browser: the app cannot close the
-                    // user's tab — the extension closes its own wizard
-                    // tab on done (see background.js). Nothing to do
-                    // here.
+                    // External browser: the app cannot close the user's
+                    // tab — the extension closes it on the close-tab
+                    // request (see background.js). Nothing to do here.
+                    try { NativeHostBridge.WriteTwoFactorCloseTab(email); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not write the 2FA close-tab request for " + email + ": " + ex.Message); }
                     break;
             }
         }
         catch { /* a close that fails changes nothing — setup is done */ }
+    }
+
+    // v0.41 (Items F + H): applies a pending 2FA completion when the
+    // user closes the session by hand (or reopens the account from
+    // the dashboard). Returns true when a completion was applied.
+    private bool ApplyPendingTwoFactorCompletion(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+        if (!_twoFactorPendingCompletion.Contains(email)) return false;
+        ApplyTwoFactorCompletion(email, closeSession: false);
+        return true;
+    }
+
+    // v0.41 (Item H): settles an account's status when its browser
+    // session closes. 2FA pending -> apply it (Active + 2FA flag).
+    // Creation finished with no 2FA queued -> the account is signed
+    // in, so a user-closed browser means it is ready (Active).
+    // Anything else (abandoned signup, still PendingVerification
+    // for another reason) is left alone.
+    private void SettleAccountStatusOnSessionClose(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return;
+        if (ApplyPendingTwoFactorCompletion(email)) return;
+        if (!_creationFinishedEmails.Contains(email)) return;
+        var a = _accounts.FirstOrDefault(x =>
+            string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (a == null || a.Status != LoginStatus.PendingVerification) return;
+        a.Status = LoginStatus.Active;
+        try { _db.UpdateAccount(a); } catch (Exception ex) { _logs.Log("Error Occurred", "Could not mark " + email + " Active on session close: " + ex.Message); }
+        LoadAccounts();
+        RefreshDashboard();
+        _logs.Log("Account Creation Completed", email + " is Active (creation finished, browser closed).");
     }
 
     // v0.25 (Item 11): a bulk row whose account finished 2FA setup
@@ -4979,9 +5169,15 @@ public partial class MainWindow : Window
             AccountName = string.IsNullOrWhiteSpace(entry.DisplayName) ? entry.Email : entry.DisplayName,
             Email = entry.Email, RecoveryEmail = entry.RecoveryEmail, BrowserProfile = "Default",
             Browser = entry.Browser, IpMode = IpModeForSave(entry.IpMode),
+            // v0.41 (Item G): the profile dir the creation session
+            // actually ran on (stashed at FillFinished).
+            EffectiveProfileDir = _effectiveProfileDirByEmail.TryGetValue(entry.Email, out var dir) ? dir : "",
             Status = LoginStatus.PendingVerification, CreatedAt = DateTime.Now
         };
         a.Id = _db.AddAccount(a);
+        // v0.41 (Item H): creation finished — a hand close of this
+        // session (no 2FA queued) means the account is Active.
+        _creationFinishedEmails.Add(entry.Email);
         if (!string.IsNullOrEmpty(entry.Password)) { CredentialService.Save(entry.Email, entry.Password); a.HasStoredPassword = true; _db.UpdateAccount(a); }
         _logs.Log("Account Creation Completed", $"Bulk account saved: {entry.Email}");
     }

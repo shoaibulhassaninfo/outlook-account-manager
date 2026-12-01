@@ -760,6 +760,36 @@
   function findYear() { return firstVisible(YEAR_SELECTORS); }
   function findDateInput() { return firstVisible(DATE_SELECTORS); }
 
+  // v0.41 (Item A): is this INPUT a Fluent ComboBox filter input
+  // (the DOB/country control on Microsoft's live pages)? Typing into
+  // one without picking an option only filters the list — React keeps
+  // the selected option (empty), so the typed text reverts on blur and
+  // the input path rewrites it on EVERY tick (pace never clears, Next
+  // never clicks) while the field looks filled. Signals: readonly,
+  // role=combobox, aria-haspopup / aria-expanded / aria-controls, or a
+  // role=combobox ancestor. A plain typeable text input (Fluent
+  // TextField, v0.15 case 3) has none of these and keeps the old path.
+  function isComboBoxInput(el) {
+    try {
+      if (!el || el.tagName !== 'INPUT') return false;
+      if (el.readOnly) return true;
+      var role = String((el.getAttribute && el.getAttribute('role')) || '').toLowerCase();
+      if (role === 'combobox') return true;
+      if (el.getAttribute && el.getAttribute('aria-haspopup')) return true;
+      var ex = el.getAttribute ? el.getAttribute('aria-expanded') : null;
+      if (ex !== null && ex !== undefined && String(ex) !== '') return true;
+      if (el.getAttribute && el.getAttribute('aria-controls')) return true;
+      var p = el.parentElement;
+      while (p) {
+        var pr = '';
+        try { pr = String((p.getAttribute && p.getAttribute('role')) || '').toLowerCase(); } catch (e2) {}
+        if (pr === 'combobox') return true;
+        p = p.parentElement;
+      }
+    } catch (e) {}
+    return false;
+  }
+
   // ---------- custom dropdowns (div/button + listbox, not <select>) ----------
 
   // A custom dropdown needs two ticks: tick 1 opens it, tick 2 picks the
@@ -1831,7 +1861,13 @@
       }
       // Month
       var mEl = findMonth();
-      if (mEl) {
+      if (mEl && isComboBoxInput(mEl)) {
+        // v0.41 (Item A): ComboBox filter input — drive the dropdown
+        // (a real option pick sticks); never type into the filter.
+        var rmc = fillCustomDropdown('month', monthNames[monthNum - 1]);
+        if (rmc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (rmc === 'failed') fail('month', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
+      } else if (mEl) {
         if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) fail('month', 'write-failed', 'month select did not take ' + monthNum); } }
         else {
           var mv = (mEl.value || '').trim();
@@ -1868,7 +1904,12 @@
       }
       // Day
       var dEl = findDay();
-      if (dEl) {
+      if (dEl && isComboBoxInput(dEl)) {
+        // v0.41 (Item A): ComboBox filter input — drive the dropdown.
+        var rdc = fillCustomDropdown('day', String(day));
+        if (rdc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (rdc === 'failed') fail('day', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
+      } else if (dEl) {
         if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) fail('day', 'write-failed', 'day select did not take ' + day); } }
         else {
           var dv = (dEl.value || '').trim();
@@ -1899,7 +1940,12 @@
       // but empty while both lists stood open).
       closeOpenDropdown(null);
       var yEl = findYear();
-      if (yEl) {
+      if (yEl && isComboBoxInput(yEl)) {
+        // v0.41 (Item A): ComboBox filter input — drive the dropdown.
+        var ryc = fillCustomDropdown('year', String(year));
+        if (ryc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
+        if (ryc === 'failed') fail('year', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
+      } else if (yEl) {
         if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
         else {
           // v0.34 (REBUILD): the year is written TYPED-first (sync
@@ -1939,6 +1985,19 @@
       var cEl = findCountry();
       if (cEl) {
         if (cEl.tagName === 'SELECT') return setSelect(cEl, want) ? 'done' : 'failed';
+        // v0.41 (Item A): a ComboBox filter input holds typed text
+        // only until blur — writing the country into it reports
+        // 'done' on the write tick, then the gate reads the reverted
+        // '' and Next never clicks, with NO failure ever surfaced
+        // (silent stall). Never write into it: fail loud with the
+        // custom-dropdown reason so the driver pauses with guidance
+        // and the user picks the country by hand (standing rule:
+        // the country dropdown is never opened). A shown country is
+        // still accepted by the caller's countryShowsAnyValue rescue.
+        if (isComboBoxInput(cEl)) {
+          noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + want + '" by hand');
+          return 'failed';
+        }
         if (!cEl.value) return fillField(cEl, want) ? 'done' : 'failed';
         return 'done';
       }
@@ -2464,8 +2523,19 @@
   var TWOFACTOR_OTHER_RE = /i want to use a different authenticator app|set up a different authenticator app|different authenticator app/i;
   var TWOFACTOR_OTHER_EXACT = /^other$/i;
   var TWOFACTOR_CANTSCAN_RE = /can.?t scan (the )?(qr )?code|can.?t scan the bar code|i can.?t scan|enter (the )?code manually|enter the (secret )?key manually|i do not see a key/i;
-  var TWOFACTOR_KEY_RE = /[A-Z2-7]{4}(?:[ \-]?[A-Z2-7]{4}){3,}/;
+  // v0.41 (Item D): the live key is LOWERCASE (4 groups of 4) — the
+  // old [A-Z2-7] pattern had no `i` flag and never matched it. The
+  // separator between groups is REQUIRED (not optional): with an
+  // optional separator, ordinary prose false-positives ("with your
+  // authenticator app" contains "with your auth enti" — four 4-letter
+  // runs). A contiguous 16+ run is the second alternative (a key
+  // shown without separators). Returns are uppercased (TOTP secrets
+  // are case-insensitive base32; TotpService takes either case).
+  var TWOFACTOR_KEY_RE = /\b[A-Z0-9]{4}(?:[ \-][A-Z0-9]{4}){3,}\b|\b[A-Z0-9]{16,}\b/i;
   var TWOFACTOR_RECOVERY_RE = /[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,}/;
+  // v0.41 (Item E): tolerant recovery-code pattern — groups separated
+  // by a space OR a dash (the strict pattern above is tried first).
+  var TWOFACTOR_RECOVERY_TOLERANT_RE = /[A-Z0-9]{4,6}(?:[ \-][A-Z0-9]{4,6}){2,}/;
 
   function twoFactorOptionText(el) {
     try {
@@ -2588,6 +2658,25 @@
     } catch (e) { return null; }
   }
 
+  // v0.41 (Item D): is this regex hit the secret key, or ordinary
+  // prose? Four 4-letter words ("code with your auth" in "Scan the QR
+  // code with your authenticator app") match the group pattern, so a
+  // bare pattern match is NOT enough. Accept a hit only when (a) the
+  // words "secret"/"key" appear within 60 chars before it (its label),
+  // (b) the text IS (almost) just the key, or (c) the hit carries a
+  // digit (prose words almost never do; real keys usually do).
+  function keyMatchValid(text, m) {
+    try {
+      var t = String(text);
+      var before = t.slice(Math.max(0, m.index - 60), m.index);
+      if (/secret|key/i.test(before)) return true;
+      var rest = (t.slice(0, m.index) + t.slice(m.index + m[0].length));
+      if (!rest.replace(/[\s\-:]/g, '')) return true;
+      if (/\d/.test(m[0])) return true;
+      return false;
+    } catch (e) { return false; }
+  }
+
   // Reads the manual secret key from the page (after the "Can't scan"
   // option was clicked). Only short elements are scanned, so a long
   // page blob can never match; the page must also mention the key
@@ -2610,7 +2699,7 @@
         var t = (el.textContent || '').trim();
         if (!t || t.length > 80) continue;
         var m = t.match(TWOFACTOR_KEY_RE);
-        if (m) return m[0].replace(/[\- ]/g, '');
+        if (m && keyMatchValid(t, m)) return m[0].replace(/[\- ]/g, '').toUpperCase();
       }
       // v0.40: the key can sit in a readonly INPUT (a value, not
       // text) — the element scan above never sees it.
@@ -2620,7 +2709,7 @@
         if (!isVisible(inv)) continue;
         var v = (inv.value || '').trim();
         var m2 = v.match(TWOFACTOR_KEY_RE);
-        if (m2) return m2[0].replace(/[\- ]/g, '');
+        if (m2 && keyMatchValid(v, m2)) return m2[0].replace(/[\- ]/g, '').toUpperCase();
       }
       // v0.40: the key can be split across per-group spans (no
       // single element holds the full key) — fall back to the body
@@ -2629,7 +2718,7 @@
       // "enter the key", so it can never false-positive there).
       if (/secret key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
         var bm = bodyText.match(TWOFACTOR_KEY_RE);
-        if (bm) return bm[0].replace(/[\- ]/g, '');
+        if (bm && keyMatchValid(bodyText, bm)) return bm[0].replace(/[\- ]/g, '').toUpperCase();
       }
     } catch (e) {}
     return '';
@@ -2653,7 +2742,28 @@
         if (!t || t.length > 120) continue;
         var m = t.match(TWOFACTOR_RECOVERY_RE);
         if (m) return m[0];
+        // v0.41 (Item E): the code can be space-separated ("ABCD3
+        // FGH1J ...") or wrap across lines ("ABCDE-\nFGHIJ ...") in
+        // the element's text — retry with spaces allowed as
+        // separators, and on whitespace-stripped text. A digit is
+        // required on both tolerant paths: without it, ordinary
+        // prose ("code with your auth") false-positives. The return
+        // is dash-normalised (the form Microsoft displays).
+        var mt = t.match(TWOFACTOR_RECOVERY_TOLERANT_RE);
+        if (mt && /\d/.test(mt[0])) return mt[0].replace(/ /g, '-');
+        var ts = t.replace(/\s+/g, '');
+        var m2 = ts.match(TWOFACTOR_RECOVERY_RE);
+        if (m2 && /\d/.test(m2[0])) return m2[0];
       }
+      // v0.41 (Item E): the code can be split across elements (one
+      // group per element) or wrapped in the body's innerText — fall
+      // back to the body text itself, both tolerant forms, digit
+      // required.
+      var mtb = bodyText.match(TWOFACTOR_RECOVERY_TOLERANT_RE);
+      if (mtb && /\d/.test(mtb[0])) return mtb[0].replace(/ /g, '-');
+      var bs = bodyText.replace(/\s+/g, '');
+      var bm = bs.match(TWOFACTOR_RECOVERY_RE);
+      if (bm && /\d/.test(bm[0])) return bm[0];
     } catch (e) {}
     return '';
   }
@@ -2710,10 +2820,10 @@
   }
 
   // Which 2FA wizard screen is showing — detected from the PAGE.
-  // Steps: signin | identity | choose-app | setup-app | qr | key |
-  // verify-code | recovery | recovery-generate | finishing | done |
-  // unknown. 'done' is conservative: only a page that actually says
-  // two-step verification is ON counts (and shows no Finish/Done
+  // Steps: signin | identity | intro | choose-app | setup-app | qr |
+  // key | verify-code | recovery | recovery-generate | finishing |
+  // done | unknown. 'done' is conservative: only a page that actually
+  // says two-step verification is ON counts (and shows no Finish/Done
   // button — a button means the wizard still needs one click).
   function detectTwoFactorStep() {
     try {
@@ -2721,7 +2831,14 @@
       var path = window.location.pathname || '';
       var h = pageHeading();
       var bodyText = (document.body ? (document.body.innerText || '') : '');
-      // v0.25 (Item 10, Update 6 step 4): the /additional manage
+      // v0.41 (Item C): the wizard INTRO page ("Set up two-step
+      // verification" + the 4 steps + Next/Cancel) — it MUST be
+      // checked FIRST. Its step-3 text ("Print or write down your
+      // recovery code.") matched the recovery check below (body has
+      // "recovery code" + "Print"/"write down"), so the intro was
+      // mis-detected as 'recovery' — a page with no code to read —
+      // and the wizard stalled forever with Next never clicked.
+      if (/^set up two-step verification/i.test(h) && findWizardAdvanceButton()) return 'intro';
       // page says two-step verification is ON, so the 'done' check
       // below would swallow it — check the recovery-code fallback
       // FIRST. Only on that page, only while the Generate button is
@@ -2819,9 +2936,24 @@
       if (out.step === 'identity') { out.needIdentity = true; return out; }
       if (out.step === 'signin') { out.needSignIn = true; return out; }
       if (out.step === 'done') { out.done = true; return out; }
+      if (out.step === 'intro') {
+        // v0.41 (Item C): the wizard intro page — one Next owed to
+        // reach the app-choice step. Never Cancel (that abandons the
+        // wizard the user asked the app to set up).
+        var introBtn = findWizardAdvanceButton();
+        if (!introBtn) { out.waiting = true; return out; }
+        introBtn.click();
+        out.action = 'clickedIntroNext'; out.waiting = true; return out;
+      }
       if (out.step === 'finishing') {
         var finBtn = findWizardAdvanceButton();
-        if (!finBtn) { out.done = true; return out; } // button gone — wizard is done
+        // v0.41 (Item F): a missing Finish button is a mid-transition
+        // page, NOT a finished wizard — reporting done here closed
+        // the browser before Finish was ever clicked (the old code
+        // assumed "button gone = wizard is done"). Wait for the next
+        // tick: the button renders, or the page lands on a real done
+        // page and detect returns 'done' there.
+        if (!finBtn) { out.waiting = true; return out; }
         finBtn.click();
         out.action = 'clickedFinish'; out.waiting = true; return out;
       }
@@ -2850,6 +2982,11 @@
           }
           return out;
         }
+        // v0.41 (Item E): the old code returned with NO signal here
+        // — the drivers saw a 'recovery' step with no code and did
+        // nothing, forever, silently. Name it so the drivers log it
+        // loudly instead of stalling quiet.
+        out.recoveryCodeUnreadable = true;
         return out; // recovery heading, code not readable yet — wait
       }
       if (out.step === 'app-password') {

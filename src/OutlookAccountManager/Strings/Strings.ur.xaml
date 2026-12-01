@@ -184,8 +184,8 @@
   <system:String x:Key="Bw_TakenManual">Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likhein — behtar hai naam ki spelling badlein ya beech mein koi aur lafz jodein — phir Resume dabayein.</system:String>
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">Username taken tha — naya variant accept ho gaya: {0}</system:String>
-  <system:String x:Key="Cdp_FirefoxFallback">Firefox CDP se attach nahi ho saka, is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
-  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox CDP se attach nahi ho saka ({0}), is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallback">Firefox WebDriver BiDi se attach nahi ho saka, is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox WebDriver BiDi se attach nahi ho saka ({0}), is liye ye account Extension tareeqe se khola gaya hai. Auto-fill extension se chalegi — yaqeeni banayen ke Outlook Account Manager extension Firefox mein installed hai.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
@@ -682,6 +682,11 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Title_RemoveAccount">Account remove karein</system:String>
   <system:String x:Key="Title_TwoFactor">Two-Step Verification</system:String>
   <system:String x:Key="TwoFa_CopyKey">2FA key copy karein</system:String>
+  <system:String x:Key="Finish_Title">Two-step verification mukammal</system:String>
+  <system:String x:Key="Finish_MessageFmt">{0} ke liye setup mukammal ho gaya. Outlook khula hai — sab kuch check kar lein, phir faisla karein. Browser tab tak khula rahega jab tak aap band na karein.</system:String>
+  <system:String x:Key="Finish_CountdownFmt">Ye dialog {0} second mein khud band ho jayega — browser khula rahega.</system:String>
+  <system:String x:Key="Finish_Close">Browser band karein</system:String>
+  <system:String x:Key="Finish_Stay">Khula rehne dein</system:String>
   <system:String x:Key="TwoFa_DoneFmt">{0} ke liye two-step verification ON hai</system:String>
   <system:String x:Key="TwoFa_Enabled">Is account ke liye two-step verification ON hai.</system:String>
   <system:String x:Key="TwoFa_KeyCopied">2FA key copy ho gayi.</system:String>

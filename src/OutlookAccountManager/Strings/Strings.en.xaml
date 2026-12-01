@@ -184,8 +184,8 @@
   <system:String x:Key="Bw_TakenManual">Username is taken — tried 8 variants (3 plain + 5 with a dot). Type a new username yourself — try a different spelling or add a middle word — then press Resume.</system:String>
   <system:String x:Key="Bw_Title">Built-in Browser</system:String>
   <system:String x:Key="Bw_UsernameAcceptedFmt">Username was taken — new variant accepted: {0}</system:String>
-  <system:String x:Key="Cdp_FirefoxFallback">Firefox could not be attached over CDP, so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
-  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox could not be attached over CDP ({0}), so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallback">Firefox could not be attached over WebDriver BiDi, so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
+  <system:String x:Key="Cdp_FirefoxFallbackFmt">Firefox could not be attached over WebDriver BiDi ({0}), so this account was opened with the Extension method instead. Auto-fill will run through the extension — make sure the Outlook Account Manager extension is installed in Firefox.</system:String>
   <system:String x:Key="Col_Browser">BROWSER / PROFILE</system:String>
   <system:String x:Key="Col_Client">CLIENT / ACCOUNT NAME</system:String>
   <system:String x:Key="Col_Email">EMAIL ADDRESS</system:String>
@@ -682,6 +682,11 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Title_RemoveAccount">Remove Account</system:String>
   <system:String x:Key="Title_TwoFactor">Two-Step Verification</system:String>
   <system:String x:Key="TwoFa_CopyKey">Copy 2FA key</system:String>
+  <system:String x:Key="Finish_Title">Two-step verification complete</system:String>
+  <system:String x:Key="Finish_MessageFmt">Setup finished for {0}. Outlook is open — check everything, then choose. The browser stays open until you close it.</system:String>
+  <system:String x:Key="Finish_CountdownFmt">This dialog closes by itself in {0}s — the browser stays open.</system:String>
+  <system:String x:Key="Finish_Close">Close browser</system:String>
+  <system:String x:Key="Finish_Stay">Stay open</system:String>
   <system:String x:Key="TwoFa_DoneFmt">Two-step verification is ON for {0}</system:String>
   <system:String x:Key="TwoFa_Enabled">Two-step verification is ON for this account.</system:String>
   <system:String x:Key="TwoFa_KeyCopied">2FA key copied.</system:String>

@@ -32,11 +32,16 @@
 //    checks, no browser — a stale lock (killed process) must be
 //    cleared so the launch goes ahead; a LIVE lock must send the
 //    launch to a fresh suffixed dir.
+// J. Firefox BiDi-first discovery (v0.41): the pure /session URL
+//    helpers (derived url, normalize) plus a live stub BiDi
+//    server proving the REAL Firefox discovery returns the
+//    /session url and never asks /json. Same sandbox SKIP as B/C.
 using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -91,6 +96,37 @@ static int FreePort()
     var p = ((IPEndPoint)l.LocalEndpoint).Port;
     l.Stop();
     return p;
+}
+
+// Sandbox pre-check for the live BiDi section (J7-J9): a
+// ClientWebSocket connect to a KNOWN-listening stub that fails
+// with the sandbox block ("Other TCP connections is turned off")
+// proves this machine cannot reach a stub server at all — SKIP
+// without running the discovery (which would burn the whole 60 s
+// Firefox deadline and then fail on a missing sandbox marker).
+// A bare TcpClient connect is NOT proof here: raw TCP works in
+// this sandbox while ClientWebSocket/HttpClient are blocked, so
+// the pre-check must use the transport the probe itself uses.
+// Any OTHER failure (or a success) means "proceed" — a broken
+// stub must FAIL loudly in J7, never hide behind a SKIP.
+static async Task<bool> IsLoopbackBlockedAsync(int port)
+{
+    try
+    {
+        using var ws = new ClientWebSocket();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await ws.ConnectAsync(new Uri("ws://127.0.0.1:" + port + "/session"), cts.Token);
+        return false;
+    }
+    catch (Exception ex)
+    {
+        if (ex.ToString().Contains("Other TCP connections is turned off", StringComparison.Ordinal))
+        {
+            Console.WriteLine("loopback pre-check: sandbox blocks ClientWebSocket (" + ex.Message + ")");
+            return true;
+        }
+        return false;
+    }
 }
 
 static void SetPrivate(object o, string name, object? value) =>
@@ -262,10 +298,10 @@ finally { try { Directory.Delete(tmpRoot, true); } catch { } }
 // --- F. WebDriver BiDi (v0.27, Item 1) ----------------------------------
 // Pure helpers, no browser: the stderr line from the 2026-11-30
 // screenshot, the getTree context picker, and the new stages.
-Check(CdpBrowserService.TryParseBidiUrl("WebDriver BiDi listening on ws://127.0.0.1:53833", out var bidi1) && bidi1 == "ws://127.0.0.1:53833",
-    "F1 BiDi stderr line -> ws url parsed");
-Check(CdpBrowserService.TryParseBidiUrl("Dynamically enable window occlusion 0, WebDriver BiDi listening on ws://127.0.0.1:53833, [ERROR shell_windows...]", out var bidi2) && bidi2 == "ws://127.0.0.1:53833",
-    "F2 screenshot stderr line (BiDi buried in other text) -> ws url parsed, trailing text cut");
+Check(CdpBrowserService.TryParseBidiUrl("WebDriver BiDi listening on ws://127.0.0.1:53833", out var bidi1) && bidi1 == "ws://127.0.0.1:53833/session",
+    "F1 BiDi stderr line -> ws url parsed, /session path added");
+Check(CdpBrowserService.TryParseBidiUrl("Dynamically enable window occlusion 0, WebDriver BiDi listening on ws://127.0.0.1:53833, [ERROR shell_windows...]", out var bidi2) && bidi2 == "ws://127.0.0.1:53833/session",
+    "F2 screenshot stderr line (BiDi buried in other text) -> ws url parsed, trailing text cut, /session path added");
 Check(!CdpBrowserService.TryParseBidiUrl("Dynamically enable window occlusion 0", out _),
     "F3 stderr without a BiDi line -> no url");
 Check(!CdpBrowserService.TryParseBidiUrl(null, out _) && !CdpBrowserService.TryParseBidiUrl("", out _),
@@ -292,6 +328,62 @@ Check(!PickCtx("{}", out _, out var d11) && d11.Contains("no \"contexts\" array"
     "F11 getTree: no contexts array -> no context");
 Check(CdpBrowserService.AttachStage.BidiListening == "BidiListening" && CdpBrowserService.AttachStage.BidiSession == "BidiSession",
     "F12 AttachStage has BidiListening + BidiSession");
+
+// --- J. Firefox BiDi-first discovery (v0.41) ---------------------------
+// v0.41 root-cause proof: Firefox 141 removed CDP (/json -> HTTP
+// 404), so Firefox discovery is BiDi-only and the BiDi websocket
+// lives at ws://127.0.0.1:{port}/session on the SAME port as
+// --remote-debugging-port. The pre-0.41 code connected to the bare
+// stderr URL (no /session) so the handshake failed and discovery
+// burned the whole 60 s on /json. Pure URL helpers first, then a
+// live stub BiDi server proving the REAL discovery path returns
+// the /session URL without any /json request at all.
+Check(CdpBrowserService.BuildFirefoxBidiUrl(53833) == "ws://127.0.0.1:53833/session",
+    "J1 derived BiDi url carries the /session path on the debugging port");
+Check(CdpBrowserService.NormalizeBidiUrl("ws://127.0.0.1:53833") == "ws://127.0.0.1:53833/session",
+    "J2 bare BiDi url -> /session appended");
+Check(CdpBrowserService.NormalizeBidiUrl("ws://127.0.0.1:53833/session") == "ws://127.0.0.1:53833/session",
+    "J3 BiDi url already on /session -> unchanged");
+Check(CdpBrowserService.NormalizeBidiUrl("ws://127.0.0.1:53833/") == "ws://127.0.0.1:53833/session",
+    "J4 BiDi url with a trailing slash -> /session, never //session");
+Check(CdpBrowserService.NormalizeBidiUrl("http://127.0.0.1:53833") == "ws://127.0.0.1:53833/session",
+    "J5 http:// BiDi url -> ws:// + /session");
+Check(CdpBrowserService.NormalizeBidiUrl("ws://127.0.0.1:53833/other") == "ws://127.0.0.1:53833/other",
+    "J6 BiDi url with an unknown path -> left alone, never guessed at");
+
+// J7-J9 live: a stub BiDi server (TcpListener, speaks the websocket
+// handshake + a canned session.new success) proves the REAL
+// DiscoverWebSocketUrlAsync for kind "Firefox" returns the
+// /session URL — and never asks /json. The sandbox pre-check below
+// SKIPs this section here (loopback blocked) instead of burning
+// the 60 s Firefox deadline; the live run happens on Windows CI /
+// the user's PC.
+using (var bidiStub = new StubBidiServer())
+{
+    if (await IsLoopbackBlockedAsync(bidiStub.Port))
+    {
+        skippedLive = true;
+        Console.WriteLine("SKIP J7-J9 stub BiDi server (sandbox blocks loopback TCP from dotnet processes)");
+    }
+    else
+    {
+        var svc = ServiceOnPort(bidiStub.Port);
+        try
+        {
+            var ws = await DiscoverAsync(svc, "Firefox");
+            Check(ws == "ws://127.0.0.1:" + bidiStub.Port + "/session",
+                "J7 stub BiDi server -> derived /session url returned (got: " + ws + ")");
+            Check(bidiStub.SawSessionPath, "J8 probe hit the /session path");
+            Check(!bidiStub.SawJsonRequest, "J9 Firefox discovery never asked /json");
+        }
+        catch (Exception ex)
+        {
+            var stage = StageOf(ex);
+            if (IsSandboxBlocked(stage)) { skippedLive = true; Console.WriteLine("SKIP J7-J9 stub BiDi server (sandbox blocks loopback TCP from dotnet processes)"); }
+            else Check(false, "J7 stub BiDi server -> /session url returned (got: " + stage + ")");
+        }
+    }
+}
 
 // --- G. Fetch proxy auth (v0.27, Item 4-CDP) ----------------------------
 // Pure builders, no browser: the continueWithAuth params shape,
@@ -398,8 +490,8 @@ Check(!BrowserService.IsAliasLaunchedBrowser("Edge")
     Check(chrome.Contains("another copy of the browser already running on this profile"),
         "I11 Chrome failure keeps the profile text");
     var ff = CdpBrowserService.BuildAttachFailureMessage("Firefox", "Stage: ProcessExited — boom", false);
-    Check(ff.Contains("Firefox CDP support is partial"),
-        "I12 Firefox failure keeps the partial-support text");
+    Check(ff.Contains("Firefox no longer speaks CDP") && ff.Contains("WebDriver BiDi"),
+        "I12 Firefox failure names the removed CDP + WebDriver BiDi (got: " + ff + ")");
     var retried = CdpBrowserService.BuildAttachFailureMessage("Edge", "Stage: ProcessExited — boom", true);
     Check(retried.Contains("Tried twice with different ports."),
         "I13 retried failure notes the second attempt");
@@ -475,6 +567,137 @@ sealed class StubJsonServer : IDisposable
             await stream.WriteAsync(payload, _cts.Token);
         }
         catch { /* client went away / server stopping */ }
+    }
+    public void Dispose() { _cts.Cancel(); _listener.Stop(); }
+}
+
+// Minimal stub WebDriver BiDi server (v0.41, section J): accepts one
+// websocket upgrade on /session, answers session.new with a canned
+// session id, and records whether the probe hit /session (and
+// whether anything asked /json — Firefox must never do that). Raw
+// TcpListener + hand-rolled handshake/framing: no HttpListener, no
+// packages. (Declared after all top-level statements: C# requires
+// types to follow them.)
+sealed class StubBidiServer : IDisposable
+{
+    private readonly TcpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+    public int Port { get; }
+    public bool SawSessionPath { get; private set; }
+    public bool SawJsonRequest { get; private set; }
+    public StubBidiServer()
+    {
+        _listener = new TcpListener(IPAddress.Loopback, 0);
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _ = AcceptLoopAsync();
+    }
+    private async Task AcceptLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+            catch { return; }
+            _ = HandleAsync(client);
+        }
+    }
+    private async Task HandleAsync(TcpClient client)
+    {
+        using var _ = client;
+        try
+        {
+            var stream = client.GetStream();
+            // Read the HTTP request headers (until the blank line).
+            var buf = new byte[4096];
+            var got = new StringBuilder();
+            while (!got.ToString().Contains("\r\n\r\n"))
+            {
+                var n = await stream.ReadAsync(buf, _cts.Token);
+                if (n == 0) return;
+                got.Append(Encoding.ASCII.GetString(buf, 0, n));
+                if (got.Length > 8192) return;
+            }
+            var head = got.ToString();
+            var firstLine = head.Split("\r\n")[0];
+            if (firstLine.Contains("/json", StringComparison.Ordinal)) { SawJsonRequest = true; return; }
+            if (!firstLine.Contains("/session", StringComparison.Ordinal)) return;
+            SawSessionPath = true;
+            // WebSocket handshake: Sec-WebSocket-Accept =
+            // base64(SHA1(key + GUID)).
+            var key = "";
+            foreach (var line in head.Split("\r\n"))
+            {
+                if (line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
+                    key = line["Sec-WebSocket-Key:".Length..].Trim();
+            }
+            if (key.Length == 0) return;
+            using var sha1 = System.Security.Cryptography.SHA1.Create();
+            var accept = Convert.ToBase64String(sha1.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            var resp = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n");
+            await stream.WriteAsync(resp, _cts.Token);
+            // Read ONE masked client text frame (session.new).
+            var frame = await ReadFrameAsync(stream);
+            if (frame == null) return;
+            var id = 0;
+            try
+            {
+                using var doc = JsonDocument.Parse(frame);
+                if (doc.RootElement.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number)
+                    id = idEl.GetInt32();
+            }
+            catch { return; }
+            // Reply: one unmasked text frame with the session id.
+            var payload = Encoding.UTF8.GetBytes("{\"id\":" + id + ",\"type\":\"success\",\"result\":{\"sessionId\":\"stub-session-1\"}}");
+            var header = new List<byte> { 0x81 };
+            if (payload.Length < 126) header.Add((byte)payload.Length);
+            else if (payload.Length <= ushort.MaxValue) { header.Add(126); header.AddRange(BitConverter.GetBytes((ushort)payload.Length).Reverse()); }
+            else { header.Add(127); header.AddRange(BitConverter.GetBytes((ulong)payload.Length).Reverse()); }
+            await stream.WriteAsync(header.ToArray(), _cts.Token);
+            await stream.WriteAsync(payload, _cts.Token);
+        }
+        catch { /* client went away / server stopping */ }
+    }
+    // Reads one complete masked client frame, returns its text.
+    private async Task<string?> ReadFrameAsync(NetworkStream stream)
+    {
+        var h = new byte[2];
+        if (await ReadExactAsync(stream, h, 2) < 2) return null;
+        var masked = (h[1] & 0x80) != 0;
+        var len = h[1] & 0x7F;
+        long payloadLen = len;
+        if (len == 126)
+        {
+            var ext = new byte[2];
+            if (await ReadExactAsync(stream, ext, 2) < 2) return null;
+            payloadLen = (ext[0] << 8) | ext[1];
+        }
+        else if (len == 127)
+        {
+            var ext = new byte[8];
+            if (await ReadExactAsync(stream, ext, 8) < 8) return null;
+            payloadLen = BitConverter.ToInt64(ext.Reverse().ToArray(), 0);
+        }
+        var mask = new byte[4];
+        if (masked && await ReadExactAsync(stream, mask, 4) < 4) return null;
+        if (payloadLen > 1_000_000) return null;
+        var payload = new byte[payloadLen];
+        if (await ReadExactAsync(stream, payload, (int)payloadLen) < payloadLen) return null;
+        if (masked)
+            for (long i = 0; i < payloadLen; i++) payload[i] ^= mask[i % 4];
+        return Encoding.UTF8.GetString(payload);
+    }
+    private async Task<int> ReadExactAsync(NetworkStream stream, byte[] buf, int count)
+    {
+        var got = 0;
+        while (got < count)
+        {
+            var n = await stream.ReadAsync(buf.AsMemory(got, count - got), _cts.Token);
+            if (n == 0) break;
+            got += n;
+        }
+        return got;
     }
     public void Dispose() { _cts.Cancel(); _listener.Stop(); }
 }
