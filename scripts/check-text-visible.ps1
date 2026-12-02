@@ -1,15 +1,19 @@
-# v0.46 — typed text visible in both themes, Open buttons raised (not sunken),
-# Last Login column (with AM/PM), Mobile Tab label, button gaps = HTML.
-# Pins the renderer structure (KeyBox-shape templates: Grid root, Border is a
-# painting sibling, host is a direct child — NOT palette values: the v0.44
-# audit measured palette contrast only (14:1, "0 failures") while the live
-# screen showed no glyphs at all, and v0.45's template rebuild still failed
-# live on confirmed 0.45 because it kept the Border as the host's ancestor.
-# The JS test (test-v046-text-visible.js) does the measured-width math; this
+# v0.47 — typed text visible in both themes, Open buttons proper raised
+# orange-gradient buttons (not pale labels), chevron fully inside the
+# table, Last Login kept at 165, Mobile Tab label, button gaps = HTML.
+# Pins the renderer structure (bare-host KeyBox templates: the
+# ScrollViewer IS the template root — NO Grid, NO Border, NO Watermark,
+# NO Margin=Padding, NO explicit font bindings on the host). v0.46's
+# "KeyBox shape" (Grid root + Border painting sibling + host direct
+# child + Margin=Padding) FAILED live on confirmed 0.46, and the hostH
+# number (hostH=20 GOOD) exonerated the layout — so the template is now
+# the EXACT KeyBox shape, and the gate pins that exact shape. The JS
+# test (test-v047-text-visible.js) does the measured-width math; this
 # gate pins the same markers in PS.
 # Negative test: run with -Negative to verify the script FAILS on the
-# pre-v0.46 pattern (Border-parent template, flat sunken Open buttons,
-# MinWidth 140 Last Login, no geometry log).
+# pre-v0.47 pattern (Grid/Border/Watermark template, pale flat Open
+# buttons, 815-wide Dashboard columns, MinWidth 140 Last Login, no
+# geometry log).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -23,20 +27,26 @@ $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 $cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 
 if ($Negative) {
-  # Simulate the pre-v0.46 pattern (in-memory only; the tree is untouched).
-  # (a) Old Border-parent TextBox template: host without Margin=Padding.
-  $app = $app.Replace('x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"', 'x:Name="PART_ContentHost"')
-  # (b) Flat sunken Open buttons: strip the shadow.
-  $app = $app.Replace('<DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>', '')
-  # (c) Narrow Last Login columns again.
-  $mw = $mw.Replace('MinWidth="165"', 'MinWidth="140"')
+  # Simulate the pre-v0.47 pattern (in-memory only; the tree is untouched).
+  # (a) v0.46 Grid template shape back: host gets Margin=Padding instead of Stretch.
+  $app = $app.Replace('VerticalAlignment="Stretch"', 'Margin="{TemplateBinding Padding}"')
+  # (b) Pale flat Open buttons back.
+  $app = $app.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="{DynamicResource OpenBtnBgBrush}"')
+  # (c) Dashboard columns back to the clipping widths (min total 815).
+  $mw = $mw.Replace('Binding="{Binding Id}" Width="36"', 'Binding="{Binding Id}" Width="40"')
+  $mw = $mw.Replace('MinWidth="118"', 'MinWidth="150"')
+  $mw = $mw.Replace('MinWidth="215"', 'MinWidth="220"')
+  $mw = $mw.Replace('Header="{DynamicResource Col_Status}" Width="108"', 'Header="{DynamicResource Col_Status}" Width="120"')
+  $mw = $mw.Replace('Header="{DynamicResource Dash_ColAction}" Width="120"', 'Header="{DynamicResource Dash_ColAction}" Width="120"')
   # (d) No geometry proof.
   $cs = $cs.Replace('LogFieldGeometry', '')
-  # (e) Watermark after the host (v0.45 z-order pin, kept).
-  $app = $app.Replace('x:Name="Watermark"', 'x:Name="WatermarkX"')
-  # (f) Chevron joined again (34px, v0.45 pin, kept).
+  # (e) Chevron joined again (34px, v0.45 pin, kept).
   $app = $app.Replace('<Setter Property="Width" Value="28"/>', '<Setter Property="Width" Value="34"/>')
-  # (g) PageTitle back to SidebarBrush (first Foreground setter inside the PageTitle style only).
+  # (f) Last Login narrow again.
+  $mw = $mw.Replace('MinWidth="165"', 'MinWidth="140"')
+  # (g) Chevron glyph back to the theme brush (washed out on white in Dark).
+  $mw = $mw.Replace('Fill="#D97A16"', 'Fill="{DynamicResource OpenBtnFgBrush}"')
+  # (h) PageTitle back to SidebarBrush (first Foreground setter inside the PageTitle style only).
   $ptStart = $app.IndexOf('x:Key="PageTitle"')
   if ($ptStart -ge 0) {
     $before = $app.Substring(0, $ptStart)
@@ -46,77 +56,131 @@ if ($Negative) {
   }
 }
 
-# 1. TextBox content host is a direct Grid child with Margin=Padding (KeyBox shape).
+# 1. TextBox template IS the bare host (no Grid, no Border, no Watermark in the template).
 $tbStart = $app.IndexOf('<Style TargetType="TextBox">')
 $tbEnd = $app.IndexOf('</Style>', $tbStart)
 $tb = $app.Substring($tbStart, $tbEnd - $tbStart)
-if (-not $tb.Contains('x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"')) {
-  $errors += 'TextBox host must carry Margin="{TemplateBinding Padding}" (KeyBox shape, v0.46 item 1)'
+if ($tb -notmatch '(?s)<ControlTemplate TargetType="TextBox">\s*<!--.*?-->\s*<ScrollViewer x:Name="PART_ContentHost"') {
+  $errors += 'TextBox template must open with the bare <ScrollViewer x:Name="PART_ContentHost" (exact KeyBox shape, v0.47 item 1)'
 }
-# 2. No Border-parent pattern left in the TextBox template (the v0.45 broken shape).
-if ($tb.Contains('CornerRadius="9" Padding="{TemplateBinding Padding}"')) {
-  $errors += 'TextBox template must not wrap the host in a padded Border (v0.45 broken shape, v0.46 item 1)'
+if ($tb.Contains('<Grid>')) {
+  $errors += 'TextBox template must not contain a Grid (v0.46 shape failed live, v0.47 item 1)'
 }
-# 3. Watermark paints UNDER the content host (declared first in the TextBox template).
-$wmIdx = $tb.IndexOf('x:Name="Watermark"')
-$hostIdx = $tb.IndexOf('x:Name="PART_ContentHost"')
-if (-not ($wmIdx -gt 0 -and $hostIdx -gt 0 -and $wmIdx -lt $hostIdx)) {
-  $errors += 'TextBox template: Watermark must be declared BEFORE PART_ContentHost (v0.46 item 1)'
+if ($tb.Contains('x:Name="Watermark"')) {
+  $errors += 'TextBox template must not contain a Watermark element (dropped in the v0.47 experiment, item 1)'
 }
-# 4. PasswordBox template: same KeyBox shape (host Margin=Padding, no padded Border).
+# 2. No Margin=Padding on the host (the KeyBox has none) and no explicit font bindings.
+if ($tb.Contains('x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"')) {
+  $errors += 'TextBox host must not carry Margin="{TemplateBinding Padding}" (v0.46 shape, v0.47 item 1)'
+}
+if ($tb.Contains('Foreground="{TemplateBinding Foreground}"')) {
+  $errors += 'TextBox host must not carry explicit Foreground/FontFamily/FontSize bindings (inherits like the KeyBox, v0.47 item 1)'
+}
+# 3. Host stretches (KeyBox centres because its parent draws the box; here the host IS the box).
+if (-not $tb.Contains('VerticalAlignment="Stretch"')) {
+  $errors += 'TextBox host must be VerticalAlignment="Stretch" (v0.47 item 1)'
+}
+# 4. Host paints the themed field edge via TemplateBindings (bg/border/thickness).
+if (-not $tb.Contains('Background="{TemplateBinding Background}"')) {
+  $errors += 'TextBox host must bind Background (the framework ScrollViewer template paints the field edge, v0.47 item 1)'
+}
+if (-not $tb.Contains('BorderBrush="{TemplateBinding BorderBrush}"')) {
+  $errors += 'TextBox host must bind BorderBrush (v0.47 item 1)'
+}
+# 5. PasswordBox template: same bare-host shape.
 $pwStart = $app.IndexOf('<Style TargetType="PasswordBox">')
 $pwEnd = $app.IndexOf('</Style>', $pwStart)
 $pw = $app.Substring($pwStart, $pwEnd - $pwStart)
-if (-not $pw.Contains('x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"')) {
-  $errors += 'PasswordBox host must carry Margin="{TemplateBinding Padding}" (KeyBox shape, v0.46 item 1)'
+if ($pw -notmatch '(?s)<ControlTemplate TargetType="PasswordBox">\s*<!--.*?-->\s*<ScrollViewer x:Name="PART_ContentHost"') {
+  $errors += 'PasswordBox template must open with the bare <ScrollViewer x:Name="PART_ContentHost" (v0.47 item 1)'
 }
-if ($pw.Contains('CornerRadius="9" Padding="{TemplateBinding Padding}"')) {
-  $errors += 'PasswordBox template must not wrap the host in a padded Border (v0.46 item 1)'
+if ($pw.Contains('<Grid>') -or $pw.Contains('Margin="{TemplateBinding Padding}"')) {
+  $errors += 'PasswordBox template must not contain a Grid or host Margin=Padding (v0.47 item 1)'
 }
-# 5. Open buttons are raised: the mockup .btn shadow on the background Border.
+# 6. No line-height setter anywhere on the global TextBox/PasswordBox styles (dead 05:33 EST).
+if ($tb -match 'LineHeight="' -or $pw -match 'LineHeight="') {
+  $errors += 'No LineHeight setter may exist on the TextBox/PasswordBox styles (ruled out 05:33 EST, v0.47 item 1)'
+}
+# 7. The KeyBox still uses its own bare-host template (the working reference control).
+$act = Get-Content -Raw (Join-Path $src 'Views/ActivationWindow.xaml')
+if (-not $act.Contains('<ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>')) {
+  $errors += 'ActivationWindow KeyBox must keep its bare-host template (the v0.47 experiment control, item 1)'
+}
+# 8. Open buttons are proper raised orange-gradient buttons (not pale flat pills).
+$openStart = $app.IndexOf('x:Key="TableOpenButton"')
+$openEnd = $app.IndexOf('</Style>', $openStart)
+$open = $app.Substring($openStart, $openEnd - $openStart)
+if (-not $open.Contains('Background" Value="{StaticResource PrimaryGradientBrush}"')) {
+  $errors += 'TableOpenButton Background must be PrimaryGradientBrush (orange gradient, v0.47 item 2 — the pale flat pill washed out live)'
+}
+if (-not $open.Contains('Foreground" Value="#FFFFFF"')) {
+  $errors += 'TableOpenButton Foreground must be #FFFFFF (white text on the orange gradient, v0.47 item 2)'
+}
+if (-not $open.Contains('BorderBrush" Value="#B34F0C"')) {
+  $errors += 'TableOpenButton BorderBrush must be #B34F0C (v0.47 item 2)'
+}
+if (-not $open.Contains('Background" Value="{StaticResource PrimaryHoverGradientBrush}"')) {
+  $errors += 'TableOpenButton hover must be PrimaryHoverGradientBrush (v0.47 item 2)'
+}
+if ($open.Contains('OpenBtnBgBrush') -or $open.Contains('OpenBtnFgBrush')) {
+  $errors += 'TableOpenButton must not reference the pale OpenBtn*Brush palette (v0.47 item 2)'
+}
+# 9. Open buttons are raised: the mockup .btn shadow on the background Border.
 $shadowCount = ([regex]::Matches($app, 'ShadowDepth="2" BlurRadius="6" Direction="270"')).Count
 if ($shadowCount -lt 3) {
-  $errors += "Open button templates must carry the raised shadow (found $shadowCount, need 3 — one per Open style, v0.46 item 2)"
+  $errors += "Open button templates must carry the raised shadow (found $shadowCount, need 3 — one per Open style, v0.47 item 2)"
 }
-# 6. Chevron is a separate 28px button, not a joined 34px pill half.
+# 10. Chevron is a white button with amber border + dark-orange glyph, separate 28px, 6px gap.
+$chevStart = $app.IndexOf('x:Key="TableOpenChevronButton"')
+$chevEnd = $app.IndexOf('</Style>', $chevStart)
+$chev = $app.Substring($chevStart, $chevEnd - $chevStart)
+if (-not $chev.Contains('<Setter Property="Background" Value="#FFFFFF"/>')) {
+  $errors += 'TableOpenChevronButton Background must be #FFFFFF (v0.47 item 2)'
+}
+if (-not $chev.Contains('<Setter Property="BorderBrush" Value="#D97A16"/>')) {
+  $errors += 'TableOpenChevronButton BorderBrush must be #D97A16 (v0.47 item 2)'
+}
+if (-not $chev.Contains('Background" Value="#FFFBF1"')) {
+  $errors += 'TableOpenChevronButton hover must be #FFFBF1 (v0.47 item 2)'
+}
 if (-not $app.Contains('<Setter Property="Width" Value="28"/>')) {
   $errors += 'TableOpenChevronButton must be Width 28 (v0.45 item 2)'
 }
-$splitStart = $app.IndexOf('x:Key="TableOpenSplitButton"')
-$splitEnd = $app.IndexOf('</Style>', $splitStart)
-$split = $app.Substring($splitStart, $splitEnd - $splitStart)
-if ($split.Contains('CornerRadius="8,0,0,8"') -or $split.Contains('BorderThickness" Value="1,1,0,1"')) {
-  $errors += 'TableOpenSplitButton must be a standalone button (full radius 8, full border) — joined pill removed (v0.45 item 2)'
-}
-# 7. Dashboard chevron is separated from the Open button by a 6px gap.
 if (-not $mw.Contains('<Button Margin="6,0,0,0" Style="{StaticResource TableOpenChevronButton}"')) {
   $errors += 'Dashboard chevron button must have Margin 6,0,0,0 (v0.45 item 2)'
 }
-# 8. Columns never truncate (measured WITH AM/PM: longest "12/12/2026 12:23:13 PM"
-#    142.8px at 12.5px + WPF x1.04 + 12px inset + 3 slack = 163.5 -> MinWidth 165).
-if (-not $mw.Contains('MinWidth="220"')) { $errors += 'Email columns must be MinWidth 220 (v0.45 item 4)' }
-if (-not $mw.Contains('MinWidth="165"')) { $errors += 'Last Login columns must be MinWidth 165 (v0.46 item 3 — v0.45 measured without AM/PM)' }
+if (-not $mw.Contains('Fill="#D97A16"')) {
+  $errors += 'Dashboard chevron glyph Fill must be #D97A16 (dark enough on white in both themes, v0.47 item 2)'
+}
+# 11. Dashboard columns fit (min total 757 <= 767 available at his 1365 window).
+if (-not $mw.Contains('Binding="{Binding Id}" Width="36"')) { $errors += 'Dashboard # column must be Width 36 (v0.47 item 2 — Action column was clipped)' }
+if (-not $mw.Contains('MinWidth="118"')) { $errors += 'Dashboard Client column must be MinWidth 118 (v0.47 item 2)' }
+if (-not $mw.Contains('MinWidth="215"')) { $errors += 'Dashboard Email column must be MinWidth 215 (v0.47 item 2)' }
+if (-not $mw.Contains('Header="{DynamicResource Col_Status}" Width="108"')) { $errors += 'Dashboard Status column must be Width 108 (v0.47 item 2)' }
+if (-not $mw.Contains('Header="{DynamicResource Dash_ColAction}" Width="120"')) { $errors += 'Dashboard Action column must be Width 120 (check-polish Kholein pin — 115 would cut the Urdu chevron further) (v0.47 item 2)' }
+if (-not $mw.Contains('MinWidth="165"')) { $errors += 'Last Login columns must be MinWidth 165 (v0.46 item 3 — do not regress)' }
 if ($mw.Contains('MinWidth="140"')) { $errors += 'No Last Login column may keep MinWidth 140 (v0.46 item 3)' }
-# 9. Mobile Tab badge is small enough that "Mobile" (40.3px) fits its label column.
+if (-not $mw.Contains('MinWidth="220"')) { $errors += 'Manager Email column must stay MinWidth 220 (v0.47 item 2 — only Dashboard changed)' }
+# 12. Mobile Tab badge is small enough that "Mobile" (40.3px) fits its label column.
 if (-not $mw.Contains('Nav_MobileTabBadge}" FontSize="9"')) {
   $errors += 'Mobile Tab badge must be FontSize 9 (v0.45 item 3)'
 }
-# 10. Page title is the mockup ink, not the sidebar colour.
+# 13. Page title is the mockup ink, not the sidebar colour.
 $ptStart = $app.IndexOf('x:Key="PageTitle"')
 $ptEnd = $app.IndexOf('</Style>', $ptStart)
 $pt = $app.Substring($ptStart, $ptEnd - $ptStart)
 if (-not ($pt.Contains('<Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>'))) {
   $errors += 'PageTitle Foreground must be TextBrush (mockup ink) (v0.45 item 5)'
 }
-# 11. Two-button rows use the mockup .btn-row gap 10px (5+5), not 12px.
+# 14. Two-button rows use the mockup .btn-row gap 10px (5+5), not 12px.
 if (-not $mw.Contains('Margin="0,0,5,0" Click="SaveAccountBtn_Click"')) {
   $errors += 'Add Save/Clear row must use 5px margins (10px gap) (v0.45 item 5)'
 }
-# 12. Field margins are the mockup .field 11px.
+# 15. Field margins are the mockup .field 11px.
 if (-not $mw.Contains('x:Name="AddEmail" Margin="0,0,0,11"')) {
   $errors += 'AddEmail field margin must be 0,0,0,11 (v0.45 item 5)'
 }
-# 13. InputRender geometry proof exists (startup log + page-show probe).
+# 16. InputRender geometry proof exists (startup log + page-show probe).
 if (-not $cs.Contains('LogInputRenderCheck')) {
   $errors += 'MainWindow must log the InputRender diagnostic at startup (v0.45 item 1)'
 }
@@ -130,18 +194,18 @@ if (-not $cs.Contains('fontSize={CrUsername.FontSize}')) {
 # The measured-width JS test runs here (not in -Negative mode: it reads the
 # files, and the Negative reversions above are in-memory only).
 if (-not $Negative) {
-  $tp = Join-Path $Root 'scripts/test-v046-text-visible.js'
-  if (-not (Test-Path $tp)) { $errors += 'scripts/test-v046-text-visible.js missing' }
+  $tp = Join-Path $Root 'scripts/test-v047-text-visible.js'
+  if (-not (Test-Path $tp)) { $errors += 'scripts/test-v047-text-visible.js missing' }
   else {
     & node $tp
-    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-v046-text-visible.js FAILED (see output above)' }
+    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-v047-text-visible.js FAILED (see output above)' }
   }
 }
 
 if ($Negative) {
-  if ($errors.Count -eq 0) { Write-Host 'check-text-visible NEGATIVE TEST FAILED: script passed on the old (pre-v0.46) pattern'; exit 1 }
+  if ($errors.Count -eq 0) { Write-Host 'check-text-visible NEGATIVE TEST FAILED: script passed on the old (pre-v0.47) pattern'; exit 1 }
   Write-Host "check-text-visible negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
   exit 0
 }
 if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host "FAIL: $_" }; exit 1 }
-Write-Host 'check-text-visible OK (KeyBox-shape renderer + raised Open buttons + Last Login 165 + geometry proof).'
+Write-Host 'check-text-visible OK (bare-host KeyBox templates + orange Open buttons + white chevron + Dashboard columns 36/118/215/108/165/120 + Last Login 165 + geometry proof).'

@@ -25,8 +25,12 @@
 #     Br_FlowTitle, Cr_FlowTitle, Cr_FlowIntro, Flow_Email, Flow_Next,
 #     Flow_Name, Flow_Dob, Flow_Captcha, Multi_QueuedSuffix,
 #     Multi_QueuedMaxSuffix (R1-R4, R6, R10 + orphaned queue suffixes).
-#  6. Status columns are 120 (Dashboard / Manager / Export preview):
-#     all three StatusPillTemplate columns Width="120", none Width="110".
+#  6. Status columns are 120 (Manager / Export preview) and 108 on the
+#     Dashboard: v0.47 narrowed ONLY the Dashboard Status column 120->108
+#     (measured: "Not Ready" pill needs 106.7px = 54.5 x1.04 + dot 6 +
+#     gap 6 + pill pad 18 + cell pad 20) so the Dashboard Action column
+#     + chevron fit inside the table (min total 815 -> 757); Manager /
+#     Export stay 120. None Width="110" (v0.16 Task 2).
 #  7. MultiBadge is live-wired (R5): x:Name exists, UpdateMultiBadge
 #     sets it from Multi_BadgeFmt, and it is called from
 #     LaunchSelectedWindows.
@@ -194,9 +198,11 @@ foreach ($lang in 'en', 'ur', 'bn', 'es') {
   }
 }
 
-# 6. Status columns 120, none 110.
+# 6. Status columns 120 (Manager / Export) + 108 (Dashboard, v0.47), none 110.
 $pillCols = [regex]::Matches($mw, 'Width="120" CellTemplate="\{StaticResource StatusPillTemplate\}"').Count
-if ($pillCols -ne 3) { $errors += "MainWindow.xaml : expected 3 StatusPillTemplate columns at Width=120 (Dashboard / Manager / Export), found $pillCols" }
+if ($pillCols -ne 2) { $errors += "MainWindow.xaml : expected 2 StatusPillTemplate columns at Width=120 (Manager / Export), found $pillCols" }
+$dashStatus = [regex]::Matches($mw, 'Header="\{DynamicResource Col_Status\}" Width="108" CellTemplate="\{StaticResource StatusPillTemplate\}"').Count
+if ($dashStatus -ne 1) { $errors += "MainWindow.xaml : Dashboard StatusPillTemplate column must be Width=108 (v0.47 item 2 — measured pill need 106.7px)" }
 if ($mw -match 'Width="110" CellTemplate="\{StaticResource StatusPillTemplate\}"') {
   $errors += "MainWindow.xaml : a StatusPillTemplate column is still Width=110 — must be 120 (v0.16 Task 2)"
 }

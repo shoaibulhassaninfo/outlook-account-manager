@@ -178,11 +178,16 @@ if ($palettes.ContainsKey('Amber')) {
 # same fixed-translucency family as the already-allowed
 # '#1AFFFFFF' (its version pill) and '#24FFFFFF' (its border) —
 # not a theme-role colour, so it belongs on this list.
-$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE','#CBB99F','#4ADE80','#F3E7D3','#A68F73','#FFF7E8','#F3D9AE','#D97A16','#FDF0D5','#D9C8B2','#FFF3E2','#FFFBF2','#59FFFFFF','#29FFFFFF','#4DFFFFFF','#3A2A1C','#FFF4E2','#FFE9CF','#C0392B')
+$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE','#CBB99F','#4ADE80','#F3E7D3','#A68F73','#FFF7E8','#F3D9AE','#D97A16','#FDF0D5','#D9C8B2','#FFF3E2','#FFFBF2','#59FFFFFF','#29FFFFFF','#4DFFFFFF','#3A2A1C','#FFF4E2','#FFE9CF','#C0392B','#B34F0C','#FFFBF1')
 # v0.32: the last four are the HTML mockup's sidebar license-card
 # palette (label tan / active green / device cream / dim tan) —
 # fixed light-on-dark colours, readable on every theme's dark
 # sidebar, like the translucent whites above.
+# v0.47: the last two are the redesigned Open button's fixed values —
+# #B34F0C (orange-gradient end / Open border) and #FFFBF1 (white
+# chevron hover tint). The Open button is deliberately identical in
+# every theme (same as the PrimaryButton gradient), so these are
+# fixed design values, not theme-role colours.
 $xamlFiles = @('App.xaml','MainWindow.xaml','Views/BrowserWindow.xaml','Views/UpdateWindow.xaml','Views/AppToast.xaml','Views/AppDialog.xaml')
 foreach ($f in $xamlFiles) {
   $text = Get-Content -Raw (Join-Path $src $f)

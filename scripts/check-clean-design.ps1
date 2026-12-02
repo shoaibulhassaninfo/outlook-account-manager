@@ -202,9 +202,16 @@ foreach ($g in @(
   }
 }
 
-# ---- Rule 10: placeholder watermarks (v0.32 re-audit) ----
-if ($app -notmatch 'x:Name="Watermark" Text="\{TemplateBinding Tag\}"') { $errors += 'Rule 10: TextBox template has no Tag-bound Watermark TextBlock (v0.32 fix)' }
-if ($app -notmatch '<Trigger Property="Text" Value=""><Setter TargetName="Watermark" Property="Visibility" Value="Visible"/></Trigger>') { $errors += 'Rule 10: Watermark is never shown on empty Text (v0.32 fix)' }
+# ---- Rule 10: placeholder Tags on the fields (v0.32 re-audit) ----
+# v0.47: the template-side Watermark element was DROPPED in the
+# bare-host experiment (the exact KeyBox shape has no Watermark —
+# the v0.46 Grid/Border/Watermark shape failed live). The per-field
+# Tag placeholders stay on the controls (labels above the fields
+# identify them; a future watermark re-test can reuse the Tags).
+$tbStart = $app.IndexOf('<Style TargetType="TextBox">')
+$tbEnd = $app.IndexOf('</Style>', $tbStart)
+$tb = $app.Substring($tbStart, $tbEnd - $tbStart)
+if ($tb.Contains('x:Name="Watermark"')) { $errors += 'Rule 10: TextBox template must not contain a Watermark element (dropped in the v0.47 bare-host experiment, item 1)' }
 foreach ($pair in @(
   @('DashSearchBox', 'Ph_SearchAccounts'), @('SearchBox', 'Ph_SearchAccounts'),
   @('LogSearchBox', 'Ph_SearchLogs'), @('AddClientName', 'Ph_ClientName'),

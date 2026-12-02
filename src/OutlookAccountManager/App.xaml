@@ -563,9 +563,9 @@
         <Setter Property="Padding" Value="12,4"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
-        <Setter Property="Background" Value="{DynamicResource OpenBtnBgBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource OpenBtnFgBrush}"/>
+        <Setter Property="Background" Value="{StaticResource PrimaryGradientBrush}"/>
+        <Setter Property="BorderBrush" Value="#B34F0C"/>
+        <Setter Property="Foreground" Value="#FFFFFF"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
@@ -594,7 +594,7 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource OpenBtnHoverBrush}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource PrimaryHoverGradientBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
@@ -643,6 +643,12 @@
         <Setter Property="Width" Value="28"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <!-- v0.47 (item 2): white button, amber border, dark-orange glyph —
+             reads as a real button on white AND dark rows (the pale
+             #FFF7E8/#F3D9AE/#D97A16 flat pill washed out live on 0.46). -->
+        <Setter Property="Background" Value="#FFFFFF"/>
+        <Setter Property="BorderBrush" Value="#D97A16"/>
+        <Setter Property="Foreground" Value="#D97A16"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
@@ -670,6 +676,10 @@
             </ControlTemplate>
           </Setter.Value>
         </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFBF1"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+        </Style.Triggers>
       </Style>
       <!-- v0.43: HTML .btn-sm (7px 13px, min-height 34, 12.5px, radius 9)
            for the coloured buttons — same gradients/shadow as the full
@@ -1003,48 +1013,46 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="TextBox">
-              <!-- v0.46 (item 1 — invisible typed text, live v0.45, version
-                   CONFIRMED 0.45 by Shoaib 04:44 EST, stale exe ruled out):
-                   pixel-measured from his screenshot — typed text renders
-                   as a 2px-tall band at full text width, vertically
-                   centred in a 34px field interior (band rows 44-45 of
-                   the 572x86 crop, x 37-109 = the full "Shiaiiiaikalsd"
-                   width at 13px). Glyphs are laid out at full size and
-                   clipped to a ~2px slice: the content host viewport is
-                   ~2px tall. Colours are provably 14:1, FontSize resolves
-                   to 13, the bundled Nunito TTFs have normal vertical
-                   metrics (hhea 1011/-353, upm 1000, measured with
-                   fontTools) — no palette/font value explains it. A/B
-                   proof on his PC: the Activation KeyBox (v0.24 — bare
-                   PART_ContentHost as the template ROOT, no Border
-                   ancestor, explicit literal values) renders fine,
-                   while BOTH global templates (TextBox: Border > Grid
-                   > host; PasswordBox: Border > host) fail — the only
-                   structural difference left standing is the Border as
-                   the host ancestor. This template copies the KeyBox
-                   shape as closely as a global style allows: the root
-                   is a Grid, the Border is a PAINTING SIBLING (no
-                   Padding, no child) and the ScrollViewer is a direct
-                   child of the root with Margin = Padding. The
-                   watermark stays (10 fields use Tag as placeholder)
-                   as a sibling UNDER the host. If v0.46 still fails
-                   live, the InputRender log now carries FontSize +
-                   host ActualHeight (startup + page-show), which
-                   decides layout vs glyphs. -->
-              <Grid>
-                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
-                <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextBrush}" Opacity="0.7" Margin="11,0,11,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" Visibility="Collapsed"/>
-                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
-                              FontSize="{TemplateBinding FontSize}" Focusable="False"
-                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-              </Grid>
+                            <!-- v0.47 (item 1 — DECISIVE EXPERIMENT, live v0.46 FAILED,
+                   version CONFIRMED 0.46, hostH=20 GOOD so layout is
+                   exonerated, line-height DEAD — no LineHeight anywhere):
+                   the Activation KeyBox renders FINE with the template =
+                   bare PART_ContentHost as the ROOT (ActivationWindow.xaml,
+                   local style) — no Grid, no Border, no Watermark, no
+                   Margin, no explicit font bindings. The v0.46 "KeyBox-shape
+                   rebuild" did NOT copy that: it kept Grid root + Border
+                   sibling + Watermark sibling + host Margin=Padding +
+                   explicit bindings — and still sliced live. THIS template
+                   IS the KeyBox shape: the ScrollViewer is the root.
+                   Deliberate, documented deviations from the KeyBox literal
+                   (all structural-core identical):
+                   (a) Background/BorderBrush/BorderThickness are bound onto
+                   the host so the framework's own ScrollViewer template
+                   paints the themed field edge — the KeyBox gets its edge
+                   from its PARENT Border instead; here the host IS the box.
+                   (b) VerticalAlignment="Stretch" — the KeyBox centres
+                   because its parent draws the box; here the host must
+                   fill the 36px field. Text centring comes from
+                   VerticalContentAlignment=Center via TextBoxView, exactly
+                   as in the framework default TextBox template.
+                   (c) Corners are SQUARE (the framework border has no
+                   radius) — trade for the experiment.
+                   Watermark/placeholder is dropped (labels above the fields
+                   still identify them). If text STILL slices live with
+                   this template, the template is definitively exonerated —
+                   do NOT ship another variant; the defect is then in a
+                   design-change item outside the template (see
+                   RETRY-PUSH.md — PC branch is CLOSED by Shoaib, 05:35
+                   EST: fields were FINE before the HTML-design change). -->
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Stretch"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
-                <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PART_ContentHost" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
+                <Trigger Property="IsFocused" Value="True"><Setter TargetName="PART_ContentHost" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
-                <Trigger Property="Text" Value=""><Setter TargetName="Watermark" Property="Visibility" Value="Visible"/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
           </Setter.Value>
@@ -1092,24 +1100,45 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="PasswordBox">
-              <!-- v0.46 (item 1): same KeyBox-shape rebuild as the TextBox.
-                   The password dots were invisible live too, and this
-                   template was Border > host (the broken shape) with no
-                   overlay at all — so the overlay was never the cause.
-                   Root is a Grid; the Border is a painting sibling; the
-                   ScrollViewer is a direct child of the root with
-                   Margin = Padding. -->
-              <Grid>
-                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
-                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
-                              FontSize="{TemplateBinding FontSize}" Focusable="False"
-                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
-              </Grid>
+                            <!-- v0.47 (item 1 — DECISIVE EXPERIMENT, live v0.46 FAILED,
+                   version CONFIRMED 0.46, hostH=20 GOOD so layout is
+                   exonerated, line-height DEAD — no LineHeight anywhere):
+                   the Activation KeyBox renders FINE with the template =
+                   bare PART_ContentHost as the ROOT (ActivationWindow.xaml,
+                   local style) — no Grid, no Border, no Watermark, no
+                   Margin, no explicit font bindings. The v0.46 "KeyBox-shape
+                   rebuild" did NOT copy that: it kept Grid root + Border
+                   sibling + Watermark sibling + host Margin=Padding +
+                   explicit bindings — and still sliced live. THIS template
+                   IS the KeyBox shape: the ScrollViewer is the root.
+                   Deliberate, documented deviations from the KeyBox literal
+                   (all structural-core identical):
+                   (a) Background/BorderBrush/BorderThickness are bound onto
+                   the host so the framework's own ScrollViewer template
+                   paints the themed field edge — the KeyBox gets its edge
+                   from its PARENT Border instead; here the host IS the box.
+                   (b) VerticalAlignment="Stretch" — the KeyBox centres
+                   because its parent draws the box; here the host must
+                   fill the 36px field. Text centring comes from
+                   VerticalContentAlignment=Center via TextBoxView, exactly
+                   as in the framework default TextBox template.
+                   (c) Corners are SQUARE (the framework border has no
+                   radius) — trade for the experiment.
+                   Watermark/placeholder is dropped (labels above the fields
+                   still identify them). If text STILL slices live with
+                   this template, the template is definitively exonerated —
+                   do NOT ship another variant; the defect is then in a
+                   design-change item outside the template (see
+                   RETRY-PUSH.md — PC branch is CLOSED by Shoaib, 05:35
+                   EST: fields were FINE before the HTML-design change). -->
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Stretch"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
-                <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PART_ContentHost" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
+                <Trigger Property="IsFocused" Value="True"><Setter TargetName="PART_ContentHost" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
               </ControlTemplate.Triggers>
             </ControlTemplate>
