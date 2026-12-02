@@ -3,7 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VPN" Width="460" SizeToContent="Height" WindowStartupLocation="Manual" ResizeMode="NoResize"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
-        FontFamily="{DynamicResource AppFontFamily}" FontSize="{DynamicResource AppFontSize}">
+        FontFamily="{DynamicResource AppFontFamily}" FontSize="{DynamicResource AppFontSize}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <!-- v0.29 (Item 3): premium VPN pop-up, EXACTLY the approved mockup
        (artifact vpn-block-pop-up-mockups, updated version, Shoaib 👍
        2026-11-30 03:33 EST). Do NOT "improve" it — the values below

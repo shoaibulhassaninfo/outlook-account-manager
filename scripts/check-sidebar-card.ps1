@@ -82,10 +82,10 @@ if ($xaml -notmatch '<Border Grid.Row="1" CornerRadius="10" Background="#14FFFFF
   $errors += 'MainWindow.xaml : sidebar license card must have Margin="0,8,0,0" + Padding="11,12" (gap above + mockup padding)'
 }
 
-# 2. Every nav button carries the 4px bottom margin, NavSettings included.
-$navButtons = ([regex]::Matches($xaml, 'x:Name="Nav\w+"[^>]*Margin="0,0,0,4"')).Count
-if ($navButtons -lt 11) { $errors += "MainWindow.xaml : all 11 nav buttons must have Margin=""0,0,0,4"" — found $navButtons (NavSettings was the missing one)" }
-if ($xaml -notmatch 'x:Name="NavSettings"[^>]*Margin="0,0,0,4"') { $errors += 'MainWindow.xaml : NavSettings must have Margin="0,0,0,4" like the other nav buttons' }
+# 2. Every nav button carries the 2px bottom margin, NavSettings included (v0.43 — HTML .nav-item gap, was 4px).
+$navButtons = ([regex]::Matches($xaml, 'x:Name="Nav\w+"[^>]*Margin="0,0,0,2"')).Count
+if ($navButtons -lt 11) { $errors += "MainWindow.xaml : all 11 nav buttons must have Margin=""0,0,0,2"" — found $navButtons (NavSettings was the missing one)" }
+if ($xaml -notmatch 'x:Name="NavSettings"[^>]*Margin="0,0,0,2"') { $errors += 'MainWindow.xaml : NavSettings must have Margin="0,0,0,2" like the other nav buttons' }
 
 # 3. NO branding box (v0.32 — Shoaib's order).
 if ($xaml -match 'x:Name="VersionText"') { $errors += 'MainWindow.xaml : VersionText must be GONE — the sidebar branding box (with its version pill) was removed in v0.32' }

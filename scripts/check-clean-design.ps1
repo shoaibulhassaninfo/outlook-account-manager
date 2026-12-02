@@ -6,8 +6,9 @@
 # sidebar dark brown #3A2A1C, top-bar gradient #C85A10 -> #8A3D06,
 # amber #F5A623, green #16A34A, purple #7C3AED, text #2B2118,
 # muted #6B5B4C, stat tints #FDF0D5/#E6F7EC/#FFF1DE/#F1EAFE.
-# Type scale: base 13px, page title 17px/800, card titles 14px
-# semibold, labels 12px, stat numbers 22px bold, table 12.5px,
+# Type scale: base 13px, page title 17px/800, card titles 14px/800,
+# labels 12px, stat numbers 22px/900 (dashboard) + 19px/900 (Logs
+# chips, v0.43), table 12.5px,
 # buttons 13px, sidebar 13px. Spacing: 16px card padding,
 # 14px gaps. Amber/Warm is the DEFAULT theme.
 #
@@ -22,11 +23,13 @@
 #     (no "LightBlue" fallback remains), App.xaml.cs OnStartup
 #     still applies the saved theme (unchanged mechanism).
 #  4. Type scale: AppFontSize 13, PageTitle 17, CardTitle 14,
-#     FieldLabel 12, stat numbers 22 (4x), DataGrid 12.5,
+#     FieldLabel 12, stat numbers 22 Black (4x dashboard) +
+#     19 Black (4x Logs chips, v0.43), DataGrid 12.5,
 #     nav labels 13 (11x), FontService Normal 13.0.
 #  5. Layout: card radius 12 + padding 16 (CardBorderStyle),
-#     content Padding 18, sidebar Width 196, nav Height 36,
-#     header RowDefinition Height 56, stat discs 42.
+#     content Padding 18, sidebar Width 196, nav MinHeight 36,
+#     header RowDefinition Height 56, stat discs 42 (dashboard)
+#     + 36 (Logs chips, v0.43).
 #  6. All 11 pages present in MainWindow.xaml (10 named Grids +
 #     Built-in Browser as its own window — see Rule 7).
 #  7. Built-in Browser is a WINDOW, not a page (architecture
@@ -105,6 +108,7 @@ $amberHex = @{
   'TintGreenBrush' = '#E6F7EC'; 'TintOrangeBrush' = '#FFF1DE'; 'TintPurpleBrush' = '#F1EAFE'
   'HeaderGradient:0' = '#C85A10'; 'HeaderGradient:2' = '#8A3D06'
   'BannerGradient:0' = '#5A3418'; 'BannerGradient:1' = '#3A2A1C'
+  'SidebarHoverBrush' = '#12F6F0E8'; 'HeaderHoverBrush' = '#24FFFFFF'
 }
 foreach ($k in $amberHex.Keys) {
   if ($amber -notmatch [regex]::Escape("[`"$k`"] = `"$($amberHex[$k])`"")) {
@@ -123,7 +127,7 @@ foreach ($pair in @(
   @('<GradientStop Color="#A64E0B" Offset="0.55"/>', 'HeaderGradient stop 1'),
   @('<GradientStop Color="#8A3D06" Offset="1"/>', 'HeaderGradient stop 2'),
   @('<GradientStop Color="#5A3418" Offset="0"/>', 'BannerGradient stop 0'),
-  @('<GradientStop Color="#3A2A1C" Offset="1"/>', 'BannerGradient stop 1')
+  @('<GradientStop Color="#3A2A1C" Offset="0.9"/>', 'BannerGradient stop 1')
 )) {
   if ($app -notmatch [regex]::Escape($pair[0])) { $errors += "Rule 2: App.xaml $($pair[1]) is not the Amber mockup value: $($pair[0])" }
 }
@@ -140,9 +144,10 @@ if ($app -notmatch '<sys:Double x:Key="AppFontSize">13</sys:Double>') { $errors 
 if ($app -notmatch '(?s)<Style x:Key="PageTitle".*?<Setter Property="FontSize" Value="17"/>') { $errors += 'Rule 4: PageTitle is not 17 (mockup page title)' }
 if ($app -notmatch '(?s)<Style x:Key="CardTitle".*?<Setter Property="FontSize" Value="14"/>') { $errors += 'Rule 4: CardTitle is not 14 (mockup card title)' }
 if ($app -notmatch '(?s)<Style x:Key="FieldLabel".*?<Setter Property="FontSize" Value="12"/>') { $errors += 'Rule 4: FieldLabel is not 12 (mockup label)' }
-if (([regex]::Matches($mw, 'FontSize="22" FontWeight="Bold"')).Count -ne 8) { $errors += 'Rule 4: expected 8 stat numbers at FontSize 22 (4 dashboard + 4 Logs chips, v0.42 — mockup stat numbers)' }
+if (([regex]::Matches($mw, 'FontSize="22" FontWeight="Black"')).Count -ne 4) { $errors += 'Rule 4: expected 4 dashboard stat numbers at FontSize 22 Black (mockup .stat number, v0.43)' }
+if (([regex]::Matches($mw, 'x:Name="LogChip\w+Text"[^>]*FontSize="19" FontWeight="Black"')).Count -ne 4) { $errors += 'Rule 4: expected 4 Logs chip numbers at FontSize 19 Black (mockup .chip number, v0.43 — anchored on LogChip names; the banner O is also 19 Black)' }
 if ($app -notmatch '(?s)<Style TargetType="DataGrid">.*?<Setter Property="FontSize" Value="12.5"/>') { $errors += 'Rule 4: DataGrid font is not 12.5 (mockup table)' }
-if (([regex]::Matches($mw, 'FontSize="13" TextTrimming="CharacterEllipsis"')).Count -ne 11) { $errors += 'Rule 4: expected 11 nav labels at FontSize 13 (mockup sidebar)' }
+if (([regex]::Matches($mw, 'FontSize="13" TextTrimming="CharacterEllipsis"')).Count -ne 10) { $errors += 'Rule 4: expected 10 nav labels at FontSize 13 with ellipsis (Mobile Tab wraps instead, v0.43 — mockup sidebar)' }
 if ($fontCs -notmatch '"Large" => 15\.0' -or $fontCs -notmatch '"Compact" => 12\.0' -or $fontCs -notmatch '_ => 13\.0') { $errors += 'Rule 4: FontService SizeFor is not Compact 12.0 / Default 13.0 / Large 15.0 (v0.42: "Normal" renamed "Default")' }
 
 # ---- Rule 5: layout ----
@@ -150,9 +155,10 @@ if ($app -notmatch '(?s)<Style x:Key="CardBorderStyle".*?<Setter Property="Corne
 if ($app -notmatch '(?s)<Style x:Key="CardBorderStyle".*?<Setter Property="Padding" Value="16"/>') { $errors += 'Rule 5: CardBorderStyle Padding is not 16 (mockup card padding)' }
 if ($mw -notmatch 'x:Name="MainScrollViewer"[^>]*Padding="18"') { $errors += 'Rule 5: content Padding is not 18 (mockup .content)' }
 if ($mw -notmatch '<ColumnDefinition Width="196"/>') { $errors += 'Rule 5: sidebar Width is not 196 (mockup .sidebar)' }
-if (([regex]::Matches($mw, 'Height="36" Margin="0,0,0,4"')).Count -ne 11) { $errors += 'Rule 5: expected 11 nav buttons at Height 36 (mockup .nav-item)' }
+if (([regex]::Matches($mw, 'MinHeight="36" Margin="0,0,0,2"')).Count -ne 11) { $errors += 'Rule 5: expected 11 nav buttons at MinHeight 36 + Margin 0,0,0,2 (mockup .nav-item, v0.43)' }
 if ($mw -notmatch '<RowDefinition Height="56"/>') { $errors += 'Rule 5: header RowDefinition Height is not 56 (mockup titlebar)' }
-if (([regex]::Matches($mw, '<Border Width="42" Height="42" CornerRadius="21"')).Count -ne 8) { $errors += 'Rule 5: expected 8 stat discs at 42px (4 dashboard + 4 Logs chips, v0.42 — mockup .stat .ic)' }
+if (([regex]::Matches($mw, '<Border Width="42" Height="42" CornerRadius="21"')).Count -ne 4) { $errors += 'Rule 5: expected 4 dashboard stat discs at 42px (mockup .stat .ic, v0.43)' }
+if (([regex]::Matches($mw, '<Border Width="36" Height="36" CornerRadius="18"')).Count -ne 4) { $errors += 'Rule 5: expected 4 Logs chip discs at 36px (mockup .chip .ic, v0.43)' }
 
 # ---- Rule 6: all 11 pages present ----
 foreach ($page in @('PageDashboard','PageAccountManager','PageAddAccount','PageCreateAccount','PageMultiWindow','PageBrowserOptions','PageMobileTab','PageExport','PageLogs','PageSettings')) {
@@ -250,11 +256,11 @@ foreach ($pair in @(
   }
 }
 if ($app -notmatch '(?s)<Style x:Key="SecondaryButton".*?Background" Value="\{DynamicResource BtnLightHoverBrush\}"') { $errors += 'Rule 12: SecondaryButton hover is not BtnLightHoverBrush #FFFBF1 (HTML .btn-light:hover; DynamicResource since check-appearance Rule 10)' }
-if ($app -notmatch '(?s)<Style x:Key="MiniButton".*?<Setter Property="Height" Value="36"/>') { $errors += 'Rule 12: MiniButton missing or Height is not 36 (HTML .mini-btn)' }
+if ($app -notmatch '(?s)<Style x:Key="MiniButton".*?<Setter Property="MinHeight" Value="36"/>') { $errors += 'Rule 12: MiniButton missing or MinHeight is not 36 (HTML .mini-btn, v0.43 — Height became MinHeight so content can grow)' }
 if ($app -notmatch '(?s)<Style x:Key="MiniButton".*?CornerRadius="9"') { $errors += 'Rule 12: MiniButton radius is not 9 (HTML .mini-btn)' }
-if ($app -notmatch '(?s)<Style x:Key="FilterPillButton".*?<Setter Property="Height" Value="30"/>') { $errors += 'Rule 12: FilterPillButton missing or Height is not 30 (HTML .fpill)' }
+if ($app -notmatch '(?s)<Style x:Key="FilterPillButton".*?<Setter Property="MinHeight" Value="30"/>') { $errors += 'Rule 12: FilterPillButton missing or MinHeight is not 30 (HTML .fpill, v0.43)' }
 if ($app -notmatch '(?s)<Style x:Key="FilterPillButton".*?CornerRadius="15"') { $errors += 'Rule 12: FilterPillButton radius is not 15 (HTML .fpill pill)' }
-if ($app -notmatch '(?s)<Style x:Key="SegButton".*?<Setter Property="Height" Value="32"/>') { $errors += 'Rule 12: SegButton missing or Height is not 32 (HTML .seg cell)' }
+if ($app -notmatch '(?s)<Style x:Key="SegButton".*?<Setter Property="MinHeight" Value="32"/>') { $errors += 'Rule 12: SegButton missing or MinHeight is not 32 (HTML .seg cell, v0.43)' }
 if ($app -notmatch '(?s)<Style x:Key="SegButton".*?<Setter Property="FontSize" Value="12.5"/>') { $errors += 'Rule 12: SegButton FontSize is not 12.5 (HTML .seg)' }
 # v0.42 (gate fix): the brushes reference Color TOKENS now
 # (check-appearance Rule 3 bans literal hex in brush definitions)

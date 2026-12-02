@@ -131,6 +131,7 @@
   <system:String x:Key="Bw_BadAddress">No se pudo abrir esa dirección. Compruebe la dirección e inténtelo de nuevo.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft bloqueó la creación de esta cuenta: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">La fecha de nacimiento no se rellenó — {0}. Complétala en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
+  <system:String x:Key="Bw_DobNextBanner">Siguiente no avanzó la página tras 3 intentos: revisa la fecha de nacimiento Y el país en la página (¿desplegable de país vacío? ¿fecha incorrecta? ¿algún error?), corrígelos a mano y pulsa Reanudar.</system:String>
   <system:String x:Key="Bw_WriteBannerFmt">El campo no se rellenó — {0}. Complétalo en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete el CAPTCHA y pulse Resume; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Código del autenticador introducido — esperando a que Microsoft lo acepte.</system:String>
@@ -355,6 +356,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">Aleatorio</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="IpCountry_AutoDetect">País: detectar automáticamente desde la IP</system:String>
+  <system:String x:Key="IpCountry_DetectedFmt">País de la IP: {0} (detectado)</system:String>
+  <system:String x:Key="IpCountry_FailedFmt">No se pudo detectar el país de la IP: se usará {0}</system:String>
+  <system:String x:Key="IpCountry_RandomFree">País de la IP: se detectará al iniciar (proxy gratuito aleatorio)</system:String>
+  <system:String x:Key="IpCountry_UnsupportedFmt">País de la IP detectado: {0}, que no está disponible aquí; se usará {1}</system:String>
   <system:String x:Key="Ip_CreateNote">Para crear cuentas, la IP del sistema o tu propio proxy funcionan mejor: los proxies gratuitos suelen aumentar el bloqueo de Microsoft.</system:String>
   <system:String x:Key="Ip_Custom">Mi proxy</system:String>
   <system:String x:Key="Ip_CustomSub">Indique los datos de su servidor proxy.</system:String>
@@ -412,6 +418,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_DateYesterday">Ayer</system:String>
   <system:String x:Key="Log_DetailHint">Selecciona una entrada para ver todos sus detalles.</system:String>
   <system:String x:Key="Log_DetailTitle">Detalles</system:String>
+  <system:String x:Key="Log_DobNextFmt">Se pulsó Siguiente 3 veces en la página de fecha de nacimiento de {0} sin avanzar: en pausa. Revisa la fecha de nacimiento en la página, corrígela a mano y pulsa Reanudar.</system:String>
   <system:String x:Key="Log_Empty">Aún no hay entradas de registro: la actividad aparecerá aquí.</system:String>
   <system:String x:Key="Log_Error">Error</system:String>
   <system:String x:Key="Log_Export">Exportar registros</system:String>
@@ -423,6 +430,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_FilterSuccess">Solo éxitos</system:String>
   <system:String x:Key="Log_FilterWarn">Advertencias</system:String>
   <system:String x:Key="Log_Info">Información</system:String>
+  <system:String x:Key="Log_LoadingWaitFmt">Página de carga de Microsoft para {0}: esperando con paciencia (Siguiente funcionó, Microsoft está reteniendo la solicitud). Sin clics ni recargas.</system:String>
   <system:String x:Key="Log_Subtitle">Toda la actividad de la herramienta: qué ocurrió, cuándo y en qué cuenta.</system:String>
   <system:String x:Key="Log_Success">Éxito</system:String>
   <system:String x:Key="Log_SumError">Errores</system:String>
@@ -760,6 +768,7 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Dlg_No">No</system:String>
   <system:String x:Key="Verify_AccountFmt">Cuenta: {0}</system:String>
   <system:String x:Key="Verify_Captcha">Esperando el CAPTCHA: complételo en el navegador y pulse Resume.</system:String>
+  <system:String x:Key="Verify_DobNext">Fecha de nacimiento: Siguiente no avanzó</system:String>
   <system:String x:Key="Verify_PressHold">Esperando el botón de mantener pulsado: mantenga pulsado el botón en el navegador y pulse Resume.</system:String>
   <system:String x:Key="Verify_Taken">Esperando un nombre de usuario libre: el nombre está ocupado, escriba otro nombre de usuario en el navegador y pulse Resume.</system:String>
   <system:String x:Key="Verify_TwoFactorHelp">Esperando la configuración en dos pasos — revisa la ventana del navegador y sigue el asistente, luego pulsa Reanudar.</system:String>

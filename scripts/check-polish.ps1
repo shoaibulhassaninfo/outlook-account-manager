@@ -6,12 +6,15 @@
 # the real-pixel measurement; this script pins the fix in place).
 #
 # Rules enforced (any hit = ERROR, exit 1):
-#  1. All 11 nav TextBlocks carry TextTrimming="CharacterEllipsis"
+#  1. 10 nav TextBlocks carry TextTrimming="CharacterEllipsis"
 #     (Spanish "Administrador de emuladores" is 235px in a 153px column).
+#     Nav_MobileTab WRAPS instead (v0.43 — mockup flex-wrap, two lines:
+#     the label + badge cannot fit one line at the exact spec values).
 #  2. Dashboard Action column is Width="120", not 110 (Roman Urdu
 #     "Kholein" needs 55px of button text; 110px gives 48px).
-#  3. The 3 Dashboard bottom buttons carry Padding="12,0" (Spanish
-#     "Abrir cuenta seleccionada" needs 190px at a 1366px window).
+#  3. The 3 Dashboard bottom buttons carry NO inline Padding (v0.43 —
+#     the base .btn style governs: Padding 14,11, MinHeight 42; the old
+#     inline Padding="12,0" squeezed Spanish labels at 1366px).
 #  4. Bulk default country is USA, not UK (single Create defaults USA,
 #     the design lists USA first, code falls back to "USA").
 #  5. v0.42: LogFilterCombo/LogDateCombo are GONE — replaced by
@@ -84,11 +87,19 @@ if ($Negative) {
 
 # 1. Nav ellipsis on all 11 rows.
 $navNames = 'Nav_Dashboard','Nav_Manager','Nav_Add','Nav_Create','Nav_Multi',
-            'Nav_Browser','Nav_Builtin','Nav_MobileTab','Nav_Export','Nav_Logs','Nav_Settings'
+            'Nav_Browser','Nav_Builtin','Nav_Export','Nav_Logs','Nav_Settings'
 foreach ($n in $navNames) {
   if ($mw -notmatch [regex]::Escape("Text=`"{DynamicResource $n}`"") + '[^>]*TextTrimming="CharacterEllipsis"') {
     $errors += "MainWindow.xaml : nav '$n' TextBlock has no TextTrimming (Spanish labels clip at 153px)"
   }
+}
+# v0.43: Nav_MobileTab WRAPS (TextWrapping="Wrap", no ellipsis) — the
+# mockup has no truncation rule; label + badge wrap to two lines.
+if ($mw -notmatch [regex]::Escape('Text="{DynamicResource Nav_MobileTab}"') + '[^>]*TextWrapping="Wrap"') {
+  $errors += "MainWindow.xaml : nav 'Nav_MobileTab' TextBlock must wrap (TextWrapping=Wrap, v0.43 — mockup flex-wrap, no ellipsis)"
+}
+if ($mw -match [regex]::Escape('Text="{DynamicResource Nav_MobileTab}"') + '[^>]*TextTrimming="CharacterEllipsis"') {
+  $errors += "MainWindow.xaml : nav 'Nav_MobileTab' TextBlock must NOT ellipsise (it wraps, v0.43 — 'Mob...' truncation)"
 }
 
 # 2. Dashboard Action column 120.
@@ -96,11 +107,11 @@ if ($mw -notmatch 'Header="\{DynamicResource Dash_ColAction\}" Width="120"') {
   $errors += 'MainWindow.xaml : Dashboard Action column is not Width="120" ("Kholein" needs 58px of text)'
 }
 
-# 3. Dashboard bottom-row buttons Padding 12,0.
+# 3. Dashboard bottom-row buttons: NO inline Padding (base .btn governs).
 foreach ($h in 'DashOpenSelectedBtn_Click','DashAddBtn_Click','DashCreateBtn_Click') {
   $m = [regex]::Match($mw, '<Button[^>]*' + [regex]::Escape($h) + '[^>]*>')
-  if (-not $m.Success -or $m.Value -notmatch 'Padding="12,0"') {
-    $errors += "MainWindow.xaml : Dashboard button '$h' has no Padding=`"12,0`" (Spanish label clips at 1366px)"
+  if (-not $m.Success -or $m.Value -match 'Padding="') {
+    $errors += "MainWindow.xaml : Dashboard button '$h' must not carry inline Padding (base .btn Padding 14,11 governs, v0.43)"
   }
 }
 
@@ -273,5 +284,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-polish OK (nav ellipsis 11/11, Action col 120, dash buttons 12,0, bulk USA, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
+Write-Host 'check-polish OK (nav ellipsis 10/10 + Mobile wraps (v0.43), Action col 120, dash buttons no inline Padding (v0.43), bulk USA, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
 exit 0

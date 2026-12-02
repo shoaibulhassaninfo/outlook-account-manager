@@ -341,6 +341,29 @@ if ($cdp -notmatch 'DuckDuckGo is a Store app launched through its execution ali
 if ($cdp -notmatch 'public static int CountRunningDuckDuckGoProcesses\(\)') { $errors += 'CdpBrowserService: CountRunningDuckDuckGoProcesses missing (already-running DDG detection, v0.38)' }
 if ($cdp -notmatch 'DuckDuckGoAlreadyRunning: ') { $errors += 'CdpBrowserService: already-running DuckDuckGo is not reported in the trace (v0.38)' }
 if ($cdp -notmatch 'public static bool AliasLaunchShouldFailFast\(') { $errors += 'CdpBrowserService: AliasLaunchShouldFailFast missing (already-running DDG fails fast, v0.38)' }
+# v0.43 (Item 12): the 2026-12-01 live dialog showed the generic
+# branch with a launch-time count of 0 — the count covered "DDG"
+# only, so a real "DuckDuckGo" process was invisible. Harden the
+# diagnostics (NO launch behaviour change): count both names,
+# re-count at attach-failure time (trace + detail), and log the
+# exact alias args in the trace.
+if ($cdp -notmatch 'GetProcessesByName\("DDG"\)') { $errors += 'CdpBrowserService: CountRunningDuckDuckGoProcesses no longer counts "DDG" (v0.43 Item 12)' }
+if ($cdp -notmatch 'GetProcessesByName\("DuckDuckGo"\)') { $errors += 'CdpBrowserService: CountRunningDuckDuckGoProcesses does not count "DuckDuckGo" — the 2026-12-01 live detect never fires (v0.43 Item 12)' }
+if ($cdp -notmatch 'DuckDuckGoRunningAtFailure: ') { $errors += 'CdpBrowserService: no re-count at attach-failure time (DuckDuckGoRunningAtFailure note missing, v0.43 Item 12)' }
+if ($cdp -notmatch 'ddgRunningNow') { $errors += 'CdpBrowserService: the attach-failure detail does not use the re-count (ddgRunningNow missing, v0.43 Item 12)' }
+if ($cdp -notmatch 'AliasArgs: ') { $errors += 'CdpBrowserService: the exact alias args are not logged in the trace (AliasArgs note missing, v0.43 Item 12)' }
+if ($cdp -notmatch '_lastLaunchArgs = args;') { $errors += 'CdpBrowserService: the launch args are not stored for the trace (_lastLaunchArgs missing, v0.43 Item 12)' }
+# v0.43 (Item 13): DuckDuckGo can NEVER load the extension (only
+# Bitwarden + LastPass) — yet the v0.40 45 s watchdog fired for DDG,
+# so some path paired DDG + Extension. Force CDP for DDG (same
+# browser, method only — NEVER a silent fallback to another
+# browser): the launch condition, the form display, and a clear
+# log line at creation start. The watchdog Yes -> CDP path stays
+# as the safety net for other browsers.
+if ($mw -notmatch 'IsAliasLaunchedBrowser\(a\.Browser\)') { $errors += 'MainWindow: OpenAccountAsync does not force CDP for DuckDuckGo (DDG + Extension still pairs — the 45 s watchdog fires again, v0.43 Item 13)' }
+if ($mw -notmatch '(?s)private string EffectiveFillMethodFor.*?IsAliasLaunchedBrowser\(browser\)') { $errors += 'MainWindow: EffectiveFillMethodFor does not return CDP for DuckDuckGo (the form still shows Extension for a browser that cannot run it, v0.43 Item 13)' }
+if ($mw -notmatch 'fill method forced to CDP for') { $errors += 'MainWindow: no creation-start log line for the forced DDG -> CDP switch (v0.43 Item 13)' }
+if ($mw -notmatch 'ExternalFillMethod = CdpBrowserService\.FillMethodCdp') { $errors += 'MainWindow: the watchdog Yes -> CDP path is gone (PollExtensionWatchdog must still switch the setting to CDP, v0.43 Item 13)' }
 if ($mw -notmatch 'IsAliasLaunchedBrowser\(k\)') { $errors += 'MainWindow: RecommendedCreateBrowser never skips alias-launched browsers (v0.38)' }
 if ($browserSvc -notmatch 'DuckDuckGo cannot load this extension') { $errors += 'BrowserService: OpenBrowserWithExtension does not refuse DuckDuckGo honestly (v0.38)' }
 

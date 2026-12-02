@@ -381,9 +381,14 @@ public sealed class CdpBrowserService
     // count only — no paths). Mirror of CountRunningFirefoxProcesses.
     // A DuckDuckGo that is already running swallows the alias
     // activation, so this is read BEFORE the launch.
+    // v0.43 (Item 12): count BOTH "DDG" and "DuckDuckGo" — v0.38
+    // counted "DDG" only, and the 2026-12-01 live dialog showed the
+    // generic branch with a launch-time count of 0, so the real
+    // Store-app process may be named "DuckDuckGo" and the detect
+    // never fired. No other common process uses either name.
     public static int CountRunningDuckDuckGoProcesses()
     {
-        try { return Process.GetProcessesByName("DDG").Length; }
+        try { return Process.GetProcessesByName("DDG").Length + Process.GetProcessesByName("DuckDuckGo").Length; }
         catch { return 0; }
     }
 
@@ -830,6 +835,9 @@ public sealed class CdpBrowserService
     // guessing a profile conflict.
     private bool _duckDuckGoAlreadyRunning;
     private int _duckDuckGoAlreadyRunningCount;
+    // v0.43 (Item 12): the exact args LaunchAttemptAsync passed to
+    // the alias, kept for the discovery trace (AliasArgs note).
+    private string _lastLaunchArgs = "";
     // v0.27 (Item 1b): the throwaway profile this Firefox launch ran
     // on ("" for Chromium, which keeps its resolved dir). v0.41: this
     // is always false now — Firefox runs on the persistent dir.
@@ -910,6 +918,15 @@ public sealed class CdpBrowserService
     // resumes by itself when the user types the DOB).
     private int _dobFailStreak;
     private bool _dobFailedReported;
+    // v0.43 (Item 10): DOB Next retry cap — the engine reports
+    // dobNextStuck after 3 Next clicks without advancing; the driver
+    // pauses once per episode (_dobNextStuckReported) with the
+    // "dobnext" kind, and _waitingDobNext latches the pause until
+    // the page advances or the stuck state clears. _loadingReported
+    // fires the FillLoading event once per Loading episode.
+    private bool _waitingDobNext;
+    private bool _dobNextStuckReported;
+    private bool _loadingReported;
     // v0.29 (Item 7): write-failure streak — mirror the dobFailure
     // one above: 3 straight failure ticks => report once
     // (FillWriteFailed event). The tick keeps running (watch mode
@@ -961,6 +978,10 @@ public sealed class CdpBrowserService
     /// failure episode; the main window logs it like the extension's
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
+    /// showing — the drivers wait patiently. Fired once per loading
+    /// episode; the main window logs the wait.</summary>
+    public event EventHandler<FillLoadingEventArgs>? FillLoading;
     /// <summary>v0.29 (Item 7): a main text field would not fill in
     /// 3 verify+retry attempts — the engine's writeFailure reason.
     /// Fired once per failure episode; the main window logs it like
@@ -1439,6 +1460,8 @@ public sealed class CdpBrowserService
                 _ when isAliasLaunch => BuildDuckDuckGoLaunchArgs(Port, url, proxyArg),
                 _ => $"--user-data-dir=\"{attemptDir}\"{BrowserService.ChromiumMobileSizeFlags}{BrowserService.ChromiumFirstRunFlags} --remote-debugging-port={Port} --new-window \"{url}\"{proxy}"
             };
+            // v0.43 (Item 12): keep the exact args for the trace.
+            _lastLaunchArgs = args;
             // v0.18 (Item 1): capture stderr — Firefox may print its
             // own reason for an early exit there. Diagnostic only.
             var psi = new ProcessStartInfo(browser.ExePath, args) { UseShellExecute = false, RedirectStandardError = true };
@@ -1633,8 +1656,14 @@ public sealed class CdpBrowserService
         // is the one case where no port can ever open.
         if (isAliasLaunch)
             Note("AliasLauncher: DuckDuckGo is launched through its Store execution alias — the alias exits at once by design and forwards its args to the real browser; the debugging port is polled until the deadline, the launcher exit is NOT a failure");
+        // v0.43 (Item 12): the exact args the alias got — so the next
+        // live report shows what was actually passed (port, URL,
+        // proxy). No credentials: the proxy arg carries host:port
+        // only (credentials live in Windows Credential Manager).
+        if (isAliasLaunch && !string.IsNullOrEmpty(_lastLaunchArgs))
+            Note("AliasArgs: " + _lastLaunchArgs);
         if (isAliasLaunch && _duckDuckGoAlreadyRunning)
-            Note("DuckDuckGoAlreadyRunning: " + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es) already running — a running DuckDuckGo was started without a debugging port, so this launch is handed to it and no port will open unless it closes first");
+            Note("DuckDuckGoAlreadyRunning: " + _duckDuckGoAlreadyRunningCount + " DDG/DuckDuckGo process(es) already running — a running DuckDuckGo was started without a debugging port, so this launch is handed to it and no port will open unless it closes first");
         // v0.27 (Item 4-CDP): Firefox + auth proxy has no BiDi/CDP
         // answer for the challenge — plain guidance in the trace.
         if (isFirefox && FirefoxAuthProxyNeedsExtension)
@@ -1676,7 +1705,7 @@ public sealed class CdpBrowserService
                     // time still attaches (portListening guard).
                     if (!portListening && AliasLaunchShouldFailFast(_duckDuckGoAlreadyRunning, DateTime.UtcNow - exitedNoticedAt.Value))
                     {
-                        var ddgHint = " DuckDuckGo was already running when this launch started (" + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es)) — the running copy was started without a debugging port, so this launch was handed to it and no port opened. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again.";
+                        var ddgHint = " DuckDuckGo was already running when this launch started (" + _duckDuckGoAlreadyRunningCount + " DDG/DuckDuckGo process(es)) — the running copy was started without a debugging port, so this launch was handed to it and no port opened. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again.";
                         var ddgDetail = "The browser closed (exit code " + Process.ExitCode + ") before its debugging port answered." + ddgHint;
                         throw new AttachFailedException(AttachStage.ProcessExited, ddgDetail, string.Join(" -> ", trace), processStillRunning: false);
                     }
@@ -1854,6 +1883,13 @@ public sealed class CdpBrowserService
                     (lastError != null ? " Last error: " + lastError : "");
             throw new AttachFailedException(AttachStage.BidiSession, bidiDetail, string.Join(" -> ", trace), Process is { HasExited: false });
         }
+        // v0.43 (Item 12): re-count at failure time — the launch-time
+        // count can be 0 while a DuckDuckGo started meanwhile (or by
+        // this launch) is the one holding the port closed. The count
+        // goes in the trace AND in the ProcessExited detail below.
+        var ddgRunningNow = isAliasLaunch ? CountRunningDuckDuckGoProcesses() : 0;
+        if (isAliasLaunch)
+            Note("DuckDuckGoRunningAtFailure: " + ddgRunningNow + " DDG/DuckDuckGo process(es) running when the attach failed (launch-time count was " + _duckDuckGoAlreadyRunningCount + ")");
         var traceText = string.Join(" -> ", trace);
         var stage = ClassifyAttachStage(Process is { HasExited: true }, portListening, jsonAnswered, stallNoted);
         var detail = stage switch
@@ -1865,8 +1901,10 @@ public sealed class CdpBrowserService
             // already-running DuckDuckGo swallowing the activation.
             AttachStage.ProcessExited => isAliasLaunch
                 ? "DuckDuckGo's Store-alias launcher exits at once by design, and the browser never opened its debugging port within " + (int)timeout.TotalSeconds + " s." + (_duckDuckGoAlreadyRunning
-                    ? " DuckDuckGo was already running (" + _duckDuckGoAlreadyRunningCount + " DDG.exe process(es)) — the running copy was started without a debugging port, so this launch was handed to it. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again."
-                    : " If DuckDuckGo is already running, close all its windows first — a running copy has no debugging port, so a new launch is handed to it.")
+                    ? " DuckDuckGo was already running (" + _duckDuckGoAlreadyRunningCount + " DDG/DuckDuckGo process(es)) — the running copy was started without a debugging port, so this launch was handed to it. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again."
+                    : ddgRunningNow > 0
+                        ? " DuckDuckGo is running now (" + ddgRunningNow + " DDG/DuckDuckGo process(es)) although none was running at launch — this copy started from this launch (or meanwhile) and still opened no debugging port. Close all DuckDuckGo windows (and any background DDG.exe in Task Manager) and try again."
+                        : " If DuckDuckGo is already running, close all its windows first — a running copy has no debugging port, so a new launch is handed to it.")
                 : "The browser closed before its debugging port answered.",
             AttachStage.PortListening => "TCP port " + Port + " never started listening within " + (int)timeout.TotalSeconds + " s (process alive, pid " + (Process?.Id.ToString() ?? "?") + ")" +
                 (lastError != null ? " Last error: " + lastError : ""),
@@ -2357,6 +2395,22 @@ public sealed class CdpBrowserService
             return;
         }
 
+        // v0.43 (Item 10): Microsoft Loading interstitial — the DOB
+        // Next worked and Microsoft is holding the request. Do
+        // NOTHING here: no clicks, no reload, no timeout. Report
+        // once per episode and keep waiting until the next real
+        // step appears (the user can stop manually).
+        if (step == "loading")
+        {
+            if (!_loadingReported)
+            {
+                _loadingReported = true;
+                Raise(() => FillLoading?.Invoke(this, new FillLoadingEventArgs(_originalEmail)));
+            }
+            return;
+        }
+        _loadingReported = false;
+
         // Watch mode (v0.09, same as built-in): paused, but the tick
         // keeps running and resumes by itself when the challenge is
         // gone or the user typed what was missing. Resume is only a
@@ -2366,6 +2420,15 @@ public sealed class CdpBrowserService
             if (!string.IsNullOrEmpty(challenge))
             {
                 if (challenge != _pausedKind) { _pausedKind = challenge; RaiseChallenge(challenge); }
+                return;
+            }
+            // v0.43 (Item 10): DOB Next latch — stay paused while
+            // still on the DOB page AND still stuck; resume by itself
+            // when the page advances (the user clicked Next by hand)
+            // or the stuck state clears (DOB edited).
+            if (_waitingDobNext)
+            {
+                if (step != "dob" || !Flag("dobNextStuck")) { _waitingDobNext = false; _dobNextStuckReported = false; ResumeAutoFill(); return; }
                 return;
             }
             if (_waitingRecoverySkip)
@@ -2430,6 +2493,19 @@ public sealed class CdpBrowserService
         {
             _dobFailStreak = 0;
             _dobFailedReported = false;
+        }
+
+        // v0.43 (Item 10): DOB Next retry cap — 3 Next clicks without
+        // advancing: pause once with guidance (the user checks the
+        // DOB + country on the page). The latch in the paused branch
+        // above resumes by itself when the page advances or the
+        // stuck state clears; Resume is the manual fallback.
+        if (step == "dob" && Flag("dobNextStuck") && !_dobNextStuckReported)
+        {
+            _dobNextStuckReported = true;
+            _waitingDobNext = true;
+            PauseForChallenge("dobnext");
+            return;
         }
 
         // v0.29 (Item 7): write failure — mirror the dobFailure
@@ -2749,6 +2825,12 @@ public sealed class CdpBrowserService
     {
         _challengePaused = false;
         _pausedKind = "";
+        // v0.43 (Item 10): clear the DOB Next latch AND the engine's
+        // counter — without the engine reset, a manual Resume with no
+        // DOB edit would re-pause on the very next tick.
+        _waitingDobNext = false;
+        _dobNextStuckReported = false;
+        _ = EvaluateAsync("if(window.OAMFillEngine&&window.OAMFillEngine.resetDobNext)window.OAMFillEngine.resetDobNext();");
     }
 
     // No stored recovery email — pause so the user types it on the
@@ -2863,7 +2945,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,dobNextStuck:false,dobNextAttempts:0};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -2894,7 +2976,7 @@ if(step==='done'){R.done=true;return JSON.stringify(R);}
 // runs before the watch-mode return: a setup page is never a
 // Microsoft challenge, so it is handled in every state.
 if(step==='setup'){var sr=E.fillStep(step,d);R.setupClicked=!!sr.setupClicked;R.setupStuck=!!sr.setupStuck;R.waiting=!!sr.waiting;return JSON.stringify(R);}
-if(step==='unknown')return JSON.stringify(R);
+if(step==='unknown'||step==='loading')return JSON.stringify(R);
 var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
@@ -2906,8 +2988,9 @@ if(res.needRecoverySkipManual)return JSON.stringify(R);
 if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
+if(E.dobNextStuck)R.dobNextStuck=!!E.dobNextStuck();if(E.dobNextAttempts)R.dobNextAttempts=E.dobNextAttempts();
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,dobNextStuck:false,dobNextAttempts:0,error:String((e&&e.message)||e)});}})()";
 
     // v0.25 (Item 10): thin per-tick driver for the two-step-
     // verification wizard — one call to E.twoFactorStep(), nothing

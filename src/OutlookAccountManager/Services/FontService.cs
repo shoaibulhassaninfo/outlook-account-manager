@@ -20,15 +20,16 @@ namespace OutlookAccountManager.Services;
 // NormalizeSize maps the old saved "Normal" to "Default").
 public static class FontService
 {
-    public static readonly string[] Families = { "Segoe UI", "Calibri", "Verdana" };
+    // v0.43: Nunito ONLY — bundled TTFs (Assets/Fonts, Step 0 upload).
+    // The display name stays "Nunito" in settings; the runtime value is
+    // the pack URI so WPF loads the bundled weights, never a system font.
+    // Any old saved value (a system font name) maps here too.
+    public const string NunitoPackUri = "pack://application:,,,/Assets/Fonts/#Nunito";
+
+    public static readonly string[] Families = { "Nunito" };
 
     public static string NormalizeFamily(string? saved)
-    {
-        if (string.IsNullOrWhiteSpace(saved)) return "Segoe UI";
-        foreach (var f in Families)
-            if (f.Equals(saved.Trim(), StringComparison.OrdinalIgnoreCase)) return f;
-        return "Segoe UI";
-    }
+        => NunitoPackUri;
 
     public static string NormalizeSize(string? saved)
         => string.Equals(saved?.Trim(), "Large", StringComparison.OrdinalIgnoreCase) ? "Large"

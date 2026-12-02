@@ -56,6 +56,17 @@ public sealed class FillDobFailedEventArgs : EventArgs
     public FillDobFailedEventArgs(string email, string reason, string dobLog = "") { Email = email; Reason = reason; DobLog = dobLog; }
 }
 
+/// <summary>v0.43 (Item 10): Microsoft is showing its Loading
+/// interstitial (black page, spinner, "Loading...") after the DOB
+/// Next — the request is held on Microsoft's side. The drivers wait
+/// patiently (no clicks, no reload); this event fires once per
+/// loading episode so the main window logs the wait.</summary>
+public sealed class FillLoadingEventArgs : EventArgs
+{
+    public string Email { get; }
+    public FillLoadingEventArgs(string email) { Email = email; }
+}
+
 /// <summary>v0.29 (Item 7, auto-fill workflow): a main text field
 /// (email, password, first/last name, recovery email) could not be
 /// completed in 3 verify+retry attempts — the engine's writeFailure
@@ -241,6 +252,15 @@ public partial class BrowserWindow : Window
     private int _dobFailStreak;
     private bool _dobFailedReported;
     private bool _dobBannerShown;
+    // v0.43 (Item 10): DOB Next retry cap — the engine reports
+    // dobNextStuck after 3 Next clicks without advancing; the driver
+    // pauses once per episode (_dobNextStuckReported) with the
+    // "dobnext" kind, and _waitingDobNext latches the pause until
+    // the page advances or the stuck state clears. _loadingReported
+    // fires the FillLoading event once per Loading episode.
+    private bool _waitingDobNext;
+    private bool _dobNextStuckReported;
+    private bool _loadingReported;
     // v0.29 (Item 7): write-failure streak — mirror the dobFailure
     // one above (content.js writeFailStreak): 3 straight failure
     // ticks => report once (banner + FillWriteFailed event), then
@@ -311,6 +331,10 @@ public partial class BrowserWindow : Window
     /// failure episode; the main window logs it like the extension's
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
+    /// showing — the drivers wait patiently. Fired once per loading
+    /// episode; the main window logs the wait.</summary>
+    public event EventHandler<FillLoadingEventArgs>? FillLoading;
     /// <summary>v0.29 (Item 7): a main text field would not fill in
     /// 3 verify+retry attempts — the engine's writeFailure reason.
     /// Fired once per failure episode; the main window logs it like
@@ -1050,6 +1074,17 @@ public partial class BrowserWindow : Window
         _pausedKind = "";
         _waitingRecoveryEmail = false;
         _waitingRecoverySkip = false;
+        // v0.43 (Item 10): clear the DOB Next latch AND the engine's
+        // counter — without the engine reset, a manual Resume with no
+        // DOB edit would re-pause on the very next tick.
+        _waitingDobNext = false;
+        _dobNextStuckReported = false;
+        try
+        {
+            var wv = CurrentWebView;
+            if (wv?.CoreWebView2 != null) _ = wv.CoreWebView2.ExecuteScriptAsync("if(window.OAMFillEngine&&window.OAMFillEngine.resetDobNext)window.OAMFillEngine.resetDobNext();");
+        }
+        catch { }
         CaptchaBanner.Visibility = Visibility.Collapsed;
         SetFillState();
         SetStatus(L.T("Bw_Resumed"));
@@ -1070,6 +1105,9 @@ public partial class BrowserWindow : Window
             "phone" => L.T("Bw_PhoneBanner"),
             "otp" => L.T("Bw_OtpBanner"),
             "presshold" => L.T("Bw_PressHoldBanner"),
+            // v0.43 (Item 10): DOB Next clicked 3 times without the
+            // page advancing — the user checks the DOB + country.
+            "dobnext" => L.T("Bw_DobNextBanner"),
             // v0.16 (Task 5): the 2FA wizard wants an identity code
             // first (recovery email/phone) — the user's step.
             "twofactor-identity" => L.T("Bw_TwoFactorIdentityBanner"),
@@ -1457,6 +1495,21 @@ public partial class BrowserWindow : Window
                 }
                 return;
             }
+            // v0.43 (Item 10): Microsoft Loading interstitial — the DOB
+            // Next worked and Microsoft is holding the request. Do
+            // NOTHING here: no clicks, no reload, no timeout. Report
+            // once per episode and keep waiting until the next real
+            // step appears (the user can stop manually).
+            if (step == "loading")
+            {
+                if (!_loadingReported)
+                {
+                    _loadingReported = true;
+                    try { FillLoading?.Invoke(this, new FillLoadingEventArgs(_originalEmail)); } catch { }
+                }
+                return;
+            }
+            _loadingReported = false;
             // Watch mode (v0.09): paused, but the timer kept running and
             // the driver reported only the challenge/step (no filling).
             // Resume by itself when the user finishes — Resume is only a
@@ -1470,6 +1523,15 @@ public partial class BrowserWindow : Window
                     // CdpBrowserService re-raises on kind change).
                     // RaiseManualChallenge sets _pausedKind itself.
                     if (challenge != _pausedKind) { UpdateChallengeBanner(challenge); RaiseManualChallenge(challenge); }
+                    return;
+                }
+                // v0.43 (Item 10): DOB Next latch — stay paused while
+                // still on the DOB page AND still stuck; resume by
+                // itself when the page advances (the user clicked Next
+                // by hand) or the stuck state clears (DOB edited).
+                if (_waitingDobNext)
+                {
+                    if (step != "dob" || !Flag("dobNextStuck")) { _waitingDobNext = false; _dobNextStuckReported = false; ResumeAutoFill(); return; }
                     return;
                 }
                 if (_waitingRecoverySkip)
@@ -1555,6 +1617,19 @@ public partial class BrowserWindow : Window
                     _dobBannerShown = false;
                     CaptchaBanner.Visibility = Visibility.Collapsed;
                 }
+            }
+
+            // v0.43 (Item 10): DOB Next retry cap — 3 Next clicks without
+            // advancing: pause once with guidance (the user checks the
+            // DOB + country on the page). The latch in the paused branch
+            // above resumes by itself when the page advances or the
+            // stuck state clears; Resume is the manual fallback.
+            if (step == "dob" && Flag("dobNextStuck") && !_dobNextStuckReported)
+            {
+                _dobNextStuckReported = true;
+                _waitingDobNext = true;
+                PauseForChallenge("dobnext");
+                return;
             }
 
             // v0.29 (Item 7): write failure — mirror the dobFailure
@@ -1819,7 +1894,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,dobNextStuck:false,dobNextAttempts:0};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -1851,7 +1926,7 @@ if(step==='done'){R.done=true;return JSON.stringify(R);}
 // runs before the watch-mode return: a setup page is never a
 // Microsoft challenge, so it is handled in every state.
 if(step==='setup'){var sr=E.fillStep(step,d);R.setupClicked=!!sr.setupClicked;R.setupStuck=!!sr.setupStuck;R.waiting=!!sr.waiting;return JSON.stringify(R);}
-if(step==='unknown')return JSON.stringify(R);
+if(step==='unknown'||step==='loading')return JSON.stringify(R);
 var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 // v0.09 WATCH MODE: paused for a challenge / missing recovery email —
 // report only, never fill. C# resumes by itself when the challenge
@@ -1870,8 +1945,9 @@ if(res.needRecoverySkipManual)return JSON.stringify(R);
 if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
+if(E.dobNextStuck)R.dobNextStuck=!!E.dobNextStuck();if(E.dobNextAttempts)R.dobNextAttempts=E.dobNextAttempts();
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,dobNextStuck:false,dobNextAttempts:0,error:String((e&&e.message)||e)});}})()";
 
     // v0.16 (Task 5): thin per-tick driver for the two-step-
     // verification wizard — one call to E.twoFactorStep(), nothing

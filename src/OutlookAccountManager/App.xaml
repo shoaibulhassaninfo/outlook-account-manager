@@ -41,7 +41,7 @@
       <Color x:Key="DangerHover">#FEE2E2</Color>
       <Color x:Key="Sidebar">#3A2A1C</Color>
       <Color x:Key="SidebarDark">#2A1D10</Color>
-      <Color x:Key="SidebarHover">#1AFFFFFF</Color>
+      <Color x:Key="SidebarHover">#12F6F0E8</Color>
       <Color x:Key="SidebarMuted">#D9C8B2</Color>
       <Color x:Key="Orange">#C85A10</Color>
       <Color x:Key="OrangeTint">#FFF1DE</Color>
@@ -78,7 +78,7 @@
       <Color x:Key="GreenPressed">#128A3E</Color>
       <Color x:Key="PurplePressed">#6D28D9</Color>
       <Color x:Key="NavPressed">#463322</Color>
-      <Color x:Key="HeaderHover">#D96C1B</Color>
+      <Color x:Key="HeaderHover">#24FFFFFF</Color>
       <Color x:Key="HeaderPressed">#8A3D06</Color>
       <!-- v0.18 (Item 8, round 3) — note-box tokens (were direct hexes
            on the brushes below). LightBlue values are the exact old ones. -->
@@ -143,18 +143,20 @@
            TextBox/ComboBox styles bind FontFamily/FontSize to these with
            DynamicResource (same live mechanism as the i18n strings), so
            FontService.Apply re-resolves them the moment the user picks a
-           font — no restart. Default = the old literals (Segoe UI 13.5). -->
-      <FontFamily x:Key="AppFontFamily">Segoe UI</FontFamily>
+           font — no restart. Default = the bundled Nunito pack URI
+           (weights 400/600/700/800/900, v0.43 — Segoe UI removed). -->
+      <FontFamily x:Key="AppFontFamily">pack://application:,,,/Assets/Fonts/#Nunito</FontFamily>
       <sys:Double x:Key="AppFontSize">13</sys:Double>
       <LinearGradientBrush x:Key="HeaderGradient" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Color="#C85A10" Offset="0"/>
         <GradientStop Color="#A64E0B" Offset="0.55"/>
         <GradientStop Color="#8A3D06" Offset="1"/>
       </LinearGradientBrush>
-      <!-- Banner gradient (Dashboard "Work Smarter, Not Harder!"): navy -> blue -->
+      <!-- Banner gradient (Dashboard "Work Smarter, Not Harder!"): HTML .banner
+           120deg #5A3418 0% -> #3A2A1C 90% -->
       <LinearGradientBrush x:Key="BannerGradient" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#5A3418" Offset="0"/>
-        <GradientStop Color="#3A2A1C" Offset="1"/>
+        <GradientStop Color="#3A2A1C" Offset="0.9"/>
       </LinearGradientBrush>
       <SolidColorBrush x:Key="YellowBrush" Color="#FFC83D"/>
       <!-- v0.42 (HTML -> LIVE 100% parity — buttons): the HTML mockup's
@@ -298,10 +300,10 @@
       <svc:IconBrushConverter x:Key="IconBrushConverter"/>
       <!-- ============ Text styles ============
            Clean mockup values (v0.31): body 13px, page title (h2) 17px
-           ExtraBold #2B2118, card title (h3) 14px SemiBold #2B2118,
+           ExtraBold #2B2118, card title (h3) 14px ExtraBold #2B2118,
            field label 12px Bold #6B5B4C, table 12.5px, pill 12.5px.
            The default TextBlock style below makes every un-sized text
-           13px Segoe UI, so controls no longer fall back to the
+           13px Nunito, so controls no longer fall back to the
            system 12px default. -->
       <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
@@ -313,19 +315,19 @@
         <Setter Property="Foreground" Value="{DynamicResource SidebarBrush}"/>
       </Style>
       <Style x:Key="PageSubtitle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
+        <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
       </Style>
       <Style x:Key="CardTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="14"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
         <Setter Property="Foreground" Value="{DynamicResource CardTitleBrush}"/>
       </Style>
       <Style x:Key="FieldLabel" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="Foreground" Value="{DynamicResource LabelTextBrush}"/>
-        <Setter Property="Margin" Value="0,0,0,6"/>
+        <Setter Property="Margin" Value="0,0,0,5"/>
       </Style>
 
       <!-- ============ Card ============ -->
@@ -345,18 +347,89 @@
            ActionButtonTemplate below (gradient bg + shadow + press
            translate). The v0.19 DropShadow ban was for the ACTIVE NAV
            ROW only — never for buttons. -->
+      <!-- v0.43 BLUR FIX: the shadow lives on a background-only Border
+           now — the text renders in a separate transparent Border so the
+           DropShadowEffect can never blur it (the old template put the
+           effect on the Border that CONTAINED the ContentPresenter).
+           Pressed feedback (translateY 1px) moves with the whole Grid. -->
       <ControlTemplate x:Key="ActionButtonTemplate" TargetType="Button">
-        <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-          <Border.RenderTransform><TranslateTransform X="0" Y="0"/></Border.RenderTransform>
-          <Border.Effect>
-            <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource Sidebar}" Opacity="0.14"/>
-          </Border.Effect>
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
+        <Grid x:Name="Root">
+          <Grid.RenderTransform><TranslateTransform X="0" Y="0"/></Grid.RenderTransform>
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
+            <Border.Effect>
+              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource Sidebar}" Opacity="0.14"/>
+            </Border.Effect>
+          </Border>
+          <Border Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="IsPressed" Value="True">
-            <Setter TargetName="Bd" Property="RenderTransform">
+            <Setter TargetName="Root" Property="RenderTransform">
+              <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+            </Setter>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+      <!-- v0.43: radius-9 copy of the restructured template (small buttons,
+           HTML .btn-sm radius 9) — shadow still on the background Border only. -->
+      <ControlTemplate x:Key="ActionButtonTemplateSm" TargetType="Button">
+        <Grid x:Name="Root">
+          <Grid.RenderTransform><TranslateTransform X="0" Y="0"/></Grid.RenderTransform>
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
+            <Border.Effect>
+              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource Sidebar}" Opacity="0.14"/>
+            </Border.Effect>
+          </Border>
+          <Border Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter TargetName="Root" Property="RenderTransform">
+              <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+            </Setter>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+      <!-- v0.43: flat templates for HTML .btn-light (NO shadow — the old
+           SecondaryButton inherited the shadowed ActionButtonTemplate,
+           contradicting its own "no shadow" comment). Radius 10 (full
+           size) and 9 (small). Pressed translateY kept: .btn:active
+           applies to .btn-light too. -->
+      <ControlTemplate x:Key="FlatButtonTemplate" TargetType="Button">
+        <Grid x:Name="Root">
+          <Grid.RenderTransform><TranslateTransform X="0" Y="0"/></Grid.RenderTransform>
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10"/>
+          <Border Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter TargetName="Root" Property="RenderTransform">
+              <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+            </Setter>
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+      <ControlTemplate x:Key="FlatButtonTemplateSm" TargetType="Button">
+        <Grid x:Name="Root">
+          <Grid.RenderTransform><TranslateTransform X="0" Y="0"/></Grid.RenderTransform>
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
+          <Border Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </Grid>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsPressed" Value="True">
+            <Setter TargetName="Root" Property="RenderTransform">
               <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
             </Setter>
           </Trigger>
@@ -364,26 +437,17 @@
       </ControlTemplate>
       <!-- Design .btn: min-height 42, padding 11px 14px, font 13 weight 800 -->
       <Style TargetType="Button">
-        <Setter Property="Height" Value="42"/>
-        <Setter Property="Padding" Value="14,0"/>
+        <Setter Property="MinHeight" Value="42"/>
+        <Setter Property="Padding" Value="14,11"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Template">
-          <Setter.Value>
-            <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
-            </ControlTemplate>
-          </Setter.Value>
-        </Setter>
+        <Setter Property="Template" Value="{StaticResource ActionButtonTemplate}"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
@@ -412,6 +476,7 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="Template" Value="{StaticResource FlatButtonTemplate}"/>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource BtnLightHoverBrush}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource BtnLightHoverBrush}"/></Trigger>
@@ -454,12 +519,109 @@
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
+      <!-- v0.43: HTML table .open-btn (FLAT — no gradient): bg #FFF7E8,
+           1px #F3D9AE, text #D97A16, 12px/800, radius 8, padding 4px 12px,
+           min-height 28, hover #FDF0D5. Used for the Open action in BOTH
+           the Dashboard grid and the Accounts Manager grid. -->
+      <Style x:Key="TableOpenButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="MinHeight" Value="28"/>
+        <Setter Property="Padding" Value="12,4"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="Background" Value="#FFF7E8"/>
+        <Setter Property="BorderBrush" Value="#F3D9AE"/>
+        <Setter Property="Foreground" Value="#D97A16"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FDF0D5"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
+        </Style.Triggers>
+      </Style>
+      <!-- v0.43: LEFT half of the Dashboard Open split button — same flat
+           .open-btn, radius 8 on the left only, right border removed so it
+           JOINS the chevron (no 4px gap, shared border). The mockup has NO
+           chevron; the chevron stays because it opens a real ContextMenu
+           (open this account in a different browser, v0.29 Item 1) —
+           deliberate live-superset divergence, documented in RETRY-PUSH.md. -->
+      <Style x:Key="TableOpenSplitButton" TargetType="Button" BasedOn="{StaticResource TableOpenButton}">
+        <Setter Property="BorderThickness" Value="1,1,0,1"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8,0,0,8" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- v0.43: RIGHT half (chevron) of the Dashboard Open split button —
+           flat .open-btn, radius 8 on the right only, left border removed.
+           Glyph colour #D97A16 (the old live glyph was TextBrush #2B2118). -->
+      <Style x:Key="TableOpenChevronButton" TargetType="Button" BasedOn="{StaticResource TableOpenButton}">
+        <Setter Property="Width" Value="34"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="BorderThickness" Value="0,1,1,1"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="0,8,8,0" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <!-- v0.43: HTML .btn-sm (7px 13px, min-height 34, 12.5px, radius 9)
+           for the coloured buttons — same gradients/shadow as the full
+           .btn, only smaller (ActionButtonTemplateSm). -->
+      <Style x:Key="SmallPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="13,7"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Template" Value="{StaticResource ActionButtonTemplateSm}"/>
+      </Style>
+      <Style x:Key="SmallGreenButton" TargetType="Button" BasedOn="{StaticResource GreenButton}">
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="13,7"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Template" Value="{StaticResource ActionButtonTemplateSm}"/>
+      </Style>
+      <!-- v0.43: HTML .btn-sm for .btn-light buttons — flat, radius 9. -->
+      <Style x:Key="SmallSecondaryButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+        <Setter Property="MinHeight" Value="34"/>
+        <Setter Property="Padding" Value="13,7"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Template" Value="{StaticResource FlatButtonTemplateSm}"/>
+      </Style>
+      <!-- v0.43: Bulk queue retry — the ONLY inline-style button in the
+           app (MainWindow.xaml:1022-1033) now uses this shared style.
+           Hidden unless the row is Failed or Blocked (DataTriggers on
+           the queue item's Status). -->
+      <Style x:Key="QueueRetryButton" TargetType="Button" BasedOn="{StaticResource SmallSecondaryButton}">
+        <Setter Property="Visibility" Value="Collapsed"/>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+          <DataTrigger Binding="{Binding Status}" Value="Blocked"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+        </Style.Triggers>
+      </Style>
       <!-- v0.42: HTML .mini-btn — border 1px, bg #FFFDF8, radius 9,
            padding 6px 11px, min-height 36, font 12 weight 800,
            hover bg #FFFBF1 border #EAD9B8, no shadow. Used for the
            small text buttons (Show / Regenerate / Refresh / Browse). -->
       <Style x:Key="MiniButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Height" Value="36"/>
+        <Setter Property="MinHeight" Value="36"/>
         <Setter Property="Padding" Value="11,6"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
@@ -490,7 +652,7 @@
            Foreground #FFF4E2, BorderBrush SidebarBrush) — same pattern
            as the SettingsTabButton active state. -->
       <Style x:Key="FilterPillButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Height" Value="30"/>
+        <Setter Property="MinHeight" Value="30"/>
         <Setter Property="Padding" Value="13,5"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
@@ -519,7 +681,7 @@
            the page; the ACTIVE cell is set in code (Background #F5A623,
            Foreground #3A2A1C). -->
       <Style x:Key="SegButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Height" Value="32"/>
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Padding" Value="14,6"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
@@ -541,12 +703,12 @@
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
-      <!-- Sidebar navigation button: transparent on navy, white text, left aligned.
-           Design .navbtn: 14.5px, padding 11px 12px, min-height 44, gap 11px,
-           colour #BFD3EC; hover rgba(255,255,255,.1); active (v0.18 Style 3
-           Accent, Shoaib picked 2026-11-29): amber icon+text #F5A623, light
-           amber tint #33F5A623, 3px amber left bar + weight 600 + shadow
-           (active state is set in code-behind, ShowPage). v0.42 — MULTI-
+      <!-- Sidebar navigation button: transparent on brown, cream text, left aligned.
+           Design .nav-item: 13px weight 600, padding 8px 10px, min-height 36,
+           gap 10, colour #D9C8B2; hover rgba(246,240,228,.07); active
+           (v0.18 Style 3 Accent, Shoaib picked 2026-11-29): amber text
+           #F5A623, tint rgba(245,166,35,.17) #2BF5A623, 3px amber left bar
+           + weight 800 (active state is set in code-behind, ShowPage). v0.42 — MULTI-
            COLOUR ICONS (Shoaib, 2026-12-01): the nav icon Paths now carry
            FIXED multi-colour fills from the HTML mockup (baked by
            scripts/convert-mockup-nav-icons.py) and do NOT bind to
@@ -557,13 +719,13 @@
            so it always shows the style default. -->
       <Style x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="#BFD3EC"/>
+        <Setter Property="Foreground" Value="#D9C8B2"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
-        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Padding" Value="10,8"/>
         <Setter Property="FontSize" Value="13"/>
-        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
         <!-- v0.13 (Task 1) — SIDEBAR REBUILD. Root cause, measured on
              Shoaib's 0.12 screenshot (icons STILL centred): the implicit
              default Button template (above) hardcodes its ContentPresenter
@@ -577,12 +739,12 @@
              b.Background active-state setting keep working) and the
              ContentPresenter is EXPLICITLY Left — anchoring is fixed by
              construction, no per-row Width hacks, no RenderTransform.
-             Inner Grid 20/11/* + baked icon paths unchanged. -->
+             Inner Grid 25/10/* + baked icon paths unchanged. -->
         <!-- v0.18 (Style 3 Accent) — the template root is a Grid so the
              amber left bar can sit ON the Border's left edge (x 0..3 of
-             the button, Margin 0,7 so it clears the rounded corners)
+             the button, Margin 0,8 so it clears the rounded corners)
              WITHOUT moving the content: the Border still TemplateBinds
-             Padding 12,0, so icon ink still starts at x 12 and the bar
+             Padding 10,8, so icon ink still starts at x 10 and the bar
              never overlaps it. The bar is shown only while the attached
              NavAccent.IsActive flag (set by the ShowPage loop) is true;
              it is a plain Rectangle, not a glyph. -->
@@ -594,7 +756,7 @@
                         BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                   <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
                 </Border>
-                <Rectangle x:Name="AccentBar" Width="3" Margin="0,7" HorizontalAlignment="Left"
+                <Rectangle x:Name="AccentBar" Width="3" Margin="0,8" HorizontalAlignment="Left"
                            Fill="#F5A623" Visibility="Collapsed" RadiusX="1.5" RadiusY="1.5"/>
               </Grid>
               <ControlTemplate.Triggers>
@@ -611,54 +773,55 @@
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
-      <!-- Ghost button on the blue header: transparent, white text -->
+      <!-- v0.43: HTML .tb-btn — padding 6px 10px, min-height 32,
+           12.5px weight 700, radius 8, colour #FFF3E2, hover
+           rgba(255,255,255,.14). Own template (the old style inherited
+           the implicit Button's radius-10 shadow template + Height 42). -->
       <Style x:Key="GhostHeaderButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Foreground" Value="#FFF3E2"/>
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontWeight" Value="Bold"/>
         <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="MinHeight" Value="32"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
         <Style.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HeaderHoverBrush}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource HeaderPressedBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
-      <!-- Small Show/Hide eye toggle next to a password field.
-           Design .eye-toggle: min-width 46. Content is two drawn Paths
-           (GeoEye / GeoEyeSlash, v0.16) — the old MDL2 eye glyph rendered
-           as a hollow box on PCs without that font. Visibility swaps in
-           TogglePasswordVisibility (MainWindow.xaml.cs). -->
-      <Style x:Key="EyeButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Height" Value="40"/>
-        <Setter Property="Width" Value="46"/>
-        <Setter Property="Padding" Value="0"/>
-        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource BlueBrush}"/>
-        <Setter Property="FontSize" Value="15"/>
-                <Setter Property="FontWeight" Value="Normal"/>
-        <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
-        </Style.Triggers>
-      </Style>
-      <!-- Circular nav button (Built-in Browser toolbar, design .bnav):
-           34x34 circle, drawn Path icon 16px #0F6CBD, hover #EAF2FB, disabled .35 (v0.16: MDL2 glyphs removed). -->
+      <!-- v0.43: EyeButton style REMOVED — 0 uses (dead style; the
+           password Show/Hide toggle was removed with the eye glyphs). -->
+      <!-- v0.43: HTML .abtn (Built-in Browser toolbar) — 30x30, radius 8,
+           1px #EDE4D3, bg #fff, colour muted, svg 14px, no hover defined
+           (v0.16: MDL2 glyphs removed). -->
       <Style x:Key="CircleNavButton" TargetType="Button">
-        <Setter Property="Width" Value="34"/>
-        <Setter Property="Height" Value="34"/>
+        <Setter Property="Width" Value="30"/>
+        <Setter Property="Height" Value="30"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="FontSize" Value="15"/>
                 <Setter Property="FontWeight" Value="Normal"/>
-        <Setter Property="Foreground" Value="{DynamicResource LabelTextBrush}"/>
-        <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" CornerRadius="17">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </ControlTemplate>
@@ -695,15 +858,15 @@
         </Style.Triggers>
       </Style>
       <!-- Quick Access tile on the Dashboard: white card, content centered.
-           v0.18 (Item 3): Padding 10,12 — the tile is 148 tall now (the
-           112 tile clipped 2-3 line titles in ur/es/bn), so the content
-           has room to centre with even bands top and bottom. -->
+           v0.43: HTML .tile padding 14px 12px (WPF 12,14); the tile is
+           content-driven now (the fixed 148px height is gone — the
+           mockup tiles size to their content). -->
       <Style x:Key="TileButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="Padding" Value="10,12"/>
+        <Setter Property="Padding" Value="12,14"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="VerticalContentAlignment" Value="Stretch"/>
         <Setter Property="Template">
@@ -727,7 +890,7 @@
       <!-- Design .inp: border #C9D8EC, radius 8, padding 9px 11px, min-height 40 -->
       <Style TargetType="TextBox">
         <Setter Property="Height" Value="36"/>
-        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="Padding" Value="11,8"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -770,7 +933,7 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="12">
+              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="10">
                 <ContentPresenter/>
               </Border>
               <ControlTemplate.Triggers>
@@ -784,7 +947,7 @@
       <!-- ============ PasswordBox ============ -->
       <Style TargetType="PasswordBox">
         <Setter Property="Height" Value="36"/>
-        <Setter Property="Padding" Value="11,0"/>
+        <Setter Property="Padding" Value="11,8"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -813,7 +976,7 @@
       <Style TargetType="ComboBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Padding" Value="10,8"/>
+        <Setter Property="Padding" Value="11,8"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="ComboBoxItem">
@@ -864,7 +1027,7 @@
                                   Content="{TemplateBinding SelectionBoxItem}"
                                   ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                   ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
-                                  Margin="10,0,38,0" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                  Margin="11,0,38,0" VerticalAlignment="Center" HorizontalAlignment="Left"
                                   TextElement.Foreground="{TemplateBinding Foreground}"/>
                 <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
                        AllowsTransparency="True" Focusable="False" PopupAnimation="Slide">
@@ -990,13 +1153,13 @@
       <!-- v0.29 (Item 5): the DatePicker is no longer on the WPF
            default template — square corners, grey border, ragged
            US date ("5/29/1984") and a cramped mini-square calendar
-           button. This template makes it an app input: rounded 8px
-           border (like every TextBox), 40px tall, a proper 36px
+           button. This template makes it an app input: rounded 9px
+           border (like every TextBox), 36px tall, a proper 32px
            calendar button with the GeoCalendar glyph, and the
            DarkCalendar popup (PART_Popup + PART_Calendar are the
            named parts the control needs to open its calendar). -->
       <Style TargetType="DatePicker">
-        <Setter Property="Height" Value="40"/>
+        <Setter Property="Height" Value="36"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -1008,11 +1171,11 @@
           <Setter.Value>
             <ControlTemplate TargetType="DatePicker">
               <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="0" VerticalAlignment="Center"/>
-                  <Button x:Name="PART_Button" Grid.Column="1" Width="36" Height="36" Margin="0,0,2,0" Focusable="False" Background="Transparent" BorderThickness="0">
+                  <Button x:Name="PART_Button" Grid.Column="1" Width="32" Height="32" Margin="0,0,2,0" Focusable="False" Background="Transparent" BorderThickness="0">
                     <Button.Template>
                       <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}" CornerRadius="6">
@@ -1025,7 +1188,7 @@
                     </Button.Template>
                   </Button>
                   <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Bottom" StaysOpen="False">
-                    <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+                    <Border Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="9" Padding="4">
                       <Calendar x:Name="PART_Calendar" Style="{TemplateBinding CalendarStyle}"/>
                     </Border>
                   </Popup>
@@ -1042,15 +1205,16 @@
       </Style>
 
       <!-- ============ DataGrid ============ -->
-      <!-- Design table: font 13.8; th bg #F2F7FE, padding 10px 12px,
-           colour #33465E, weight 700; td padding 10px 12px, border #EDF2F9 -->
+      <!-- Design table (HTML): th 11px weight 800 uppercase, padding
+           8px 10px; td padding 11px 10px; row hover #FFFBF2, selected
+           #FFF7E8; no alternating rows. -->
       <Style x:Key="DarkGridHeader" TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{DynamicResource TintBgBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource LabelTextBrush}"/>
         <Setter Property="FontSize" Value="11"/>
-        <Setter Property="FontWeight" Value="Bold"/>
-        <Setter Property="Height" Value="36"/>
-        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Padding" Value="10,0"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
         <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
@@ -1058,13 +1222,13 @@
       <Style x:Key="DarkGridRow" TargetType="DataGridRow">
         <Setter Property="Background" Value="Transparent"/>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/></Trigger>
-          <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource AmberTintBrush}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFBF2"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/></Trigger>
         </Style.Triggers>
       </Style>
       <Style x:Key="DarkGridCell" TargetType="DataGridCell">
         <Setter Property="BorderThickness" Value="0"/>
-        <Setter Property="Padding" Value="12,0"/>
+        <Setter Property="Padding" Value="10,11"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="Template">
           <Setter.Value>
@@ -1086,29 +1250,29 @@
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="RowBackground" Value="{DynamicResource CardBrush}"/>
-        <Setter Property="AlternatingRowBackground" Value="{DynamicResource SubtleBgBrush}"/>
+        <Setter Property="AlternatingRowBackground" Value="{DynamicResource CardBrush}"/>
         <Setter Property="GridLinesVisibility" Value="Horizontal"/>
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource LineBrush}"/>
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
-        <Setter Property="RowHeight" Value="38"/>
+        <Setter Property="RowHeight" Value="40"/>
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource DarkGridHeader}"/>
         <Setter Property="RowStyle" Value="{StaticResource DarkGridRow}"/>
         <Setter Property="CellStyle" Value="{StaticResource DarkGridCell}"/>
       </Style>
 
       <!-- ============ Status pill (DataGrid Login Status column) ============ -->
-      <!-- Design .pill: 12.5px weight 600; HTML palette ONLY (v0.16
+      <!-- Design .pill: 11px weight 800; HTML palette ONLY (v0.16
            Task 2 — the old template used OrangeTint #FEF3C7 and grey
            #F1F5F9/#64748B, which are not HTML colours). Prefix glyph
-           (✓ / ! / • / ✕) is a plain Segoe UI text character, like the
+           (✓ / ! / • / ✕) is a plain Nunito text character, like the
            HTML pill — NOT an MDL2 glyph, NOT an emoji. There is NO
            "Ready" blue state: the LoginStatus enum has no Ready, and
            the Manager filter's dead "Ready" option was removed with it
            (audit §3) — Active maps straight to "Online" (green). -->
       <DataTemplate x:Key="StatusPillTemplate">
-        <Border CornerRadius="5" Padding="9,4" HorizontalAlignment="Left">
+        <Border CornerRadius="12" Padding="9,3" HorizontalAlignment="Left">
           <Border.Style>
             <Style TargetType="Border">
               <Setter Property="Background" Value="{DynamicResource PillGreyBgBrush}"/>
@@ -1125,7 +1289,7 @@
                characters, the exact font-dependent class Task 1 removed
                and check-icons-path bans. Colour + text already
                distinguish the states. -->
-          <TextBlock FontSize="12.5" FontWeight="SemiBold">
+          <TextBlock FontSize="11" FontWeight="ExtraBold">
             <TextBlock.Style>
               <Style TargetType="TextBlock">
                 <Setter Property="Text" Value="{Binding Status}"/>
@@ -1178,7 +1342,7 @@
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
               <StackPanel Orientation="Horizontal">
-                <Border x:Name="Box" Width="17" Height="17" CornerRadius="4" Background="{DynamicResource CardBrush}"
+                <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource CardBrush}"
                         BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1">
                   <Path x:Name="Check" Data="M 3.5 9 L 7 12.5 L 13.5 5" Stroke="{DynamicResource AmberBrush}"
                         StrokeThickness="2" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -1224,16 +1388,16 @@
            UniformGrid ItemsPanel only ever sized the CONTENT area and the
            5 pills stayed bunched left). These are plain Buttons in a
            UniformGrid 1x5 strip (MainWindow.xaml), switched by
-           ShowSettingsTab in code-behind. v0.18 (Item 5): CornerRadius
-           was 19 — fully round at MinHeight 38, and Shoaib said the
-           Settings boxes look "bilkul gol". Now 10 (same family as the
-           12px cards and 8px inputs); his word overrides the HTML
-           .subtab 999px here. Height is Auto + MinHeight 38 (NOT fixed
-           38): at the 980px MinWidth the longest label ("Export aur
-           Security") wraps to two lines instead of clipping, and the
-           UniformGrid row keeps all five pills the same height. Active
-           state is set in code-behind (Background #0F6CBD + white text,
-           local values); inactive buttons ClearValue their Background/
+           ShowSettingsTab in code-behind. v0.43: CornerRadius 9,
+           MinHeight 34, padding 7px 15px, font 12.5 weight 800 — HTML
+           .subtab values (the old comment claimed .subtab was 999px;
+           the mockup CSS says radius 9). Height is Auto + MinHeight 34
+           (NOT fixed 34): at the 980px MinWidth the longest label
+           ("Export aur Security") wraps to two lines instead of
+           clipping, and the UniformGrid row keeps all five pills the
+           same height. Active state is set in code-behind (Background
+           SidebarBrush #3A2A1C + text #FFF4E2, v0.43 — the old #0F6CBD
+           blue is gone); inactive buttons ClearValue their Background/
            Foreground so the IsMouseOver hover trigger below actually
            applies. Active pill is the SAME SIZE as the others — only
            blue, never sunk: no trigger here changes Padding/Margin/
@@ -1243,17 +1407,17 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
-        <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="Padding" Value="14,8"/>
-        <Setter Property="Margin" Value="3,0"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="FontWeight" Value="ExtraBold"/>
+        <Setter Property="Padding" Value="15,7"/>
+        <Setter Property="Margin" Value="4,0"/>
         <Setter Property="Height" Value="Auto"/>
-        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="MinHeight" Value="34"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
               <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
                 <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Border>
             </ControlTemplate>
@@ -1274,9 +1438,9 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="ProgressBar">
-              <Border Background="{TemplateBinding Background}" CornerRadius="4">
+              <Border Background="{TemplateBinding Background}" CornerRadius="3.5">
                 <Grid x:Name="PART_Track">
-                  <Rectangle x:Name="PART_Indicator" Fill="{TemplateBinding Foreground}" HorizontalAlignment="Left" RadiusX="4" RadiusY="4"/>
+                  <Rectangle x:Name="PART_Indicator" Fill="{TemplateBinding Foreground}" HorizontalAlignment="Left" RadiusX="3.5" RadiusY="3.5"/>
                 </Grid>
               </Border>
             </ControlTemplate>

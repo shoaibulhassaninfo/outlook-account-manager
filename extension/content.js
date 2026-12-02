@@ -54,6 +54,7 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
+      dobNextTitle: 'Next did not move the page after 3 tries — check the date of birth and country on the page, fix them by hand, then press Resume.',
       writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — enter the code Microsoft sent you on the page; the wizard continues itself',
@@ -69,6 +70,7 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
+      dobNextTitle: 'Next did not move the page after 3 tries — check the date of birth and country on the page, fix them by hand, then press Resume.',
       writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — Microsoft ne jo code bheja hai woh page par daal do, wizard khud aage chalega',
@@ -84,6 +86,7 @@
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
       dobFailureTitle: 'জন্ম তারিখ পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
+      dobNextTitle: 'Next ৩ বার চেষ্টা করেও পাতা এগোয়নি — পাতায় জন্ম তারিখ এবং দেশ দেখে নিজে ঠিক করুন, তারপর Resume চাপুন।',
       writeFailureTitle: 'ফিল্ড পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
       pausedStatus: 'অটো-ফিল থেমে আছে',
       twoFactorIdentityTitle: 'পরিচয় যাচাই — Microsoft যে কোড পাঠিয়েছে তা পাতায় লিখুন, উইজার্ড নিজে এগিয়ে যাবে',
@@ -99,6 +102,7 @@
       takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       dobFailureTitle: 'La fecha de nacimiento no se rellenó — complétala y pulsa Reanudar',
+      dobNextTitle: 'Siguiente no avanzó la página tras 3 intentos: revisa la fecha de nacimiento y el país en la página, corrígelos a mano y pulsa Reanudar.',
       writeFailureTitle: 'El campo no se rellenó — complétalo y pulsa Reanudar',
       pausedStatus: 'Autocompletado en pausa',
       twoFactorIdentityTitle: 'Verificación de identidad — introduce en la página el código que te envió Microsoft; el asistente seguirá solo',
@@ -139,6 +143,11 @@
   var pausedForDob = false;
   var dobFailStreak = 0;
   var dobFailReason = '';
+  // v0.43 (Item 10): paused because the DOB Next was clicked 3 times
+  // without the page advancing — the user checks the DOB + country
+  // on the page; watch mode resumes by itself when the page advances
+  // or the stuck state clears (DOB edited).
+  var pausedForDobNext = false;
   // v0.36: the DOB step's plain-language log (month/day/year picked,
   // verify, Next) — logged only when it changes, so the extension
   // log shows exactly where the step stopped.
@@ -253,6 +262,8 @@
           pausedForDob = false;
           dobFailStreak = 0;
           dobFailReason = '';
+          pausedForDobNext = false;
+          try { if (E && E.resetDobNext) E.resetDobNext(); } catch (e) {}
           pausedForWrite = false;
           writeFailStreak = 0;
           writeFailReason = '';
@@ -524,6 +535,16 @@
         return;
       }
 
+      if (step === 'loading') {
+        // v0.43 (Item 10): Microsoft Loading interstitial — the DOB
+        // Next worked and Microsoft is holding the request. Wait
+        // patiently: no fill, no click, no fail, no reload. Logged
+        // once per episode (on the step change); the user can stop
+        // manually if Microsoft never advances.
+        if (step !== lastStep) { lastStep = step; log('Microsoft loading page — waiting patiently'); reportStatus('loading', ''); }
+        return;
+      }
+
       // Username-taken check: we clicked Next on the email step last poll.
       if (waitingForTakenCheck) {
         waitingForTakenCheck = false;
@@ -563,7 +584,7 @@
       // (This is the fix for the stale-banner bug: the old code called
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
-      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForWrite) {
+      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForDobNext || pausedForWrite) {
         var chNow = E.challengePresent();
         if (pausedForWrite) {
           // v0.29 (Item 7): resume by itself once the step's fields
@@ -592,6 +613,16 @@
             hideBanner();
             log('DOB filled by hand — auto-resume');
           } else return; // still unfilled — keep the banner
+        } else if (pausedForDobNext) {
+          // v0.43 (Item 10): resume by itself once the page advances
+          // (the user clicked Next by hand) or the stuck state clears
+          // (the DOB was edited — the engine re-checks its signature
+          // on every call). Otherwise keep the banner up.
+          if (step !== 'dob' || !(E.dobNextStuck && E.dobNextStuck())) {
+            pausedForDobNext = false;
+            hideBanner();
+            log('DOB Next unstuck — auto-resume');
+          } else return; // still stuck — keep the banner
         } else if (pausedForChallenge) {
           if (chNow) {
             if (chNow !== pausedKind) {
@@ -740,6 +771,16 @@
       if (res.filled && E.allStepFieldsFilled(step, fillData)) {
         if (step === 'email') waitingForTakenCheck = true;
         E.clickNext();
+        // v0.43 (Item 10): DOB Next retry cap — 3 clicks without the
+        // page advancing: pause with guidance (the user checks the
+        // DOB + country on the page). Watch mode above resumes by
+        // itself when the page advances or the stuck state clears.
+        if (step === 'dob' && E.dobNextStuck && E.dobNextStuck() && !pausedForDobNext) {
+          pausedForDobNext = true;
+          log('DOB Next stuck after 3 tries');
+          reportChallenge('dobnext');
+          showBanner(t('dobNextTitle'), true);
+        }
       }
     } catch (e) {
       // Never crash the page.

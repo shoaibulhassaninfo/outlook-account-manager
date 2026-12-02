@@ -33,6 +33,14 @@
 #     close-hover red #E81123, input hover border #94A3B8, glow #16A34A,
 #     brand yellow #FFC83D, scrollbar thumb #B9C9DE (a fixed mid-tone
 #     that reads on light and dark alike).
+#     v0.43 (HTML 100% match — Shoaib, 2026-12-01): the HTML mockup's
+#     FIXED colours, theme-independent by design (same rule as the
+#     brand logos + gradient hexes): .open-btn #FFF7E8/#F3D9AE/#D97A16
+#     + hover #FDF0D5, nav inactive text #D9C8B2, .tb-btn text #FFF3E2,
+#     table row hover #FFFBF2, .ready-pill bg/border #29FFFFFF/#4DFFFFFF,
+#     logo-mark border #59FFFFFF, .soon-badge text #3A2A1C, active
+#     subtab text #FFF4E2, .win-controls text #FFE9CF + close hover
+#     #C0392B.
 #     v0.42: the NAV ICON BLOCK in MainWindow.xaml is exempt — the 11
 #     icons carry FIXED multi-colour hex fills by design (Shoaib's
 #     multi-colour pick, 2026-12-01: the icons never change with the
@@ -44,8 +52,9 @@
 #     order, with Export kept), theme is 4 cards (Tag = LightBlue/
 #     Dark/Green/Amber, ThemeCard_Click + RefreshThemeCards, load
 #     via ThemeService.NormalizeKey, save stores _selectedTheme),
-#     SetFontFamily (Segoe UI/Calibri/Verdana) + SetFontSize
-#     (Compact/Normal/Large) still wired to AppearanceCombo_Changed;
+#     SetFontFamily (Nunito only, v0.43 — Segoe UI/Calibri/Verdana
+#     removed) + SetFontSize (Compact/Default/Large) still wired
+#     to AppearanceCombo_Changed;
 #     "Open Browser Options" button lives in the Browser tab.
 #  5. Base styles in App.xaml + the MainWindow/BrowserWindow/UpdateWindow
 #     roots use DynamicResource AppFontFamily/AppFontSize (a Window-level
@@ -58,8 +67,9 @@
 #     Set_AppearanceNote + the v0.32 Appearance-tab + theme-card
 #     keys Set_TabAppearance + Set_ThemeDesc*).
 #  8. ThemeService.NormalizeKey maps the old theme names to LightBlue,
-#     and FontService offers Segoe UI/Calibri/Verdana +
-#     Compact/Default/Large (v0.42 renames Normal to Default).
+#     and FontService offers Nunito ONLY (bundled pack URI, v0.43 —
+#     Segoe UI/Calibri/Verdana removed) + Compact/Default/Large
+#     (v0.42 renames Normal to Default).
 #  9. v0.25: Apply NEVER mutates a looked-up brush — no `.Color =` and
 #     no SetValue in ThemeService.cs (a frozen Freezable throws
 #     InvalidOperationException on either; that was the 0.24 crash).
@@ -168,7 +178,7 @@ if ($palettes.ContainsKey('Amber')) {
 # same fixed-translucency family as the already-allowed
 # '#1AFFFFFF' (its version pill) and '#24FFFFFF' (its border) —
 # not a theme-role colour, so it belongs on this list.
-$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE','#CBB99F','#4ADE80','#F3E7D3','#A68F73')
+$allowedHex = @('#FFFFFF','#F5A623','#BFD3EC','#33F5A623','#14FFFFFF','#1AFFFFFF','#24FFFFFF','#33FFFFFF','#40FFFFFF','#66FFFFFF','#BFFFFFFF','#CCFFFFFF','#38000000','#E81123','#94A3B8','#16A34A','#FFC83D','#B9C9DE','#CBB99F','#4ADE80','#F3E7D3','#A68F73','#FFF7E8','#F3D9AE','#D97A16','#FDF0D5','#D9C8B2','#FFF3E2','#FFFBF2','#59FFFFFF','#29FFFFFF','#4DFFFFFF','#3A2A1C','#FFF4E2','#FFE9CF','#C0392B')
 # v0.32: the last four are the HTML mockup's sidebar license-card
 # palette (label tan / active green / device cream / dim tan) —
 # fixed light-on-dark colours, readable on every theme's dark
@@ -223,9 +233,10 @@ foreach ($d in @('Set_ThemeDescLightBlue', 'Set_ThemeDescDark', 'Set_ThemeDescGr
 # Fonts still live in the Appearance tab, wired to AppearanceCombo_Changed.
 if ($mw -notmatch 'x:Name="SetFontFamily" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontFamily is not wired to AppearanceCombo_Changed' }
 if ($mw -notmatch 'x:Name="SetFontSize" SelectionChanged="AppearanceCombo_Changed"') { $errors += 'Rule 4: SetFontSize is not wired to AppearanceCombo_Changed' }
-foreach ($fam in @('Segoe UI', 'Calibri', 'Verdana')) {
-  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$fam`"")) { $errors += "Rule 4: SetFontFamily is missing $fam" }
+foreach ($fam in @('Nunito')) {
+  if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$fam`"")) { $errors += "Rule 4: SetFontFamily is missing $fam (v0.43 — Nunito only)" }
 }
+if (([regex]::Matches($mw, '<ComboBox x:Name="SetFontFamily"[\s\S]*?</ComboBox>')).Count -ne 1 -or ([regex]::Match($mw, '<ComboBox x:Name="SetFontFamily"[\s\S]*?</ComboBox>').Value -split '<ComboBoxItem').Count -ne 2) { $errors += 'Rule 4: SetFontFamily must offer exactly one font (Nunito, v0.43)' }
 foreach ($sz in @('Compact', 'Default', 'Large')) {
   if ($mw -notmatch [regex]::Escape("<ComboBoxItem Content=`"$sz`"")) { $errors += "Rule 4: SetFontSize is missing $sz (v0.32 adds Compact; v0.42 renames Normal to Default, the HTML label)" }
 }
@@ -269,7 +280,7 @@ foreach ($lang in @('en','ur','bn','es')) {
 # ---- Rule 8: normalizers cover the old names ----
 if ($themeCs -notmatch 'Outlook Automation \(Light\)') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Outlook Automation (Light)" name' }
 if ($themeCs -notmatch 'Command Workspace') { $errors += 'Rule 8: ThemeService.NormalizeKey does not mention the old "Command Workspace" name' }
-if ($fontCs -notmatch '"Segoe UI"' -or $fontCs -notmatch '"Calibri"' -or $fontCs -notmatch '"Verdana"') { $errors += 'Rule 8: FontService does not offer Segoe UI/Calibri/Verdana' }
+if ($fontCs -notmatch 'Families = \{ "Nunito" \}' -or $fontCs -notmatch 'NunitoPackUri') { $errors += 'Rule 8: FontService does not offer Nunito only (v0.43 — Segoe UI/Calibri/Verdana removed, bundled pack URI)' }
 if ($fontCs -notmatch '"Default"' -or $fontCs -notmatch '"Large"' -or $fontCs -notmatch '"Compact"') { $errors += 'Rule 8: FontService does not offer Compact/Default/Large sizes (v0.42 renames Normal to Default; old saved Normal still maps to Default)' }
 
 # ---- Rule 9: Apply never mutates a looked-up brush (v0.25) ----

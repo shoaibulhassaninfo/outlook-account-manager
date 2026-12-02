@@ -80,10 +80,10 @@ function Test-ButtonsParity([string]$xaml) {
 
   # 5. No flat Background override on any Button.
   # v0.42 (gate fix): SettingsTabButton is EXEMPT — the active
-  # Settings subtab pill carries a flat AmberBrush fill + white
-  # text by design (the selected-tab state; the other 4 pills
-  # have no fill). Brand ACTION buttons must still go through
-  # Primary/Green/PurpleButton (gradients).
+  # Settings subtab pill carries a flat SidebarBrush fill + #FFF4E2
+  # text by design (v0.43 — was AmberBrush + white; the selected-tab
+  # state; the other 4 pills have no fill). Brand ACTION buttons must
+  # still go through Primary/Green/PurpleButton (gradients).
   foreach ($m in [regex]::Matches($xaml, '<Button[^>]*Background="\{DynamicResource (AmberBrush|GreenBrush|PurpleBrush)\}"[^>]*>')) {
     if ($m.Value -match 'Style="\{StaticResource SettingsTabButton\}"') { continue }
     $errs += "MainWindow.xaml: a button sets a flat Background $($m.Groups[1].Value) directly — brand buttons must go through Primary/Green/PurpleButton (gradients, v0.42)"

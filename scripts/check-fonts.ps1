@@ -4,8 +4,9 @@
 # chhote karo, KHAAS taur par sidebar nav (tabs) — display clean, neat,
 # premium ho. v0.31 approved all-tabs mockup (dashboard-clean-redesign)
 # locks the scale exactly (CSS :root / type scale, verbatim):
-#   base 13px, page title 17px/800, card titles 14px semibold,
-#   labels 12px, stat numbers 22px bold, table 12.5px,
+#   base 13px, page title 17px/800, card titles 14px/800,
+#   labels 12px, stat numbers 22px/900 (dashboard) + 19px/900
+#   (Logs chips, v0.43), table 12.5px,
 #   buttons 13px, sidebar 13px.
 #   nav labels 13.5 -> 13 (11 labels + Mob coming text)
 #   card titles 15 -> 14, page titles 20 -> 17, field labels 13 -> 12

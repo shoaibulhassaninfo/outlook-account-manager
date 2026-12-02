@@ -64,7 +64,10 @@ $callPattern = '\.(Reload|GoBack|GoForward)\(\)|ExecuteScriptAsync\s*\(|EnsureCo
 foreach ($m in $methods) {
   $body = ($m.Body -join "`n")
   if ($body -match $callPattern) {
-    $guarded = $body -match 'EnsureBrowserReadyAsync' -or $body -match 'CoreWebView2\s*==\s*null' -or $body -match 'CreateSharedEnvAsync' -or $body -match 'EnsureFillEngineAsync'
+    # v0.43 (Item 10): `CoreWebView2 != null` counts as a guard too — the
+    # ResumeAutoFill reset uses `if (wv?.CoreWebView2 != null)` plus
+    # try/catch; the intent is "null-checked before use", either form.
+    $guarded = $body -match 'EnsureBrowserReadyAsync' -or $body -match 'CoreWebView2\s*(==|!=)\s*null' -or $body -match 'CreateSharedEnvAsync' -or $body -match 'EnsureFillEngineAsync'
     if (-not $guarded) {
       $errors += "UNGUARDED WebView2 call in method starting line $($m.Start + 1): $($m.Name)"
     }

@@ -86,6 +86,15 @@ namespace OutlookAccountManager.Views
         public FillDobFailedEventArgs(string email, string reason, string dobLog = "") { Email = email; Reason = reason; DobLog = dobLog; }
     }
 
+    // v0.43 (Item 10): the Microsoft Loading interstitial (black
+    // page, spinner, "Loading...") after the DOB Next. Mirror of
+    // the real type in BrowserWindow.xaml.cs (email only).
+    public sealed class FillLoadingEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public FillLoadingEventArgs(string email) { Email = email; }
+    }
+
     // v0.29 (Item 7): a text field would not verify (email /
     // password / name / recovery) — the engine's writeFailure
     // reason. Mirror of the real type in BrowserWindow.xaml.cs

@@ -12,7 +12,7 @@
 //    cards stretch (no VerticalAlignment="Top").
 // 4. Button parity: the HTML gradient brushes + Mini/FilterPill/Seg
 //    styles exist in App.xaml; the old flat-colour overrides are gone.
-// 5. i18n: 791 keys x 4 languages, identical key sets (790 + Dash_SkipRecovery).
+// 5. i18n: 800 keys x 4 languages, identical key sets (790 + Dash_SkipRecovery).
 var fs = require('fs');
 var path = require('path');
 var ROOT = path.join(__dirname, '..');
@@ -191,13 +191,13 @@ check('ActionButtonTemplate has radius 10 + shadow + pressed translateY(1px)',
 check('no flat Background override on any Button in MainWindow.xaml (gradients only)',
   !/<Button[^>]*Background="\{StaticResource (AmberBrush|GreenBrush|PurpleBrush)\}"/.test(xaml));
 
-// ---------- 5. i18n: 791 keys x 4, identical sets ----------
+// ---------- 5. i18n: 800 keys x 4, identical sets ----------
 var keySets = {};
 ['en', 'ur', 'bn', 'es'].forEach(function (lang) {
   var s = read(path.join(SRC, 'Strings', 'Strings.' + lang + '.xaml'));
   var keys = (s.match(/x:Key="([^"]+)"/g) || []).map(function (k) { return k.slice(7, -1); });
   keySets[lang] = keys;
-  check('Strings.' + lang + ' has 791 keys', keys.length === 791, keys.length);
+  check('Strings.' + lang + ' has 800 keys', keys.length === 800, keys.length);
 });
 var enSet = JSON.stringify(keySets.en.slice().sort());
 ['ur', 'bn', 'es'].forEach(function (lang) {

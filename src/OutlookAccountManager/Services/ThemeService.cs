@@ -234,7 +234,7 @@ public static class ThemeService
             ["GreenBrush"] = "#16A34A", ["GreenLightBrush"] = "#16A34A",
             ["RedBrush"] = "#C0392B", ["RedLightBrush"] = "#B3261E",
             ["SidebarBrush"] = "#3A2A1C", ["SidebarDarkBrush"] = "#2A1D10",
-            ["SidebarHoverBrush"] = "#1AFFFFFF", ["SidebarMutedBrush"] = "#D9C8B2",
+            ["SidebarHoverBrush"] = "#12F6F0E8", ["SidebarMutedBrush"] = "#D9C8B2",
             ["OrangeBrush"] = "#C85A10", ["OrangeTintBrush"] = "#FFF1DE",
             ["PurpleBrush"] = "#7C3AED", ["PurpleTintBrush"] = "#F1EAFE",
             ["BlueBrush"] = "#C85A10", ["TintBlueBrush"] = "#FDF0D5", ["TintGreenBrush"] = "#E6F7EC",
@@ -255,7 +255,7 @@ public static class ThemeService
             ["DangerBgBrush"] = "#FEF2F2", ["DangerBorderBrush"] = "#FCA5A5",
             ["DangerHoverBrush"] = "#FEE2E2", ["DangerPressedBrush"] = "#FECACA",
             ["GreenPressedBrush"] = "#128A3E", ["PurplePressedBrush"] = "#6D28D9",
-            ["NavPressedBrush"] = "#463322", ["HeaderHoverBrush"] = "#D96C1B",
+            ["NavPressedBrush"] = "#463322", ["HeaderHoverBrush"] = "#24FFFFFF",
             ["HeaderPressedBrush"] = "#8A3D06",
             // v0.42: HTML button + not-detected-row colours —
             // per theme from the muted/border tones, so the

@@ -21,10 +21,11 @@
 #  HTML stroke match is OVERRIDDEN by his explicit pick — do NOT "fix"
 #  rule 2c back to stroke. If he ever picks a different style, the rule
 #  changes with the pick, and the change is recorded here, not silently.
-#  New accent rules (7-11): inactive icon+text #BFD3EC (NavButton
-#  default Foreground — this also recolours the inactive TEXT, intended:
-#  the icon Fill binds to Button Foreground); active icon+text #F5A623,
-#  light amber tint #33F5A623, 3px amber left bar driven by the
+#  New accent rules (7-11): inactive icon+text #D9C8B2 (NavButton
+#  default Foreground — v0.43 HTML value, was #BFD3EC; this also
+#  recolours the inactive TEXT, intended: the icon Fill binds to
+#  Button Foreground); active icon+text #F5A623,
+#  light amber tint #2BF5A623, 3px amber left bar driven by the
 #  NavAccent.IsActive attached DP + template trigger; NavBuiltin has no
 #  Tag and is not in the ShowPage loop (window, not a page).
 #
@@ -39,7 +40,7 @@
 #  NEW RULE 2d: NO nav icon Path binds Foreground (or any DynamicResource)
 #  — every Fill in the nav is a fixed #RRGGBB hex, so the icons look
 #  identical in the active and inactive rows. NavButton Foreground
-#  #BFD3EC (rule 7) now colours the TEXT only; the active text goes
+#  #D9C8B2 (rule 7) now colours the TEXT only; the active text goes
 #  amber #F5A623 + tint + bar (rule 9, unchanged — the ShowPage loop
 #  still sets Foreground, it just no longer recolors the icons).
 #  If an icon ever changes, re-run the converter +
@@ -47,7 +48,7 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. All 11 nav buttons exist, share the same Grid template
-#     (20px icon column + 11px gap + text) and Height 44.
+#     (25px icon column + 10px gap + text, v0.43 — was 20/11) and MinHeight 36.
 #  2. NO RenderTransform anywhere in the nav (comments excluded —
 #     the history comment above the nav mentions it in prose).
 #  2b. Every nav Viewbox has HorizontalAlignment="Left" (11 total).
@@ -63,17 +64,18 @@
 #  5. The nav tooling exists: measure-nav-ink.py (geometry check),
 #     render-nav-icons.py (visual pixel check), bake-nav-ink.py (re-bake
 #     after any path change). Run measure + render after ANY nav change.
-#  7. NavButton default Foreground is #BFD3EC (inactive TEXT — the
-#     icons no longer bind it, v0.42).
+#  7. NavButton default Foreground is #D9C8B2 (inactive TEXT — the
+#     icons no longer bind it, v0.42; v0.43 HTML value, was #BFD3EC).
 #  8. The NavButton template carries the amber left bar: a 3px
 #     AccentBar Rectangle (Fill #F5A623, Collapsed by default) at the
 #     template Border's left edge, shown only by a trigger on
 #     local:NavAccent.IsActive; the ContentPresenter stays Left and the
 #     template root Grid never moves the content.
 #  9. The accent code (ShowPage + ApplyNavAccent) sets the accent
-#     state: active Foreground #F5A623, inactive Foreground #BFD3EC,
-#     active Background tint #33F5A623 (never the old solid blue
-#     #0F6CBD), NavAccent.SetIsActive, SemiBold — and NO
+#     state: active Foreground #F5A623, inactive Foreground #D9C8B2,
+#     active Background tint #2BF5A623 (never the old solid blue
+#     #0F6CBD), NavAccent.SetIsActive, active ExtraBold + inactive
+#     SemiBold (v0.43 — was active SemiBold / inactive Normal) — and NO
 #     DropShadowEffect on the active row (v0.19: the mock-up is flat).
 #     The accent array covers ALL 11 buttons INCLUDING NavBuiltin
 #     (v0.19: it was the one missing button before).
@@ -104,8 +106,8 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
   foreach ($n in $names) {
     if ($xaml -notmatch [regex]::Escape("x:Name=`"$n`"")) { $errors += "MainWindow: nav button $n missing" }
   }
-  $grids = [regex]::Matches($xaml, '<Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="11"/><ColumnDefinition Width="\*"/></Grid.ColumnDefinitions>')
-  if ($grids.Count -ne 11) { $errors += "MainWindow: expected 11 identical nav Grids (20/11/*), found $($grids.Count)" }
+  $grids = [regex]::Matches($xaml, '<Grid.ColumnDefinitions><ColumnDefinition Width="25"/><ColumnDefinition Width="10"/><ColumnDefinition Width="\*"/></Grid.ColumnDefinitions>')
+  if ($grids.Count -ne 11) { $errors += "MainWindow: expected 11 identical nav Grids (25/10/*), found $($grids.Count)" }
 
   # Nav section (comments stripped — the history comment mentions
   # RenderTransform/MDL2 in prose, which is allowed).
@@ -173,11 +175,11 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
     }
   }
 
-  # 7. Inactive TEXT colour is #BFD3EC (style default Foreground).
+  # 7. Inactive TEXT colour is #D9C8B2 (style default Foreground).
   # v0.42: the icons no longer bind Foreground, so this colours the
   # text only — the icons stay multi-colour in both states.
-  if ($style -notmatch 'Foreground" Value="#BFD3EC"') {
-    $errors += "NavButton: default Foreground must be #BFD3EC (inactive text, v0.18 Accent; icons are fixed multi-colour since v0.42)"
+  if ($style -notmatch 'Foreground" Value="#D9C8B2"') {
+    $errors += "NavButton: default Foreground must be #D9C8B2 (inactive text, v0.18 Accent; icons are fixed multi-colour since v0.42; v0.43 HTML value)"
   }
 
   # 8. Amber left bar in the template (3px, amber, hidden by default,
@@ -200,11 +202,12 @@ function Test-NavInk([string]$xaml, [string]$app, [string]$cs) {
   if ($loop -eq '') { $errors += "MainWindow.xaml.cs: ShowPage loop not found" }
   else {
     if ($loop -notmatch 'FromRgb\(0xF5, 0xA6, 0x23\)') { $errors += "ShowPage: active Foreground must be #F5A623 (amber)" }
-    if ($loop -notmatch 'FromRgb\(0xBF, 0xD3, 0xEC\)') { $errors += "ShowPage: inactive Foreground must be #BFD3EC" }
-    if ($loop -notmatch 'FromArgb\(0x33, 0xF5, 0xA6, 0x23\)') { $errors += "ShowPage: active Background must be the light amber tint #33F5A623" }
+    if ($loop -notmatch 'FromRgb\(0xD9, 0xC8, 0xB2\)') { $errors += "ShowPage: inactive Foreground must be #D9C8B2" }
+    if ($loop -notmatch 'FromArgb\(0x2B, 0xF5, 0xA6, 0x23\)') { $errors += "ShowPage: active Background must be the light amber tint #2BF5A623" }
     if ($loop -match 'FromRgb\(0x0F, 0x6C, 0xBD\)') { $errors += "ShowPage: old solid-blue active Background #0F6CBD is gone — v0.18 Accent uses the amber tint" }
     if ($loop -notmatch 'NavAccent\.SetIsActive\(b, active\)') { $errors += "ShowPage: loop must set NavAccent.SetIsActive(b, active)" }
-    if ($loop -notmatch 'FontWeights\.SemiBold') { $errors += "ShowPage: active tab must stay SemiBold" }
+    if ($loop -notmatch 'FontWeights\.ExtraBold') { $errors += "ShowPage: active tab must be ExtraBold (v0.43 — HTML .nav-item active 800)" }
+    if ($loop -notmatch 'FontWeights\.SemiBold') { $errors += "ShowPage: inactive tab must be SemiBold (v0.43 — HTML .nav-item 600)" }
     # DropShadowEffect is checked on the CODE only (// comments
     # stripped): the ApplyNavAccent comment names the ban in prose,
     # and that mention must not trip the gate.
@@ -258,11 +261,11 @@ if ($Negative) {
   $xamlNeg = $xamlNeg.Substring(0, $expStart) + $expSegNeg + $xamlNeg.Substring($expEnd)
   # (b) Old inactive colour #DCE8FA back in the NavButton default.
   $nb = $appNeg.IndexOf('x:Key="NavButton"')
-  $appNeg = $appNeg.Substring(0, $nb) + ($appNeg.Substring($nb) -replace 'Foreground" Value="#BFD3EC"', 'Foreground" Value="#DCE8FA"')
+  $appNeg = $appNeg.Substring(0, $nb) + ($appNeg.Substring($nb) -replace 'Foreground" Value="#D9C8B2"', 'Foreground" Value="#DCE8FA"')
   # (c) AccentBar removed from the template.
   $appNeg = [regex]::Replace($appNeg, '<Rectangle x:Name="AccentBar"[\s\S]*?/>', '')
   # (d) Old solid-blue active background back in the ShowPage loop.
-  $csNeg = $csNeg -replace 'FromArgb\(0x33, 0xF5, 0xA6, 0x23\)', 'FromRgb(0x0F, 0x6C, 0xBD)'
+  $csNeg = $csNeg -replace 'FromArgb\(0x2B, 0xF5, 0xA6, 0x23\)', 'FromRgb(0x0F, 0x6C, 0xBD)'
   # (e) SetIsActive call dropped.
   $csNeg = $csNeg -replace 'NavAccent\.SetIsActive\(b, active\);', ''
   # (f) A RenderTransform reintroduced on the Dashboard icon.
@@ -275,7 +278,7 @@ if ($Negative) {
   # (g) v0.19: NavBuiltin dropped from the accent array (both arrays).
   $csNeg = $csNeg -replace 'NavBuiltin, ', ''
   # (h) v0.19: a DropShadowEffect reintroduced on the active row.
-  $csNeg = $csNeg -replace 'b\.FontWeight = active \? FontWeights\.SemiBold : FontWeights\.Normal;',
+  $csNeg = $csNeg -replace 'b\.FontWeight = active \? FontWeights\.ExtraBold : FontWeights\.SemiBold;',
     'b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal; b.Effect = active ? new System.Windows.Media.Effects.DropShadowEffect { Color = System.Windows.Media.Colors.Black, BlurRadius = 14, ShadowDepth = 4, Direction = 270, Opacity = 0.25 } : null;'
 
   $negErrors = Test-NavInk $xamlNeg $appNeg $csNeg
@@ -294,4 +297,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-nav-ink FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-nav-ink OK (11/11 nav icons baked multi-colour (fixed hex fills, left edges 0.00), no RenderTransform, Viewboxes left-aligned, Export FILLED download #A3E635/#38BDF8, one template, no MDL2 in nav, selected state layout-stable, inactive text #BFD3EC, amber #F5A623 + tint #33F5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged but in the accent array, no DropShadowEffect on the active row)."
+Write-Host "check-nav-ink OK (11/11 nav icons baked multi-colour (fixed hex fills, left edges 0.00), no RenderTransform, Viewboxes left-aligned, Export FILLED download #A3E635/#38BDF8, one template, no MDL2 in nav, selected state layout-stable, inactive text #D9C8B2, amber #F5A623 + tint #2BF5A623 + 3px bar via NavAccent.IsActive, NavBuiltin untagged but in the accent array, no DropShadowEffect on the active row)."

@@ -128,7 +128,12 @@ foreach ($key in 'Ip_CustomFailedFmt', 'Ip_CustomFailedNoTargetFmt', 'Ip_ProxyRe
 # 6. Browser-time fallback is logged (event + wiring).
 if (-not $bw.Contains('public event EventHandler<FillProxyFailedEventArgs>? FillProxyFailed;')) { $errors += 'BrowserWindow: FillProxyFailed event missing' }
 if (-not $bw.Contains('new FillProxyFailedEventArgs(_originalEmail, _proxyArg ?? "", e.WebErrorStatus.ToString(), failedUrl)')) { $errors += 'BrowserWindow: FillProxyFailed is not raised at the fallback call site (proxy arg + WebErrorStatus + failed URL)' }
-if (($mw.Split('FillProxyFailed +=') | Measure-Object).Count -lt 3) { $errors += 'MainWindow: FillProxyFailed is not wired on both window paths (single + bulk)' }
+# v0.43 (Item 11 — double-log dedupe): FillProxyFailed is wired ONLY
+# once, in StartSignupAsync (built-in window path). Bulk calls
+# StartSignupAsync(isBulk: true), so the same handler covers bulk too —
+# the old bulk re-subscription logged every proxy failure twice.
+# check-dob-fill.ps1 Rule 15 pins the exact count.
+if (($mw.Split('FillProxyFailed +=') | Measure-Object).Count -ne 2) { $errors += 'MainWindow: FillProxyFailed must be wired exactly once (built-in window path in StartSignupAsync; bulk reuses it — v0.43 Item 11 dedupe)' }
 if (-not $mw.Contains('Built-in browser proxy failed for {ev.Email}: {ev.ProxyArg}')) { $errors += 'MainWindow: browser-time proxy fallback is not logged' }
 
 # 7. Update check logs a failed proxy.

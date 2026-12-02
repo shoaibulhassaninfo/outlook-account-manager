@@ -131,6 +131,7 @@
   <system:String x:Key="Bw_BadAddress">এই ঠিকানাটি খোলা যায়নি। ঠিকানাটি পরীক্ষা করে আবার চেষ্টা করুন।</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">জন্ম তারিখ পূরণ হয়নি — {0}। পাতায় নিজে পূরণ করে Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
+  <system:String x:Key="Bw_DobNextBanner">Next ৩ বার চেষ্টা করেও পাতা এগোয়নি — পাতায় জন্ম তারিখ এবং দেশ দেখুন (দেশের ড্রপডাউন খালি? ভুল তারিখ? কোনো ত্রুটি?), নিজে ঠিক করে Resume চাপুন।</system:String>
   <system:String x:Key="Bw_WriteBannerFmt">ফিল্ড পূরণ হয়নি — {0}। পাতায় নিজে পূরণ করে Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA সম্পূর্ণ করুন, তারপর Resume চাপুন — অটো-ফিল সেখান থেকেই চলতে থাকবে।</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Authenticator কোড দেওয়া হয়েছে — Microsoft গ্রহণ করার অপেক্ষায়।</system:String>
@@ -355,6 +356,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">এলোমেলো</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="IpCountry_AutoDetect">দেশ: IP থেকে স্বয়ংক্রিয়ভাবে শনাক্ত করুন</system:String>
+  <system:String x:Key="IpCountry_DetectedFmt">IP দেশ: {0} (শনাক্ত করা হয়েছে)</system:String>
+  <system:String x:Key="IpCountry_FailedFmt">IP দেশ শনাক্ত করা যায়নি — {0} ব্যবহার করা হচ্ছে</system:String>
+  <system:String x:Key="IpCountry_RandomFree">IP দেশ: শুরুতে শনাক্ত হবে (Random free proxy)</system:String>
+  <system:String x:Key="IpCountry_UnsupportedFmt">IP দেশ {0} হিসেবে শনাক্ত হয়েছে, যা এখানে নেই — {1} ব্যবহার করা হচ্ছে</system:String>
   <system:String x:Key="Ip_CreateNote">অ্যাকাউন্ট তৈরির জন্য System IP বা নিজের প্রক্সি সবচেয়ে ভালো — ফ্রি প্রক্সিতে Microsoft ব্লক বেশি করে।</system:String>
   <system:String x:Key="Ip_Custom">নিজের Proxy</system:String>
   <system:String x:Key="Ip_CustomSub">আপনার প্রক্সি সার্ভারের বিবরণ দিন।</system:String>
@@ -412,6 +418,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_DateYesterday">গতকাল</system:String>
   <system:String x:Key="Log_DetailHint">সম্পূর্ণ বিবরণ দেখতে একটি লগ এন্ট্রিতে ক্লিক করুন।</system:String>
   <system:String x:Key="Log_DetailTitle">বিস্তারিত</system:String>
+  <system:String x:Key="Log_DobNextFmt">{0}-এর জন্য জন্ম তারিখের পাতায় Next ৩ বার চাপা হয়েছে, পাতা এগোয়নি — থেমে আছে। পাতায় জ঩্ম তারিখ দেখে নিজে ঠিক করুন, তারপর Resume চাপুন।</system:String>
   <system:String x:Key="Log_Empty">এখনও কোনো লগ এন্ট্রি নেই — কার্যকলাপ এখানে দেখাবে।</system:String>
   <system:String x:Key="Log_Error">ত্রুটি</system:String>
   <system:String x:Key="Log_Export">লগ Export করুন</system:String>
@@ -423,6 +430,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_FilterSuccess">শুধু সাফল্য</system:String>
   <system:String x:Key="Log_FilterWarn">সতর্কতা</system:String>
   <system:String x:Key="Log_Info">তথ্য</system:String>
+  <system:String x:Key="Log_LoadingWaitFmt">{0}-এর জন্য Microsoft লোডিং পাতা — ধৈর্য ধরে অপেক্ষা করা হচ্ছে (Next কাজ করেছে, Microsoft অনুরোধটি ধরে রেখেছে)। কোনো ক্লিক নয়, কোনো রিলোড নয়।</system:String>
   <system:String x:Key="Log_Subtitle">টুলের প্রতিটি কার্যকলাপ — কী হয়েছে, কখন, এবং কোন অ্যাকাউন্টে।</system:String>
   <system:String x:Key="Log_Success">সাফল্য</system:String>
   <system:String x:Key="Log_SumError">ত্রুটি</system:String>
@@ -760,6 +768,7 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Dlg_No">না</system:String>
   <system:String x:Key="Verify_AccountFmt">Account: {0}</system:String>
   <system:String x:Key="Verify_Captcha">CAPTCHA-এর জন্য অপেক্ষা করা হচ্ছে — ব্রাউজারে CAPTCHA সম্পূর্ণ করুন, তারপর Resume চাপুন।</system:String>
+  <system:String x:Key="Verify_DobNext">জন্ম তারিখ — Next এগোয়নি</system:String>
   <system:String x:Key="Verify_PressHold">প্রেস-অ্যান্ড-হোল্ডের জন্য অপেক্ষা করা হচ্ছে — ব্রাউজারে বোতামটি চেপে ধরে রাখুন, তারপর Resume চাপুন।</system:String>
   <system:String x:Key="Verify_Taken">ফ্রি ইউজারনেমের জন্য অপেক্ষা করা হচ্ছে — নামটি নেওয়া আছে, ব্রাউজারে অন্য ইউজারনেম লিখুন, তারপর Resume চাপুন।</system:String>
   <system:String x:Key="Verify_TwoFactorHelp">Two-step সেটআপের অপেক্ষায় — ব্রাউজার উইন্ডোটি দেখুন এবং উইজার্ড অনুসরণ করুন, তারপর Resume চাপুন।</system:String>

@@ -1,0 +1,192 @@
+# HTML button-parity gate (v0.43 — Shoaib, 2026-12-01: live buttons do
+# NOT match the HTML mockup; mockup-spec.md §1 is the authority).
+#
+# Rules enforced (any hit = ERROR, exit 1):
+#  1. Base .btn: implicit Button MinHeight 42, Padding 14,11 (11px 14px),
+#     FontSize AppFontSize, FontWeight ExtraBold 800, Template
+#     ActionButtonTemplate.
+#  2. ActionButtonTemplate (radius 10) + ActionButtonTemplateSm (radius 9):
+#     shadow Depth 2 / Blur 6 / Direction 270 / Opacity 0.14 on the
+#     BACKGROUND Border only, pressed translateY(1px) on the root Grid.
+#     BLUR FIX: the shadowed Border (Bd) closes BEFORE the transparent
+#     text Border — the ContentPresenter is never inside the effect.
+#  3. FlatButtonTemplate (radius 10) + FlatButtonTemplateSm (radius 9):
+#     NO DropShadowEffect anywhere (HTML .btn-light has no shadow).
+#  4. TableOpenButton (HTML table .open-btn, FLAT): MinHeight 28,
+#     Padding 12,4, FontSize 12, ExtraBold, Background #FFF7E8,
+#     BorderBrush #F3D9AE, Foreground #D97A16, template radius 8,
+#     hover Background #FDF0D5.
+#  5. TableOpenSplitButton: BasedOn TableOpenButton, template radius
+#     8,0,0,8, BorderThickness 1,1,0,1 (left half of the split).
+#  6. TableOpenChevronButton: BasedOn TableOpenButton, Width 34,
+#     Padding 0, BorderThickness 0,1,1,1, template radius 0,8,8,0
+#     (right half of the split).
+#  7. .btn-sm styles: SmallPrimaryButton / SmallGreenButton /
+#     SmallSecondaryButton — MinHeight 34, Padding 13,7, FontSize 12.5;
+#     coloured ones use ActionButtonTemplateSm, the light one
+#     FlatButtonTemplateSm.
+#  8. QueueRetryButton: Visibility Collapsed by default, DataTriggers
+#     Status Failed/Blocked -> Visible (the ONLY inline-style button
+#     in the app now uses this shared style).
+#  9. Usages: Dashboard row Open uses TableOpenSplitButton + chevron
+#     TableOpenChevronButton (glyph #D97A16, joined — no gap between
+#     the two buttons); Manager row Open uses TableOpenButton.
+#     No row Open button uses PrimaryButton any more.
+# 10. EyeButton style is GONE from App.xaml and unused in MainWindow.
+# 11. SecondaryButton uses FlatButtonTemplate (no shadow — its own
+#     v0.42 comment said "no shadow" while it inherited the shadowed
+#     template).
+#
+# Negative test: run with -Negative to verify the script FAILS on the
+# old pattern (TableOpenButton flattened back to white, shadow back
+# on the text Border).
+param(
+  [string]$Root = (Split-Path -Parent $PSScriptRoot),
+  [switch]$Negative
+)
+$ErrorActionPreference = 'Stop'
+$src = Join-Path $Root 'src/OutlookAccountManager'
+$errors = @()
+
+$app = Get-Content -Raw (Join-Path $src 'App.xaml')
+$mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
+
+if ($Negative) {
+  $app = $app.Replace('Background" Value="#FFF7E8"', 'Background" Value="#FFFFFF"')
+  # ActionButtonTemplate radius 10 -> 5 (only the FIRST CornerRadius="10"
+  # after the template key — the Bd Border — so rule 2 must catch it).
+  $app = $app -replace '(?s)(<ControlTemplate x:Key="ActionButtonTemplate".*?)CornerRadius="10"', '${1}CornerRadius="5"'
+}
+
+function Get-StyleBlock([string]$text, [string]$key) {
+  return ([regex]::Match($text, "<Style x:Key=`"$key`"[\s\S]*?</Style>")).Value
+}
+function Get-TemplateBlock([string]$text, [string]$key) {
+  return ([regex]::Match($text, "<ControlTemplate x:Key=`"$key`"[\s\S]*?</ControlTemplate>")).Value
+}
+
+# 1. Base .btn (implicit Button style).
+$base = ([regex]::Match($app, '<Style TargetType="Button">[\s\S]*?</Style>')).Value
+if ($base -eq '') { $errors += 'Implicit Button style not found in App.xaml' }
+else {
+  if ($base -notmatch 'MinHeight" Value="42"') { $errors += 'Rule 1: implicit Button MinHeight is not 42 (HTML .btn)' }
+  if ($base -notmatch 'Padding" Value="14,11"') { $errors += 'Rule 1: implicit Button Padding is not 14,11 (HTML .btn 11px 14px)' }
+  if ($base -notmatch 'FontWeight" Value="ExtraBold"') { $errors += 'Rule 1: implicit Button FontWeight is not ExtraBold 800 (HTML .btn)' }
+  if ($base -notmatch 'Template" Value="\{StaticResource ActionButtonTemplate\}"') { $errors += 'Rule 1: implicit Button does not use ActionButtonTemplate (HTML .btn shadow + press)' }
+}
+
+# 2. Shadowed templates: radius + shadow + press + text outside the effect.
+foreach ($pair in @(@('ActionButtonTemplate', '10'), @('ActionButtonTemplateSm', '9'))) {
+  $tpl = Get-TemplateBlock $app $pair[0]
+  if ($tpl -eq '') { $errors += "Rule 2: template $($pair[0]) missing" }
+  else {
+    if ($tpl -notmatch [regex]::Escape("x:Name=`"Bd`"") -or $tpl -notmatch "(?s)x:Name=`"Bd`"[^>]*CornerRadius=`"$($pair[1])`"") { $errors += "Rule 2: $($pair[0]) Bd Border radius is not $($pair[1])" }
+    if ($tpl -notmatch 'DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270"') { $errors += "Rule 2: $($pair[0]) has no HTML shadow (Depth 2, Blur 6, Direction 270)" }
+    if ($tpl -notmatch '<TranslateTransform Y="1"/>') { $errors += "Rule 2: $($pair[0]) has no pressed translateY(1px)" }
+    if ($tpl -notmatch '(?s)<Border x:Name="Bd"[^>]*>.*?<DropShadowEffect.*?</Border>\s*<Border Background="Transparent"[^>]*>\s*<ContentPresenter') {
+      $errors += "Rule 2: $($pair[0]) BLUR FIX broken — the ContentPresenter must sit in the separate transparent Border AFTER the shadowed Bd Border closes"
+    }
+  }
+}
+
+# 3. Flat templates: no shadow anywhere.
+foreach ($key in 'FlatButtonTemplate', 'FlatButtonTemplateSm') {
+  $tpl = Get-TemplateBlock $app $key
+  if ($tpl -eq '') { $errors += "Rule 3: template $key missing" }
+  elseif ($tpl -match 'DropShadowEffect') { $errors += "Rule 3: $key must have NO DropShadowEffect (HTML .btn-light has no shadow)" }
+}
+
+# 4. TableOpenButton (flat .open-btn).
+$open = Get-StyleBlock $app 'TableOpenButton'
+if ($open -eq '') { $errors += 'Rule 4: TableOpenButton style missing' }
+else {
+  foreach ($pin in @(
+    @('MinHeight" Value="28"', 'MinHeight 28'), @('Padding" Value="12,4"', 'Padding 12,4'),
+    @('FontSize" Value="12"', 'FontSize 12'), @('FontWeight" Value="ExtraBold"', 'ExtraBold 800'),
+    @('Background" Value="#FFF7E8"', 'Background #FFF7E8'), @('BorderBrush" Value="#F3D9AE"', 'BorderBrush #F3D9AE'),
+    @('Foreground" Value="#D97A16"', 'Foreground #D97A16'), @('CornerRadius="8"', 'template radius 8'),
+    @('Background" Value="#FDF0D5"', 'hover Background #FDF0D5')
+  )) {
+    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 4: TableOpenButton $($pin[1]) missing (HTML .open-btn)" }
+  }
+}
+
+# 5. Split left half.
+$split = Get-StyleBlock $app 'TableOpenSplitButton'
+if ($split -eq '') { $errors += 'Rule 5: TableOpenSplitButton style missing' }
+else {
+  if ($split -notmatch 'BasedOn="\{StaticResource TableOpenButton\}"') { $errors += 'Rule 5: TableOpenSplitButton must be BasedOn TableOpenButton' }
+  if ($split -notmatch 'CornerRadius="8,0,0,8"') { $errors += 'Rule 5: TableOpenSplitButton template radius is not 8,0,0,8 (left half)' }
+  if ($split -notmatch 'BorderThickness" Value="1,1,0,1"') { $errors += 'Rule 5: TableOpenSplitButton BorderThickness is not 1,1,0,1 (shared middle border)' }
+}
+
+# 6. Split right half (chevron).
+$chev = Get-StyleBlock $app 'TableOpenChevronButton'
+if ($chev -eq '') { $errors += 'Rule 6: TableOpenChevronButton style missing' }
+else {
+  if ($chev -notmatch 'BasedOn="\{StaticResource TableOpenButton\}"') { $errors += 'Rule 6: TableOpenChevronButton must be BasedOn TableOpenButton' }
+  if ($chev -notmatch 'Width" Value="34"') { $errors += 'Rule 6: TableOpenChevronButton Width is not 34' }
+  if ($chev -notmatch 'Padding" Value="0"') { $errors += 'Rule 6: TableOpenChevronButton Padding is not 0' }
+  if ($chev -notmatch 'BorderThickness" Value="0,1,1,1"') { $errors += 'Rule 6: TableOpenChevronButton BorderThickness is not 0,1,1,1 (left border removed)' }
+  if ($chev -notmatch 'CornerRadius="0,8,8,0"') { $errors += 'Rule 6: TableOpenChevronButton template radius is not 0,8,8,0 (right half)' }
+}
+
+# 7. .btn-sm styles.
+foreach ($pair in @(@('SmallPrimaryButton', 'ActionButtonTemplateSm'), @('SmallGreenButton', 'ActionButtonTemplateSm'), @('SmallSecondaryButton', 'FlatButtonTemplateSm'))) {
+  $st = Get-StyleBlock $app $pair[0]
+  if ($st -eq '') { $errors += "Rule 7: style $($pair[0]) missing" }
+  else {
+    if ($st -notmatch 'MinHeight" Value="34"') { $errors += "Rule 7: $($pair[0]) MinHeight is not 34 (HTML .btn-sm)" }
+    if ($st -notmatch 'Padding" Value="13,7"') { $errors += "Rule 7: $($pair[0]) Padding is not 13,7 (HTML .btn-sm 7px 13px)" }
+    if ($st -notmatch 'FontSize" Value="12.5"') { $errors += "Rule 7: $($pair[0]) FontSize is not 12.5 (HTML .btn-sm)" }
+    if ($st -notmatch [regex]::Escape("Template`" Value=`"{StaticResource $($pair[1])}`"")) { $errors += "Rule 7: $($pair[0]) does not use $($pair[1])" }
+  }
+}
+
+# 8. QueueRetryButton.
+$retry = Get-StyleBlock $app 'QueueRetryButton'
+if ($retry -eq '') { $errors += 'Rule 8: QueueRetryButton style missing' }
+else {
+  if ($retry -notmatch 'Visibility" Value="Collapsed"') { $errors += 'Rule 8: QueueRetryButton must be Collapsed by default' }
+  if ($retry -notmatch 'DataTrigger Binding="\{Binding Status\}" Value="Failed"') { $errors += 'Rule 8: QueueRetryButton has no Failed -> Visible trigger' }
+  if ($retry -notmatch 'DataTrigger Binding="\{Binding Status\}" Value="Blocked"') { $errors += 'Rule 8: QueueRetryButton has no Blocked -> Visible trigger' }
+}
+
+# 9. Row Open usages.
+if ($mw -notmatch 'Click="DashRowOpenBtn_Click"[^>]*Style="\{StaticResource TableOpenSplitButton\}"' -and $mw -notmatch 'Style="\{StaticResource TableOpenSplitButton\}" Click="DashRowOpenBtn_Click"') {
+  $errors += 'Rule 9: Dashboard row Open must use TableOpenSplitButton (flat .open-btn, not the orange PrimaryButton)'
+}
+if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="DashRowMenuBtn_Click"') {
+  $errors += 'Rule 9: Dashboard chevron must use TableOpenChevronButton'
+}
+$chevLine = ([regex]::Match($mw, '<Button Style="\{StaticResource TableOpenChevronButton\}"[^>]*>.*?</Button>')).Value
+if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="#D97A16"') { $errors += 'Rule 9: Dashboard chevron glyph must be #D97A16 (not TextBrush #2B2118)' }
+if ($chevLine -match 'Margin="4,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be JOINED to Open (no 4px gap — shared border)' }
+if ($mw -notmatch 'Style="\{StaticResource TableOpenButton\}" Click="MgrRowOpenBtn_Click"') {
+  $errors += 'Rule 9: Manager row Open must use TableOpenButton (flat .open-btn)'
+}
+if ($mw -match 'Click="DashRowOpenBtn_Click"[^>]*Style="\{StaticResource PrimaryButton\}"' -or $mw -match 'Click="MgrRowOpenBtn_Click"[^>]*Style="\{StaticResource PrimaryButton\}"') {
+  $errors += 'Rule 9: a row Open button still uses the orange PrimaryButton (must be flat .open-btn)'
+}
+
+# 10. EyeButton gone.
+if ($app -match 'x:Key="EyeButton"') { $errors += 'Rule 10: EyeButton style still exists in App.xaml (dead since v0.43 — 0 uses)' }
+if ($mw -match 'Style="\{StaticResource EyeButton\}"') { $errors += 'Rule 10: MainWindow still uses the EyeButton style' }
+
+# 11. SecondaryButton is flat (no shadow).
+$sec = Get-StyleBlock $app 'SecondaryButton'
+if ($sec -eq '') { $errors += 'Rule 11: SecondaryButton style missing' }
+elseif ($sec -notmatch 'Template" Value="\{StaticResource FlatButtonTemplate\}"') { $errors += 'Rule 11: SecondaryButton must use FlatButtonTemplate (HTML .btn-light has no shadow)' }
+
+if ($Negative) {
+  if ($errors.Count -eq 0) { Write-Host 'check-buttons-html-parity NEGATIVE TEST FAILED: script passed on the old pattern'; exit 1 }
+  Write-Host "check-buttons-html-parity negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
+  exit 0
+}
+if ($errors.Count -gt 0) {
+  Write-Host 'check-buttons-html-parity FAILED:'
+  $errors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + .open-btn flat #FFF7E8/#F3D9AE/#D97A16 + split 8,0,0,8/0,8,8,0 + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
+exit 0

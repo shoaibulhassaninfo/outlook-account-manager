@@ -17,9 +17,12 @@
 #  2. XAML: the queue row has a Retry button (Click
 #     BulkRetryBtn_Click, Tag={Binding}, GeoRefresh Path from the
 #     Task 1 library, Bulk_Retry text, Bulk_RetryTip tooltip) that is
-#     Visible ONLY on Failed and Blocked rows — default Collapsed,
-#     one DataTrigger Status == "Failed" -> Visible AND one
-#     Status == "Blocked" -> Visible, no other status shows it.
+#     Visible ONLY on Failed and Blocked rows. v0.43: the visibility
+#     lives in the shared QueueRetryButton style (App.xaml, BasedOn
+#     SmallSecondaryButton) — default Collapsed, one DataTrigger
+#     Status == "Failed" -> Visible AND one Status == "Blocked" ->
+#     Visible, no other status shows it. The button itself only
+#     carries Style="{StaticResource QueueRetryButton}".
 #     (v0.27 Item 3e: a Blocked row retries with a rotated IP +
 #     fresh profile, never the same proxy/profile the block was
 #     seen on — the button must be there for it too.)
@@ -65,6 +68,7 @@ $errors = @()
 
 $mwcs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 $xaml = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
+$appx = Get-Content -Raw (Join-Path $src 'App.xaml')
 
 if ($Negative) {
   # Simulate the pre-Task-6 pattern: no Retry button, no helper, no
@@ -123,18 +127,29 @@ if ($btnStart -lt 0) {
   if ($btn -notmatch 'ToolTip="\{DynamicResource Bulk_RetryTip\}"') {
     $errors += "MainWindow.xaml : Retry button tooltip must be the i18n Bulk_RetryTip key"
   }
-  if ($btn -notmatch '<Setter Property="Visibility" Value="Collapsed"/>') {
-    $errors += "MainWindow.xaml : Retry button must default to Collapsed (hidden on Pending/Creating/Waiting/Done rows)"
+  if ($btn -notmatch 'Style="\{StaticResource QueueRetryButton\}"') {
+    $errors += "MainWindow.xaml : Retry button must use Style=""{StaticResource QueueRetryButton}"" (shared style, v0.43 — no inline style)"
   }
-  if ($btn -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Failed"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
-    $errors += "MainWindow.xaml : Retry button must become Visible on a Status == ""Failed"" DataTrigger"
-  }
-  if ($btn -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Blocked"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
-    $errors += "MainWindow.xaml : Retry button must become Visible on a Status == ""Blocked"" DataTrigger (v0.27 Item 3e — a blocked row retries with a rotated IP + fresh profile)"
-  }
-  $visibleTriggers = ([regex]::Matches($btn, 'Value="Visible"')).Count
-  if ($visibleTriggers -ne 2) {
-    $errors += "MainWindow.xaml : Retry button must have exactly TWO Visible triggers (Failed + Blocked) — found $visibleTriggers"
+  # v0.43: visibility lives in the shared QueueRetryButton style
+  # (App.xaml), not inline on the button.
+  $styleStart = $appx.IndexOf('x:Key="QueueRetryButton"')
+  if ($styleStart -lt 0) {
+    $errors += 'App.xaml : shared QueueRetryButton style missing (v0.43 — the bulk Retry button uses it)'
+  } else {
+    $style = $appx.Substring($styleStart, [Math]::Min(600, $appx.Length - $styleStart))
+    if ($style -notmatch '<Setter Property="Visibility" Value="Collapsed"/>') {
+      $errors += "App.xaml : QueueRetryButton must default to Collapsed (hidden on Pending/Creating/Waiting/Done rows)"
+    }
+    if ($style -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Failed"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
+      $errors += "App.xaml : QueueRetryButton must become Visible on a Status == ""Failed"" DataTrigger"
+    }
+    if ($style -notmatch '<DataTrigger Binding="\{Binding Status\}" Value="Blocked"><Setter Property="Visibility" Value="Visible"/></DataTrigger>') {
+      $errors += "App.xaml : QueueRetryButton must become Visible on a Status == ""Blocked"" DataTrigger (v0.27 Item 3e — a blocked row retries with a rotated IP + fresh profile)"
+    }
+    $visibleTriggers = ([regex]::Matches($style, 'Value="Visible"')).Count
+    if ($visibleTriggers -ne 2) {
+      $errors += "App.xaml : QueueRetryButton must have exactly TWO Visible triggers (Failed + Blocked) — found $visibleTriggers"
+    }
   }
 }
 

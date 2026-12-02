@@ -11,6 +11,11 @@ public enum VerificationState
     // their own states now — the old mapping called both "CAPTCHA" and
     // told the user to do the wrong thing.
     WaitingPressHold, WaitingUsernameTaken,
+    // v0.43 (Item 10): the DOB Next was clicked 3 times without the
+    // page advancing — the user checks the DOB + country on the page.
+    // Own state so the pill/banner guide him to it instead of
+    // calling it "CAPTCHA".
+    WaitingDobNext,
     // v0.16 (Task 5): the two-step-verification wizard asked Microsoft
     // to prove the user's identity first (code to the recovery email /
     // phone) — that step is THE USER'S, never the app's. Own state so
@@ -235,7 +240,7 @@ public sealed class AppSettings
     // v0.18 (Item 8): Appearance — font family + base size. Theme is a
     // key ("LightBlue"/"Dark"/"Green"/"Amber"); old installs saved the
     // display name "Outlook Automation (Light)" (see NormalizeKey).
-    public string FontFamily { get; set; } = "Segoe UI";
+    public string FontFamily { get; set; } = "Nunito";
     public string FontSize { get; set; } = "Normal";
     public bool StartWithWindows { get; set; } = false;
     public int LayoutRows { get; set; } = 2;
@@ -317,6 +322,11 @@ public sealed class AppSettings
     public string ProxyHost { get; set; } = "";
     public int ProxyPort { get; set; } = 0;
     public string ProxyCountry { get; set; } = "Random";
+    // v0.43 (Item 15): IP-country auto-detect — the account's country
+    // comes from the IP the signup runs on (default ON). OFF means
+    // the manual country combo, as before. Old settings.json files
+    // without this key deserialize to true (the initializer default).
+    public bool AutoDetectCountry { get; set; } = true;
     public string ProxyUsername { get; set; } = "";
     // Proxy TYPE (v0.25, Item 12): "Http" (default — every old
     // settings file) or "Socks5". The app assumed HTTP everywhere

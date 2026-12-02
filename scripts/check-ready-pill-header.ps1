@@ -38,11 +38,14 @@ $cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 if ($Negative) {
   # Simulate the pre-0.15 pattern: pill back in the sidebar (after the
   # last nav button), header copy removed.
-  $xaml = $xaml.Replace('<TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFF"/>', '<TextBlock Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#FFFFFF"/>')
+  # v0.43: the header pill is now Text="Ready" FontSize="12"
+  # FontWeight="Bold" (was "● Ready" 12.5 SemiBold), and the nav
+  # StackPanel closes with 10 spaces (was 12) — patterns updated.
+  $xaml = $xaml.Replace('<TextBlock x:Name="StatusPill" Text="Ready" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>', '<TextBlock Text="Ready" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" VerticalAlignment="Center"/>')
   $xaml = $xaml.Replace('</Button>
-            </StackPanel>', '</Button>
-            <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1"><StackPanel><TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80"/></StackPanel></Border>
-            </StackPanel>')
+          </StackPanel>', '</Button>
+          <Border Margin="0,14,0,0" Padding="10,8" CornerRadius="8" Background="#14386B" BorderBrush="#1E4A7A" BorderThickness="1"><StackPanel><TextBlock x:Name="StatusPill" Text="● Ready" FontSize="12.5" FontWeight="SemiBold" Foreground="#4ADE80"/></StackPanel></Border>
+          </StackPanel>')
 }
 
 # 1. Exactly one StatusPill.
@@ -90,8 +93,11 @@ if ($pillAt -ge 0) {
   if ($pillSeg -notmatch 'Foreground="#FFFFFF"') {
     $errors += "MainWindow.xaml : header StatusPill text must be white (#FFFFFF) to read on the blue header"
   }
-  if ($pillSeg -notmatch 'Background="#33FFFFFF"') {
-    $errors += "MainWindow.xaml : header StatusPill Border must carry the translucent-white pill background (#33FFFFFF)"
+  if ($pillSeg -notmatch 'Background="#29FFFFFF"') {
+    $errors += "MainWindow.xaml : header StatusPill Border must carry the translucent-white pill background (#29FFFFFF — HTML .ready-pill rgba(255,255,255,.16), v0.43)"
+  }
+  if ($pillSeg -notmatch 'BorderBrush="#4DFFFFFF"') {
+    $errors += "MainWindow.xaml : header StatusPill Border must carry the translucent-white pill border (#4DFFFFFF — HTML .ready-pill rgba(255,255,255,.30), v0.43)"
   }
 }
 

@@ -806,6 +806,15 @@
   // DOB step fails (dobFailure) and the driver pauses — the v0.35
   // live loop re-drove the same kind on EVERY tick forever.
   var dobRetries = {};
+  // v0.43 (Item 10): DOB Next retry cap — a Next click that does not
+  // advance the page is retried with pacing, up to DOB_NEXT_MAX (3)
+  // attempts, then the drivers pause with guidance (never an infinite
+  // loop). The counter is keyed by the shown DOB signature: editing
+  // the DOB (or leaving the page) changes the signature, so stuck
+  // clears itself without any driver call.
+  var DOB_NEXT_MAX = 3;
+  var dobNextCount = 0;
+  var dobNextSig = '';
   // v0.36: a plain-language log of the DOB step (month selected /
   // day selected / year filled / verify / Next) so a live
   // screenshot/log shows exactly where the step stopped. Surfaced
@@ -1343,6 +1352,13 @@
   // the driver waited). Keyed by the wanted value, so a different
   // country re-drives normally; cleared when the step changes.
   var countryFailedFor = '';
+  // v0.43 (Item 14): the structured failure the country drive failed
+  // with ({kind, reason, detail}), saved before the DOB block clears
+  // lastDobFailure — the guard-hit path below re-notes it every tick,
+  // so a specific listbox reason (option-not-found / dropdown-timeout)
+  // survives to the driver instead of degrading to the generic
+  // hand-pick guidance.
+  var countryFailedReason = null;
 
   // Does the country control already show the wanted country (picked
   // by the user by hand, or on an earlier tick)? Cheap read, no drive
@@ -1379,8 +1395,9 @@
   // v0.37 (Item 1): the text the country control shows right now
   // (native select's selected option, or a custom dropdown's own
   // display text). Used to accept a country Microsoft already
-  // shows — the dropdown itself is NEVER opened (v0.29 Item 11,
-  // standing rule); the page's own value is simply accepted, so a
+  // shows — the page's own value is simply accepted (v0.43 Item 14:
+  // the dropdown IS opened and picked when it shows nothing; this
+  // acceptance only covers a value already showing), so a
   // filled DOB is not held hostage by a country the app did not ask
   // for. A placeholder / empty control still blocks Next (never
   // Next on an empty country) with a clear reason.
@@ -1591,6 +1608,80 @@
     return '';
   }
 
+  // v0.43 (Item 10): the Microsoft Loading interstitial — a black
+  // page (Microsoft logo top, spinner, "Loading..." text) that the
+  // DOB Next lands on while Microsoft holds the request. The app
+  // NEVER auto-reloads: this page is a distinct 'loading' step and
+  // the drivers wait on it patiently until the next real step
+  // appears. Detection is deliberately strict: "Loading..." text +
+  // Microsoft brand (known MS host, or the word in the body) + NO
+  // visible fillable field + NO visible actionable button. The
+  // spinner is a supporting signal only — its markup varies, so it
+  // is never required; a transient false-positive during a normal
+  // transition is harmless (the driver just waits one tick).
+  function isLoadingPage() {
+    try {
+      var host = (window.location.hostname || '').toLowerCase();
+      var msHosts = ['login.live.com', 'signup.live.com', 'account.microsoft.com', 'login.microsoftonline.com', 'outlook.live.com', 'account.live.com'];
+      var b = '';
+      try { b = (document.body ? (document.body.innerText || document.body.textContent || '') : ''); } catch (e2) {}
+      if (!/loading\.\.\./i.test(String(b))) return false;
+      var branded = msHosts.indexOf(host) >= 0 || /microsoft/i.test(String(b));
+      if (!branded) return false;
+      var fields = document.querySelectorAll('input, select, textarea');
+      for (var i = 0; i < fields.length; i++) {
+        var f = fields[i];
+        if (!isVisible(f)) continue;
+        var tp = (f.getAttribute && f.getAttribute('type')) || f.type || '';
+        if (String(tp).toLowerCase() === 'hidden') continue;
+        return false;
+      }
+      var btns = document.querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
+      for (var j = 0; j < btns.length; j++) {
+        var bb = btns[j];
+        if (!isVisible(bb)) continue;
+        var bt = ((bb.textContent || '').trim() || (bb.getAttribute && bb.getAttribute('aria-label')) || bb.value || '').trim();
+        if (/^(next|continue|sign in|create account|back)$/i.test(bt)) return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // v0.43 (Item 10): the DOB currently shown on the page (month/day/
+  // year, native or custom). The Next-retry counter is keyed by this
+  // signature, so any DOB edit invalidates the count.
+  function dobPageSignature() {
+    try {
+      var parts = [];
+      var m = null, d = null, y = null;
+      try { m = findMonth(); } catch (e) {}
+      try { d = findDay(); } catch (e) {}
+      try { y = findYear(); } catch (e) {}
+      parts.push(m ? (m.value || '') : (function () { var c = findCustomControl('month'); return c ? controlShownText(c) : ''; })());
+      parts.push(d ? (d.value || '') : (function () { var c = findCustomControl('day'); return c ? controlShownText(c) : ''; })());
+      parts.push(y ? (y.value || '') : (function () { var c = findCustomControl('year'); return c ? controlShownText(c) : ''; })());
+      return parts.join('|');
+    } catch (e) { return ''; }
+  }
+  function resetDobNext() { try { dobNextCount = 0; dobNextSig = ''; } catch (e) {} }
+  function dobNextNoteClick() {
+    try {
+      var sig = dobPageSignature();
+      if (sig !== dobNextSig) { dobNextSig = sig; dobNextCount = 0; }
+      dobNextCount++;
+    } catch (e) {}
+  }
+  function dobNextStuck() {
+    try {
+      // Re-check the signature on EVERY call: a DOB the user edited
+      // (or a page that moved on) clears the stuck state by itself,
+      // without needing clickNext to run while paused.
+      if (dobPageSignature() !== dobNextSig) { resetDobNext(); return false; }
+      return dobNextCount >= DOB_NEXT_MAX;
+    } catch (e) { return false; }
+  }
+  function dobNextAttempts() { try { return dobNextCount; } catch (e) { return 0; } }
+
   function detectStep() {
     try {
       var host = window.location.hostname;
@@ -1623,6 +1714,11 @@
         if (_ovH) return _ovH;
         return 'done';
       }
+      // v0.43 (Item 10): the Microsoft Loading interstitial — checked
+      // AFTER the done-branches above (a loading inbox/home still
+      // reports done, as today) and BEFORE any field check, so the
+      // drivers wait on it instead of reading it as 'unknown'.
+      if (isLoadingPage()) return 'loading';
       if (findPassword()) return 'password';
       if (findFirst() || findLast()) return 'name';
       if (findCountry() || findCustomControl('country')) return 'country';
@@ -1796,12 +1892,17 @@
       // field was written — wait out the short random pause first. The
       // driver calls clickNext() again on the next tick.
       if (!paceReady()) return false;
+      // v0.43 (Item 10): DOB Next retry cap — after DOB_NEXT_MAX
+      // clicks without advancing, stop clicking and let the driver
+      // pause with guidance (dobNextStuck re-checks the signature,
+      // so a hand-edited DOB clears it by itself).
+      if (stepNow === 'dob' && dobNextStuck()) return false;
       var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
-      if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
+      if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; if (stepNow === 'dob') dobNextNoteClick(); return true; }
       var buttons = document.querySelectorAll('button');
       for (var i = 0; i < buttons.length; i++) {
         var b = buttons[i];
-        if (isVisible(b) && !b.disabled && /^(next|continue|sign in)$/i.test((b.textContent || '').trim())) { b.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
+        if (isVisible(b) && !b.disabled && /^(next|continue|sign in)$/i.test((b.textContent || '').trim())) { b.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; if (stepNow === 'dob') dobNextNoteClick(); return true; }
       }
     } catch (e) {}
     return false;
@@ -2011,14 +2112,35 @@
     } catch (e) { fail('dob', 'write-failed', ''); return finish(); }
   }
 
+  // v0.43 (Item 14): pick the country from the custom ComboBox
+  // listbox, DOB-style — his YES (2026-12-01) overrides the v0.29
+  // rule that left the country dropdown alone. The engine opens the
+  // listbox and CLICKS the wanted option (same fillCustomDropdown /
+  // pickOption machinery as month/day/year). HARD BOUNDARY (v0.41
+  // silent-stall lesson, unchanged): NEVER type into the ComboBox
+  // filter input — writing there reverts on blur and Next never
+  // clicks. Only the listbox click is allowed.
+  function pickCountryFromListbox(want) {
+    // Returns 'done' | 'waiting' | 'failed'.
+    var r = fillCustomDropdown('country', want);
+    if (r === 'done') {
+      // (b) VERIFY the shown value matches the wanted country before
+      // proceeding — the pick click lands a tick before React shows
+      // it, so a not-yet-shown value waits (the next tick re-verifies
+      // via the pickedKinds stale-check, which re-drives once and
+      // then fails loud). Never Next on a wrong / not-shown value.
+      if (!countryShowsWant(want)) return 'waiting';
+      return 'done';
+    }
+    return r;
+  }
+
   function fillCountryField(data) {
     // Returns 'done' | 'waiting' | 'failed'.
-    // v0.29 (Item 11): dropdown-select is DOB-only. The country is
-    // set ONLY from a native <select> (or a plain text input); a
-    // custom dropdown is NEVER opened — opening one re-renders the
-    // page and can clear already-typed fields (the same mechanism
-    // as the email type→clear loop the domain drive caused). No
-    // native control => 'failed' with the reason noted; the caller
+    // v0.43 (Item 14): a custom country dropdown IS opened now (his
+    // YES) — via pickCountryFromListbox above. A native <select> is
+    // still set directly, a plain text input is still typed into.
+    // No control at all => 'failed' with the reason noted; the caller
     // still attempts the DOB below, the driver reports the reason
     // after 3 ticks, and the user picks the country by hand —
     // watch mode resumes by itself once the country holds a value
@@ -2032,18 +2154,16 @@
         // only until blur — writing the country into it reports
         // 'done' on the write tick, then the gate reads the reverted
         // '' and Next never clicks, with NO failure ever surfaced
-        // (silent stall). Never write into it: fail loud with the
-        // custom-dropdown reason so the driver pauses with guidance
-        // and the user picks the country by hand (standing rule:
-        // the country dropdown is never opened). A shown country is
-        // still accepted by the caller's countryShowsAnyValue rescue.
-        if (isComboBoxInput(cEl)) {
-          noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + want + '" by hand');
-          return 'failed';
-        }
+        // (silent stall). Never write into it: open the LISTBOX and
+        // click the option instead (v0.43 Item 14). A shown country
+        // is still accepted by the caller's countryShowsAnyValue
+        // rescue.
+        if (isComboBoxInput(cEl)) return pickCountryFromListbox(want);
         if (!cEl.value) return fillField(cEl, want) ? 'done' : 'failed';
         return 'done';
       }
+      // No native control — a custom ComboBox may still be there.
+      if (findCustomControl('country')) return pickCountryFromListbox(want);
       noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + want + '" by hand');
       return 'failed';
     } catch (e) { return 'failed'; }
@@ -2079,7 +2199,10 @@
     if (step !== 'setup') { setupClicks = 0; setupNoButtonTicks = 0; }
     // v0.25 (Item 6): leaving the country step forgets a remembered
     // country failure — a later country page drives fresh.
-    if (step !== 'country') countryFailedFor = '';
+    // v0.43 (Item 14): the saved reason goes with it (the two are a
+    // pair — a stale reason would otherwise be re-noted for the next
+    // account's country page).
+    if (step !== 'country') { countryFailedFor = ''; countryFailedReason = null; }
     try {
       // v0.21 (Item 2): browser startup-setup screen — click the
       // browser's own Continue/Skip (max 3 clicks, then setupStuck).
@@ -2206,12 +2329,17 @@
             // DOB drive clears lastDobFailure when it fills, so
             // without this the banner/log degrades to the bare
             // 'country: control-not-found' fallback after tick 1.
-            noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + wantCountry + '" by hand');
+            // v0.43 (Item 14): re-note the SAVED specific reason
+            // (option-not-found / dropdown-timeout from the listbox
+            // pick) when one exists; the generic hand-pick guidance
+            // only when nothing was recorded.
+            if (countryFailedReason && countryFailedReason.reason) noteDobFailure(countryFailedReason.kind || 'country', countryFailedReason.reason, countryFailedReason.detail || '');
+            else noteDobFailure('country', 'control-not-found', 'country is a custom dropdown — left alone, pick "' + wantCountry + '" by hand');
           }
         } else {
           rc = fillCountryField(data);
-          if (rc === 'failed') countryFailedFor = wantCountry;
-          else if (rc === 'done') countryFailedFor = '';
+          if (rc === 'failed') { countryFailedFor = wantCountry; countryFailedReason = lastDobFailure ? { kind: lastDobFailure.kind, reason: lastDobFailure.reason, detail: lastDobFailure.detail } : null; }
+          else if (rc === 'done') { countryFailedFor = ''; countryFailedReason = null; }
         }
         // v0.37 (Item 1): the page already shows a country (not the
         // wanted one, but a real one — e.g. Microsoft pre-selected
@@ -2220,6 +2348,7 @@
         // say which country the account got.
         if (rc === 'failed' && countryShowsAnyValue()) {
           countryFailedFor = '';
+          countryFailedReason = null;
           rc = 'done';
           res.countryShown = countryShownText();
           noteDobLog('country shows "' + res.countryShown + '" — accepted, not "' + wantCountry + '"');
@@ -2312,10 +2441,9 @@
         // flow never clicks Next with an empty country. A country
         // failure does NOT block the DOB fill below — the next tick
         // re-detects 'country' and drives it then.
-        // v0.29 (Item 11): a custom country dropdown is NEVER opened
-        // (dropdown-select is DOB-only — the same type→clear loop
-        // the domain drive caused). fillCountryField sets a native
-        // select and leaves a custom control alone; an unfilled
+        // v0.43 (Item 14): a custom country dropdown IS opened now
+        // (his YES — listbox pick, DOB-style; NEVER type into the
+        // filter input, v0.41). fillCountryField drives it; an unfilled
         // country NEVER clicks Next — same rule as the country
         // branch ("a failed country never clicks Next, even with a
         // filled DOB"): the DOB still fills, the reason is
@@ -3267,6 +3395,12 @@
     writeFailureText: writeFailureText,
     rejectedText: rejectedText,
     clickNext: clickNext,
+    // v0.43 (Item 10): Loading detection + DOB Next retry cap.
+    isLoadingPage: isLoadingPage,
+    dobNextStuck: dobNextStuck,
+    dobNextAttempts: dobNextAttempts,
+    dobNextMax: DOB_NEXT_MAX,
+    resetDobNext: resetDobNext,
     fillField: fillField,
     setNativeValue: setNativeValue,
     fillStep: fillStep,
@@ -3295,6 +3429,7 @@
     // v0.37 (Item 1): country acceptance helpers — a real shown
     // country counts even when it is not the wanted one.
     countryShowsAnyValue: countryShowsAnyValue,
+    countryShowsWant: countryShowsWant,
     countryShownText: countryShownText,
     // v0.16 (Task 5): two-step-verification wizard driver.
     detectTwoFactorStep: detectTwoFactorStep,

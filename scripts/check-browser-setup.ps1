@@ -200,10 +200,15 @@ foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'Bro
   if ($pair.Text -notmatch '_setupStuckReported') { $errors += "$($pair.Name) has no _setupStuckReported once-only flag" }
   if ($pair.Text -notmatch 'if \(step == "setup"\)') { $errors += "$($pair.Name) tick has no step == setup branch" }
 }
+# v0.43 (Item 11 — double-log dedupe): FillSetupHandled / FillSetupStuck
+# are wired ONLY twice, in StartSignupAsync (single window + single CDP).
+# Bulk calls StartSignupAsync(isBulk: true), so the same two handlers
+# cover bulk too — the old bulk re-subscriptions logged every setup
+# event twice. check-dob-fill.ps1 Rule 15 pins the exact counts.
 $handledCount = ([regex]::Matches($mw, 'FillSetupHandled \+=')).Count
-if ($handledCount -lt 4) { $errors += "MainWindow wires FillSetupHandled at only $handledCount site(s), expected 4 (single window + single CDP + bulk window + bulk CDP)" }
+if ($handledCount -ne 2) { $errors += "MainWindow wires FillSetupHandled at $handledCount site(s), expected exactly 2 (single window + single CDP in StartSignupAsync; bulk reuses them — v0.43 Item 11 dedupe)" }
 $stuckCount = ([regex]::Matches($mw, 'FillSetupStuck \+=')).Count
-if ($stuckCount -lt 4) { $errors += "MainWindow wires FillSetupStuck at only $stuckCount site(s), expected 4 (single window + single CDP + bulk window + bulk CDP)" }
+if ($stuckCount -ne 2) { $errors += "MainWindow wires FillSetupStuck at $stuckCount site(s), expected exactly 2 (single window + single CDP in StartSignupAsync; bulk reuses them — v0.43 Item 11 dedupe)" }
 
 # 7. i18n: both new keys in all four Strings files.
 foreach ($lang in @('en', 'ur', 'bn', 'es')) {
@@ -342,4 +347,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-browser-setup OK (launch flags x4 sites + Firefox user.js prefs x3 sites; engine setup step URL-gated + Continue-first + 3-click cap; both drivers + C# tick + MainWindow x4 wiring; i18n x4; test-browser-setup.js green; mobile size 360x780 on all launch sites + creation-batch portrait rects + built-in default; desktop UA unchanged; ExternalTilingTest green).'
+Write-Host 'check-browser-setup OK (launch flags x4 sites + Firefox user.js prefs x3 sites; engine setup step URL-gated + Continue-first + 3-click cap; both drivers + C# tick + MainWindow x2 wiring (single paths cover bulk, v0.43 Item 11); i18n x4; test-browser-setup.js green; mobile size 360x780 on all launch sites + creation-batch portrait rects + built-in default; desktop UA unchanged; ExternalTilingTest green).'

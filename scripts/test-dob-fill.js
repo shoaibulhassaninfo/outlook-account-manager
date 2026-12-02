@@ -26,12 +26,14 @@
 //  15. the engine re-drives that wrong-name button to the wanted month.
 //  16. DOB failure reasons: control-not-found / option-not-found (with
 //      what the listbox showed) / no-dob-data — surfaced on fillStep.
-//  17. (v0.29, Item 11) fillStep('dob') on a shared page with a
-//      CUSTOM country dropdown: the country is NEVER opened
-//      (dropdown-select is DOB-only) — it is left for the user —
-//      and Next is NEVER clicked with an empty country, even
-//      though the DOB fills. The reason names the country; the
-//      user picks it by hand and the flow resumes by itself.
+//  17. (v0.43, Item 14 — OVERRIDES v0.29 Item 11) fillStep('dob')
+//      on a shared page with a CUSTOM country dropdown: the engine
+//      OPENS the listbox and CLICKS the wanted country (DOB-style
+//      pick, never typing into the filter input) — the DOB fills
+//      AND the country fills, so Next proceeds. The old hand-pick
+//      path is kept as the fallback (case 43c): when the listbox
+//      cannot be opened or the option is not found, the reason is
+//      surfaced and the user picks by hand.
 //  18. Fluent ComboBox input: controlShowsValue reads .value, not
 //      .textContent ("July" in the value is seen, "May" counts).
 'use strict';
@@ -524,21 +526,23 @@ mkControl('year', yearsList(), 'Year');
 var r16c = E.fillStep('dob', {});
 check('16c no DOB in the data -> dobFailure names no-dob-data', r16c && r16c.filled !== true && typeof r16c.dobFailure === 'string' && r16c.dobFailure.indexOf('no-dob-data') !== -1, r16c && r16c.dobFailure);
 
-// 17. (v0.29, Item 11) dob step on a shared page with a CUSTOM
-// country dropdown: the country is left alone, the DOB still
-// fills, Next is never clicked on an empty country.
+// 17. (v0.43, Item 14) dob step on a shared page with a CUSTOM
+// country dropdown: the engine opens the listbox and picks the
+// wanted country — the DOB fills AND the country fills, so Next
+// proceeds (filled === true). No failure is surfaced on success.
 resetDom('Add some details');
 var cCb = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country');
 mkControl('month', MONTH_NAMES, 'Month');
 mkControl('day', daysList(), 'Day');
 mkControl('year', yearsList(), 'Year');
 var r17 = null;
-for (var t17 = 0; t17 < 12; t17++) { r17 = E.fillStep('dob', { dob: DOB, country: 'USA' }); if (r17.fields && r17.fields.indexOf('date of birth') !== -1) break; }
+for (var t17 = 0; t17 < 12; t17++) { r17 = E.fillStep('dob', { dob: DOB, country: 'USA' }); if (r17 && r17.filled) break; }
 check('17a dob step fills the DOB on a shared page even with a custom country control', r17 && r17.fields && r17.fields.indexOf('date of birth') !== -1, r17);
-check('17b custom country dropdown is NEVER opened on the dob step (Item 11)', cCb.clicked !== true, { clicked: cCb.clicked });
-check('17c Next is NOT clicked with an empty country (filled stays false)', r17 && r17.filled !== true, r17);
-check('17d the country reason is surfaced (not silent)', r17 && typeof r17.dobFailure === 'string' && r17.dobFailure.indexOf('country') !== -1 && r17.dobFailure.indexOf('custom dropdown') !== -1, r17 && r17.dobFailure);
-// The user picks the country by hand -> the flow resumes by itself.
+check('17b custom country dropdown IS opened on the dob step and the wanted country is picked (Item 14)', cCb.clicked === true && cCb.textContent === 'United States', { clicked: cCb.clicked, shown: cCb.textContent });
+check('17c country picked + DOB filled, so the flow proceeds (filled true)', r17 && r17.filled === true, r17);
+check('17d no failure is surfaced once the country is picked', r17 && !r17.dobFailure, r17 && r17.dobFailure);
+// The user picks the country by hand -> the flow resumes by itself
+// (still the fallback when the listbox pick cannot run).
 cCb.textContent = 'United States'; cCb.innerText = 'United States';
 var r17b = E.fillStep('dob', { dob: DOB, country: 'USA' });
 check('17e hand-picked country resumes the flow (filled + Next)', r17b && r17b.filled === true, r17b);
@@ -933,10 +937,12 @@ function runNewCases() {
   check('38a dobLog lists every DOB action (month/day/year picked + verify)', res38 && res38.filled === true && log38.indexOf('month selected November') !== -1 && log38.indexOf('day selected 8') !== -1 && log38.indexOf('year filled 1998') !== -1 && log38.indexOf('DOB verified 1998-11-08') !== -1, log38);
   check('38b fillStep surfaces the same dobLog on res.dobLog', typeof res38.dobLog === 'string' && res38.dobLog === log38, res38 && res38.dobLog);
 
-  // 39. v0.37 (Item 1): a custom country dropdown showing a REAL
-  // country (not the wanted one — Microsoft pre-selected the IP
-  // country) counts: the DOB fills and Next clicks. The dropdown
-  // itself is still never opened (Item 11).
+  // 39. v0.37 (Item 1) + v0.43 (Item 14): a custom country dropdown
+  // showing a REAL country (not the wanted one — Microsoft
+  // pre-selected the IP country) — the engine now OPENS the listbox
+  // and picks the WANTED country instead of accepting the shown one
+  // (the v0.37 any-shown-value acceptance only applies when the
+  // pick cannot run). The DOB fills and Next clicks.
   resetDom('Add some details');
   var cCb39 = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'United Kingdom', 'Country');
   mkControl('month', MONTH_NAMES, 'Month');
@@ -944,13 +950,15 @@ function runNewCases() {
   mkControl('year', yearsList(), 'Year');
   var r39 = null;
   for (var t39 = 0; t39 < 12; t39++) { r39 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r39 && r39.filled) break; }
-  check('39a shown country (United Kingdom) counts — DOB fills + Next gate TRUE', r39 && r39.filled === true, r39);
-  check('39b the shown country is recorded', r39 && r39.countryShown === 'United Kingdom', r39 && r39.countryShown);
-  check('39c custom country dropdown is still NEVER opened', cCb39.clicked !== true, { clicked: cCb39.clicked });
+  check('39a wanted country picked — DOB fills + Next gate TRUE', r39 && r39.filled === true, r39);
+  check('39b the wanted country (United States) is now shown, not the pre-selected one', cCb39.textContent === 'United States', cCb39.textContent);
+  check('39c custom country dropdown IS opened and the wanted option is picked', cCb39.clicked === true, { clicked: cCb39.clicked });
 
-  // 40. v0.37 (Item 1, guard): a custom country dropdown still
-  // showing its placeholder blocks Next — and the reason now names
-  // the country to pick by hand.
+  // 40. v0.37 (Item 1, guard) + v0.43 (Item 14): a custom country
+  // dropdown showing its placeholder is picked from the listbox —
+  // the placeholder no longer blocks Next. (The hand-pick fallback
+  // lives on in case 43, where a blank native select sits beside
+  // the custom control.)
   resetDom('Add some details');
   mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country/region', 'Country');
   mkControl('month', MONTH_NAMES, 'Month');
@@ -958,8 +966,8 @@ function runNewCases() {
   mkControl('year', yearsList(), 'Year');
   var r40 = null;
   for (var t40 = 0; t40 < 12; t40++) { r40 = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r40 && r40.filled) break; }
-  check('40a placeholder country still blocks Next', r40 && r40.filled !== true, r40);
-  check('40b the reason names the country to pick by hand', r40 && typeof r40.dobFailure === 'string' && r40.dobFailure.indexOf('United States') !== -1, r40 && r40.dobFailure);
+  check('40a placeholder country is picked from the listbox, so the flow proceeds (filled true)', r40 && r40.filled === true, r40);
+  check('40b no failure is surfaced once the placeholder is picked', r40 && !r40.dobFailure, r40 && r40.dobFailure);
 
   // 41. v0.39 (THE live stall, 2026-11-30 16:27 EST): DOB fills,
   // year fills, the country is visibly CORRECT — but Next never
@@ -1023,9 +1031,9 @@ function runNewCases() {
   var r43b = null;
   for (var t43b = 0; t43b < 12; t43b++) { r43b = E.fillStep('country', { dob: DOB, country: 'USA' }); if (r43b && r43b.filled) break; }
   check('43c hand-picked country clears the failure guard and resumes (filled + Next)', r43b && r43b.filled === true && E.allStepFieldsFilled('country', { dob: DOB, country: 'USA' }) === true, r43b);
-  check('43d the custom country dropdown is still NEVER opened', cCb43.clicked !== true, { clicked: cCb43.clicked });
+  check('43d blank native select fails first, so the custom dropdown is never reached (unchanged v0.39 shape)', cCb43.clicked !== true, { clicked: cCb43.clicked });
 }
 
 runNewCases();
 if (failures > 0) { console.log('test-dob-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-dob-fill OK (43 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.29 Item 11: dob step leaves a custom country dropdown alone + no Next on an empty country + hand-picked country resumes / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in Yes / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog / v0.37: shown country counts + placeholder still blocks with a named reason / v0.39: blank native country element + visible custom dropdown — gate uses the shown country, not the empty native value + placeholder still blocks + hand-picked country clears the guard / v0.42: Fluent container ComboBox value read from the filter input + notice overlay wins over done).');
+console.log('test-dob-fill OK (43 numbered cases: 24 legacy incl. native select / custom dropdown + Next gate / aria-label inputs / date input / bday input / stale-pick re-drive / wrong-value correction / no-DOB / mixed page / country+DOB page / hand-picked DOB / "Add some details" + screenshot markup / wrong month NAME correction + gate / wrong-name button re-drive / dobFailure reasons / v0.43 Item 14 (overrides v0.29 Item 11): dob step picks the country from the listbox + Next proceeds + hand-picked country resumes as fallback / ComboBox .value / signup-sequence regression guard / country-fail surfacing + DOB still fills / account-home done / notice OK + passkey Cancel + stay-signed-in Yes / recovery-email fill / pause-rule table + v0.27: inputmode="numeric" DOB is not OTP / real OTP still pauses / truncated-year retry + sync typed write / v0.34: no typing chain + DOB pause-on-failure after 3 calls / v0.35: screenshot-loop fix — controlShownText + close-after-pick + multi-listbox search + Escape close + select-once + bounded pause-on-failure / v0.36: real-page model — aria-labelledby + shared row + no Escape close + select-once + verify-once + retry-once-then-pause + native-select 2004 year + dobLog / v0.37: shown country counts + v0.43 Item 14: placeholder is picked from the listbox / v0.39: blank native country element + visible custom dropdown — gate uses the shown country, not the empty native value + placeholder still blocks + hand-picked country clears the guard / v0.42: Fluent container ComboBox value read from the filter input + notice overlay wins over done).');

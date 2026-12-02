@@ -5,7 +5,8 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Sidebar nav: NavMobileTab (Tag "MobileTab", phone icon, label
-#     Nav_MobileTab 13 + ellipsis, v0.31 mockup sidebar 13px) + Coming Soon badge (radius 5,
+#     Nav_MobileTab 13 + wrap (v0.43 — two lines, mockup flex-wrap; was
+#     ellipsis, which truncated to 'Mob...') + Coming Soon badge (.soon-badge,
 #     PillOrangeBgBrush + NoteAmberBorderBrush, Nav_MobileTabBadge).
 #     NavEmulator / Nav_Emulator are gone from the nav.
 #     v0.42: the nav icon is the mockup's MULTI-COLOUR phone
@@ -62,7 +63,7 @@ else {
   $nav = $mw.Substring($navStart, $navEnd - $navStart)
   if ($nav -notmatch 'x:Name="NavMobileTab" Tag="MobileTab"') { $errors += 'MainWindow: NavMobileTab (Tag "MobileTab") missing from the sidebar' }
   if ($nav -match 'NavEmulator|Nav_Emulator') { $errors += 'MainWindow: NavEmulator / Nav_Emulator still in the sidebar — the emulator nav is gone (v0.26)' }
-  if ($nav -notmatch 'Text="\{DynamicResource Nav_MobileTab\}" FontSize="13"[^>]*TextTrimming="CharacterEllipsis"') { $errors += 'MainWindow: nav label Nav_MobileTab is not 13 with ellipsis (v0.31 mockup fonts)' }
+  if ($nav -notmatch 'Text="\{DynamicResource Nav_MobileTab\}" FontSize="13"[^>]*TextWrapping="Wrap"') { $errors += 'MainWindow: nav label Nav_MobileTab is not 13 with wrap (v0.43 — two lines, mockup flex-wrap)' }
   $mobBtnStart = $nav.IndexOf('x:Name="NavMobileTab"')
   if ($mobBtnStart -lt 0) { $errors += 'MainWindow: NavMobileTab button block not found' }
   else {
@@ -71,7 +72,7 @@ else {
     if ($mobBtn -notmatch 'M2\.6 2\.4L7\.4 2\.4A2\.6 2\.6 0 0 1 10 5L10 19') { $errors += 'MainWindow: NavMobileTab icon is not the v0.42 multi-colour phone (coral slab, mockup)' }
     if ($mobBtn -notmatch 'Fill="#F87171"') { $errors += 'MainWindow: NavMobileTab icon slab is not coral #F87171 (v0.42 multi-colour icon)' }
     if ($mobBtn -notmatch 'Nav_MobileTabBadge') { $errors += 'MainWindow: NavMobileTab has no Coming Soon badge (v0.26 mockup)' }
-    if ($mobBtn -notmatch 'CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="\{DynamicResource NoteAmberBorderBrush\}"') { $errors += 'MainWindow: nav Coming Soon badge is not the radius-5 orange pill (v0.26)' }
+    if ($mobBtn -notmatch 'CornerRadius="12" Background="#F5A623" Padding="7,2"') { $errors += 'MainWindow: nav Coming Soon badge is not the HTML .soon-badge (radius 12, #F5A623, Padding 7,2, no border — v0.43)' }
   }
 }
 if ($cs -notmatch 'NavMobileTab') { $errors += 'MainWindow.xaml.cs: NavMobileTab is not in the nav accent arrays (ShowPage / ApplyNavAccent)' }

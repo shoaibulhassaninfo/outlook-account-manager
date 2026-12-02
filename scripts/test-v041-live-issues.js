@@ -287,13 +287,16 @@ var nextA3 = btn('Next', { type: 'submit' });
 var a3 = driveSignup(DATA, 10);
 check('A3 ComboBox month/day: Next clicked within 10 ticks (no per-tick rewrite stall)', a3.nextClicked === true, a3);
 
-// ---------- A4: ComboBox country, empty — must fail LOUD, not stall ----------
-// Same revert shape on the country input: the old code fillField()s
-// into it, reads the value back before the blur, reports 'done' —
-// then the gate reads the reverted '' and Next never clicks, with NO
-// failure ever surfaced (silent stall). The fix never writes into a
-// ComboBox country input: it fails with the custom-dropdown reason so
-// the driver pauses with guidance after 3 ticks.
+// ---------- A4: ComboBox country, empty — v0.43 Item 14 (Shoaib YES) ----------
+// The old rule (fail LOUD, never open the dropdown) is overridden:
+// the engine opens the country listbox and clicks the wanted option
+// (same DOB listbox machinery), verifies the shown value, then DOB
+// fills and Next clicks. The HARD boundary stands: the filter input
+// is NEVER typed — the old silent stall (fillField into the input,
+// value reverts on blur, Next never clicks, no failure) must not
+// come back. The single dispatch on the input is the Escape close
+// after the pick, not a value write — typing would dispatch input +
+// change via setNativeValue on top of it.
 resetDom('signup.live.com', '/');
 heading('Add some details');
 bodyText('Add some details Country Date of birth');
@@ -310,9 +313,9 @@ for (var tA4 = 0; tA4 < 6; tA4++) {
   if (resA4b.dobFailure && /country/i.test(resA4b.dobFailure)) sawCountryFailure = true;
   if (resA4b.filled && E.allStepFieldsFilled(stepA4, DATA)) E.clickNext();
 }
-check('A4 ComboBox country empty: failure names the country (loud, not silent)', sawCountryFailure === true);
-check('A4 ComboBox country empty: Next NOT clicked (never Next on empty country)', nextA4.clicked === false);
-check('A4 ComboBox country empty: engine never wrote into the filter input', (comboCountry._dispatchCount || 0) === 0, { dispatches: comboCountry._dispatchCount });
+check('A4 ComboBox country empty: picked from the listbox, no failure (v0.43 Item 14)', sawCountryFailure === false && E.countryShowsWant('United States') === true, { sawFailure: sawCountryFailure });
+check('A4 ComboBox country empty: Next IS clicked after pick + DOB verify', nextA4.clicked === true);
+check('A4 ComboBox country empty: filter input never typed (v0.43 Item 14 boundary)', (comboCountry._dispatchCount || 0) === 1 && comboCountry._comboRevert === false, { dispatches: comboCountry._dispatchCount, revert: comboCountry._comboRevert });
 
 // ---------- B1: notice page, OK must click ----------
 resetDom('account.microsoft.com', '/');

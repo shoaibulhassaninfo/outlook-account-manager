@@ -5,7 +5,8 @@
         Title="{DynamicResource Bw_Title}" Width="360" Height="780" MinWidth="340" MinHeight="500"
         WindowStartupLocation="CenterScreen" WindowStyle="None" Loaded="BrowserWindow_Loaded"
         Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
-        FontFamily="{DynamicResource AppFontFamily}" FontSize="{DynamicResource AppFontSize}">
+        FontFamily="{DynamicResource AppFontFamily}" FontSize="{DynamicResource AppFontSize}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <!-- Custom title bar (WindowChrome): the OS title bar is gone, so the
        user's red Windows accent colour can never paint this window red.
        Drag on the header, double-click toggles maximise. -->
@@ -14,31 +15,31 @@
   </shell:WindowChrome.WindowChrome>
   <Window.Resources>
     <Style x:Key="TitleBarButton" TargetType="Button">
-      <Setter Property="Width" Value="46"/>
-      <Setter Property="Height" Value="40"/>
-            <Setter Property="FontSize" Value="13.5"/>
-      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="Width" Value="34"/>
+      <Setter Property="Height" Value="28"/>
+            <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="#FFE9CF"/>
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border Background="{TemplateBinding Background}">
+            <Border Background="{TemplateBinding Background}" CornerRadius="6">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
       <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#1AFFFFFF"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#29FFFFFF"/></Trigger>
       </Style.Triggers>
     </Style>
     <!-- v0.06: the close button gets the standard red hover so it is
          unmistakable on the blue title bar. -->
     <Style x:Key="TitleBarCloseButton" TargetType="Button" BasedOn="{StaticResource TitleBarButton}">
       <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#E81123"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#C0392B"/></Trigger>
       </Style.Triggers>
     </Style>
   </Window.Resources>
@@ -72,9 +73,9 @@
         <!-- v0.16: title-bar buttons are drawn Paths (GeoMinimize /
              GeoMaximize / GeoClose) — the old MDL2 TextBlocks rendered
              blank on PCs without that font. -->
-        <Button x:Name="MinButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click" ToolTip="Minimize"><Path Data="{StaticResource GeoMinimize}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
-        <Button x:Name="MaxButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click" ToolTip="Maximize"><Path Data="{StaticResource GeoMaximize}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
-        <Button x:Name="CloseButton" Style="{StaticResource TitleBarCloseButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click" ToolTip="Close"><Path Data="{StaticResource GeoClose}" Fill="White" Width="12" Height="12" Stretch="Uniform"/></Button>
+        <Button x:Name="MinButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MinButton_Click" ToolTip="Minimize"><Path Data="{StaticResource GeoMinimize}" Fill="#FFE9CF" Width="13" Height="13" Stretch="Uniform"/></Button>
+        <Button x:Name="MaxButton" Style="{StaticResource TitleBarButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="MaxButton_Click" ToolTip="Maximize"><Path Data="{StaticResource GeoMaximize}" Fill="#FFE9CF" Width="13" Height="13" Stretch="Uniform"/></Button>
+        <Button x:Name="CloseButton" Style="{StaticResource TitleBarCloseButton}" shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="CloseButton_Click" ToolTip="Close"><Path Data="{StaticResource GeoClose}" Fill="#FFE9CF" Width="13" Height="13" Stretch="Uniform"/></Button>
       </StackPanel>
     </Grid>
 
@@ -101,10 +102,10 @@
              four defaulted to column 0 and piled on top of each other
              (Home over Refresh over Forward over Back). Each button now
              has its own column; the address pill stays in column 4. -->
-        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
-        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform"/></Button>
+        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
         <!-- v0.19: address pill radius 5, not 17 — Shoaib's order:
              no fully-round capsule anywhere in the app (the header
              Ready pill + "Today: N entries" pill screenshots). -->
@@ -118,10 +119,10 @@
             <TextBox x:Name="AddressBox" Grid.Column="1" BorderThickness="0" Background="Transparent" FontSize="13" Height="Auto" VerticalAlignment="Center" Margin="8,0,14,0" ToolTip="{DynamicResource Bw_AddressTip}" KeyDown="AddressBox_KeyDown"/>
           </Grid>
         </Border>
-        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Background="{DynamicResource PillGreenBgBrush}" Margin="0,0,8,0">
+        <Border x:Name="FillPill" Grid.Column="5" CornerRadius="12" Padding="9,3" VerticalAlignment="Center" Background="{DynamicResource PillGreenBgBrush}" Margin="0,0,8,0">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{DynamicResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"/>
-            <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource PillGreenFgBrush}"/>
+            <Path x:Name="FillPillIcon" Data="{StaticResource GeoLightning}" Fill="{DynamicResource PillGreenFgBrush}" Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+            <TextBlock x:Name="FillStatusLabel" Text="{DynamicResource Bw_FillOn}" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource PillGreenFgBrush}"/>
           </StackPanel>
         </Border>
         <Button x:Name="FillPauseBtn" Grid.Column="6" Content="{DynamicResource Bw_Pause}" MinWidth="86" Height="36" Style="{StaticResource SecondaryButton}" Click="FillPauseBtn_Click"/>

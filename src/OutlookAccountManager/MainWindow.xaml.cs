@@ -509,6 +509,10 @@ public partial class MainWindow : Window
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
         if (name == "AccountManager") UpdateManagerBadge();
         if (name == "Dashboard") RefreshDashboard();
+        // v0.43 (Item 15): the CreateAccount page holds both the
+        // Create and the Bulk forms — detect the IP country when it
+        // is shown (cached per mode+proxy, so repeat visits are free).
+        if (name == "CreateAccount") { _ = RefreshIpCountryDisplayAsync(); }
     }
     // v0.19 (Item 2): ONE amber nav item, all 11 buttons. NavBuiltin
     // included — it opens a window, not a page, but the sidebar must
@@ -525,13 +529,13 @@ public partial class MainWindow : Window
         {
             var active = b == activeButton;
             b.Background = active
-                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x33, 0xF5, 0xA6, 0x23))
+                ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2B, 0xF5, 0xA6, 0x23))
                 : System.Windows.Media.Brushes.Transparent;
             b.Foreground = active
                 ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23))
-                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xBF, 0xD3, 0xEC));
+                : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0xC8, 0xB2));
             NavAccent.SetIsActive(b, active);
-            b.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            b.FontWeight = active ? FontWeights.ExtraBold : FontWeights.SemiBold;
         }
     }
     private void Nav_Click(object s, RoutedEventArgs e) => ShowPage((string)((System.Windows.Controls.Button)s).Tag);
@@ -539,11 +543,11 @@ public partial class MainWindow : Window
     // v0.13 (Task 2) — Settings sub-tabs, modelled on ShowPage. The old
     // TabControl is gone (its header TabPanel ignored ItemsPanel, so the
     // 5 pills stayed bunched left); 5 pill Buttons in a UniformGrid 1x5
-    // strip switch 5 content Grids. Active pill = #0F6CBD + white text,
+    // strip switch 5 content Grids. Active pill = #3A2A1C + #FFF4E2 text,
     // SAME SIZE as the others — only the colours change. Inactive pills
     // ClearValue Background/Foreground (back to the style defaults) so
     // the SettingsTabButton hover trigger still applies; the active pill
-    // keeps its local blue (hover is not needed on the active pill).
+    // keeps its local sidebar colour (hover is not needed on the active pill).
     private void ShowSettingsTab(int index)
     {
         if (SetTabGeneralBtn == null || SettingsTabGeneral == null) return;
@@ -564,8 +568,8 @@ public partial class MainWindow : Window
                 // accent. v0.25: a live resource REFERENCE, not a
                 // one-time brush instance — a direct assignment would
                 // keep the old theme's colour after a theme change.
-                buttons[i].SetResourceReference(System.Windows.Controls.Button.BackgroundProperty, "AmberBrush");
-                buttons[i].Foreground = System.Windows.Media.Brushes.White;
+                buttons[i].SetResourceReference(System.Windows.Controls.Button.BackgroundProperty, "SidebarBrush");
+                buttons[i].Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xF4, 0xE2));
             }
             else
             {
@@ -1239,6 +1243,30 @@ public partial class MainWindow : Window
             if (proxy.FailedMode != null && warnOnFreeFailure)
                 DialogService.Show(ProxyFailDialogText(proxy), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        // v0.43 (Item 15): IP-country auto-detect — the detected
+        // country becomes data.country (fill.Country) when the
+        // setting is ON, so fillCountryField + the item-14 listbox
+        // auto-pick use it. The resolution runs on the proxy that
+        // was JUST resolved above, so it reflects the IP the browser
+        // will actually use (Free: the proxy list's country; System/
+        // Custom: a lookup through that egress; a dead proxy fell
+        // back to System IP, so the lookup goes direct too). OFF:
+        // the manual/default country, as today. Never blocks: a
+        // failed detection keeps the manual country + a log line.
+        if (fill != null && !string.IsNullOrEmpty(fill.Country) && _settings.Current.AutoDetectCountry)
+        {
+            var ipModeForCountry = string.IsNullOrEmpty(ipModeOverride) || ipModeOverride == ProxyModes.Global ? _settings.Current.IpMode : ipModeOverride;
+            var detected = await IpCountryService.DetectForStartAsync(ipModeForCountry, proxy.Arg, proxy.User, proxy.Pass, proxy.Country, _settings.Current.ProxyCountry);
+            if (detected != null && !string.Equals(detected.DisplayName, fill.Country, StringComparison.OrdinalIgnoreCase))
+            {
+                _logs.Log("Account Creation Started", "IP country detected as " + detected.DisplayName + " (" + detected.Source + ") — using it instead of " + fill.Country + " for " + a.Email + ".");
+                fill.Country = detected.DisplayName;
+            }
+            else if (detected == null)
+            {
+                _logs.Log("Account Creation Started", "IP country could not be detected (" + ipModeForCountry + ") — using " + fill.Country + " for " + a.Email + ".");
+            }
+        }
         // v0.16 (Task 5): a 2FA setup window is ALWAYS built-in — only
         // there can C# generate the TOTP code inline and read the key.
         // The creation browser may differ; the built-in window shares
@@ -1281,8 +1309,15 @@ public partial class MainWindow : Window
             // events, exactly like a built-in window. Built-in is
             // unaffected (handled above); the Extension path below is
             // untouched.
+            // v0.43 (Item 13): DuckDuckGo can NEVER load the extension
+            // (only Bitwarden + LastPass) — BrowserService already
+            // refuses it — yet the v0.40 45 s watchdog still fired
+            // for DDG, so some path paired DDG + Extension. Force CDP
+            // for DDG here (same browser, method only — NEVER a
+            // silent fallback to another browser).
             if (fill != null && BrowserService.IsExternalBrowser(a.Browser)
-                && string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase))
+                && (string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase)
+                    || BrowserService.IsAliasLaunchedBrowser(a.Browser)))
             {
                 var session = new CdpBrowserService();
                 var launched = false;
@@ -1878,6 +1913,10 @@ public partial class MainWindow : Window
     private string EffectiveFillMethodFor(string browser)
     {
         if (string.Equals(browser, "BuiltIn", StringComparison.OrdinalIgnoreCase)) return "Built-in";
+        // v0.43 (Item 13): DuckDuckGo can never load the extension —
+        // the form shows CDP for it whatever the setting says, so the
+        // user never sees "Extension" for a browser that cannot run it.
+        if (BrowserService.IsAliasLaunchedBrowser(browser)) return CdpBrowserService.FillMethodCdp;
         return string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase)
             ? CdpBrowserService.FillMethodCdp : CdpBrowserService.FillMethodExtension;
     }
@@ -1892,6 +1931,121 @@ public partial class MainWindow : Window
     {
         using var _scrollGuard = new ScrollGuard(this);
         UpdateFreeIpWarnings();
+        // v0.43 (Item 15): the IP changed, so the IP country may have
+        // too — re-detect (cached per mode+proxy, so a same-mode
+        // change costs nothing).
+        _ = RefreshIpCountryDisplayAsync();
+    }
+
+    // v0.43 (Item 15): IP-country auto-detect — one setting mirrored
+    // on the Create form, the Bulk form and Settings. The checkbox
+    // handler syncs all three + saves; toggling ON clears the
+    // session cache (a fresh attempt) and re-detects.
+    private bool _syncingAutoDetectCountry;
+    private void AutoDetectCountry_Checked(object s, RoutedEventArgs e)
+    {
+        if (!_initialized || _syncingAutoDetectCountry) return;
+        var on = (s as CheckBox)?.IsChecked == true;
+        _syncingAutoDetectCountry = true;
+        try
+        {
+            _settings.Current.AutoDetectCountry = on;
+            try { _settings.Save(); } catch { }
+            if (CrAutoDetectCountry != null) CrAutoDetectCountry.IsChecked = on;
+            if (BulkAutoDetectCountry != null) BulkAutoDetectCountry.IsChecked = on;
+            if (SetAutoDetectCountry != null) SetAutoDetectCountry.IsChecked = on;
+        }
+        finally { _syncingAutoDetectCountry = false; }
+        if (on)
+        {
+            IpCountryService.ClearCache();
+            _ = RefreshIpCountryDisplayAsync();
+        }
+        else
+        {
+            CrIpCountryText.Visibility = Visibility.Collapsed;
+            BulkIpCountryText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    // The effective IP mode for a form: its own combo, or the global
+    // setting when the combo says "Global" (same rule the proxy
+    // resolver uses).
+    private string EffectiveIpModeForForm(string comboMode) =>
+        string.IsNullOrEmpty(comboMode) || comboMode == ProxyModes.Global ? _settings.Current.IpMode : comboMode;
+
+    // The saved Custom (Apni) proxy as a lookup arg, with its login
+    // (password from Credential Manager, never stored in settings).
+    // Null arg = no usable proxy (not configured / bad format).
+    private (string? Arg, string? User, string? Pass) CustomProxyForLookup()
+    {
+        var host = (_settings.Current.ProxyHost ?? "").Trim();
+        var port = _settings.Current.ProxyPort;
+        if (string.IsNullOrEmpty(host) || port <= 0) return (null, null, null);
+        var proxyType = (_settings.Current.ProxyType ?? "").Trim();
+        if (string.IsNullOrEmpty(proxyType)) proxyType = ProxyTypes.Http;
+        var arg = ProxyService.NormalizeProxyArg(ProxyService.BuildProxyArg(host, port, proxyType));
+        if (arg == null) return (null, null, null);
+        var user = (_settings.Current.ProxyUsername ?? "").Trim();
+        string? pass = null;
+        if (!string.IsNullOrEmpty(user))
+        {
+            try { pass = CredentialService.Read("Proxy:" + host + ":" + user); } catch { }
+        }
+        return (arg, string.IsNullOrEmpty(user) ? null : user, pass);
+    }
+
+    // v0.43 (Item 15): show the detected IP country on one form and
+    // set its country combo to it (so data.country carries it). A
+    // manual combo change afterwards sticks until the next IP-mode
+    // change / tab show — the user can always override. Never
+    // blocks: a failed lookup leaves the manual country + a plain
+    // message in the label.
+    private async Task RefreshIpCountryDisplayAsync()
+    {
+        if (!_initialized) return;
+        if (!_settings.Current.AutoDetectCountry)
+        {
+            CrIpCountryText.Visibility = Visibility.Collapsed;
+            BulkIpCountryText.Visibility = Visibility.Collapsed;
+            return;
+        }
+        await RefreshIpCountryForFormAsync(CrIpModeCombo, CrCountryCombo, CrIpCountryText);
+        await RefreshIpCountryForFormAsync(BulkIpModeCombo, BulkCountryCombo, BulkIpCountryText);
+    }
+
+    private async Task RefreshIpCountryForFormAsync(ComboBox ipModeCombo, ComboBox countryCombo, TextBlock label)
+    {
+        var mode = EffectiveIpModeForForm(ComboText(ipModeCombo));
+        string? proxyArg = null, proxyUser = null, proxyPass = null, freeCountry = null;
+        if (mode == ProxyModes.Custom) (proxyArg, proxyUser, proxyPass) = CustomProxyForLookup();
+        else if (mode == ProxyModes.Free) freeCountry = _settings.Current.ProxyCountry;
+        var detected = await IpCountryService.DetectAsync(mode, proxyArg, proxyUser, proxyPass, freeCountry);
+        // The user may have switched tabs, changed the mode again, or
+        // turned the setting off while the lookup was in flight.
+        if (!_initialized || !_settings.Current.AutoDetectCountry) return;
+        var manual = ComboText(countryCombo);
+        if (string.IsNullOrEmpty(manual)) manual = "USA";
+        if (detected == null)
+        {
+            label.Text = mode == ProxyModes.Free
+                ? L.T("IpCountry_RandomFree")
+                : L.T("IpCountry_FailedFmt", manual);
+            label.Visibility = Visibility.Visible;
+            return;
+        }
+        if (detected.Note != null && detected.Note.StartsWith("unsupported:", StringComparison.OrdinalIgnoreCase))
+        {
+            var code = detected.Note["unsupported:".Length..];
+            label.Text = L.T("IpCountry_UnsupportedFmt", code, detected.DisplayName);
+        }
+        else
+        {
+            label.Text = L.T("IpCountry_DetectedFmt", detected.DisplayName);
+        }
+        label.Visibility = Visibility.Visible;
+        if (!string.Equals(manual, detected.DisplayName, StringComparison.OrdinalIgnoreCase))
+            SetComboByContent(countryCombo, detected.DisplayName);
     }
 
     private void UpdateFreeIpWarnings()
@@ -2850,6 +3004,10 @@ public partial class MainWindow : Window
             window.FillChallenge += (_, ev) =>
             {
                 RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+                // v0.43 (Item 10): DOB Next stuck after 3 tries — log
+                // the pause with the account's email (the pill shows
+                // the guidance via Verify_DobNext).
+                if (ev.Kind == "dobnext") _logs.Log("Error Occurred", L.T("Log_DobNextFmt", ev.Email));
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
@@ -2931,6 +3089,12 @@ public partial class MainWindow : Window
             {
                 _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
             };
+            // v0.43 (Item 10): Microsoft Loading interstitial — log
+            // the patient wait once per episode (no clicks, no reload).
+            window.FillLoading += (_, ev) =>
+            {
+                _logs.Log("Account Creation Started", L.T("Log_LoadingWaitFmt", ev.Email));
+            };
             window.FillSetupStuck += (_, _) =>
             {
                 _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
@@ -2976,6 +3140,10 @@ public partial class MainWindow : Window
             cdp.FillChallenge += (_, ev) =>
             {
                 RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+                // v0.43 (Item 10): DOB Next stuck after 3 tries — log
+                // the pause with the account's email (the pill shows
+                // the guidance via Verify_DobNext).
+                if (ev.Kind == "dobnext") _logs.Log("Error Occurred", L.T("Log_DobNextFmt", ev.Email));
             };
             cdp.FillUsernameAccepted += (_, ev) =>
             {
@@ -3028,6 +3196,12 @@ public partial class MainWindow : Window
             {
                 _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
             };
+            // v0.43 (Item 10): Microsoft Loading interstitial — log
+            // the patient wait once per episode (no clicks, no reload).
+            cdp.FillLoading += (_, ev) =>
+            {
+                _logs.Log("Account Creation Started", L.T("Log_LoadingWaitFmt", ev.Email));
+            };
             cdp.FillSetupStuck += (_, _) =>
             {
                 _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
@@ -3072,6 +3246,12 @@ public partial class MainWindow : Window
         }
         CreateStatusText.Text = L.T("Cr_StatusFmt", email, browser == "BuiltIn" ? L.T("Cr_OpenedAuto") : cdp != null ? L.T("Cr_OpenedCdp") : L.T("Cr_OpenedManual"));
         _logs.Log("Account Creation Started", "Account creation started on the official Microsoft signup page for " + email + ".");
+        // v0.43 (Item 13): DuckDuckGo can never load the extension —
+        // the fill method is forced to CDP for it (OpenAccountAsync),
+        // so say so plainly at creation start instead of letting the
+        // watchdog discover it 45 s later.
+        if (BrowserService.IsAliasLaunchedBrowser(browser) && !string.Equals(_settings.Current.ExternalFillMethod, CdpBrowserService.FillMethodCdp, StringComparison.OrdinalIgnoreCase))
+            _logs.Log("Account Creation Started", "DuckDuckGo cannot load the extension — fill method forced to CDP for " + email + " (same browser, method only).");
         return (window, cdp);
     }
 
@@ -4979,46 +5159,15 @@ public partial class MainWindow : Window
             // so this cannot loop — the Edge attempt's own block (CDP
             // handler below, or the extension marker poll) marks
             // Failed normally. No Edge installed = Failed as before.
-            // v0.18 (Item 2): the DOB would not fill — log the
-            // engine's reason like the extension's dobFailed marker
-            // (PollDobFailed). NOT terminal: no status change, the
-            // entry is not Failed; the user types the DOB on the
-            // page and the flow resumes by itself.
-            window.FillDobFailed += (_, ev) =>
-            {
-                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
-                // v0.36: the DOB step's trail (month/day/year picked,
-                // verify, re-drive) — shows in Logs where it stopped.
-                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
-            };
-            // v0.29 (Item 7): a main text field would not fill in 3
-            // verify+retry attempts — log the engine's writeFailure
-            // reason (NOT terminal: the user types the field on the
-            // page and the flow resumes by itself). Passwords never
-            // appear in the reason (writeFailureText withholds them).
-            window.FillWriteFailed += (_, ev) =>
-            {
-                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
-            };
-            // v0.21 (Item 2): the browser's own startup-setup screen
-            // — the engine clicked its Continue/Skip itself (see the
-            // single-create wiring above for the full note).
-            window.FillSetupHandled += (_, _) =>
-            {
-                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
-            };
-            window.FillSetupStuck += (_, _) =>
-            {
-                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
-            };
-            // v0.18 (Item 7): the built-in browser's proxy failed at
-            // runtime and the window fell back to System IP — log the
-            // proxy + the WebView2 error + the failed URL (the
-            // in-window label alone was transient and silent).
-            window.FillProxyFailed += (_, ev) =>
-            {
-                _logs.Log("Proxy Failed", $"Built-in browser proxy failed for {ev.Email}: {ev.ProxyArg} — {ev.Reason} ({ev.Url}) — fell back to System IP.");
-            };
+            // v0.43 (Item 11): NO pure-log subscriptions here — the
+            // single-create wiring in StartSignupAsync already logs
+            // FillDobFailed / FillWriteFailed / FillSetupHandled /
+            // FillLoading / FillSetupStuck / FillProxyFailed for this
+            // same driver (bulk entries run through StartSignupAsync),
+            // and a second identical handler logged every failure
+            // TWICE with the same timestamp. Only the bulk-specific
+            // handlers stay: FillFinished (save this row) and
+            // FillBlocked (per-entry block handling).
             window.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
@@ -5074,38 +5223,15 @@ public partial class MainWindow : Window
                 else LogTwoFactorSkipped(entry.Email);
                 if (ActiveBulkCount() == 0) FinishBulk();
             };
-            // v0.18 (Item 2): the DOB would not fill — log the
-            // engine's reason like the extension's dobFailed marker
-            // (PollDobFailed). NOT terminal: no status change, the
-            // entry is not Failed; the user types the DOB on the
-            // page and the flow resumes by itself.
-            cdp.FillDobFailed += (_, ev) =>
-            {
-                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
-                // v0.36: the DOB step's trail (month/day/year picked,
-                // verify, re-drive) — shows in Logs where it stopped.
-                if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
-            };
-            // v0.29 (Item 7): a main text field would not fill in 3
-            // verify+retry attempts — log the engine's writeFailure
-            // reason (NOT terminal: the user types the field on the
-            // page and the flow resumes by itself). Passwords never
-            // appear in the reason (writeFailureText withholds them).
-            cdp.FillWriteFailed += (_, ev) =>
-            {
-                _logs.Log("Error Occurred", $"Auto-fill failed for {ev.Email}: {ev.Reason} — field page par khud bhar dein, fill uske baad khud resume hoga.");
-            };
-            // v0.21 (Item 2): the browser's own startup-setup screen
-            // — the engine clicked its Continue/Skip itself (see the
-            // single-create wiring above for the full note).
-            cdp.FillSetupHandled += (_, _) =>
-            {
-                _logs.Log("Browser Setup", "Browser setup screen (welcome/profile) Continue ho gayi — signup page aate hi auto-fill shuru hoga.");
-            };
-            cdp.FillSetupStuck += (_, _) =>
-            {
-                _logs.Log("Browser Setup", "Browser setup screen par 3 dafa Continue dabaya, page aage nahi barha — browser mein khud Continue dabayein.");
-            };
+            // v0.43 (Item 11): NO pure-log subscriptions here — the
+            // single-create wiring in StartSignupAsync already logs
+            // FillDobFailed / FillWriteFailed / FillSetupHandled /
+            // FillLoading / FillSetupStuck / FillProxyFailed for this
+            // same driver (bulk entries run through StartSignupAsync),
+            // and a second identical handler logged every failure
+            // TWICE with the same timestamp. Only the bulk-specific
+            // handlers stay: FillFinished (save this row) and
+            // FillBlocked (per-entry block handling).
             cdp.FillBlocked += (_, ev) =>
             {
                 if (entry.Status == "Done") return;
@@ -6219,6 +6345,11 @@ public partial class MainWindow : Window
         SetLogRetention.Text = s.LogRetentionDays.ToString();
         SetExportFolder.Text = s.ExportFolder;
         SetLowResource.IsChecked = s.LowResourceMode;
+        // v0.43 (Item 15): one setting, three checkboxes (Settings +
+        // Create + Bulk) — all mirror it.
+        SetAutoDetectCountry.IsChecked = s.AutoDetectCountry;
+        CrAutoDetectCountry.IsChecked = s.AutoDetectCountry;
+        BulkAutoDetectCountry.IsChecked = s.AutoDetectCountry;
         SetSkipRecovery.IsChecked = s.SkipRecoveryEmail;
         // v0.19 (Item 3): default recovery email — Settings field +
         // pre-fill on all three Create boxes, but ONLY when the box
@@ -6376,6 +6507,7 @@ public partial class MainWindow : Window
         st.FontSize = FontService.NormalizeSize(ComboText(SetFontSize));
         st.ExportFolder = SetExportFolder.Text.Trim();
         st.LowResourceMode = SetLowResource.IsChecked == true;
+        st.AutoDetectCountry = SetAutoDetectCountry.IsChecked == true;
         st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
         st.DefaultRecoveryEmail = SetDefaultRecovery.Text.Trim(); // v0.19 (Item 3) — belt & braces; the field also saves immediately on TextChanged
         st.SetupTwoFactorAfterCreation = SetSetupTwoFactor.IsChecked == true;

@@ -35,15 +35,12 @@
 #     languages.
 #  9. Logs R7: no Category binding left in the logs list (third
 #     encoding of Level — the Path icon + pill are the two that stay).
-# 10. Dashboard emulator tile carries a real .cs-badge pill
-#     (CornerRadius 5 + PillOrangeBgBrush + amber border).
-#     v0.18 Item 3: the badge is IN-FLOW below the subtitle now,
-#     not an absolute corner badge — at 148px tile width the HTML
-#     corner badge overlapped the phone icon. v0.18 Item 8: the
-#     border is the NoteAmberBorderBrush (LightBlue #F5D48B, pinned
-#     by check-appearance Rule 2), not a literal hex.
-#     v0.19 Item 1: the badge radius went 999 -> 5 with every
-#     other pill in the app (Rule 15).
+# 10. Dashboard emulator tile carries a real .soon-badge pill
+#     (CornerRadius 12 + #F5A623 + Padding 7,2, no border — HTML
+#     .soon-badge, v0.43; was radius 5 + PillOrangeBgBrush + amber
+#     border). v0.18 Item 3: the badge is IN-FLOW below the subtitle
+#     now, not an absolute corner badge — at 148px tile width the HTML
+#     corner badge overlapped the phone icon.
 # 11. Multi-window ready bar is a neutral blue note (NoteBlueBgBrush),
 #     not a green ready bar.
 # 12. No "Ready" item left in the Manager filter (audit §3 decision:
@@ -53,15 +50,20 @@
 # 14. The 8 new pill keys exist in all 4 languages.
 # 15. v0.19 (Item 1 — Shoaib, 2026-11-29: no fully-round capsule
 #     anywhere in the app). (a) CornerRadius 999 is GONE from every
-#     XAML file; (b) the 14 pill sites + the address pill carry
-#     CornerRadius 5 (header Ready/Paused pill, the 5 header badges,
-#     the 3 row pills, ExtStatusPill, FillPill, StatusPillTemplate,
-#     the mobile-tab tile badge, the address pill); (c) CornerRadius
-#     >= 14 survives ONLY on square icon borders (52x52 / 96x96 /
-#     60x60 tiles, dialog/toast/update circles) — a capsule Border
-#     may never hide behind a big radius. The one exception is the
-#     CircleNavButton template Border (App.xaml, CornerRadius 17):
-#     its 34x34 comes from style setters, not the Border tag.
+#     XAML file; (b) the pill sites carry their HTML capsule radii
+#     (v0.43 — the mockup .pill/.head-pill ARE capsules, radius 999;
+#     at the live heights the capsule radius is height/2, the same
+#     logic as the already-exempt FilterPillButton radius 15 at 30px
+#     height): header Ready pill 8 (spec .ready-pill radius 8),
+#     the 4 head badges 9 (HTML .head-pill), the 3 row pills +
+#     ExtStatusPill + FillPill + StatusPillTemplate 12 (HTML .pill),
+#     the address pill stays 5 (no mockup value — BrowserWindow-local);
+#     (c) CornerRadius >= 14 survives ONLY on square icon borders
+#     (52x52 / 96x96 / 60x60 tiles, dialog/toast/update circles) — a
+#     capsule Border may never hide behind a big radius. The one
+#     exception is the CircleNavButton template Border (App.xaml,
+#     CornerRadius 17): its 34x34 comes from style setters, not the
+#     Border tag.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern (Tailwind hex back in StatusPillTemplate + a dead badge
 # + a 999 capsule injected back into the header pill).
@@ -85,7 +87,7 @@ if ($Negative) {
   $app = $app.Replace('Value="{DynamicResource PillGreenBgBrush}"', 'Value="#DCFCE7"', 1)
   $mw = $mw.Replace('x:Name="DashCrTitle"', 'x:Name="DashCrTitle" Tag="Add_Badge"', 1)
   # v0.19: a fully-round capsule back in the header pill.
-  $mw = $mw.Replace('x:Name="StatusPillBorder" CornerRadius="5"', 'x:Name="StatusPillBorder" CornerRadius="999"', 1)
+  $mw = $mw.Replace('x:Name="StatusPillBorder" CornerRadius="8"', 'x:Name="StatusPillBorder" CornerRadius="999"', 1)
 }
 
 $banned = @('#DCFCE7', '#15803D', '#DBEAFE', '#1D4ED8', '#FEE2E2', '#B91C1C', '#F1F5F9', '#64748B', '#FEF3C7')
@@ -214,7 +216,7 @@ else {
   foreach ($s in 'Running', 'Waiting') {
     if ($queue -notmatch [regex]::Escape("Value=`"$s`"")) { $errors += "MainWindow.xaml : QueueList template has no '$s' state pill" }
   }
-  if ($queue -notmatch 'CornerRadius="5"') { $errors += "MainWindow.xaml : QueueList status pill is not CornerRadius 5 (v0.19)" }
+  if ($queue -notmatch 'CornerRadius="12"') { $errors += "MainWindow.xaml : QueueList status pill is not CornerRadius 12 (HTML .pill, v0.43)" }
 }
 foreach ($lang in 'en', 'ur', 'bn', 'es') {
   $dict = Get-Content -Raw (Join-Path $src "Strings/Strings.$lang.xaml")
@@ -233,8 +235,8 @@ if ($mw -match 'Binding Category') {
 #     subtitle since v0.18 Item 3 — the HTML corner badge overlapped
 #     the phone icon at 148px; border is NoteAmberBorderBrush since
 #     v0.18 Item 8, LightBlue #F5D48B).
-if ($mw -notmatch 'CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="(\{DynamicResource NoteAmberBorderBrush\}|#F5D48B)"') {
-  $errors += "MainWindow.xaml : Dashboard emulator tile has no real .cs-badge pill (5 + PillOrangeBgBrush + amber border)"
+if ($mw -notmatch 'CornerRadius="12" Background="#F5A623" Padding="7,2"') {
+  $errors += "MainWindow.xaml : Dashboard emulator tile has no real .soon-badge pill (12 + #F5A623 + Padding 7,2, no border — HTML .soon-badge, v0.43)"
 }
 
 # 11. Multi-window ready bar is a neutral blue note.
@@ -285,7 +287,7 @@ foreach ($f in (Get-ChildItem (Join-Path $src 'Views') -Filter '*.xaml' | Sort-O
 }
 foreach ($f in $allXaml) {
   if ($f.Text -match 'CornerRadius="999"') {
-    $errors += "$($f.File) : CornerRadius 999 (fully-round capsule) is banned — v0.19, pills are radius 5"
+    $errors += "$($f.File) : CornerRadius 999 (fully-round capsule) is banned — v0.19, pills carry their HTML capsule radii (8/9/12)"
   }
 }
 # (b) Every pill site carries CornerRadius 5. Two shapes: the marker
@@ -293,39 +295,39 @@ foreach ($f in $allXaml) {
 # StatusPillTemplate) — check its own tag; or the marker is a
 # TextBlock INSIDE the pill Border (the 5 header badges) — check the
 # enclosing <Border tag above it.
-function Test-PillRadius5($text, $marker) {
+function Test-PillRadius($text, $marker, $radius) {
   $i = $text.IndexOf($marker)
   if ($i -lt 0) { return $null }
   $fwd = $text.Substring($i, [Math]::Min(400, $text.Length - $i))
-  if ($fwd -match '^[^>]*CornerRadius="5"') { return $true }
+  if ($fwd -match "^[^>]*CornerRadius=`"$radius`"") { return $true }
   $b = $text.LastIndexOf('<Border', $i)
   if ($b -lt 0) { return $false }
-  return ($text.Substring($b, $i - $b) -match 'CornerRadius="5"')
+  return ($text.Substring($b, $i - $b) -match "CornerRadius=`"$radius`"")
 }
 $pillSites = @(
-  @{ Text = $mw; Marker = 'x:Name="StatusPillBorder"' }
-  @{ Text = $mw; Marker = 'x:Name="ManagerBadge"' }
-  @{ Text = $mw; Marker = 'x:Name="MultiBadge"' }
-  @{ Text = $mw; Marker = 'x:Name="BrowserBadge"' }
-  @{ Text = $mw; Marker = 'x:Name="ExportBadge"' }
+  @{ Text = $mw; Marker = 'x:Name="StatusPillBorder"'; Radius = '8' }
+  @{ Text = $mw; Marker = 'x:Name="ManagerBadge"'; Radius = '9' }
+  @{ Text = $mw; Marker = 'x:Name="MultiBadge"'; Radius = '9' }
+  @{ Text = $mw; Marker = 'x:Name="BrowserBadge"'; Radius = '9' }
+  @{ Text = $mw; Marker = 'x:Name="ExportBadge"'; Radius = '9' }
   # v0.42: LogBadge is GONE — the Logs header badge was replaced by 4
   # stat chips (LogChipTodayText/Success/Warning/Error); chips are
   # CardBorderStyle cards (radius 12), not radius-5 pills.
-  @{ Text = $mw; Marker = 'x:Name="ExtStatusPill"' }
-  @{ Text = $bw; Marker = 'x:Name="FillPill"' }
+  @{ Text = $mw; Marker = 'x:Name="ExtStatusPill"'; Radius = '12' }
+  @{ Text = $bw; Marker = 'x:Name="FillPill"'; Radius = '12' }
 )
 foreach ($s in $pillSites) {
-  $ok = Test-PillRadius5 $s.Text $s.Marker
+  $ok = Test-PillRadius $s.Text $s.Marker $s.Radius
   if ($null -eq $ok) { $errors += "pill site '$($s.Marker)' not found" }
-  elseif (-not $ok) { $errors += "pill '$($s.Marker)' must be CornerRadius 5 (v0.19 — no fully-round capsule)" }
+  elseif (-not $ok) { $errors += "pill '$($s.Marker)' must be CornerRadius $($s.Radius) (HTML .pill/.head-pill/.ready-pill capsule radius, v0.43)" }
 }
 $tpl = Get-Block $app '<DataTemplate x:Key="StatusPillTemplate">' '</DataTemplate>'
 if ($null -eq $tpl) { $errors += "App.xaml : StatusPillTemplate not found" }
-elseif ($tpl -notmatch 'CornerRadius="5"') { $errors += "App.xaml : StatusPillTemplate pill must be CornerRadius 5 (v0.19)" }
+elseif ($tpl -notmatch 'CornerRadius="12"') { $errors += "App.xaml : StatusPillTemplate pill must be CornerRadius 12 (HTML .pill, v0.43)" }
 foreach ($list in 'BulkQueueList', 'QueueList', 'LogsList') {
   $b = Get-Block $mw "x:Name=`"$list`"" '</ListBox>'
   if ($null -eq $b) { $errors += "MainWindow.xaml : $list not found" }
-  elseif ($b -notmatch 'CornerRadius="5"') { $errors += "MainWindow.xaml : $list row pill must be CornerRadius 5 (v0.19)" }
+  elseif ($b -notmatch 'CornerRadius="12"') { $errors += "MainWindow.xaml : $list row pill must be CornerRadius 12 (HTML .pill, v0.43)" }
 }
 if ($bw -notmatch 'Grid.Column="4"[^>]*CornerRadius="5"') { $errors += "Views/BrowserWindow.xaml : address pill must be CornerRadius 5 (v0.19)" }
 # (c) CornerRadius >= 14 survives ONLY on square icon borders.
@@ -345,9 +347,9 @@ if ($bw -notmatch 'Grid.Column="4"[^>]*CornerRadius="5"') { $errors += "Views/Br
 #     HTML .fpill IS a capsule by design (radius 999px in the
 #     mockup; live radius 15 = half of the 30px height, a perfect
 #     capsule) — a FILTER pill, not a status pill. Status pills
-#     stay radius 5. The capsule is pinned by check-clean-design
-#     Rule 12 + check-buttons-parity (15 FilterPillButtons), so it
-#     cannot drift into a status pill.
+#     carry their own HTML capsule radii (8/9/12, v0.43). The capsule
+#     is pinned by check-clean-design Rule 12 + check-buttons-parity
+#     (15 FilterPillButtons), so it cannot drift into a status pill.
 foreach ($f in $allXaml) {
   $t = $f.Text
   $circleStart = $t.IndexOf('x:Key="CircleNavButton"')
@@ -386,4 +388,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-pills FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-pills OK (HTML pill palette exact in App.xaml, no Tailwind hex in any pill block, PillBrushes in code-behind, dead TabItem/badges/flow keys gone, status columns 120, MultiBadge live, QueueList pill rows, Logs Category gone, CS badge + blue multi note present, Ready filter gone (v0.42: MgrPill* filter pills, no FilterCombo), Pill_Paused short + 8 new keys in all 4 languages, no CornerRadius 999 anywhere, pill sites + address pill radius 5 (v0.42: LogBadge gone — stat chips; FilterPillButton capsule radius 15 is the HTML .fpill, pinned by check-clean-design), big radii only on square icon borders)."
+Write-Host "check-pills OK (HTML pill palette exact in App.xaml, no Tailwind hex in any pill block, PillBrushes in code-behind, dead TabItem/badges/flow keys gone, status columns 120, MultiBadge live, QueueList pill rows, Logs Category gone, .soon-badge + blue multi note present, Ready filter gone (v0.42: MgrPill* filter pills, no FilterCombo), Pill_Paused short + 8 new keys in all 4 languages, no CornerRadius 999 anywhere, pill sites at HTML capsule radii (Ready 8, head badges 9, status/row pills 12, address pill 5; v0.42: LogBadge gone — stat chips; FilterPillButton capsule radius 15 is the HTML .fpill, pinned by check-clean-design), big radii only on square icon borders)."

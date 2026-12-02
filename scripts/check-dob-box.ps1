@@ -14,10 +14,10 @@
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Shared template: the App.xaml DatePicker style carries a
-#     ControlTemplate — rounded 8px border (like every TextBox),
+#     ControlTemplate — rounded 9px border (HTML input radius 9, v0.43 — was 8),
 #     PART_TextBox + PART_Button + PART_Popup + PART_Calendar
 #     (the named parts the control needs to open its calendar).
-#  2. Calendar button: PART_Button is 36px wide with the 16px
+#  2. Calendar button: PART_Button is 32px wide with the 16px
 #     GeoCalendar glyph — never the cramped mini square.
 #  3. Format: all three pickers are SelectedDateFormat="Long"
 #     Language="en-GB" — "29 May 1984", never ragged "5/29/1984".
@@ -56,13 +56,13 @@ if ($Negative) {
 
 # 1. Shared template with the rounded border + all named parts.
 if ($app -notmatch '(?s)<Style TargetType="DatePicker">.*?<ControlTemplate TargetType="DatePicker">') { $errors += 'App.xaml : the DatePicker style must carry a ControlTemplate (the WPF default template is square + cramped)' }
-if ($app -notmatch '(?s)<ControlTemplate TargetType="DatePicker">.*?<Border x:Name="Bd"[^>]*CornerRadius="8"') { $errors += 'App.xaml : DatePicker template border must be CornerRadius 8 (like every TextBox)' }
+if ($app -notmatch '(?s)<ControlTemplate TargetType="DatePicker">.*?<Border x:Name="Bd"[^>]*CornerRadius="9"') { $errors += 'App.xaml : DatePicker template border must be CornerRadius 9 (HTML input radius, v0.43)' }
 foreach ($part in 'PART_TextBox', 'PART_Button', 'PART_Popup', 'PART_Calendar') {
   if ($app -notmatch [regex]::Escape($part)) { $errors += "App.xaml : DatePicker template is missing the named part $part (the calendar will not open without it)" }
 }
 
 # 2. Calendar button: proper 36px button + GeoCalendar glyph.
-if ($app -notmatch 'x:Name="PART_Button"[^>]*Width="36" Height="36"') { $errors += 'App.xaml : DatePicker calendar button (PART_Button) must be 36px (not the cramped mini square)' }
+if ($app -notmatch 'x:Name="PART_Button"[^>]*Width="32" Height="32"') { $errors += 'App.xaml : DatePicker calendar button (PART_Button) must be 32px (HTML input height 36 — button fits inside, v0.43)' }
 if ($app -notmatch 'Data="\{StaticResource GeoCalendar\}" Fill="\{DynamicResource MutedBrush\}" Width="16" Height="16"') { $errors += 'App.xaml : DatePicker calendar button must show the 16px GeoCalendar glyph' }
 if ($app -notmatch 'x:Key="GeoCalendar"') { $errors += 'App.xaml : GeoCalendar geometry missing' }
 
@@ -98,4 +98,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-box OK (shared rounded DatePicker template + 36px calendar button + "29 May 1984" on all three pickers + MinWidth 0, v0.42 regen MiniButtons intact, SelectedDate read path untouched).'
+Write-Host 'check-dob-box OK (shared rounded DatePicker template + 32px calendar button + "29 May 1984" on all three pickers + MinWidth 0, v0.42 regen MiniButtons intact, SelectedDate read path untouched).'

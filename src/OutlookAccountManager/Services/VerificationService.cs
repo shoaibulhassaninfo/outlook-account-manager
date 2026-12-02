@@ -46,6 +46,7 @@ public sealed class VerificationService
         VerificationState.WaitingSecurityConfirmation => L.T("Verify_Security"),
         VerificationState.WaitingPressHold => L.T("Verify_PressHold"),
         VerificationState.WaitingUsernameTaken => L.T("Verify_Taken"),
+        VerificationState.WaitingDobNext => L.T("Verify_DobNext"),
         // v0.16 (Task 5): the 2FA wizard wants an identity code first
         // (recovery email / phone) — the USER's step, never automated.
         VerificationState.WaitingTwoFactorIdentity => L.T("Verify_TwoFactorIdentity"),
@@ -68,6 +69,8 @@ public sealed class VerificationService
         "recovery" or "recovery-skip" or "recovery-email" => VerificationState.WaitingRecoveryEmail,
         "presshold" => VerificationState.WaitingPressHold,
         "taken" => VerificationState.WaitingUsernameTaken,
+        // v0.43 (Item 10): DOB Next clicked 3 times without advancing.
+        "dobnext" => VerificationState.WaitingDobNext,
         // v0.16 (Task 5): the 2FA wizard's identity-verify step, and
         // the wizard-needs-the-user step (sign in / no Other option).
         "twofactor-identity" => VerificationState.WaitingTwoFactorIdentity,

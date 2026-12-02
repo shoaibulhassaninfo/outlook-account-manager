@@ -206,7 +206,12 @@ foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrows
   if (-not $pair.Text.Contains('FillDobFailed')) { $errors += "$($pair.Name): FillDobFailed event missing" }
 }
 if (-not $bw.Contains('Bw_DobBannerFmt')) { $errors += 'BrowserWindow: DOB failure banner key Bw_DobBannerFmt missing' }
-if (($mw.Split('FillDobFailed +=') | Measure-Object).Count -lt 5) { $errors += 'MainWindow: FillDobFailed is not wired on all four paths (single window + single CDP + bulk window + bulk CDP)' }
+# v0.43 (Item 11 — double-log dedupe): FillDobFailed is wired ONLY on the
+# two single paths in StartSignupAsync (window + CDP). Bulk calls
+# StartSignupAsync(isBulk: true), so the same two handlers cover bulk too —
+# the old bulk re-subscriptions logged every failure twice (identical
+# timestamps, pairs). check-dob-fill.ps1 Rule 15 pins the exact counts.
+if (($mw.Split('FillDobFailed +=') | Measure-Object).Count -ne 3) { $errors += 'MainWindow: FillDobFailed must be wired exactly twice (single window + single CDP in StartSignupAsync; bulk reuses them — v0.43 Item 11 dedupe)' }
 
 # 10. v0.27 (Item 2) + v0.34 (REBUILD): the DOB page is NOT an OTP
 # page, year verify + retry + sync typed write, and the typing chain

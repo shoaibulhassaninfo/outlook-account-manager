@@ -308,9 +308,12 @@ ALL.forEach(function (e) { if (e.tagName === 'INPUT' && e.getAttribute('aria-lab
 var e1b = driveSignup(DATA, 8);
 check('E1b Fluent containers already filled: Next clicked within 8 ticks', e1b.nextClicked === true, e1b);
 
-// ---------- E2: Fluent containers, country EMPTY — must fail LOUD ----------
-// Guards the fix: an empty country input must NOT be read as a value.
-// The engine must name the country and never click Next.
+// ---------- E2: Fluent containers, country EMPTY — v0.43 Item 14 ----------
+// Guards the new rule (Shoaib YES, overrides the old fail-LOUD rule):
+// the empty Fluent country is picked from the listbox (same DOB
+// machinery) instead of failing — an empty country input must NOT be
+// read as a value; after the pick the DOB fills and Next clicks
+// (the whole flow lands within the 6 ticks in this shape).
 var nextE2 = fluentPage('');
 var sawCountryFailureE2 = false;
 for (var tE2 = 0; tE2 < 6; tE2++) {
@@ -320,8 +323,8 @@ for (var tE2 = 0; tE2 < 6; tE2++) {
   if (resE2.dobFailure && /country/i.test(resE2.dobFailure)) sawCountryFailureE2 = true;
   if (resE2.filled && E.allStepFieldsFilled(stepE2, DATA)) E.clickNext();
 }
-check('E2 Fluent country empty: failure names the country (loud, not silent)', sawCountryFailureE2 === true);
-check('E2 Fluent country empty: Next NOT clicked (never Next on empty country)', nextE2.clicked === false);
+check('E2 Fluent country empty: picked from the listbox, no failure (v0.43 Item 14)', sawCountryFailureE2 === false && E.countryShowsWant('United States') === true, { sawFailure: sawCountryFailureE2 });
+check('E2 Fluent country empty: Next IS clicked after pick + DOB fill (v0.43 Item 14)', nextE2.clicked === true);
 
 // ---------- E3: notice modal, page h1 FIRST ----------
 // account.microsoft.com '/': the page h1 is 'Welcome back' and the

@@ -168,7 +168,7 @@ foreach ($lang in 'en', 'ur', 'bn', 'es') {
 if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
   $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
 }
-if ($counts['en'] -ne 791) { $errors += "i18n en count is $($counts['en']), expected 791 (790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote)" }
+if ($counts['en'] -ne 800) { $errors += "i18n en count is $($counts['en']), expected 800 (795 + 5 v0.43 Item 15 keys: IpCountry_AutoDetect + IpCountry_DetectedFmt + IpCountry_FailedFmt + IpCountry_RandomFree + IpCountry_UnsupportedFmt; 791 v0.42 + 4 v0.43 Item 10 keys: Bw_DobNextBanner + Verify_DobNext + Log_LoadingWaitFmt + Log_DobNextFmt; 790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote)" }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-vpn-tip NEGATIVE TEST FAILED: script passed on the old (generic-dialog) pattern'; exit 1 }
@@ -180,4 +180,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-vpn-tip OK (approved-mockup premium window: 436px/radius 14/gradient header/VPN card/note/Edge row/amber pill/Auto+* buttons/min-height 47/41px below centre; no DialogService.Show; no host:port; frequency rules + copy keys + i18n 791x4 intact).'
+Write-Host 'check-vpn-tip OK (approved-mockup premium window: 436px/radius 14/gradient header/VPN card/note/Edge row/amber pill/Auto+* buttons/min-height 47/41px below centre; no DialogService.Show; no host:port; frequency rules + copy keys + i18n 800x4 intact).'

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>IpCountryTest</AssemblyName>
+    <Description>IP-country auto-detect test (v0.43 Item 15). Links the REAL Services/IpCountryService.cs — no copies — so a pass proves the shipped detection, not a duplicate of it. Runs on Linux: the lookup is stubbed (no network), covering success, failure, Free-proxy country, SOCKS short-circuit, unsupported codes and the per-session cache.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\OutlookAccountManager\Services\IpCountryService.cs" Link="IpCountryService.cs" />
+  </ItemGroup>
+</Project>

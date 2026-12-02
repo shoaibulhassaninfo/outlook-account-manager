@@ -2,9 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="" Width="420" SizeToContent="Height" WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
-        ShowInTaskbar="False" Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}">
+        ShowInTaskbar="False" Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <!-- Styled modal dialog (v0.10): replaces every default Windows
-       MessageBox. Same approved light-blue design as the app — Segoe UI,
+       MessageBox. Same approved light-blue design as the app — Nunito,
        rounded card, colored icon, blue primary button. -->
   <Border Style="{StaticResource CardBorderStyle}" Margin="12" Padding="18">
     <StackPanel>

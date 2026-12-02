@@ -6,13 +6,18 @@
 # tiles cramped once titles wrap to 2 lines in ur/es/bn.
 # Fix: tiles 112 -> 148 tall, icons 30 -> 28, subtitles wrap, badge
 # in-flow below the subtitle, icons colourful in the HTML palette.
+# v0.43 (HTML .tile values): tiles content-driven (fixed 148px height
+# removed), icons 28 -> 20, subtitles 12 -> 11, badge -> .soon-badge
+# (#F5A623/#3A2A1C, no border, Padding 7,2, Margin 0,5,0,0),
+# TileButton Padding 10,12 -> 12,14 (HTML .tile padding 14px 12px).
 # scripts/render-tiles.py does the real-pixel measurement (all 4
 # languages, wrapped lines, centring bands); this script pins the fix
 # in the XAML so a regression fails the local-first gate.
 #
 # Rules enforced (any hit = ERROR, exit 1):
-#  1. All 4 TileButtons are Height="148" (uniform).
-#  2. v0.42: 3 tile Path icons are 28x28 — the Installed tile's
+#  1. v0.43: NO Height on any TileButton — content-driven (HTML .tile
+#     has no fixed height; the 148px fixed height is gone).
+#  2. v0.43: 3 tile Path icons are 20x20 (HTML .tile svg 20px) — the Installed tile's
 #     GeoGlobe is GONE, replaced by 3 real browser logo Images
 #     (chrome/edge/firefox, 24x24, HTML .tic-logos).
 #  3. All 4 tile subtitles carry TextWrapping="Wrap" (the Installed
@@ -29,8 +34,7 @@
 #     check-appearance Rule 2), not literal hexes.
 #     v0.42: GeoGlobe is GONE from the grid — the Installed tile
 #     shows 3 real browser logos instead (rule 5b).
-#  6. TileButton Padding is 10,12 (the 148px height leaves room for
-#     the 3-line worst-case title + 2-line subtitle with even bands).
+#  6. TileButton Padding is 12,14 (HTML .tile padding 14px 12px, v0.43).
 #  7. scripts/render-tiles.py exists (the visual proof for this fix).
 #
 # Negative test: run with -Negative to verify the script FAILS on the
@@ -49,15 +53,14 @@ $app = Get-Content -Raw (Join-Path $src 'App.xaml')
 
 if ($Negative) {
   # Old patterns: 112px tiles, Installed subtitle unwrapped, badge overlaid.
-  $mw = $mw -replace 'Style="\{StaticResource TileButton\}" Height="148"', 'Style="{StaticResource TileButton}" Height="112"'
-  $mw = $mw -replace 'Text="\{DynamicResource Dash_QAInstalledSub\}" FontSize="12" Foreground="\{DynamicResource MutedBrush\}" TextAlignment="Center" TextWrapping="Wrap"',
-    'Text="{DynamicResource Dash_QAInstalledSub}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center"'
-  # v0.19 (Item 1): the badge radius is 5 now, not 999 — the injected
-  # fault here is the POSITION (top-right overlap), not the radius.
-  # (The search pattern uses the NoteAmberBorderBrush — the live badge
-  # border since v0.18 Item 8, not the literal #F5D48B.)
-  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="5" Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="\{DynamicResource NoteAmberBorderBrush\}" BorderThickness="1" Padding="8,3" Margin="0,8,0,0"',
-    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="5" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="8,3" Margin="0,-8,-6,0"'
+  $mw = $mw -replace 'Style="\{StaticResource TileButton\}"', 'Style="{StaticResource TileButton}" Height="148"'
+  $mw = $mw -replace 'Text="\{DynamicResource Dash_QAInstalledSub\}" FontSize="11" Foreground="\{DynamicResource MutedBrush\}" TextAlignment="Center" TextWrapping="Wrap"',
+    'Text="{DynamicResource Dash_QAInstalledSub}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center"'
+  # v0.43: the badge is the HTML .soon-badge now (#F5A623/#3A2A1C,
+  # no border, Padding 7,2, Margin 0,5,0,0) — the injected fault here
+  # is the POSITION (top-right overlap), not the colours.
+  $mw = $mw -replace 'HorizontalAlignment="Center" CornerRadius="12" Background="#F5A623" Padding="7,2" Margin="0,5,0,0"',
+    'HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="12" Background="#F5A623" Padding="7,2" Margin="0,-8,-6,0"'
 }
 
 $qaStart = $mw.IndexOf('UniformGrid Columns="2"')
@@ -66,14 +69,14 @@ if ($qaStart -lt 0 -or $qaEnd -lt 0) { $errors += 'Quick Access tile grid not fo
 else {
   $qa = $mw.Substring($qaStart, $qaEnd - $qaStart)
   $heights = [regex]::Matches($qa, 'Style="\{StaticResource TileButton\}" Height="(\d+)"') | ForEach-Object { $_.Groups[1].Value }
-  if ($heights.Count -ne 4 -or ($heights | Select-Object -Unique).Count -ne 1 -or $heights[0] -ne '148') {
-    $errors += "Tile heights are not uniform 148 (found: $($heights -join ','))"
+  if ($heights.Count -ne 0) {
+    $errors += "TileButtons must not carry a fixed Height (content-driven, HTML .tile, v0.43 — found: $($heights -join ','))"
   }
   $icons = [regex]::Matches($qa, 'Data="\{StaticResource (Geo\w+)\}" Fill="(\{DynamicResource [A-Za-z]+Brush\})" Width="(\d+)" Height="(\d+)"')
   if ($icons.Count -ne 3) { $errors += "Expected 3 tile icons, found $($icons.Count) (v0.42 — Installed tile uses 3 logo Images, not a GeoGlobe Path)" }
   foreach ($ic in $icons) {
-    if ($ic.Groups[3].Value -ne '28' -or $ic.Groups[4].Value -ne '28') {
-      $errors += "Tile icon $($ic.Groups[1].Value) is not 28x28 ($($ic.Groups[3].Value)x$($ic.Groups[4].Value))"
+    if ($ic.Groups[3].Value -ne '20' -or $ic.Groups[4].Value -ne '20') {
+      $errors += "Tile icon $($ic.Groups[1].Value) is not 20x20 ($($ic.Groups[3].Value)x$($ic.Groups[4].Value))"
     }
   }
   $wantFill = @{ GeoDesktop = '{DynamicResource GreenLightBrush}'; GeoPhone = '{DynamicResource OrangeBrush}'; GeoMinWindow = '{DynamicResource PurpleBrush}' }
@@ -91,7 +94,7 @@ else {
       $errors += "Tile icon $geo Fill is $($m.Groups[1].Value), want $($wantFill[$geo])"
     }
   }
-  $subs = [regex]::Matches($qa, 'Dash_QA\w+Sub\}" FontSize="12"[^>]*>')
+  $subs = [regex]::Matches($qa, 'Dash_QA\w+Sub\}" FontSize="11"[^>]*>')
   if ($subs.Count -ne 4) { $errors += "Expected 4 tile subtitles, found $($subs.Count)" }
   foreach ($s in $subs) {
     if ($s.Value -notmatch 'TextWrapping="Wrap"') { $errors += "Tile subtitle does not wrap: $($s.Value.Substring(0, [Math]::Min(80, $s.Value.Length)))" }
@@ -102,7 +105,7 @@ else {
 
 $tileStyle = [regex]::Match($app, '<Style x:Key="TileButton"[\s\S]*?</Style>')
 if (-not $tileStyle.Success) { $errors += 'TileButton style not found in App.xaml' }
-elseif ($tileStyle.Value -notmatch 'Padding" Value="10,12"') { $errors += 'TileButton Padding is not 10,12' }
+elseif ($tileStyle.Value -notmatch 'Padding" Value="12,14"') { $errors += 'TileButton Padding is not 12,14' }
 
 if (-not (Test-Path (Join-Path $Root 'scripts/render-tiles.py'))) { $errors += 'scripts/render-tiles.py is missing (visual proof for the tile fix)' }
 

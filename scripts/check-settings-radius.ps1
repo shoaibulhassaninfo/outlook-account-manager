@@ -3,13 +3,14 @@
 # Shoaib said the Settings boxes look "bilkul gol" (completely round).
 # Audit of the whole PageSettings subtree (v0.18): the ONLY fully-round
 # elements are the 5 Settings sub-tab pills (SettingsTabButton template,
-# CornerRadius 19 at MinHeight 38 = semicircle ends). Everything else
+# CornerRadius 9 at MinHeight 34 — HTML .subtab, v0.43). Everything else
 # was already lightly rounded — cards 12 (HTML .card), About logo tile
 # 14, TextBox/ComboBox 8 — and stays as it is.
 #
 # Rules enforced (any hit = ERROR, exit 1):
-#  1. SettingsTabButton template CornerRadius is 10, not 19 or 999
-#     (his word overrides the HTML .subtab 999px here).
+#  1. SettingsTabButton template CornerRadius is 9 (HTML .subtab
+#     radius 9, v0.43 — was 10; the old 999px claim was wrong,
+#     mockup CSS says radius 9).
 #  2. No CornerRadius above 14 anywhere in the PageSettings subtree
 #     (cards 12, logo tile 14 — pins the audit so no new fully-round
 #     box can creep back into Settings).
@@ -31,12 +32,12 @@ $app = Get-Content -Raw (Join-Path $src 'App.xaml')
 
 if ($Negative) {
   # Old pattern: pills fully round again.
-  $app = $app -replace '(<Style x:Key="SettingsTabButton"[\s\S]*?CornerRadius=")10(")', '${1}19${2}'
+  $app = $app -replace '(<Style x:Key="SettingsTabButton"[\s\S]*?CornerRadius=")9(")', '${1}19${2}'
 }
 
 $tabStyle = [regex]::Match($app, '<Style x:Key="SettingsTabButton"[\s\S]*?</Style>')
 if (-not $tabStyle.Success) { $errors += 'SettingsTabButton style not found in App.xaml' }
-elseif ($tabStyle.Value -notmatch 'CornerRadius="10"') { $errors += 'SettingsTabButton CornerRadius is not 10 (pills are fully round again)' }
+elseif ($tabStyle.Value -notmatch 'CornerRadius="9"') { $errors += 'SettingsTabButton CornerRadius is not 9 (pills are fully round again)' }
 
 $setStart = $mw.IndexOf('x:Name="PageSettings"')
 if ($setStart -lt 0) { $errors += 'PageSettings not found' }

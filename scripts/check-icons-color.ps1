@@ -41,7 +41,8 @@
 #  5. Built-in Browser toolbar: Back/Forward/Refresh/Home Paths
 #     Fill AmberBrush; address icon GeoLock LabelTextBrush, CAPTCHA
 #     icon GeoShield PillOrangeFgBrush; Min/Max/Close Paths Fill
-#     White; NewTab GeoPlus AmberHoverBrush.
+#     #FFE9CF (HTML .win-controls colour, v0.43 — was White);
+#     NewTab GeoPlus AmberHoverBrush.
 #  6. Tab close Path (BrowserWindow.xaml.cs) is RedBrush; toast
 #     dismiss GeoClose is RedBrush, toast check GeoCheck is
 #     GreenLightBrush; UpdateWindow GeoRefresh is White.
@@ -127,7 +128,7 @@ foreach ($geo in 'GeoArrowLeft', 'GeoArrowRight', 'GeoHome', 'GeoRefresh') {
 if ((Count-Fill $bw 'GeoLock' '{DynamicResource LabelTextBrush}') -ne 1) { $errors += 'Address-bar icon is not GeoLock LabelTextBrush' }
 if ((Count-Fill $bw 'GeoShield' '{DynamicResource PillOrangeFgBrush}') -ne 1) { $errors += 'CAPTCHA icon is not GeoShield PillOrangeFgBrush' }
 foreach ($geo in 'GeoMinimize', 'GeoMaximize', 'GeoClose') {
-  if ((Count-Fill $bw $geo 'White') -ne 1) { $errors += "Title-bar icon $geo is not White" }
+  if ((Count-Fill $bw $geo '#FFE9CF') -ne 1) { $errors += "Title-bar icon $geo is not #FFE9CF (HTML .win-controls, v0.43)" }
 }
 if ((Count-Fill $bw 'GeoPlus' '{DynamicResource AmberHoverBrush}') -ne 1) { $errors += 'New-tab icon is not GeoPlus AmberHoverBrush' }
 # 6. Tab close + toast dismiss red, toast check green, updater refresh white.

@@ -2,7 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="" Width="340" SizeToContent="Height" WindowStyle="None" AllowsTransparency="True"
-        Background="Transparent" ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize">
+        Background="Transparent" ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <!-- Small non-modal success/info toast (v0.10): replaces the plain
        "saved" MessageBox popups. Green check, app card style, auto-dismiss. -->
   <Border Style="{StaticResource CardBorderStyle}" Margin="6" Padding="12">

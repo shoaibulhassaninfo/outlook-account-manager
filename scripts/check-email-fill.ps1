@@ -41,15 +41,17 @@
 #  6. Drivers surface writeFailure on the dobFailure pattern: both
 #     FillDriverScript copies carry it, both drivers raise a
 #     FillWriteFailed event after a 3-tick streak, MainWindow logs it
-#     at all 4 fill sites, the extension mirrors it (content.js
+#     at both fill sites (single window + single CDP; bulk reuses them
+#     — v0.43 Item 11), the extension mirrors it (content.js
 #     banner + background.js forward), the built-in browser banners
 #     it with Bw_WriteBannerFmt.
 #  7. Item 11: the domain drive is DELETED (no ensureDomainOutlook /
 #     findDomainSelect / domainShowsOutlook anywhere); fillCustom-
-#     Dropdown is called ONLY for month/day/year; the country is set
-#     from a native <select> only (a custom country dropdown is left
-#     alone, with the reason noted); the dob branch never clicks Next
-#     on an empty country.
+#     Dropdown is called ONLY for month/day/year AND country (v0.43
+#     Item 14 — Shoaib YES: the country listbox MAY be opened and the
+#     wanted option clicked via pickCountryFromListbox, same machinery
+#     as DOB, shown value verified after; the filter input is NEVER
+#     typed); the dob branch never clicks Next on an empty country.
 #  8. Node test: scripts/test-email-fill.js exists and covers the
 #     partial-value gate, the truncating-field exhaustion, the
 #     re-rendered element, the retry-fill bare username, the
@@ -168,8 +170,12 @@ foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'Bro
   if (-not $pair.Text.Contains('FillWriteFailed?.Invoke')) { $errors += "$($pair.Name): FillWriteFailed event never raised" }
 }
 if (-not $bw.Contains('L.T("Bw_WriteBannerFmt", writeFailure)')) { $errors += 'BrowserWindow: write failure is not bannered with Bw_WriteBannerFmt' }
+# v0.43 (Item 11 — double-log dedupe): FillWriteFailed is subscribed
+# ONLY twice, in StartSignupAsync (single window + single CDP). Bulk
+# calls StartSignupAsync(isBulk: true), so the same two handlers cover
+# bulk too. check-dob-fill.ps1 Rule 15 pins the exact counts.
 $subs = ([regex]::Matches($mw, 'FillWriteFailed \+=')).Count
-if ($subs -ne 4) { $errors += "MainWindow: FillWriteFailed subscribed at $subs site(s), expected 4 (window single, CDP single, window bulk, CDP bulk)" }
+if ($subs -ne 2) { $errors += "MainWindow: FillWriteFailed subscribed at $subs site(s), expected exactly 2 (window single + CDP single in StartSignupAsync; bulk reuses them — v0.43 Item 11 dedupe)" }
 if (-not $content.Contains("type: 'writeFailed'")) { $errors += 'content.js: writeFailed is not sent to the extension background' }
 if (-not $content.Contains("writeFailureTitle")) { $errors += 'content.js: write-failure banner title missing (no writeFailureTitle in the t() table)' }
 if (-not $bg.Contains("msg.type === 'writeFailed'")) { $errors += 'background.js: writeFailed message is not forwarded to the app' }
@@ -181,16 +187,33 @@ foreach ($gone in 'function ensureDomainOutlook', 'function findDomainSelect', '
   if ($engine.Contains($gone)) { $errors += "fill-engine: domain drive not deleted ('$gone' still present — the type->clear loop can return)" }
 }
 if ($engine.Contains("fillCustomDropdown('domain'")) { $errors += "fill-engine: fillCustomDropdown('domain', ...) still called (domain dropdown touched on some step)" }
-if ($engine.Contains("fillCustomDropdown('country'")) { $errors += "fill-engine: fillCustomDropdown('country', ...) still called (country custom dropdown opened)" }
+# v0.43 (Item 14 — Shoaib YES): the country listbox MAY be opened —
+# but ONLY through pickCountryFromListbox (same DOB listbox machinery),
+# exactly one call site, and the shown value verifies after. The old
+# "country custom dropdown left alone" ban is overridden by his YES.
+# The negative test appends a second direct call, which this count
+# catches.
+$countryCalls = ([regex]::Matches($engine, "fillCustomDropdown\('country',")).Count
+if ($countryCalls -ne 1) { $errors += "fill-engine: fillCustomDropdown('country', ...) must be called exactly once, inside pickCountryFromListbox (v0.43 Item 14) — found $countryCalls" }
+if (-not $engine.Contains("fillCustomDropdown('country', want)")) { $errors += "fill-engine: pickCountryFromListbox must call fillCustomDropdown('country', want) (v0.43 Item 14)" }
 foreach ($dobKind in "fillCustomDropdown('month'", "fillCustomDropdown('day'", "fillCustomDropdown('year'") {
   if (-not $engine.Contains($dobKind)) { $errors += "fill-engine: DOB dropdown drive missing: $dobKind (dropdown-select is DOB-only — it must still work there)" }
 }
 if (-not $engine.Contains("noteDobFailure('country', 'control-not-found'")) { $errors += 'fill-engine: fillCountryField does not note the custom-dropdown reason (country failure goes silent)' }
 if (-not $engine.Contains('if (!countryOk)')) { $errors += 'fill-engine: dob branch has no countryOk guard (Next clicks on an empty country)' }
 
-# 8. Node test exists and covers the fixed cases.
+# 8. Node test exists, covers the fixed cases, and RUNS green.
+# v0.43: the gate used to marker-check this file only — the stale
+# Item-11 country case (11a) failed for a whole build while the gate
+# stayed green. It executes now (skipped in -Negative mode, like the
+# dob-fill gate's node runs — the negative mutations are in-memory
+# only).
 $emailTest = Join-Path $Root 'scripts/test-email-fill.js'
 if (-not (Test-Path $emailTest)) { $errors += 'scripts/test-email-fill.js missing' }
+elseif (-not $Negative) {
+  & node $emailTest
+  if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-email-fill.js FAILED (see output above)' }
+}
 else {
   $t = Get-Content -Raw $emailTest
   foreach ($marker in 'half-typed email', 'truncat', 're-rendered element', 'bare username', 'domain dropdown NEVER touched', 'custom country', 'DOB custom dropdowns still fill', 'writeFailure') {
@@ -328,4 +351,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 4 MainWindow subscriptions + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country native-only + no Next on empty country + test-email-fill.js; DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits + v0.37: taken-retry bare-only on all paths (in-flow + adopt + bulk seed/capture + extension persist/resume) + Protect-page recovery fill on account.live.com + test-protect-recovery.js).'
+Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 2 MainWindow subscriptions (Item 11 dedupe) + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country listbox pick (v0.43 Item 14) + no Next on empty country + test-email-fill.js RUNS green (v0.43 — was marker-only); DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits + v0.37: taken-retry bare-only on all paths (in-flow + adopt + bulk seed/capture + extension persist/resume) + Protect-page recovery fill on account.live.com + test-protect-recovery.js).'

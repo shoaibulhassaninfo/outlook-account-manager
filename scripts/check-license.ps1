@@ -49,7 +49,7 @@
 #     showed dots — the toggle itself was the confusion). A license
 #     key is not a password: there is NO PasswordBox and NO eye toggle
 #     anywhere in the activation window — one TextBox (KeyBox), always
-#     visible, with explicit brushes (Foreground #0B2A5B, Segoe UI,
+#     visible, with explicit brushes (Foreground #0B2A5B, Nunito pack URI (v0.43),
 #     SelectionBrush #0F6CBD, SelectionTextBrush White, CaretBrush
 #     #0B2A5B) and NO SelectAll anywhere (paste leaves the caret at
 #     the end, no selection); ActivateAsync reads KeyBox.Text
@@ -223,7 +223,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 791) { $errors += "i18n en count is $($counts['en']), expected 791 (790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote. Old maths: 747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40 + Finish_Title + Finish_MessageFmt + Finish_CountdownFmt + Finish_Close + Finish_Stay v0.41: Dash_Subtitle, Dash_QuickCreateTitle, Dash_QuickCreateSub, Side_LicenseCountFmt, Set_StartupDashboard, Set_StartupLastTab, Cr_BrowserIp, Set_TabAppearance, Set_ThemeDescLightBlue/Dark/Green/Amber, Set_OpenBrowserOptions, Ph_SearchAccounts, Ph_SearchLogs, Ph_ClientName, Ph_DisplayName, Ph_SaveLocation)" }
+  if ($counts['en'] -ne 800) { $errors += "i18n en count is $($counts['en']), expected 800 (795 + 5 v0.43 Item 15 keys: IpCountry_AutoDetect + IpCountry_DetectedFmt + IpCountry_FailedFmt + IpCountry_RandomFree + IpCountry_UnsupportedFmt; 791 v0.42 + 4 v0.43 Item 10 keys: Bw_DobNextBanner + Verify_DobNext + Log_LoadingWaitFmt + Log_DobNextFmt. Old maths: 790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote. Older: 747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40 + Finish_Title + Finish_MessageFmt + Finish_CountdownFmt + Finish_Close + Finish_Stay v0.41: Dash_Subtitle, Dash_QuickCreateTitle, Dash_QuickCreateSub, Side_LicenseCountFmt, Set_StartupDashboard, Set_StartupLastTab, Cr_BrowserIp, Set_TabAppearance, Set_ThemeDescLightBlue/Dark/Green/Amber, Set_OpenBrowserOptions, Ph_SearchAccounts, Ph_SearchLogs, Ph_ClientName, Ph_DisplayName, Ph_SaveLocation)" }
 
   # 10. Activation key field: ALWAYS plain text, REBUILT (v0.24 —
   # Shoaib's 0.23 live test, pixel-measured from his screenshot: the
@@ -235,7 +235,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   # an explicit local Style (minimal template = bare PART_ContentHost)
   # detaches it from App.xaml, every text property is an explicit
   # local value (FontSize 18, SemiBold, Height 48, Padding 12,10,
-  # Segoe UI, Foreground #0B2A5B, SelectionBrush #0F6CBD,
+  # Nunito pack URI (v0.43), Foreground #0B2A5B, SelectionBrush #0F6CBD,
   # SelectionTextBrush White, CaretBrush #0B2A5B), the rounded border
   # is an explicit wrapping Border, and there is NO hover tip (the old
   # one overlapped the Activate button). A license key is not a
@@ -252,7 +252,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   else {
     if ($keyBlock -notmatch 'FontSize" Value="18"') { $errors += "ActivationWindow.xaml : KeyBox FontSize must be 18 (v0.24 rebuild — the field inherits nothing)" }
     if ($keyBlock -notmatch 'FontWeight" Value="SemiBold"') { $errors += "ActivationWindow.xaml : KeyBox FontWeight must be SemiBold (v0.24 rebuild)" }
-    if ($keyBlock -notmatch 'FontFamily" Value="Segoe UI"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily Segoe UI" }
+    if ($keyBlock -notmatch 'FontFamily" Value="pack://application:,,,/Assets/Fonts/#Nunito"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily to the bundled Nunito pack URI (v0.43 — Segoe UI removed)" }
     if ($keyBlock -notmatch 'Foreground" Value="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground #0B2A5B (readable text, no inherited default)" }
     if ($keyBlock -notmatch 'SelectionBrush" Value="#0F6CBD"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
     if ($keyBlock -notmatch 'SelectionTextBrush" Value="White"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionTextBrush White" }
@@ -513,4 +513,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 791x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
+Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 800x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"

@@ -131,6 +131,7 @@
   <system:String x:Key="Bw_BadAddress">Ye address khul nahi saka. Address check karke dobara try karein.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft ne account creation rok diya: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">Date of birth nahi bhara — {0}. Page par khud bhar kar Resume dabao — auto-fill wahin se continue karega.</system:String>
+  <system:String x:Key="Bw_DobNextBanner">Next ne 3 dafa page aage nahi barhaya — page par date of birth AUR country check karo (country dropdown khaali? ghalat date? koi error?), khud theek kar ke Resume dabao.</system:String>
   <system:String x:Key="Bw_WriteBannerFmt">Field nahi bhara — {0}. Page par khud bhar kar Resume dabao — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: CAPTCHA complete karein, phir Resume dabayein — auto-fill wahin se continue karega.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Authenticator code daal diya gaya — Microsoft ke accept karne ka intezaar hai.</system:String>
@@ -355,6 +356,11 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryRandom">Koi bhi</system:String>
   <system:String x:Key="Ip_CountryUk">UK</system:String>
   <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="IpCountry_AutoDetect">Country: IP se auto-detect karo</system:String>
+  <system:String x:Key="IpCountry_DetectedFmt">IP country: {0} (detected)</system:String>
+  <system:String x:Key="IpCountry_FailedFmt">IP country detect nahi ho saka — {0} use ho raha hai</system:String>
+  <system:String x:Key="IpCountry_RandomFree">IP country: start par detect hoga (Random free proxy)</system:String>
+  <system:String x:Key="IpCountry_UnsupportedFmt">IP country {0} detect hua, jo yahan nahi hai — {1} use ho raha hai</system:String>
   <system:String x:Key="Ip_CreateNote">Account creation ke liye System IP ya apni proxy behtar hai — free proxy se Microsoft block zyada karta hai.</system:String>
   <system:String x:Key="Ip_Custom">Apni Proxy</system:String>
   <system:String x:Key="Ip_CustomSub">Apni proxy server details dein.</system:String>
@@ -412,6 +418,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_DateYesterday">Kal</system:String>
   <system:String x:Key="Log_DetailHint">Poori tafseel ke liye kisi log entry par click karo.</system:String>
   <system:String x:Key="Log_DetailTitle">Tafseel</system:String>
+  <system:String x:Key="Log_DobNextFmt">{0} ke liye date-of-birth page par Next 3 dafa dabaya, page aage nahi barha — pause. Page par date of birth check kar ke khud theek karo, phir Resume dabao.</system:String>
   <system:String x:Key="Log_Empty">Abhi koi log entry nahi — activity yahan aayegi.</system:String>
   <system:String x:Key="Log_Error">Error</system:String>
   <system:String x:Key="Log_Export">Logs Export karein</system:String>
@@ -423,6 +430,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_FilterSuccess">Sirf Success</system:String>
   <system:String x:Key="Log_FilterWarn">Warnings</system:String>
   <system:String x:Key="Log_Info">Info</system:String>
+  <system:String x:Key="Log_LoadingWaitFmt">{0} ke liye Microsoft loading page — sabr se wait ho raha hai (Next kaam kar gaya, Microsoft request rok raha hai). Koi click nahi, koi reload nahi.</system:String>
   <system:String x:Key="Log_Subtitle">Tool ki har activity — kya hua, kab, aur kis account par.</system:String>
   <system:String x:Key="Log_Success">Success</system:String>
   <system:String x:Key="Log_SumError">Errors</system:String>
@@ -760,6 +768,7 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Dlg_No">Nahi</system:String>
   <system:String x:Key="Verify_AccountFmt">Account: {0}</system:String>
   <system:String x:Key="Verify_Captcha">CAPTCHA ka intezar hai — browser mein CAPTCHA complete karein, phir Resume dabayein.</system:String>
+  <system:String x:Key="Verify_DobNext">Date of birth — Next aage nahi barha</system:String>
   <system:String x:Key="Verify_PressHold">Press-and-hold ka intezar hai — browser mein button ko daba kar rakhein, phir Resume dabayein.</system:String>
   <system:String x:Key="Verify_Taken">Free username ka intezar hai — naam taken hai, browser mein doosra username likhein, phir Resume dabayein.</system:String>
   <system:String x:Key="Verify_TwoFactorHelp">Two-step setup ka intezaar hai — browser window dekhein aur wizard ko follow karein, phir Resume dabayein.</system:String>
