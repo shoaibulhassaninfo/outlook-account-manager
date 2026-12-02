@@ -34,7 +34,15 @@ const versionFile = process.argv[5] || path.join(root, 'VERSION');
 const appVersionCs = process.argv[6] || path.join(root, 'src/OutlookAccountManager/AppVersion.cs');
 const app = fs.readFileSync(appXaml, 'utf8');
 const mw = fs.readFileSync(mainXaml, 'utf8');
-const mk = fs.readFileSync(mockup, 'utf8');
+// CI FIX (v0.48 CI failure, run 46889240108): the mockup lives OUTSIDE
+// the repo (~/workspace/your_files/...) — it exists on the dev machine
+// but NOT on CI, so a bare readFileSync here crashed with ENOENT and
+// failed the whole gate (check-text-visible). When the file is missing,
+// SKIP the two mockup-dependent checks (section 2f) loudly and run every
+// in-repo check; when it IS present, the comparison still runs in full.
+let mk = null;
+if (fs.existsSync(mockup)) { mk = fs.readFileSync(mockup, 'utf8'); }
+else { console.log('SKIP mockup checks — mockup file not found (CI: the mockup lives outside the repo): ' + mockup); }
 const ver = fs.readFileSync(versionFile, 'utf8').trim();
 const av = fs.readFileSync(appVersionCs, 'utf8');
 
@@ -167,13 +175,20 @@ check('Status 118 fits the "Login Required" pill (96.9px content x1.04 + 20 pad 
   'v0.47 Status 108 clipped the pill — the 118 restores it');
 
 // --- Item 2f: mockup in sync (orange gradient Open buttons). ---
-check('mockup .open-btn is the orange gradient (live-superset deviation, documented)',
-  mk.includes('background:linear-gradient(180deg,#D96C1B,#C85A10)') &&
-  mk.includes('border:1px solid #B34F0C') && mk.includes('color:#FFFFFF'),
-  'the mockup must show what the live tool shows — the flat pill is gone');
-check('mockup .open-btn hover is the hover gradient',
-  mk.includes('background:linear-gradient(180deg,#E07A28,#B34F0C)'),
-  'hover must match the live PrimaryHoverGradientBrush');
+// SKIPPED (not failed) when the mockup file is absent — it lives outside
+// the repo, so CI never has it; the in-repo checks above are the gate.
+if (mk === null) {
+  console.log('SKIP mockup .open-btn is the orange gradient (live-superset deviation, documented) — mockup file absent');
+  console.log('SKIP mockup .open-btn hover is the hover gradient — mockup file absent');
+} else {
+  check('mockup .open-btn is the orange gradient (live-superset deviation, documented)',
+    mk.includes('background:linear-gradient(180deg,#D96C1B,#C85A10)') &&
+    mk.includes('border:1px solid #B34F0C') && mk.includes('color:#FFFFFF'),
+    'the mockup must show what the live tool shows — the flat pill is gone');
+  check('mockup .open-btn hover is the hover gradient',
+    mk.includes('background:linear-gradient(180deg,#E07A28,#B34F0C)'),
+    'hover must match the live PrimaryHoverGradientBrush');
+}
 
 // --- Version. ---
 check('VERSION is 0.48', ver === '0.48', `got ${ver}`);
