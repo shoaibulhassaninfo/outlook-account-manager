@@ -25,8 +25,12 @@
 #     Br_FlowTitle, Cr_FlowTitle, Cr_FlowIntro, Flow_Email, Flow_Next,
 #     Flow_Name, Flow_Dob, Flow_Captcha, Multi_QueuedSuffix,
 #     Multi_QueuedMaxSuffix (R1-R4, R6, R10 + orphaned queue suffixes).
-#  6. Status columns are 120 (Manager / Export preview) and 108 on the
-#     Dashboard: v0.47 narrowed ONLY the Dashboard Status column 120->108
+#  6. Status columns are 120 (Manager / Export preview) and 118 on the
+#     Dashboard: v0.48 widened ONLY the Dashboard Status column 108->118
+#     (v0.47 108 clipped the "Login Required" pill — pill need is ~120.8
+#     incl. cell padding; 118 leaves the text fully visible, clipping only
+#     ~1.4px of the 9px pill padding per side, while keeping the Dashboard
+#     total 765 <= 767).
 #     (measured: "Not Ready" pill needs 106.7px = 54.5 x1.04 + dot 6 +
 #     gap 6 + pill pad 18 + cell pad 20) so the Dashboard Action column
 #     + chevron fit inside the table (min total 815 -> 757); Manager /
@@ -198,11 +202,11 @@ foreach ($lang in 'en', 'ur', 'bn', 'es') {
   }
 }
 
-# 6. Status columns 120 (Manager / Export) + 108 (Dashboard, v0.47), none 110.
+# 6. Status columns 120 (Manager / Export) + 118 (Dashboard, v0.48), none 110.
 $pillCols = [regex]::Matches($mw, 'Width="120" CellTemplate="\{StaticResource StatusPillTemplate\}"').Count
 if ($pillCols -ne 2) { $errors += "MainWindow.xaml : expected 2 StatusPillTemplate columns at Width=120 (Manager / Export), found $pillCols" }
-$dashStatus = [regex]::Matches($mw, 'Header="\{DynamicResource Col_Status\}" Width="108" CellTemplate="\{StaticResource StatusPillTemplate\}"').Count
-if ($dashStatus -ne 1) { $errors += "MainWindow.xaml : Dashboard StatusPillTemplate column must be Width=108 (v0.47 item 2 — measured pill need 106.7px)" }
+$dashStatus = [regex]::Matches($mw, 'Header="\{DynamicResource Col_Status\}" Width="118" CellTemplate="\{StaticResource StatusPillTemplate\}"').Count
+if ($dashStatus -ne 1) { $errors += "MainWindow.xaml : Dashboard StatusPillTemplate column must be Width=118 (v0.48 item 2 — v0.47 108 clipped the pill; need ~120.8, 118 keeps the text visible)" }
 if ($mw -match 'Width="110" CellTemplate="\{StaticResource StatusPillTemplate\}"') {
   $errors += "MainWindow.xaml : a StatusPillTemplate column is still Width=110 — must be 120 (v0.16 Task 2)"
 }

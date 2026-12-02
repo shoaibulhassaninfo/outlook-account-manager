@@ -989,6 +989,34 @@
         </Style.Triggers>
       </Style>
 
+      <!-- ============ Field border (v0.48, item 1) ============ -->
+      <!-- v0.48 (item 1 — field border MISSING live on 0.47, version
+           CONFIRMED 0.47): the bare-host template renders typed text
+           (0.47 live PASSED) but the field has NO visible edge. The v0.47
+           assumption was WRONG: the default WPF ScrollViewer template has
+           NO Border element, so Background/BorderBrush/BorderThickness
+           bound onto PART_ContentHost paint NOTHING (verified live: 0.47
+           pixels show no border on any field; the search-box parent Border
+           paints only its pale BorderBrush #D5E8E2 in Green, ~1.25:1).
+           The edge now comes from the PARENT Border — exactly like the
+           proven KeyBox (ActivationWindow.xaml: parent Border CornerRadius
+           8 draws the edge, TextBox Transparent + BorderThickness 0).
+           Radius 9 = mockup .field; brush InputBorderBrush = the field
+           token (Green #97BFAE ~2.1:1, Amber #C9B78E, Dark #4E5A70);
+           hover/focus mirror the old template triggers (HoverBorderBrush /
+           AmberBrush). The bare-host template is UNTOUCHED — only the two
+           style setters below changed (Background, BorderThickness). -->
+      <Style x:Key="FieldBorderStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="9"/>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
+          <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
+        </Style.Triggers>
+      </Style>
+
       <!-- ============ TextBox ============ -->
       <!-- Mockup .field input: border 1px, radius 9,
            padding 8px 11px, min-height 36, font 13px/600, colour ink. -->
@@ -998,9 +1026,9 @@
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <!-- v0.44: caret + selection were unset (WPF defaults: black
              caret — 1.42:1 on the Dark card, invisible; system blue
@@ -1088,9 +1116,9 @@
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <!-- v0.44: caret + selection (same gap as TextBox — black caret
              invisible in Dark, system-blue selection marginal). -->
@@ -1437,7 +1465,7 @@
         <Setter Property="HeadersVisibility" Value="Column"/>
         <Setter Property="FontSize" Value="12.5"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
-        <Setter Property="RowHeight" Value="40"/>
+        <Setter Property="RowHeight" Value="52"/>
         <Setter Property="ColumnHeaderStyle" Value="{StaticResource DarkGridHeader}"/>
         <Setter Property="RowStyle" Value="{StaticResource DarkGridRow}"/>
         <Setter Property="CellStyle" Value="{StaticResource DarkGridCell}"/>

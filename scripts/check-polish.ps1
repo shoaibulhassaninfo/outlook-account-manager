@@ -10,8 +10,9 @@
 #     (Spanish "Administrador de emuladores" is 235px in a 153px column).
 #     Nav_MobileTab WRAPS instead (v0.43 — mockup flex-wrap, two lines:
 #     the label + badge cannot fit one line at the exact spec values).
-#  2. Dashboard Action column is Width="120", not 110 (Roman Urdu
-#     "Kholein" needs 55px of button text; 110px gives 48px).
+#  2. Dashboard Action column is Width="128", not 110 (v0.48: Roman Urdu
+#     split "Kholein" 43.7px + 28px chevron + 6px gap + 20px cell pad =
+#     103.7 x1.04 + 20 = ~127.8; 110px gives 48px of button).
 #  3. The 3 Dashboard bottom buttons carry NO inline Padding (v0.43 —
 #     the base .btn style governs: Padding 14,11, MinHeight 42; the old
 #     inline Padding="12,0" squeezed Spanish labels at 1366px).
@@ -75,7 +76,7 @@ if ($Negative) {
   # PrimaryBtn fixed Width again, one Data label unwrapped.
   $mw = $mw -replace 'Text="\{DynamicResource Nav_Logs\}" FontSize="14.5" TextTrimming="CharacterEllipsis"',
                      'Text="{DynamicResource Nav_Logs}" FontSize="14.5"'
-  $mw = $mw -replace 'Header="\{DynamicResource Dash_ColAction\}" Width="120"',
+  $mw = $mw -replace 'Header="\{DynamicResource Dash_ColAction\}" Width="128"',
                      'Header="{DynamicResource Dash_ColAction}" Width="110"'
   $mw = $mw -replace 'Text="\{DynamicResource Set_DataLogs\}" Foreground="\{DynamicResource MutedBrush\}" TextWrapping="Wrap"',
                      'Text="{DynamicResource Set_DataLogs}" Foreground="{DynamicResource MutedBrush}"'
@@ -104,9 +105,9 @@ if ($mw -match [regex]::Escape('Text="{DynamicResource Nav_MobileTab}"') + '[^>]
   $errors += "MainWindow.xaml : nav 'Nav_MobileTab' TextBlock must NOT ellipsise (it wraps, v0.43 — 'Mob...' truncation)"
 }
 
-# 2. Dashboard Action column 120.
-if ($mw -notmatch 'Header="\{DynamicResource Dash_ColAction\}" Width="120"') {
-  $errors += 'MainWindow.xaml : Dashboard Action column is not Width="120" ("Kholein" needs 58px of text)'
+# 2. Dashboard Action column 128.
+if ($mw -notmatch 'Header="\{DynamicResource Dash_ColAction\}" Width="128"') {
+  $errors += 'MainWindow.xaml : Dashboard Action column is not Width="128" ("Kholein" split needs ~127.8px, v0.48 item 2)'
 }
 
 # 3. Dashboard bottom-row buttons: NO inline Padding (base .btn governs).
@@ -289,5 +290,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-polish OK (nav ellipsis 10/10 + Mobile wraps (v0.43), Action col 120, dash buttons no inline Padding (v0.43), bulk United States, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
+Write-Host 'check-polish OK (nav ellipsis 10/10 + Mobile wraps (v0.43), Action col 128, dash buttons no inline Padding (v0.43), bulk United States, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
 exit 0

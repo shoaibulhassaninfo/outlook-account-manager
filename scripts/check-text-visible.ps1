@@ -1,6 +1,8 @@
-# v0.47 — typed text visible in both themes, Open buttons proper raised
-# orange-gradient buttons (not pale labels), chevron fully inside the
-# table, Last Login kept at 165, Mobile Tab label, button gaps = HTML.
+# v0.48 — typed text visible in both themes (bare-host template, v0.47
+# win — PROTECTED), Open buttons fully visible (RowHeight 52 slot,
+# Action 128 both grids), field borders via parent FieldBorderStyle
+# (see check-field-border.ps1), chevron fully inside the table, Last
+# Login kept at 165, Mobile Tab label, button gaps = HTML.
 # Pins the renderer structure (bare-host KeyBox templates: the
 # ScrollViewer IS the template root — NO Grid, NO Border, NO Watermark,
 # NO Margin=Padding, NO explicit font bindings on the host). v0.46's
@@ -32,12 +34,13 @@ if ($Negative) {
   $app = $app.Replace('VerticalAlignment="Stretch"', 'Margin="{TemplateBinding Padding}"')
   # (b) Pale flat Open buttons back.
   $app = $app.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="{DynamicResource OpenBtnBgBrush}"')
-  # (c) Dashboard columns back to the clipping widths (min total 815).
-  $mw = $mw.Replace('Binding="{Binding Id}" Width="36"', 'Binding="{Binding Id}" Width="40"')
-  $mw = $mw.Replace('MinWidth="118"', 'MinWidth="150"')
-  $mw = $mw.Replace('MinWidth="215"', 'MinWidth="220"')
-  $mw = $mw.Replace('Header="{DynamicResource Col_Status}" Width="108"', 'Header="{DynamicResource Col_Status}" Width="120"')
-  $mw = $mw.Replace('Header="{DynamicResource Dash_ColAction}" Width="120"', 'Header="{DynamicResource Dash_ColAction}" Width="120"')
+  # (c) Dashboard columns back to the v0.47 widths (min total 762 — the
+  # v0.47 math was wrong anyway: it never measured the row-height slot).
+  $mw = $mw.Replace('Binding="{Binding Id}" Width="32"', 'Binding="{Binding Id}" Width="36"')
+  $mw = $mw.Replace('MinWidth="115"', 'MinWidth="118"')
+  $mw = $mw.Replace('MinWidth="207"', 'MinWidth="215"')
+  $mw = $mw.Replace('Header="{DynamicResource Col_Status}" Width="118"', 'Header="{DynamicResource Col_Status}" Width="108"')
+  $mw = $mw.Replace('Header="{DynamicResource Dash_ColAction}" Width="128"', 'Header="{DynamicResource Dash_ColAction}" Width="120"')
   # (d) No geometry proof.
   $cs = $cs.Replace('LogFieldGeometry', '')
   # (e) Chevron joined again (34px, v0.45 pin, kept).
@@ -152,12 +155,14 @@ if (-not $mw.Contains('<Button Margin="6,0,0,0" Style="{StaticResource TableOpen
 if (-not $mw.Contains('Fill="#D97A16"')) {
   $errors += 'Dashboard chevron glyph Fill must be #D97A16 (dark enough on white in both themes, v0.47 item 2)'
 }
-# 11. Dashboard columns fit (min total 757 <= 767 available at his 1365 window).
-if (-not $mw.Contains('Binding="{Binding Id}" Width="36"')) { $errors += 'Dashboard # column must be Width 36 (v0.47 item 2 — Action column was clipped)' }
-if (-not $mw.Contains('MinWidth="118"')) { $errors += 'Dashboard Client column must be MinWidth 118 (v0.47 item 2)' }
-if (-not $mw.Contains('MinWidth="215"')) { $errors += 'Dashboard Email column must be MinWidth 215 (v0.47 item 2)' }
-if (-not $mw.Contains('Header="{DynamicResource Col_Status}" Width="108"')) { $errors += 'Dashboard Status column must be Width 108 (v0.47 item 2)' }
-if (-not $mw.Contains('Header="{DynamicResource Dash_ColAction}" Width="120"')) { $errors += 'Dashboard Action column must be Width 120 (check-polish Kholein pin — 115 would cut the Urdu chevron further) (v0.47 item 2)' }
+# 11. Dashboard columns fit (min total 765 <= 767 available at his 1365 window).
+if (-not $mw.Contains('Binding="{Binding Id}" Width="32"')) { $errors += 'Dashboard # column must be Width 32 (v0.48 item 2 — Action column was clipped)' }
+if (-not $mw.Contains('MinWidth="115"')) { $errors += 'Dashboard Client column must be MinWidth 115 (v0.48 item 2)' }
+if (-not $mw.Contains('MinWidth="207"')) { $errors += 'Dashboard Email column must be MinWidth 207 (v0.48 item 2)' }
+if (-not $mw.Contains('Header="{DynamicResource Col_Status}" Width="118"')) { $errors += 'Dashboard Status column must be Width 118 (v0.48 item 2 — v0.47 108 clipped the "Login Required" pill)' }
+if (-not $mw.Contains('Header="{DynamicResource Dash_ColAction}" Width="128"')) { $errors += 'Dashboard Action column must be Width 128 (v0.48 item 2 — Urdu split needs ~127.8)' }
+$actionCount = ([regex]::Matches($mw, [regex]::Escape('Header="{DynamicResource Dash_ColAction}" Width="128"'))).Count
+if ($actionCount -ne 2) { $errors += "Dashboard AND Manager Action columns must both be Width 128 — got $actionCount (v0.48 item 2)" }
 if (-not $mw.Contains('MinWidth="165"')) { $errors += 'Last Login columns must be MinWidth 165 (v0.46 item 3 — do not regress)' }
 if ($mw.Contains('MinWidth="140"')) { $errors += 'No Last Login column may keep MinWidth 140 (v0.46 item 3)' }
 if (-not $mw.Contains('MinWidth="220"')) { $errors += 'Manager Email column must stay MinWidth 220 (v0.47 item 2 — only Dashboard changed)' }
@@ -176,9 +181,11 @@ if (-not ($pt.Contains('<Setter Property="Foreground" Value="{DynamicResource Te
 if (-not $mw.Contains('Margin="0,0,5,0" Click="SaveAccountBtn_Click"')) {
   $errors += 'Add Save/Clear row must use 5px margins (10px gap) (v0.45 item 5)'
 }
-# 15. Field margins are the mockup .field 11px.
-if (-not $mw.Contains('x:Name="AddEmail" Margin="0,0,0,11"')) {
-  $errors += 'AddEmail field margin must be 0,0,0,11 (v0.45 item 5)'
+# 15. Field margins are the mockup .field 11px. v0.48: the margin lives on
+# the parent FieldBorderStyle Border now (the field itself carries no
+# layout attrs — the wrap moved them out), so pin the Border's margin.
+if (-not ([regex]::IsMatch($mw, 'FieldBorderStyle\}" Margin="0,0,0,11">\s*<TextBox x:Name="AddEmail"'))) {
+  $errors += 'AddEmail field margin must be 0,0,0,11 on its parent FieldBorderStyle Border (v0.45 item 5, v0.48 wrap)'
 }
 # 16. InputRender geometry proof exists (startup log + page-show probe).
 if (-not $cs.Contains('LogInputRenderCheck')) {
@@ -194,11 +201,16 @@ if (-not $cs.Contains('fontSize={CrUsername.FontSize}')) {
 # The measured-width JS test runs here (not in -Negative mode: it reads the
 # files, and the Negative reversions above are in-memory only).
 if (-not $Negative) {
-  $tp = Join-Path $Root 'scripts/test-v047-text-visible.js'
-  if (-not (Test-Path $tp)) { $errors += 'scripts/test-v047-text-visible.js missing' }
-  else {
-    & node $tp
-    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-v047-text-visible.js FAILED (see output above)' }
+  # test-v047-text-visible.js is ORPHANED (its 36/118/215/108/120 column
+  # pins contradict v0.48 by design; no gate runs it — kept for history).
+  # The v0.48 measured tests run here instead.
+  foreach ($tn in 'test-v048-field-border.js','test-v048-open-buttons.js') {
+    $tp = Join-Path $Root "scripts/$tn"
+    if (-not (Test-Path $tp)) { $errors += "scripts/$tn missing" }
+    else {
+      & node $tp
+      if ($LASTEXITCODE -ne 0) { $errors += "node scripts/$tn FAILED (see output above)" }
+    }
   }
 }
 
@@ -208,4 +220,4 @@ if ($Negative) {
   exit 0
 }
 if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host "FAIL: $_" }; exit 1 }
-Write-Host 'check-text-visible OK (bare-host KeyBox templates + orange Open buttons + white chevron + Dashboard columns 36/118/215/108/165/120 + Last Login 165 + geometry proof).'
+Write-Host 'check-text-visible OK (bare-host KeyBox templates + orange Open buttons + white chevron + Dashboard columns 32/115/207/118/165/128 + Last Login 165 + geometry proof).'

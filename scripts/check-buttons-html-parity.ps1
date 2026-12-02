@@ -185,8 +185,11 @@ if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="Dash
 $chevLine = ([regex]::Match($mw, '<Button[^>]*Style="\{StaticResource TableOpenChevronButton\}"[^>]*>.*?</Button>')).Value
 if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="#D97A16"') { $errors += 'Rule 9: Dashboard chevron glyph must be Fill="#D97A16" (static dark orange — the theme brush #F5B74B washes out on the white chevron in Dark, v0.47)' }
 if ($chevLine -notmatch 'Margin="6,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be separated from Open by a 6px gap (v0.45 item 2 — the v0.43 joined pill is undone)' }
-if ($mw -notmatch 'Style="\{StaticResource TableOpenButton\}" Click="MgrRowOpenBtn_Click"') {
-  $errors += 'Rule 9: Manager row Open must use TableOpenButton (orange gradient Open)'
+if ($mw -notmatch 'Style="\{StaticResource TableOpenSplitButton\}" Click="MgrRowOpenBtn_Click"') {
+  $errors += 'Rule 9: Manager row Open must use TableOpenSplitButton (orange gradient Open — v0.48 item 2: the Manager grid now has the same split + chevron as Dashboard; the lone TableOpenButton is gone)'
+}
+if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="MgrRowMenuBtn_Click"') {
+  $errors += 'Rule 9: Manager chevron must use TableOpenChevronButton (v0.48 item 2)'
 }
 if ($mw -match 'Click="DashRowOpenBtn_Click"[^>]*Style="\{StaticResource PrimaryButton\}"' -or $mw -match 'Click="MgrRowOpenBtn_Click"[^>]*Style="\{StaticResource PrimaryButton\}"') {
   $errors += 'Rule 9: a row Open button still uses the PrimaryButton style (must be the TableOpen* styles)'

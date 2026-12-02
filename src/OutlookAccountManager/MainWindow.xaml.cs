@@ -1060,6 +1060,14 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
+    private void MgrRowMenuBtn_Click(object s, RoutedEventArgs e)
+    {
+        // v0.48 (item 2): the Manager grid now has the same row ▾ menu as the
+        // Dashboard grid — open this account in a different browser without
+        // changing the account's saved browser. Same handler logic.
+        DashRowMenuBtn_Click(s, e);
+    }
+
     // Saves the Add Account form. Returns the saved account, or null when
     // validation/save failed (a message is shown inside).
     private Account? SaveAddAccount()
