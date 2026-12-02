@@ -25,19 +25,29 @@
 #     >= 3.0:1 in all 4 themes (computed); InputBorderBrush vs CardBrush
 #     >= 1.9:1 in all 4 themes (computed); TabNewButton hover uses
 #     HoverBrush (no #BFFFFFFF anywhere); Dark HoverBrush is #34405A.
-#  5. About parity: .bo Border 42x42 in About (gradient #C85A10->#8A3D06,
-#     "O" 19 Black); rowlines Version/License/Device/Purpose/Update
-#     present; Design row absent from MainWindow; Change Key +
-#     "Developed by" credit present; AboutDeviceText present; no
-#     app.ico Image after SettingsTabAbout.
+#  5. About parity: new-logo Image 42x42 in About (v0.50 item 8 — the
+#     drawn .bo Border is gone); rowlines Version/License/Device/Purpose/
+#     Update present; Design row absent from MainWindow; Change Key +
+#     "Developed by" credit present; AboutDeviceText present; About
+#     references app.ico exactly once (the logo Image).
 #  6. Recovery prefill: node scripts/test-v044-recovery-prefill.js exits 0
 #     with RESULT: PASS; RefillEmptyRecoveryBoxes called from ShowPage
 #     Dashboard + CreateAccount; SyncRecoveryBoxesFromSetting trims +
 #     OrdinalIgnoreCase.
+#  7. DOB calendar popup (v0.50 item 7 — his 12:08 EST order, the popup was
+#     wrong in Dark mode): DarkCalendar sets CalendarItemStyle to
+#     DarkCalendarItem; the item template overrides the DayTitleTemplate
+#     with MutedBrush (the default template hardcodes #FF333333), nav
+#     chevron Paths Fill TextBrush, header button TextBrush, all three
+#     buttons transparent with HoverBrush hover, PART_MonthView 7x7; no
+#     hardcoded dark foreground in the calendar section; Dark TextBrush +
+#     MutedBrush on CardBrush >= 4.5:1 (computed); node
+#     scripts/test-v050-dob-calendar.js exits 0.
 #
 # Negative test: run with -Negative to verify the script FAILS on the old
 # patterns (white row hover, orange-gradient Open button, Dark text == Dark
-# card, 48px About logo).
+# card, 48px About logo, calendar popup on the default CalendarItem
+# template).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -51,6 +61,7 @@ $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 $ts = Get-Content -Raw (Join-Path $src 'Services/ThemeService.cs')
 $cs = Get-Content -Raw (Join-Path $src 'MainWindow.xaml.cs')
 $bw = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml')
+
 
 if ($Negative) {
   $app = $app.Replace('Background" Value="{DynamicResource RowHoverBrush}"', 'Background" Value="#FFFBF2"')
@@ -68,7 +79,18 @@ if ($Negative) {
     $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
   }
   $ts = $ts.Replace('["TextBrush"] = "#E8EDF5"', '["TextBrush"] = "#232833"')
-  $mw = $mw.Replace('Width="42" Height="42" CornerRadius="11"', 'Width="48" Height="48" CornerRadius="11"')
+  $mw = $mw.Replace('Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42"', 'Source="pack://application:,,,/Assets/app.ico" Width="48" Height="48"')
+  # v0.49 tree: no CalendarItemStyle wiring (the popup falls back to the
+  # WPF default CalendarItem template — dark titles, dark arrows, light
+  # Button chrome on the dark card).
+  $app = $app.Replace('<Setter Property="CalendarItemStyle" Value="{StaticResource DarkCalendarItem}"/>', '')
+  # v0.50 item 4: ThemeCardButton loses its TextBrush setter (the theme
+  # card names fall back to WPF default black in Dark mode).
+  $tcStart = $app.IndexOf('x:Key="ThemeCardButton"')
+  $tcEnd = $app.IndexOf('</Style>', $tcStart)
+  $tcBlock = $app.Substring($tcStart, $tcEnd - $tcStart)
+  $tcBlock = $tcBlock.Replace('Foreground" Value="{DynamicResource TextBrush}"', 'Foreground" Value="#2B2118"')
+  $app = $app.Substring(0, $tcStart) + $tcBlock + $app.Substring($tcEnd)
 }
 
 function Get-StyleBlock([string]$text, [string]$key) {
@@ -237,10 +259,12 @@ $aboutIdx = $mw.IndexOf('SettingsTabAbout')
 if ($aboutIdx -lt 0) { $errors += 'Rule 5: SettingsTabAbout not found in MainWindow.xaml' }
 else {
   $about = $mw.Substring($aboutIdx)
-  if ($about -notmatch 'Width="42" Height="42" CornerRadius="11"') { $errors += 'Rule 5: About logo must be the .bo Border 42x42, radius 11 (not the 48x48 app.ico Image)' }
-  if ($about -notmatch 'GradientStop Color="#C85A10"' -or $about -notmatch 'GradientStop Color="#8A3D06"') { $errors += 'Rule 5: About .bo logo gradient must be #C85A10->#8A3D06' }
-  if ($about -notmatch 'Text="O" FontSize="19"') { $errors += 'Rule 5: About .bo logo must be "O" 19px Black' }
-  if ($about -match 'app.ico') { $errors += 'Rule 5: About still references app.ico (the .bo Border replaces it)' }
+  # v0.50 item 8: About logo is the new-logo app.ico Image 42x42 (the
+  # drawn .bo Border — gradient + "O" — is gone).
+  if ($about -notmatch 'Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42"') { $errors += 'Rule 5: About logo must be the new-logo app.ico Image 42x42 (v0.50 item 8 — V1 Orbit O bold)' }
+  if ($about -match 'Width="42" Height="42" CornerRadius="11"') { $errors += 'Rule 5: About .bo Border still present (replaced by the logo Image in v0.50 item 8)' }
+  if ($about -match 'Text="O" FontSize="19"') { $errors += 'Rule 5: About drawn "O" logo TextBlock still present (replaced by the logo Image in v0.50 item 8)' }
+  if (([regex]::Matches($about, 'Assets/app.ico')).Count -ne 1) { $errors += 'Rule 5: About must reference app.ico exactly once (the logo Image)' }
   foreach ($k in @('Set_AboutVersion', 'Lic_StatusLabel', 'Mob_Device', 'Set_AboutPurpose', 'Set_AboutUpdate')) {
     if ($about -notmatch [regex]::Escape($k)) { $errors += "Rule 5: About rowline $k missing (mockup rowlines are Version/License/Device/Purpose/Update)" }
   }
@@ -267,6 +291,115 @@ else {
   if ($sync -notmatch 'OrdinalIgnoreCase') { $errors += 'Rule 6: SyncRecoveryBoxesFromSetting must compare OrdinalIgnoreCase (case break, item 7A)' }
 }
 
+# 7. DOB calendar popup (v0.50 item 7 — his 12:08 EST order: the popup
+#    design was wrong in Dark mode). The day/month buttons were themed but
+#    DarkCalendar never set CalendarItemStyle, so the popup used the WPF
+#    DEFAULT CalendarItem template — day titles hardcoded #FF333333, nav
+#    arrows hardcoded #FF333333 Paths, header + nav buttons in default
+#    LIGHT Button chrome, all on the dark CardBrush popup.
+$calStyle = Get-StyleBlock $app 'DarkCalendar'
+if ($calStyle -eq '') { $errors += 'Rule 7: DarkCalendar style missing' }
+elseif ($calStyle -notmatch 'CalendarItemStyle" Value="\{StaticResource DarkCalendarItem\}"') {
+  $errors += 'Rule 7: DarkCalendar must set CalendarItemStyle to {StaticResource DarkCalendarItem} (v0.50 item 7 — without it the popup uses the WPF default CalendarItem template)'
+}
+$itemStyle = Get-StyleBlock $app 'DarkCalendarItem'
+if ($itemStyle -eq '') { $errors += 'Rule 7: DarkCalendarItem style missing (the theme-aware CalendarItem template, v0.50 item 7)' }
+else {
+  if ($itemStyle -notmatch 'DayTitleTemplateResourceKey') { $errors += 'Rule 7: DarkCalendarItem must override the DayTitleTemplate (CalendarItem.DayTitleTemplateResourceKey — the default hardcodes #FF333333 weekday titles)' }
+  if ($itemStyle -notmatch 'Foreground="\{DynamicResource MutedBrush\}"') { $errors += 'Rule 7: calendar day titles must use {DynamicResource MutedBrush} (theme-aware, reads in Dark + Light)' }
+  $fills = [regex]::Matches($itemStyle, '<Path[^>]*Fill="([^"]+)"')
+  if ($fills.Count -ne 2 -or ($fills | Where-Object { $_.Groups[1].Value -ne '{DynamicResource TextBrush}' }).Count -gt 0) {
+    $errors += 'Rule 7: both nav chevron Paths must use Fill="{DynamicResource TextBrush}" (the default template hardcodes #FF333333 arrows)'
+  }
+  if ($itemStyle -notmatch 'x:Name="PART_HeaderButton"[^>]*Foreground="\{DynamicResource TextBrush\}"') { $errors += 'Rule 7: PART_HeaderButton (month/year title) must use Foreground="{DynamicResource TextBrush}"' }
+  foreach ($part in @('PART_HeaderButton', 'PART_PreviousButton', 'PART_NextButton', 'PART_MonthView')) {
+    if ($itemStyle -notmatch [regex]::Escape("x:Name=`"$part`"")) { $errors += "Rule 7: DarkCalendarItem template is missing required part $part (WPF CalendarItem contract)" }
+  }
+  if (($itemStyle -split 'Background="Transparent"').Count -lt 4) { $errors += 'Rule 7: header + both nav buttons must be Background="Transparent" (no default light Button chrome in the Dark popup)' }
+  if ($itemStyle -notmatch 'IsMouseOver" Value="True"><Setter Property="Background" Value="\{DynamicResource HoverBrush\}"') { $errors += 'Rule 7: calendar header/nav hover must use {DynamicResource HoverBrush}' }
+}
+$calSecStart = $app.IndexOf('DatePicker (theme-aware calendar)')
+$calSecEnd = $app.IndexOf('<Style TargetType="DatePickerTextBox">')
+if ($calSecStart -lt 0 -or $calSecEnd -lt 0 -or $calSecEnd -le $calSecStart) { $errors += 'Rule 7: calendar section markers missing in App.xaml' }
+else {
+  $calSec = $app.Substring($calSecStart, $calSecEnd - $calSecStart) -replace '<!--[\s\S]*?-->', ''
+  if ($calSec -match '#FF333333|#2B2118|#17233B') { $errors += 'Rule 7: hardcoded dark foreground in the calendar styles (the default template values — every calendar colour must be a theme-aware DynamicResource)' }
+}
+$darkCard = Get-Pal 'Dark' 'CardBrush'
+$darkMuted = Get-Pal 'Dark' 'MutedBrush'
+if ($null -ne $darkText -and $null -ne $darkCard) {
+  $r = Get-Contrast $darkText $darkCard
+  if ($r -lt 4.5) { $errors += "Rule 7: Dark TextBrush on CardBrush is $([Math]::Round($r, 2)):1, must be >= 4.5:1 (calendar day numbers + header)" }
+  else { Write-Host "Rule 7 info: Dark calendar text TextBrush on CardBrush is $([Math]::Round($r, 2)):1" }
+}
+if ($null -ne $darkMuted -and $null -ne $darkCard) {
+  $r = Get-Contrast $darkMuted $darkCard
+  if ($r -lt 4.5) { $errors += "Rule 7: Dark MutedBrush on CardBrush is $([Math]::Round($r, 2)):1, must be >= 4.5:1 (calendar weekday titles)" }
+  else { Write-Host "Rule 7 info: Dark calendar weekday titles MutedBrush on CardBrush is $([Math]::Round($r, 2)):1" }
+}
+# --- Rule 8: v0.50 item 4 — dark-mode black text, full audit ---
+# (his screenshots image-2eaff550.png = Settings -> Appearance theme-card
+# names black in Dark; image-3e00a79e.png = Dashboard Quick Access tile
+# titles black in Dark; reinforced 12:04 EST "jo-jo lafz ki kami hai...
+# Saara fix karo".) Root cause: the name/title TextBlocks carry no
+# Foreground, and the explicitly-styled Buttons (ThemeCardButton /
+# TileButton) do NOT inherit the implicit Button style's TextBrush, so
+# they fell back to WPF default black. Fix: Foreground TextBrush on
+# BOTH styles. The audit (scripts/audit-dark-text.py, 2026-12-02) found
+# 542 OK + exactly 4 deliberate fixed-light cases — pinned by the sweep.
+$themeCard = Get-StyleBlock $app 'ThemeCardButton'
+if ($themeCard -eq '') { $errors += 'Rule 8: ThemeCardButton style missing' }
+elseif ($themeCard -notmatch 'Foreground" Value="\{DynamicResource TextBrush\}"') { $errors += 'Rule 8: ThemeCardButton must set Foreground {DynamicResource TextBrush} (v0.50 item 4 — theme-card names black in Dark without it)' }
+$tileBtn = Get-StyleBlock $app 'TileButton'
+if ($tileBtn -eq '') { $errors += 'Rule 8: TileButton style missing' }
+elseif ($tileBtn -notmatch 'Foreground" Value="\{DynamicResource TextBrush\}"') { $errors += 'Rule 8: TileButton must set Foreground {DynamicResource TextBrush} (v0.50 item 4 — Quick Access tile titles black in Dark without it)' }
+foreach ($name in @('Light Blue', 'Dark', 'Green / Teal', 'Amber / Warm')) {
+  $el = ([regex]::Match($mw, '<TextBlock[^>]*Text="' + [regex]::Escape($name) + '"[^>]*/>')).Value
+  if ($el -eq '') { $errors += "Rule 8: theme-card name TextBlock '$name' missing from MainWindow.xaml" }
+  elseif ($el -match 'Foreground="#') { $errors += "Rule 8: theme-card name '$name' carries a hardcoded Foreground (must inherit the ThemeCardButton TextBrush)" }
+}
+foreach ($key in @('Dash_QAInstalled', 'Dash_QABuiltin', 'Dash_QAMobileTab', 'Dash_QABackground')) {
+  $el = ([regex]::Match($mw, '<TextBlock[^>]*Text="\{DynamicResource ' + $key + '\}"[^>]*/>')).Value
+  if ($el -eq '') { $errors += "Rule 8: Quick Access title TextBlock '$key' missing from MainWindow.xaml" }
+  elseif ($el -match 'Foreground="#') { $errors += "Rule 8: Quick Access title '$key' carries a hardcoded Foreground (must inherit the TileButton TextBrush)" }
+}
+# Audit sweep: any hardcoded DARK foreground on text anywhere in the app
+# XAML is a bug in Dark mode — except the 4 deliberate fixed-light cases
+# (amber badge #3A2A1C on fixed #F5A623 x3, VpnTipWindow #22354F on the
+# fixed-light #EAF2FB inner card x1). 8-digit #AARRGGBB forms count too.
+$darkFg = @()
+$xamlByName = @{}
+foreach ($f in @((Join-Path $src 'MainWindow.xaml'), (Join-Path $src 'App.xaml')) + @(Get-ChildItem (Join-Path $src 'Views') -Filter '*.xaml' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })) {
+  $xamlByName[[IO.Path]::GetFileName($f)] = $f
+  $txt = Get-Content -Raw $f
+  foreach ($m in [regex]::Matches($txt, 'Foreground="(#[0-9A-Fa-f]{6,8})"')) {
+    $hex = $m.Groups[1].Value
+    if ($hex.Length -eq 9) { $hex = '#' + $hex.Substring(3) }
+    if ((Get-RelLuminance $hex) -lt 0.18) {
+      $lineNo = ($txt.Substring(0, $m.Index) -split "`n").Count
+      $darkFg += "$([IO.Path]::GetFileName($f)):$lineNo $hex"
+    }
+  }
+}
+$allowedCtx = @('Nav_MobileTabBadge', 'Dash_QAMobileTabBadge', 'VpnText')
+$unexpected = @()
+foreach ($d in $darkFg) {
+  $file = $d.Split(':')[0]
+  $lineNo = [int]($d.Split(':')[1].Split(' ')[0])
+  $ctx = (Get-Content $xamlByName[$file])[$lineNo - 1]
+  if (-not ($allowedCtx | Where-Object { $ctx -match [regex]::Escape($_) })) { $unexpected += $d }
+}
+if ($darkFg.Count -ne 4) { $errors += "Rule 8: expected exactly 4 deliberate dark hardcoded foregrounds (3 amber badges + 1 VpnTipWindow), found $($darkFg.Count): $($darkFg -join '; ')" }
+if ($unexpected.Count -gt 0) { $errors += "Rule 8: unexpected dark hardcoded foreground(s) — black text on a dark card in Dark mode: $($unexpected -join '; ')" }
+if (-not $Negative) {
+  $tp7 = Join-Path $PSScriptRoot 'test-v050-dob-calendar.js'
+  if (-not (Test-Path $tp7)) { $errors += 'Rule 7: scripts/test-v050-dob-calendar.js missing' }
+  else {
+    $out7 = & node $tp7 2>&1
+    if ($LASTEXITCODE -ne 0) { $errors += 'Rule 7: node scripts/test-v050-dob-calendar.js FAILED (see output above)' }
+    elseif (($out7 -join "`n") -notmatch 'ALL PASS') { $errors += 'Rule 7: dob-calendar test did not print ALL PASS' }
+  }
+}
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-dark-mode NEGATIVE TEST FAILED: script passed on the old patterns'; exit 1 }
   Write-Host "check-dark-mode negative test OK (script correctly fails on the old patterns: $($errors.Count) error(s))."
@@ -277,5 +410,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + FLAT-PILL Open (mockup-exact, Dark 7.36:1, light 2.92:1 ordered) + flat chevron #D97A16 + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About .bo 42 + recovery prefill 9/9)'
+Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + FLAT-PILL Open (mockup-exact, Dark 7.36:1, light 2.92:1 ordered) + flat chevron #D97A16 + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About logo 42 (new V1 Orbit O bold) + recovery prefill 9/9 + DOB calendar popup themed (DarkCalendarItem, day titles MutedBrush, TextBrush arrows/header) + item 4: ThemeCardButton/TileButton Foreground TextBrush, 4 theme names + 4 QA titles inherit, audit sweep exactly 4 deliberate dark foregrounds)'
 exit 0

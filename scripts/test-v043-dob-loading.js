@@ -1,14 +1,17 @@
-// v0.43 (Item 10) — DOB Next retry cap + Microsoft Loading interstitial.
+// v0.43 (Item 10) — Microsoft Loading interstitial (+ v0.50 Item 10 MANUAL DOB).
 // Run: node scripts/test-v043-dob-loading.js
 // Fail-before repro against the v0.42 engine, then pass-after:
 //   - the Microsoft Loading page (black interstitial: Microsoft logo,
 //     spinner, "Loading..." text, no inputs/buttons) must detect as a
 //     distinct 'loading' step and the driver must WAIT on it — no fill,
 //     no click, no fail, no reload.
-//   - a DOB Next click that does not advance the page must be retried
-//     with pacing, up to a cap of 3 attempts, then report stuck (the
-//     drivers pause with guidance); editing the DOB or leaving the page
-//     clears the stuck state by itself.
+//   - (v0.50 Item 10 — MANUAL DOB, supersedes the retry cap): the
+//     engine NEVER fills the DOB and NEVER clicks Next on a DOB page.
+//     An empty DOB page reports needDob (the driver pauses with
+//     guidance); a page where the user typed the DOB reports
+//     dobManualFilled + dobTyped and STILL clicks nothing — the user
+//     clicks Next himself. The retry-cap machinery (dobNextStuck /
+//     dobNextAttempts / resetDobNext / DOB_NEXT_MAX) is DELETED.
 // Self-contained DOM stub adapted from scripts/test-dob-fill.js
 // (same makeEl / matchOne / matchAll / mkSelect patterns).
 'use strict';
@@ -170,16 +173,17 @@ function mkDobPageNoAdvance() {
 }
 
 // The C# driver script's tick, mirrored: detect -> early return on
-// unknown/loading -> fill -> gate -> clickNext. The v0.43 driver also
-// copies dobNextStuck/dobNextAttempts into R after the click.
+// unknown/loading -> fill -> early return on needDob (v0.50 Item 10:
+// MANUAL DOB — the engine never clicks Next on an empty DOB) ->
+// gate -> clickNext.
 function driverTick(data) {
   var step = E.detectStep();
-  var R = { step: step, clickedNext: false, dobNextStuck: null, dobNextAttempts: null };
+  var R = { step: step, clickedNext: false, needDob: false, dobTyped: '', dobManualFilled: false };
   if (step === 'unknown' || step === 'loading') return R;
   var res = E.fillStep(step, data);
+  R.needDob = !!res.needDob; R.dobTyped = res.dobTyped || ''; R.dobManualFilled = !!res.dobManualFilled;
+  if (res.needDob) return R;
   if (res.filled && E.allStepFieldsFilled(step, data)) R.clickedNext = E.clickNext();
-  if (typeof E.dobNextStuck === 'function') R.dobNextStuck = E.dobNextStuck();
-  if (typeof E.dobNextAttempts === 'function') R.dobNextAttempts = E.dobNextAttempts();
   return R;
 }
 
@@ -220,51 +224,41 @@ var r4 = driverTick(DATA);
 check('4a loading tick reports step loading', r4.step === 'loading', r4);
 check('4b loading tick clicks nothing', r4.clickedNext === false && !anyClicked(), { clickedNext: r4.clickedNext });
 
-// --- Case 5: DOB Next no-advance -> paced retries -> cap 3 -> stuck.
-var pg = mkDobPageNoAdvance();
-var clicks = [];
-for (var t = 0; t < 6; t++) { var r = driverTick(DATA); clicks.push(r.clickedNext); advance(5000); }
-// Tick 1 writes the selects, so pacing blocks its Next click (by design:
-// never click Next in the same instant a field was written); ticks 2-4
-// click (attempts 1-3); ticks 5-6 must not click (cap reached).
-check('5a DOB Next clicks exactly 3 times (ticks 2-4)', clicks[0] === false && clicks[1] === true && clicks[2] === true && clicks[3] === true && clicks.filter(function (c) { return c; }).length === 3, clicks);
-check('5b DOB Next stops clicking on ticks 5-6 (cap)', clicks[4] === false && clicks[5] === false, clicks);
-check('5c dobNextStuck API exists', typeof E.dobNextStuck === 'function');
-check('5d dobNextStuck() is true after the cap', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === true);
-check('5e dobNextAttempts() is 3 after the cap', typeof E.dobNextAttempts === 'function' && E.dobNextAttempts() === 3, typeof E.dobNextAttempts === 'function' ? E.dobNextAttempts() : 'missing');
+// --- Case 5 (v0.50 Item 10 — MANUAL DOB): empty DOB page -> needDob,
+// no Next click, nothing filled.
+var pg5 = mkDobPageNoAdvance();
+var r5 = driverTick(DATA);
+check('5a empty DOB page reports needDob', r5.needDob === true, r5);
+check('5b empty DOB page clicks nothing', r5.clickedNext === false && !anyClicked(), { clickedNext: r5.clickedNext });
+check('5c empty DOB page reports no typed DOB', r5.dobTyped === '', r5);
 
-// --- Case 6: after the cap, edit a DOB field -> stuck clears itself,
-// Next clicks again, attempts restart at 1.
-pg.y.selectedIndex = 1; // 1998 -> 1999: the shown DOB changed
-check('6a editing the DOB clears stuck', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === false);
-advance(5000);
-var c6 = E.clickNext();
-check('6b Next clicks again after the DOB edit', c6 === true, c6);
-check('6c attempts restart at 1 after the DOB edit', typeof E.dobNextAttempts === 'function' && E.dobNextAttempts() === 1, typeof E.dobNextAttempts === 'function' ? E.dobNextAttempts() : 'missing');
+// --- Case 6 (v0.50 Item 10): DOB typed by hand -> dobManualFilled +
+// dobTyped, STILL no Next click (the engine never clicks Next on a
+// DOB page — the user clicks it himself).
+var pg6 = mkDobPageNoAdvance();
+pg6.m.selectedIndex = 4; pg6.d.selectedIndex = 13; pg6.y.selectedIndex = 0;
+var r6 = driverTick(DATA);
+check('6a typed DOB reports dobManualFilled', r6.dobManualFilled === true, r6);
+check('6b typed DOB is reported as yyyy-MM-dd', r6.dobTyped === '1998-05-14', r6);
+check('6c typed DOB still clicks nothing (engine never clicks Next on a DOB page)', r6.clickedNext === false && !anyClicked(), { clickedNext: r6.clickedNext });
 
-// --- Case 7: after the cap, leave the DOB page -> stuck clears itself.
-pg = mkDobPageNoAdvance();
-for (var t7 = 0; t7 < 6; t7++) { driverTick(DATA); advance(5000); }
-check('7a stuck before leaving the page', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === true);
+// --- Case 7 (v0.50 Item 10): the deleted auto-fill APIs are gone.
+check('7a fillDobFields is gone', typeof E.fillDobFields === 'undefined');
+check('7b dobNextStuck is gone', typeof E.dobNextStuck === 'undefined');
+check('7c dobNextAttempts is gone', typeof E.dobNextAttempts === 'undefined');
+check('7d resetDobNext is gone', typeof E.resetDobNext === 'undefined');
+check('7e dobPageValue is exported', typeof E.dobPageValue === 'function');
+check('7f dobFilledOnPage is exported', typeof E.dobFilledOnPage === 'function');
+
+// --- Case 8: leaving the DOB page moves the step on.
+var pg8 = mkDobPageNoAdvance();
+driverTick(DATA);
 resetTest();
 makeEl('input', '', { type: 'password', name: 'passwd' });
-check('7b password page detects as password', E.detectStep() === 'password', E.detectStep());
-check('7c leaving the DOB page clears stuck', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === false);
-
-// --- Case 8: resetDobNext() clears the counter (manual-Resume path).
-pg = mkDobPageNoAdvance();
-for (var t8 = 0; t8 < 6; t8++) { driverTick(DATA); advance(5000); }
-check('8a stuck before reset', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === true);
-if (typeof E.resetDobNext === 'function') E.resetDobNext();
-check('8b resetDobNext API exists', typeof E.resetDobNext === 'function');
-check('8c attempts are 0 after reset', typeof E.dobNextAttempts === 'function' && E.dobNextAttempts() === 0);
-check('8d stuck is false after reset', typeof E.dobNextStuck === 'function' && E.dobNextStuck() === false);
-advance(5000);
-var c8 = E.clickNext();
-check('8e Next clicks again after reset', c8 === true, c8);
+check('8 password page detects as password after leaving DOB', E.detectStep() === 'password', E.detectStep());
 
 // --- Case 9: pacing — two immediate clickNext() calls, second is throttled.
-pg = mkDobPageNoAdvance();
+var pg9 = mkDobPageNoAdvance();
 advance(5000);
 var c9a = E.clickNext();
 var c9b = E.clickNext();
@@ -282,4 +276,4 @@ check('10 non-Microsoft Loading text stays unknown', E.detectStep() === 'unknown
 
 Date.now = realNow;
 if (failures > 0) { console.log('test-v043-dob-loading FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-v043-dob-loading OK (10 cases: loading detect with/without spinner, DOB+Loading text is dob, loading tick waits with no click, DOB Next cap 3 + stuck, DOB edit clears stuck, leaving the page clears stuck, resetDobNext, 4 s Next throttle, non-Microsoft Loading stays unknown).');
+console.log('test-v043-dob-loading OK (10 cases: loading detect with/without spinner, DOB+Loading text is dob, loading tick waits with no click, v0.50 MANUAL DOB — empty page needDob + no click, typed DOB reported + still no click, deleted auto-fill APIs gone, leaving the page moves on, 4 s Next throttle, non-Microsoft Loading stays unknown).');

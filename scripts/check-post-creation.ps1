@@ -42,6 +42,14 @@
 #     v0.42 Edge CDP repros).
 #  5. Both C# driver scripts (CDP + built-in) ask the engine first
 #     on the outlook.live.com inbox page (no blind done).
+#  6. v0.50 (Item 9 — the 12:22 live report: the "A quick note"
+#     notice after recovery mail + OTP is not auto-clicked): the
+#     notice modal's heading is not the page's first h1/h2, the OK
+#     button can carry its label in aria-label/title only, and the
+#     notice can sit in an iframe. findButtonByText matches
+#     aria-label/title; fillStep('notice') reports noticeNoButton +
+#     noticeDiag when no OK is found; both manifests run content
+#     scripts in all frames; test-v050-notice.js runs green.
 # Negative test: run with -Negative to verify the script FAILS on
 # the old pattern - the overlay call removed (notice returns
 # 'done'), the staysignedin Yes back to No, and the driver-script
@@ -56,6 +64,8 @@ $errors = @()
 $engine = Get-Content -Raw (Join-Path $Root 'extension/fill-engine.js')
 $cdp = Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Services/CdpBrowserService.cs')
 $bwcs = Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Views/BrowserWindow.xaml.cs')
+$man = Get-Content -Raw (Join-Path $Root 'extension/manifest.json')
+$manFf = Get-Content -Raw (Join-Path $Root 'extension/manifest.firefox.json')
 
 if ($Negative) {
   # Simulate the pre-v0.42 pattern: the overlay calls are gone
@@ -66,6 +76,12 @@ if ($Negative) {
   $engine = $engine.Replace("var yesBtn = findButtonByText(/^yes$/i);", "var noBtn = findButtonByText(/^no$/i);")
   $cdp = $cdp.Replace("var _os=E.detectStep();if(_os!=='notice'&&_os!=='passkey'&&_os!=='staysignedin')", "var _os='done';if(true)")
   $bwcs = $bwcs.Replace("var _os=E.detectStep();if(_os!=='notice'&&_os!=='passkey'&&_os!=='staysignedin')", "var _os='done';if(true)")
+  # v0.50 (Item 9): simulate the pre-0.50 notice handling — OK found
+  # by visible text only, no loud diagnostic, framed notices unseen.
+  $engine = $engine.Replace("el.getAttribute('aria-label') || el.getAttribute('title')", "''")
+  $engine = $engine.Replace('res.noticeNoButton = true;', 'res.noticeNoButton = false;')
+  $man = $man.Replace('"all_frames": true', '"all_frames": false')
+  $manFf = $manFf.Replace('"all_frames": true', '"all_frames": false')
 }
 
 # 1. The overlay check runs BEFORE the 'done' return on the account
@@ -121,6 +137,26 @@ foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'Bro
   if (-not $pair.Text.Contains("var _os=E.detectStep();if(_os!=='notice'&&_os!=='passkey'&&_os!=='staysignedin')")) { $errors += "$($pair.Name) : the FillDriverScript must ask the engine first on outlook.live.com (v0.42: a notice modal on the inbox page must not report done)" }
 }
 
+# 6. v0.50 (Item 9): notice OK hardening.
+if (-not $engine.Contains("el.getAttribute('aria-label') || el.getAttribute('title')")) { $errors += 'fill-engine: findButtonByText does not match aria-label/title (v0.50 Item 9 — an icon-only OK button is missed)' }
+if (-not $engine.Contains('res.noticeNoButton = true;')) { $errors += 'fill-engine: notice branch does not report noticeNoButton (v0.50 Item 9 — a missing OK ticks silently instead of a loud diagnostic)' }
+if (-not $engine.Contains('res.noticeDiag = noticeDiagText();')) { $errors += 'fill-engine: notice branch does not report noticeDiag (v0.50 Item 9)' }
+if (-not $engine.Contains('function noticeDiagText()')) { $errors += 'fill-engine: noticeDiagText() missing (v0.50 Item 9 — what the engine saw on the notice page)' }
+if (-not $man.Contains('"all_frames": true')) { $errors += 'extension/manifest.json : content_scripts must set all_frames (v0.50 Item 9 — a framed notice is unseen)' }
+if (-not $manFf.Contains('"all_frames": true')) { $errors += 'extension/manifest.firefox.json : content_scripts must set all_frames (v0.50 Item 9 — a framed notice is unseen)' }
+$noticeTest = Join-Path $Root 'scripts/test-v050-notice.js'
+if (-not (Test-Path $noticeTest)) { $errors += 'scripts/test-v050-notice.js missing' }
+else {
+  $tn = Get-Content -Raw $noticeTest
+  foreach ($marker in 'notice detected when it is not the first heading', 'aria-label-only OK button is found and clicked', 'no OK button reports noticeNoButton', 'diag names the MS-host iframe') {
+    if (-not $tn.Contains($marker)) { $errors += "test-v050-notice.js does not cover '$marker' (v0.50 Item 9 pin)" }
+  }
+  if (-not $Negative) {
+    & node $noticeTest
+    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-v050-notice.js FAILED (see output above)' }
+  }
+}
+
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-post-creation NEGATIVE TEST FAILED: script passed on the pre-v0.42 pattern'; exit 1 }
   Write-Host "check-post-creation negative test OK (script correctly fails on the pre-v0.42 pattern: $($errors.Count) error(s))."
@@ -131,4 +167,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-post-creation OK (postCreationOverlay before done on account home + inbox, broad /a quick note/i, OK/Cancel/YES branches, post-creation + v0.42 Edge tests, engine-first inbox check on both drivers).'
+Write-Host 'check-post-creation OK (postCreationOverlay before done on account home + inbox, broad /a quick note/i, OK/Cancel/YES branches, post-creation + v0.42 Edge tests, engine-first inbox check on both drivers; v0.50 Item 9: aria-label/title OK match + noticeNoButton/noticeDiag + all_frames manifests + test-v050-notice.js green).'

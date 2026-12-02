@@ -19,7 +19,7 @@ namespace OutlookAccountManager.Services;
 // License / activation system (v0.20, Shoaib 2026-11-29).
 //
 // The desktop app talks to Shoaib's Supabase project ONLY through the
-// three SECURITY DEFINER RPCs below — direct table reads are BLOCKED
+// four SECURITY DEFINER RPCs below — direct table reads are BLOCKED
 // by Row Level Security (anon gets 401 on the tables, by design).
 // The publishable (anon) key below is a PUBLIC client key by design
 // (same key a Supabase web app ships in the browser); it is NOT a
@@ -81,6 +81,7 @@ public sealed class LicenseService
     public sealed record LicenseResult(bool Ok, string Reason, int DeviceLimit, int DevicesUsed, DateTime? ExpiresAt, string LicenseId, string Detail = "");
     public sealed record LicenseCheck(bool Activated, string Reason, bool Offline, DateTime? ExpiresAt, string LicenseId, string Detail = "");
     public sealed record StoredActivation(string Key, string LicenseId, DateTime ValidatedUtc, DateTime? ExpiresAt, int DeviceLimit, int DevicesUsed);
+    public sealed record DeactivateResult(bool Ok, string Reason, string Detail = "");
 
     // One route of the multi-route fallback (v0.22): Key is
     // "configured" | "system" | "direct"; Mode is the IP Mode of the
@@ -262,6 +263,39 @@ public sealed class LicenseService
         catch
         {
             return new LicenseCheck(false, "error", false, null, "");
+        }
+    }
+
+    // Deactivate the stored key on THIS device (v0.50 item 3 — before a
+    // Windows reinstall, so the 1-device slot frees up; otherwise the
+    // old hardware id stays bound and re-activation fails with
+    // "limit_reached"). ORDER MATTERS: the local cached activation is
+    // wiped ONLY after the server confirms the delete (DeleteLicense
+    // runs after result.Ok, never before). Server unreachable / RPC
+    // missing (Postgres 42883 — the migration was never run) → the
+    // real failure reason, everything stays as-is. The key itself is
+    // never deleted — only this device's binding row.
+    public async Task<DeactivateResult> DeactivateAsync()
+    {
+        var stored = ReadStored();
+        if (stored == null || string.IsNullOrWhiteSpace(stored.Key))
+            return new DeactivateResult(false, "not_activated");
+        try
+        {
+            var body = JsonSerializer.Serialize(new { p_key = stored.Key, p_hwid = HardwareId() });
+            var json = await CallRpcAsync("deactivate_license", body);
+            var result = ParseDeactivateResponse(json);
+            if (result.Ok)
+                CredentialService.DeleteLicense();
+            return result;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new DeactivateResult(false, MapFailureReason(ex, HasNetworkInterface()), FailureDetail(ex));
+        }
+        catch
+        {
+            return new DeactivateResult(false, "error");
         }
     }
 
@@ -674,6 +708,23 @@ public sealed class LicenseService
             return new LicenseCheck(ok, ok ? "ok" : reason, false, ReadExpires(row.Value), ReadLicenseId(row.Value));
         }
         catch { return new LicenseCheck(false, "invalid", false, null, ""); }
+    }
+
+    // v0.50 item 3: deactivate returns a one-row JSON array (ok, reason)
+    // like the other RPCs; anything else means "invalid", never a throw.
+    internal static DeactivateResult ParseDeactivateResponse(string? json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json ?? "");
+            var row = FirstRow(doc);
+            if (row == null) return new DeactivateResult(false, "invalid");
+            var ok = row.Value.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+            var reason = row.Value.TryGetProperty("reason", out var rEl) && rEl.ValueKind == JsonValueKind.String
+                ? rEl.GetString() ?? "invalid" : "invalid";
+            return new DeactivateResult(ok, ok ? "ok" : reason);
+        }
+        catch { return new DeactivateResult(false, "invalid"); }
     }
 
     private static JsonElement? FirstRow(JsonDocument doc)

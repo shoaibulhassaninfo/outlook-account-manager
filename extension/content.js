@@ -54,7 +54,8 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft blocked this account creation — check the error shown on the page',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
-      dobNextTitle: 'Next did not move the page after 3 tries — check the date of birth and country on the page, fix them by hand, then press Resume.',
+      dobNextTitle: 'Date of birth khud type karo — Create form wali DOB hi page par type karo, phir Next dabao. Engine DOB nahi bharta.',
+      noticeNoButtonTitle: 'Notice aaya hai ("A quick note") — OK button nahi mila. Page par OK khud dabao.',
       writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — enter the code Microsoft sent you on the page; the wizard continues itself',
@@ -70,7 +71,8 @@
       takenTitle: 'Username taken hai — 8 variants try kar liye (3 plain + 5 dot wale). Khud naya username likh kar Resume dabao — spelling badal kar ya beech mein koi aur lafz jod kar.',
       blockedTitle: 'Microsoft ne account creation rok diya — page par likha error dekho',
       dobFailureTitle: 'Date of birth nahi bhara — khud bhar kar Resume dabao',
-      dobNextTitle: 'Next did not move the page after 3 tries — check the date of birth and country on the page, fix them by hand, then press Resume.',
+      noticeNoButtonTitle: 'Notice aaya hai ("A quick note") — OK button nahi mila. Page par OK khud dabao.',
+      dobNextTitle: 'Date of birth khud type karo — Create form wali DOB hi page par type karo, phir Next dabao. Engine DOB nahi bharta.',
       writeFailureTitle: 'Field nahi bhara — khud bhar kar Resume dabao',
       pausedStatus: 'Auto-fill paused',
       twoFactorIdentityTitle: 'Identity check — Microsoft ne jo code bheja hai woh page par daal do, wizard khud aage chalega',
@@ -85,8 +87,9 @@
       resumeBtn: 'Resume',
       takenTitle: 'ব্যবহারকারীর নামটি নেওয়া হয়েছে — ৮টি ভিন্ন নাম চেষ্টা করা হয়েছে (৩টি সাধারণ + ৫টি ডটসহ)। নিজে নতুন নাম লিখে Resume চাপুন — বানান বদলে বা মাঝে অন্য শব্দ যোগ করে।',
       blockedTitle: 'Microsoft অ্যাকাউন্ট তৈরি আটকে দিয়েছে — পাতায় লেখা ত্রুটি দেখুন',
+      noticeNoButtonTitle: 'নোটিশ এসেছে ("A quick note") — OK বোতাম পাওয়া যায়নি। পাতায় OK নিজে চাপুন।',
       dobFailureTitle: 'জন্ম তারিখ পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
-      dobNextTitle: 'Next ৩ বার চেষ্টা করেও পাতা এগোয়নি — পাতায় জন্ম তারিখ এবং দেশ দেখে নিজে ঠিক করুন, তারপর Resume চাপুন।',
+      dobNextTitle: 'জন্ম তারিখ নিজে লিখুন — ফর্মের জন্ম তারিখই পাতায় লিখুন, তারপর Next চাপুন। ইঞ্জিন জন্ম তারিখ পূরণ করে না।',
       writeFailureTitle: 'ফিল্ড পূরণ হয়নি — নিজে পূরণ করে Resume চাপুন',
       pausedStatus: 'অটো-ফিল থেমে আছে',
       twoFactorIdentityTitle: 'পরিচয় যাচাই — Microsoft যে কোড পাঠিয়েছে তা পাতায় লিখুন, উইজার্ড নিজে এগিয়ে যাবে',
@@ -100,9 +103,10 @@
       recoverySkipTitle: "Microsoft no ofrece omitir este paso en esta página: escribe el correo de recuperación o busca 'Skip' / 'I'll do this later' en la página y pulsa Reanudar.",
       resumeBtn: 'Reanudar',
       takenTitle: 'Ese nombre de usuario está en uso; se probaron 8 variantes (3 simples + 5 con punto). Escribe un nombre nuevo y pulsa Reanudar — prueba otra ortografía o añade una palabra.',
+      noticeNoButtonTitle: 'Apareció el aviso ("A quick note") y no se encontró el botón OK. Pulsa OK en la página.',
       blockedTitle: 'Microsoft bloqueó la creación de la cuenta: revisa el error de la página',
       dobFailureTitle: 'La fecha de nacimiento no se rellenó — complétala y pulsa Reanudar',
-      dobNextTitle: 'Siguiente no avanzó la página tras 3 intentos: revisa la fecha de nacimiento y el país en la página, corrígelos a mano y pulsa Reanudar.',
+      dobNextTitle: 'Escribe la fecha de nacimiento tú mismo: usa la misma fecha del formulario y pulsa Siguiente. El motor no rellena la fecha.',
       writeFailureTitle: 'El campo no se rellenó — complétalo y pulsa Reanudar',
       pausedStatus: 'Autocompletado en pausa',
       twoFactorIdentityTitle: 'Verificación de identidad — introduce en la página el código que te envió Microsoft; el asistente seguirá solo',
@@ -147,7 +151,10 @@
   // without the page advancing — the user checks the DOB + country
   // on the page; watch mode resumes by itself when the page advances
   // or the stuck state clears (DOB edited).
-  var pausedForDobNext = false;
+  // v0.50 (Item 9): paused while the notice OK cannot be found.
+  var pausedForNotice = false;
+  // v0.50 (Item 10 — MANUAL DOB): the typed DOB was already reported once.
+  var dobTypedReported = false;
   // v0.36: the DOB step's plain-language log (month/day/year picked,
   // verify, Next) — logged only when it changes, so the extension
   // log shows exactly where the step stopped.
@@ -262,8 +269,8 @@
           pausedForDob = false;
           dobFailStreak = 0;
           dobFailReason = '';
-          pausedForDobNext = false;
-          try { if (E && E.resetDobNext) E.resetDobNext(); } catch (e) {}
+          pausedForNotice = false;
+          dobTypedReported = false;
           pausedForWrite = false;
           writeFailStreak = 0;
           writeFailReason = '';
@@ -427,6 +434,11 @@
       // read — log it (loud in the extension console) instead of
       // stalling silently; the wizard still advances by hand.
       if (res.recoveryCodeUnreadable) log('two-factor recovery code unreadable on this page');
+      // v0.50 (Item 11): the key page shows but the key cannot be
+      // read — log the exact reason (loud in the extension console)
+      // instead of stalling silently; the wizard still advances by
+      // hand, and the app's 2FA tick pauses with the same reason.
+      if (res.keyUnreadable) log('two-factor key unreadable: ' + (res.keyDiag || ''));
       if (res.needIdentity) {
         // The user's step — banner once per step (not every tick),
         // keep polling so the wizard resumes by itself.
@@ -584,7 +596,7 @@
       // (This is the fix for the stale-banner bug: the old code called
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
-      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForDobNext || pausedForWrite) {
+      if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForNotice || pausedForWrite) {
         var chNow = E.challengePresent();
         if (pausedForWrite) {
           // v0.29 (Item 7): resume by itself once the step's fields
@@ -599,30 +611,34 @@
             log('field filled by hand — auto-resume');
           } else return; // still unfilled — keep the banner
         } else if (pausedForDob) {
-          // v0.17 (Task 1): resume by itself once the DOB is filled
-          // (the user typed/picked it by hand) or the flow moved on
-          // past the DOB page — otherwise keep the banner up.
+          // v0.50 (Item 10 — MANUAL DOB): resume ONLY once the page
+          // advances (the user typed the DOB and clicked Next
+          // himself) — NOT when the fields fill, because the engine
+          // never clicks Next on a DOB page. While still on the page
+          // with a filled DOB, report the typed DOB once so the app
+          // record matches what he typed.
           if (step !== 'dob' && step !== 'country') {
             pausedForDob = false;
             dobFailStreak = 0;
+            dobTypedReported = false;
             hideBanner();
             log('DOB step left — auto-resume');
-          } else if (E.allStepFieldsFilled('dob', fillData)) {
-            pausedForDob = false;
-            dobFailStreak = 0;
+          } else {
+            if (E.dobFilledOnPage && E.dobFilledOnPage() && !dobTypedReported) {
+              dobTypedReported = true;
+              try { chrome.runtime.sendMessage({ type: 'dobTyped', originalEmail: fillData.originalEmail || fillData.email || '', dob: E.dobPageValue() }); } catch (e) {}
+              log('DOB typed on page: ' + E.dobPageValue());
+            }
+            return; // still on the DOB page — keep the banner
+          }
+        } else if (pausedForNotice) {
+          // v0.50 (Item 9): resume by itself once the notice page is
+          // gone (the user clicked OK by hand).
+          if (step !== 'notice') {
+            pausedForNotice = false;
             hideBanner();
-            log('DOB filled by hand — auto-resume');
-          } else return; // still unfilled — keep the banner
-        } else if (pausedForDobNext) {
-          // v0.43 (Item 10): resume by itself once the page advances
-          // (the user clicked Next by hand) or the stuck state clears
-          // (the DOB was edited — the engine re-checks its signature
-          // on every call). Otherwise keep the banner up.
-          if (step !== 'dob' || !(E.dobNextStuck && E.dobNextStuck())) {
-            pausedForDobNext = false;
-            hideBanner();
-            log('DOB Next unstuck — auto-resume');
-          } else return; // still stuck — keep the banner
+            log('notice page left — auto-resume');
+          } else return; // still on the notice page — keep the banner
         } else if (pausedForChallenge) {
           if (chNow) {
             if (chNow !== pausedKind) {
@@ -746,6 +762,40 @@
         return;
       }
       if (res.waiting) return; // custom dropdown opening — next poll picks the option
+      if (res.needDob && !pausedForDob) {
+        // v0.50 (Item 10 — MANUAL DOB): the DOB page is showing with
+        // empty fields — pause with guidance; the user types the
+        // form's DOB and clicks Next himself, and the watch mode
+        // above resumes by itself once the page advances.
+        pausedForDob = true;
+        dobTypedReported = false;
+        setStatus(t('pausedStatus'));
+        reportChallenge('dobnext');
+        showBanner(t('dobNextTitle'), true);
+        return;
+      }
+      if (res.dobManualFilled && !dobTypedReported) {
+        // The user typed the DOB (the engine never fills it) — report
+        // it once so the app record matches the page. No banner: the
+        // pausedForDob watch above already shows the guidance, and
+        // the user still has to click Next himself.
+        dobTypedReported = true;
+        try { chrome.runtime.sendMessage({ type: 'dobTyped', originalEmail: fillData.originalEmail || fillData.email || '', dob: res.dobTyped || '' }); } catch (e) {}
+        log('DOB typed on page: ' + (res.dobTyped || ''));
+      }
+      if (res.noticeNoButton && !pausedForNotice) {
+        // v0.50 (Item 9): the notice is showing but its OK button
+        // could not be found — pause with guidance; the user clicks
+        // OK himself and the flow resumes when the page advances.
+        // The diagnostic (what the engine saw) goes to the log so
+        // the next report names the exact page shape.
+        pausedForNotice = true;
+        setStatus(t('pausedStatus'));
+        reportChallenge('notice');
+        showBanner(t('noticeNoButtonTitle'), true);
+        log('notice OK not found: ' + (res.noticeDiag || ''));
+        return;
+      }
       if (step === 'dob' || step === 'country') dobFailStreak = 0;
       if (res.needRecoverySkipManual) {
         // Skip is ON but the page offers no skip control — NEVER invent
@@ -771,16 +821,6 @@
       if (res.filled && E.allStepFieldsFilled(step, fillData)) {
         if (step === 'email') waitingForTakenCheck = true;
         E.clickNext();
-        // v0.43 (Item 10): DOB Next retry cap — 3 clicks without the
-        // page advancing: pause with guidance (the user checks the
-        // DOB + country on the page). Watch mode above resumes by
-        // itself when the page advances or the stuck state clears.
-        if (step === 'dob' && E.dobNextStuck && E.dobNextStuck() && !pausedForDobNext) {
-          pausedForDobNext = true;
-          log('DOB Next stuck after 3 tries');
-          reportChallenge('dobnext');
-          showBanner(t('dobNextTitle'), true);
-        }
       }
     } catch (e) {
       // Never crash the page.

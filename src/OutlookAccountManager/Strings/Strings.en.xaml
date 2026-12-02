@@ -131,7 +131,8 @@
   <system:String x:Key="Bw_BadAddress">That address could not be opened. Check the address and try again.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft blocked this account creation: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">Date of birth did not fill — {0}. Fill it on the page yourself, then press Resume — auto-fill will continue from there.</system:String>
-  <system:String x:Key="Bw_DobNextBanner">Next did not move the page after 3 tries — check the date of birth AND the country on the page (empty country dropdown? wrong date? an error message?), fix it by hand, then press Resume.</system:String>
+  <system:String x:Key="Bw_DobNextBanner">Type the date of birth yourself — fill the DOB on the page and click Next yourself; the engine does not fill DOB. When the page moves on, auto-fill continues by itself.</system:String>
+  <system:String x:Key="Bw_NoticeBanner">Click OK on the notice yourself — the 'A quick note about your Microsoft account' notice is open but the engine could not find its OK button. When the notice closes, auto-fill continues by itself.</system:String>
   <system:String x:Key="Bw_WriteBannerFmt">Field did not fill — {0}. Fill it on the page yourself, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete the CAPTCHA, then press Resume — auto-fill will continue from there.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Authenticator code entered — waiting for Microsoft to accept it.</system:String>
@@ -418,7 +419,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_DateYesterday">Yesterday</system:String>
   <system:String x:Key="Log_DetailHint">Select a log entry to see its full details here.</system:String>
   <system:String x:Key="Log_DetailTitle">Details</system:String>
-  <system:String x:Key="Log_DobNextFmt">Next clicked 3 times on the date-of-birth page for {0} without advancing — paused. Check the date of birth on the page, fix it by hand, then press Resume.</system:String>
+  <system:String x:Key="Log_DobNextFmt">Date-of-birth page for {0} — paused. Type the DOB on the page yourself and click Next; the engine does not fill DOB.</system:String>
   <system:String x:Key="Log_Empty">No log entries yet — activity will appear here.</system:String>
   <system:String x:Key="Log_Error">Error</system:String>
   <system:String x:Key="Log_Export">Export Logs</system:String>
@@ -768,7 +769,8 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Dlg_No">No</system:String>
   <system:String x:Key="Verify_AccountFmt">Account: {0}</system:String>
   <system:String x:Key="Verify_Captcha">Waiting for CAPTCHA — complete it in the browser, then press Resume.</system:String>
-  <system:String x:Key="Verify_DobNext">Date of birth — Next did not advance</system:String>
+  <system:String x:Key="Verify_DobNext">Date of birth — type it yourself on the page</system:String>
+  <system:String x:Key="Verify_Notice">Notice — click its OK button yourself</system:String>
   <system:String x:Key="Verify_PressHold">Waiting for press-and-hold — press and hold the button in the browser, then press Resume.</system:String>
   <system:String x:Key="Verify_Taken">Waiting for a free username — the name is taken, type a different username in the browser, then press Resume.</system:String>
   <system:String x:Key="Verify_TwoFactorHelp">Waiting for two-step setup — check the browser window and follow the wizard, then press Resume.</system:String>
@@ -816,6 +818,13 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Lic_RouteDirect">Direct (no proxy)</system:String>
   <system:String x:Key="Lic_Detail">Detail:</system:String>
   <system:String x:Key="Lic_FirewallHint">All routes failed. If the server opens in your browser, Windows Firewall or antivirus may be blocking this app — allow 'Outlook AM' through Windows Firewall and try again.</system:String>
+  <system:String x:Key="Lic_Deactivate">Deactivate key</system:String>
+  <system:String x:Key="Lic_DeactivateTitle">Deactivate key</system:String>
+  <system:String x:Key="Lic_DeactivateConfirm">Deactivate this key on this device? You will need to activate the key again to use the tool on this device.</system:String>
+  <system:String x:Key="Lic_DeactivateDone">Key deactivated on this device. Activate the key again to use the tool.</system:String>
+  <system:String x:Key="Lic_DeactivateFailed">Could not deactivate the key — the server could not be reached. The key and this device are unchanged.</system:String>
+  <system:String x:Key="Lic_DeactivateNotBound">This key is not active on this device.</system:String>
+  <system:String x:Key="Lic_DeactivateNoKey">No key is active on this device.</system:String>
   <system:String x:Key="Dash_Subtitle">Everything starts here — accounts at a glance.</system:String>
   <system:String x:Key="Dash_QuickCreateTitle">Quick Create</system:String>
   <system:String x:Key="Dash_QuickCreateSub">A new account — name, date of birth and password picked for you.</system:String>

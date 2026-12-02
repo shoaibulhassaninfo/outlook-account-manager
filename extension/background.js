@@ -602,6 +602,18 @@
           try { sendResponse({ ok: true }); } catch (e) {}
           return false;
         }
+        if (msg.type === 'dobTyped') {
+          // v0.50 (Item 10 — MANUAL DOB): the user typed the DOB on
+          // the page (the engine never fills it) — report it to the
+          // app (dob-typed.json marker, like the dobFailed marker)
+          // so the account record holds the DOB he typed, never a
+          // silent random one.
+          if (port) {
+            try { port.postMessage({ type: 'dobTyped', originalEmail: msg.originalEmail || '', dob: msg.dob || '' }); } catch (e) {}
+          }
+          try { sendResponse({ ok: true }); } catch (e) {}
+          return false;
+        }
         if (msg.type === 'writeFailed') {
           // v0.29 (Item 7): a main text field (email, password,
           // first/last name, recovery email) would not fill in 3

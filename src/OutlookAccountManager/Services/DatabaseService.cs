@@ -208,6 +208,26 @@ public sealed class DatabaseService
         cmd.ExecuteNonQuery();
     }
 
+    // v0.50 (Item 6): targeted access bookkeeping for OpenAccountAsync.
+    // The open changes ONLY LastAccessed + EffectiveProfileDir — but the
+    // old code called full UpdateAccount(a), which rewrites EVERY column
+    // including Browser. Callers pass one-off COPIES (row ▾ menu "open in
+    // a different browser", Multi-Window override, Built-in nav) whose
+    // Browser is the OVERRIDE, not the saved preference — so every such
+    // open silently overwrote the account's saved browser (the row menu
+    // comment promises the opposite: "without changing the account's
+    // saved browser"). This method writes only the two access fields.
+    public void UpdateAccessInfo(int id, DateTime lastAccessed, string effectiveProfileDir)
+    {
+        using var c = Connect();
+        using var cmd = c.CreateCommand();
+        cmd.CommandText = "UPDATE Accounts SET LastAccessed=$la,EffectiveProfileDir=$epd WHERE Id=$id";
+        cmd.Parameters.AddWithValue("$la", lastAccessed.ToString("o"));
+        cmd.Parameters.AddWithValue("$epd", effectiveProfileDir ?? "");
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
     public void DeleteAccount(int id)
     {
         // Removes the row from THIS app only. It never deletes the real

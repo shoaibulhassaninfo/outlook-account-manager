@@ -340,6 +340,22 @@ internal static class Program
         Check(LicenseService.NormalizeKey("  oam-abcd-1234-efgh ") == "OAM-ABCD-1234-EFGH",
             "NormalizeKey v0.23: attempted key shown exactly as sent to the server (trimmed + uppercased)");
 
+        // --- 11. Deactivate response parsing (v0.50 item 3) ---
+        // Same one-row JSON array as the other RPCs; ok + reason only.
+        var dok = LicenseService.ParseDeactivateResponse("""[{"ok":true,"reason":"ok"}]""");
+        Check(dok.Ok && dok.Reason == "ok", "deactivate ok -> Ok, reason ok");
+        var dinv = LicenseService.ParseDeactivateResponse("""[{"ok":false,"reason":"invalid"}]""");
+        Check(!dinv.Ok && dinv.Reason == "invalid", "deactivate invalid key -> not Ok, reason invalid");
+        var dnb = LicenseService.ParseDeactivateResponse("""[{"ok":false,"reason":"not_bound"}]""");
+        Check(!dnb.Ok && dnb.Reason == "not_bound", "deactivate not_bound -> not Ok, reason not_bound (device row already gone)");
+        var drev = LicenseService.ParseDeactivateResponse("""[{"ok":false,"reason":"revoked"}]""");
+        Check(!drev.Ok && drev.Reason == "revoked", "deactivate revoked key -> not Ok, reason revoked");
+        var dexp = LicenseService.ParseDeactivateResponse("""[{"ok":false,"reason":"expired"}]""");
+        Check(!dexp.Ok && dexp.Reason == "expired", "deactivate expired key -> not Ok, reason expired");
+        Check(!LicenseService.ParseDeactivateResponse("[]").Ok, "deactivate empty array -> not Ok, no throw");
+        Check(!LicenseService.ParseDeactivateResponse("not json").Ok, "deactivate garbage JSON -> not Ok, no throw");
+        Check(!LicenseService.ParseDeactivateResponse(null).Ok, "deactivate null -> not Ok, no throw");
+
         Console.WriteLine(_failures == 0 ? "LicenseTest OK" : $"LicenseTest FAILED: {_failures} failure(s)");
         return _failures == 0 ? 0 : 1;
     }

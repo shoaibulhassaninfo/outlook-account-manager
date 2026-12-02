@@ -20,7 +20,10 @@
 #     the typed email; the next tick retyped it, the dropdown
 #     cleared it again. The full address already carries the domain
 #     and Microsoft picks it from the value, so the domain drive was
-#     deleted entirely; dropdown-select is DOB-only now.
+#     deleted entirely; dropdown-select is country-only now (v0.50
+#     Item 10 — MANUAL DOB: the month/day/year drive is deleted
+#     with fillDobFields; only pickCountryFromListbox drives a
+#     dropdown).
 #
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. writeVerifiedField + writeFailureText exist and are exported.
@@ -55,22 +58,28 @@
 #  8. Node test: scripts/test-email-fill.js exists and covers the
 #     partial-value gate, the truncating-field exhaustion, the
 #     re-rendered element, the retry-fill bare username, the
-#     domain/country dropdown cuts and the DOB dropdowns still
-#     working.
-#  9. Neighbours untouched: DOB writeYearField + its verify/retry
-#     still present; the DOB custom dropdowns (month/day/year) still
-#     driven; the pause rule (CAPTCHA/phone/OTP only) unchanged.
+#     domain/country dropdown cuts and the manual-DOB rules (the
+#     engine never fills the DOB, the hand-picked DOB passes the
+#     gate).
+#  9. Neighbours: v0.50 (Item 10 — MANUAL DOB): writeYearField +
+#     its verify/retry + the DOB custom dropdown drives
+#     (month/day/year) are DELETED with fillDobFields — the engine
+#     never writes the DOB; only the country listbox pick drives a
+#     dropdown. The pause rule (CAPTCHA/phone/OTP only, + the
+#     manual-DOB pause) unchanged.
 # 10. v0.32 (React desync, the 07:17 screenshot) + v0.34 (REBUILD):
 #     every write goes through the NATIVE prototype setter
 #     (setNativeValueOnly) — a direct el.value = assign updates
 #     React's value tracker but NOT the component state, so the
 #     field looks filled while React's state stays empty and Next
 #     fails with "Enter your email address" + the field clears.
-#     writeVerifiedField + writeYearField run an INLINE BLUR test
-#     (blurHolds) before trusting a value (blur makes React
-#     re-render; a desynced field clears and the retry repairs it).
-#     The year also has a sync per-char write (typeTextSync). The
-#     Node test covers it with a React-tracker stub (mkReactInput).
+#     writeVerifiedField runs an INLINE BLUR test (blurHolds)
+#     before trusting a value (blur makes React re-render; a
+#     desynced field clears and the retry repairs it). The sync
+#     per-char write (typeTextSync) lives on in writeVerifiedField.
+#     (writeYearField + the year sync write are DELETED with
+#     fillDobFields in v0.50 Item 10.) The Node test covers it with
+#     a React-tracker stub (mkReactInput).
 # 11. v0.34 (REBUILD — the 08:36 loop guard): a visible Microsoft
 #     validation error + a non-empty field => 'rejected' — the engine
 #     NEVER retypes it (retype only if the field is EMPTY); the driver
@@ -79,7 +88,9 @@
 #     is NOT a rejection (the retry flow still fills). A focused
 #     non-empty field (the user is typing) => 'waiting', never
 #     rewritten under their keystrokes. No res.typing anywhere.
-#     The DOB year 'waiting' is handled in fillDobFields.
+#     (The DOB year 'waiting' lived in fillDobFields — DELETED
+#     v0.50 Item 10; the email/password/recovery 'waiting' paths
+#     below are the live ones.)
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - writeVerifiedField renamed back to writeTextField,
 # the exact-value email gate removed, the domain drive re-added, the
@@ -196,8 +207,13 @@ if ($engine.Contains("fillCustomDropdown('domain'")) { $errors += "fill-engine: 
 $countryCalls = ([regex]::Matches($engine, "fillCustomDropdown\('country',")).Count
 if ($countryCalls -ne 1) { $errors += "fill-engine: fillCustomDropdown('country', ...) must be called exactly once, inside pickCountryFromListbox (v0.43 Item 14) — found $countryCalls" }
 if (-not $engine.Contains("fillCustomDropdown('country', want)")) { $errors += "fill-engine: pickCountryFromListbox must call fillCustomDropdown('country', want) (v0.43 Item 14)" }
+# v0.50 (Item 10 — MANUAL DOB): the month/day/year dropdown drives
+# lived in fillDobFields and are DELETED with it — the engine never
+# drives a DOB dropdown. Dropdown-select is country-only now (the
+# exactly-once country pin above); check-dob-fill.ps1 pins the
+# deletion (fillDobFields absence).
 foreach ($dobKind in "fillCustomDropdown('month'", "fillCustomDropdown('day'", "fillCustomDropdown('year'") {
-  if (-not $engine.Contains($dobKind)) { $errors += "fill-engine: DOB dropdown drive missing: $dobKind (dropdown-select is DOB-only — it must still work there)" }
+  if ($engine.Contains($dobKind)) { $errors += "fill-engine: DOB dropdown drive still present: $dobKind (v0.50 Item 10 — the engine never drives a DOB dropdown)" }
 }
 if (-not $engine.Contains("noteDobFailure('country', 'control-not-found'")) { $errors += 'fill-engine: fillCountryField does not note the custom-dropdown reason (country failure goes silent)' }
 if (-not $engine.Contains('if (!countryOk)')) { $errors += 'fill-engine: dob branch has no countryOk guard (Next clicks on an empty country)' }
@@ -216,13 +232,15 @@ elseif (-not $Negative) {
 }
 else {
   $t = Get-Content -Raw $emailTest
-  foreach ($marker in 'half-typed email', 'truncat', 're-rendered element', 'bare username', 'domain dropdown NEVER touched', 'custom country', 'DOB custom dropdowns still fill', 'writeFailure') {
+  foreach ($marker in 'half-typed email', 'truncat', 're-rendered element', 'bare username', 'domain dropdown NEVER touched', 'custom country', 'DOB custom dropdowns are NEVER filled by the engine', 'writeFailure') {
     if (-not $t.Contains($marker)) { $errors += "test-email-fill.js does not cover '$marker'" }
   }
 }
 
-# 9. Neighbours untouched: DOB verify/retry + dropdowns, pause rule.
-if (-not $engine.Contains('writeYearField')) { $errors += 'fill-engine: year verify+retry lost (writeYearField missing — DOB regression)' }
+# 9. Neighbours: v0.50 (Item 10 — MANUAL DOB): the DOB year
+# verify/retry is DELETED with fillDobFields; the pause rule holds.
+if ($engine.Contains('function writeYearField(')) { $errors += 'fill-engine: writeYearField still present (v0.50 Item 10 — the year write is deleted with the auto-fill; it has no callers)' }
+if ($engine.Contains('var yearAttempts = {};')) { $errors += 'fill-engine: yearAttempts still present (v0.50 Item 10 — deleted with writeYearField)' }
 if (-not $engine.Contains('STEP_RULES')) { $errors += 'fill-engine: STEP_RULES pause table missing' }
 if (-not $content.Contains('pausedForWrite')) { $errors += 'content.js: write-failure pause/watch-mode state missing (pausedForWrite)' }
 
@@ -232,8 +250,11 @@ if (-not $engine.Contains('function setNativeValueOnly(')) { $errors += 'fill-en
 if (-not $engine.Contains("Object.getOwnPropertyDescriptor(proto, 'value').set")) { $errors += 'fill-engine: native setter lookup missing (setNativeValueOnly does not use the prototype setter)' }
 if (-not $engine.Contains('function typeTextSync(')) { $errors += 'fill-engine: typeTextSync missing (the year has no sync per-char write — a bulk native set truncates to "200")' }
 if (-not $engine.Contains('function blurHolds(')) { $errors += 'fill-engine: blurHolds missing (no inline blur test — a desynced value would pass the Next gate)' }
-if (-not $engine.Contains('typeTextSync(el, year)')) { $errors += 'fill-engine: writeYearField does not use the sync typed write (year falls back to a bulk native set)' }
-if (-not $engine.Contains('blurHolds(el, year)')) { $errors += 'fill-engine: writeYearField does not blur-test the year (a desynced year would pass)' }
+# (v0.50 Item 10: typeTextSync(el, year) + blurHolds(el, year)
+# lived in writeYearField, deleted with fillDobFields. The sync
+# typed write + inline blur test live on in writeVerifiedField —
+# pinned above via 'function typeTextSync(' / 'function blurHolds('
+# / 'blurHolds(el, value)'.)
 if (-not $engine.Contains('blurHolds(el, value)')) { $errors += 'fill-engine: writeVerifiedField does not blur-test the value (a desynced value would pass the Next gate)' }
 # NOTE: the direct-assign fallbacks (`el.value = ...`) still exist,
 # each guarded by `if (!setNativeValueOnly(...))` — they are the
@@ -259,9 +280,12 @@ if (-not $engine.Contains('function isUserTypingIn(')) { $errors += 'fill-engine
 foreach ($rej in "if (ew === 'rejected') { res.writeFailure = rejectedText('email', emailEl, val); return res; }", "if (pw === 'rejected') { res.writeFailure = rejectedText('password', pwEl, data.password); return res; }", "if (rw === 'rejected') { res.writeFailure = rejectedText('recovery email', recEl, rec); return res; }") {
   if (-not $engine.Contains($rej)) { $errors += "fill-engine: branch does not handle 'rejected' ($rej)" }
 }
-foreach ($wait in "if (ew === 'waiting') { res.waiting = true; return res; }", "if (yw === 'waiting') { out.filled = false; out.waiting = true; return finish(); }") {
+foreach ($wait in "if (ew === 'waiting') { res.waiting = true; return res; }") {
   if (-not $engine.Contains($wait)) { $errors += "fill-engine: 'waiting' is not handled ($wait)" }
 }
+# (v0.50 Item 10: the year 'waiting' path lived in fillDobFields,
+# deleted with it. The email/password/recovery 'waiting' paths
+# above are the live ones.)
 if (Test-Path $emailTest10) {
   $t11 = Get-Content -Raw $emailTest10
   foreach ($marker in 'LOOP GUARD', 'hand-fixed exact value resumes', 'taken error does NOT trigger', 'typing chain is DELETED', 'focused non-empty field') {
@@ -351,4 +375,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 2 MainWindow subscriptions (Item 11 dedupe) + extension mirror + Item 11 domain drive deleted + dropdowns DOB-only + country listbox pick (v0.43 Item 14) + no Next on empty country + test-email-fill.js RUNS green (v0.43 — was marker-only); DOB + pause rule untouched + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField/writeYearField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits + v0.37: taken-retry bare-only on all paths (in-flow + adopt + bulk seed/capture + extension persist/resume) + Protect-page recovery fill on account.live.com + test-protect-recovery.js).'
+Write-Host 'check-email-fill OK (verify-before-Next on email/password/name/recovery + exact Next gate + v0.34: typing chain deleted, no timers, sync writes + per-element attempts + password secrecy + writeFailure surfaced on both drivers + 2 MainWindow subscriptions (Item 11 dedupe) + extension mirror + Item 11 domain drive deleted + dropdowns country-only (v0.50 Item 10 — DOB drives deleted) + country listbox pick (v0.43 Item 14) + no Next on empty country + test-email-fill.js RUNS green (v0.43 — was marker-only); v0.50 MANUAL DOB: writeYearField + yearAttempts + DOB dropdown drives DELETED, engine never fills the DOB, hand-picked DOB passes the gate + pause rule holds + v0.32 React desync: native-setter sync writes + inline blur tests on writeVerifiedField + React-tracker stub cases + v0.34 loop guard: rejected never retyped, taken is not a rejection, focused field waits + v0.37: taken-retry bare-only on all paths (in-flow + adopt + bulk seed/capture + extension persist/resume) + Protect-page recovery fill on account.live.com + test-protect-recovery.js).'

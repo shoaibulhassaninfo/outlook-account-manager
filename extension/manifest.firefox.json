@@ -23,6 +23,7 @@
   },
   "content_scripts": [
     {
+      "all_frames": true,
       "js": [
         "fill-engine.js",
         "content.js"
@@ -62,5 +63,5 @@
     "webRequest",
     "webRequestAuthProvider"
   ],
-  "version": "0.49.0"
+  "version": "0.50.0"
 }

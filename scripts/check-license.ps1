@@ -1,9 +1,9 @@
 # License system gate (v0.20 — Shoaib, 2026-11-29: license-key
 # activation + web dashboard, Supabase free tier, FORAN LOCK).
 #
-# Design: the app talks to Supabase ONLY through the three SECURITY
-# DEFINER RPCs (activate_license / validate_license / heartbeat)
-# with the publishable (anon) key. Direct table reads are BLOCKED by
+# Design: the app talks to Supabase ONLY through the four SECURITY
+# DEFINER RPCs (activate_license / validate_license / heartbeat /
+# deactivate_license) with the publishable (anon) key. Direct table reads are BLOCKED by
 # RLS (anon gets 401) and there is NO service_role key anywhere —
 # a service_role key in the shipped app would bypass RLS for anyone
 # who decompiles it. The activated KEY lives ONLY in Windows
@@ -19,8 +19,8 @@
 #     AnonKey is present and is a publishable key (sb_publishable_).
 #  2. No service_role key anywhere in src/ (any spelling) — the
 #     publishable key is the ONLY Supabase credential in the app.
-#  3. Only the three RPC names are called (activate_license /
-#     validate_license / heartbeat); no direct table REST
+#  3. Only the four RPC names are called (activate_license /
+#     validate_license / heartbeat / deactivate_license); no direct table REST
 #     (/rest/v1/licenses, /devices, /installs, /usage_daily).
 #  4. Credential target OutlookAccountManager:license exists
 #     (LicenseTarget + SaveLicense + ReadLicense) and is used by
@@ -34,7 +34,7 @@
 #     is exactly 7 days (TimeSpan.FromDays(7) + IsCacheFresh).
 #  7. Heartbeat: 5-minute timer + final beat on close (Closed
 #     handler calls SendHeartbeatAsync); InstallId setting exists.
-#  8. i18n: all 34 Lic_* keys exist in all 4 languages; key counts
+#  8. i18n: all 41 Lic_* keys exist in all 4 languages; key counts
 #     equal across en/ur/bn/es (769 each for v0.40 — 747 for v0.31
 #     plus 19 v0.32 re-audit keys minus Br_NotDetected (removed v0.33, RE-ADDED v0.42)
 #     plus Set_AboutDevelopedBy (v0.36 credit line):
@@ -137,11 +137,14 @@ $licKeys = @('Lic_Title', 'Lic_Prompt', 'Lic_Activate', 'Lic_Invalid',
   'Lic_Timeout', 'Lic_Dns', 'Lic_ProxyAuth', 'Lic_Tls', 'Lic_Server',
   'Lic_ConnectFailed', 'Lic_Network',
   'Lic_TestConnection', 'Lic_Testing', 'Lic_ConnOk', 'Lic_RouteConfigured',
-  'Lic_RouteSystem', 'Lic_RouteDirect', 'Lic_Detail', 'Lic_FirewallHint')
+  'Lic_RouteSystem', 'Lic_RouteDirect', 'Lic_Detail', 'Lic_FirewallHint',
+  'Lic_Deactivate', 'Lic_DeactivateTitle', 'Lic_DeactivateConfirm',
+  'Lic_DeactivateDone', 'Lic_DeactivateFailed', 'Lic_DeactivateNotBound',
+  'Lic_DeactivateNoKey')
 
 function Test-License([string]$svc, [string]$cred, [string]$models,
   [string]$xaml, [string]$cs, [string]$actXaml, [string]$actCs,
-  [string]$allSrc, [hashtable]$dicts)
+  [string]$allSrc, [hashtable]$dicts, [string]$migration)
 {
   $errors = @()
 
@@ -165,7 +168,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   }
 
   # 3. RPCs only — no direct table REST.
-  foreach ($rpc in 'activate_license', 'validate_license', 'heartbeat') {
+  foreach ($rpc in 'activate_license', 'validate_license', 'heartbeat', 'deactivate_license') {
     if ($svc -notmatch [regex]::Escape($rpc)) { $errors += "LicenseService.cs : RPC '$rpc' missing" }
   }
   foreach ($t in 'rest/v1/licenses', 'rest/v1/devices', 'rest/v1/installs', 'rest/v1/usage_daily') {
@@ -225,7 +228,7 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   if ($counts['en'] -ne $counts['ur'] -or $counts['en'] -ne $counts['bn'] -or $counts['en'] -ne $counts['es']) {
     $errors += "i18n counts differ: en=$($counts['en']) ur=$($counts['ur']) bn=$($counts['bn']) es=$($counts['es']) (must be equal)"
   }
-  if ($counts['en'] -ne 800) { $errors += "i18n en count is $($counts['en']), expected 800 (795 + 5 v0.43 Item 15 keys: IpCountry_AutoDetect + IpCountry_DetectedFmt + IpCountry_FailedFmt + IpCountry_RandomFree + IpCountry_UnsupportedFmt; 791 v0.42 + 4 v0.43 Item 10 keys: Bw_DobNextBanner + Verify_DobNext + Log_LoadingWaitFmt + Log_DobNextFmt. Old maths: 790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote. Older: 747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40 + Finish_Title + Finish_MessageFmt + Finish_CountdownFmt + Finish_Close + Finish_Stay v0.41: Dash_Subtitle, Dash_QuickCreateTitle, Dash_QuickCreateSub, Side_LicenseCountFmt, Set_StartupDashboard, Set_StartupLastTab, Cr_BrowserIp, Set_TabAppearance, Set_ThemeDescLightBlue/Dark/Green/Amber, Set_OpenBrowserOptions, Ph_SearchAccounts, Ph_SearchLogs, Ph_ClientName, Ph_DisplayName, Ph_SaveLocation)" }
+  if ($counts['en'] -ne 809) { $errors += "i18n en count is $($counts['en']), expected 809 (807 + 2 v0.50 item 9 keys: Bw_NoticeBanner + Verify_Notice; 800 + 7 v0.50 item 3 deactivate keys: Lic_Deactivate + Lic_DeactivateTitle + Lic_DeactivateConfirm + Lic_DeactivateDone + Lic_DeactivateFailed + Lic_DeactivateNotBound + Lic_DeactivateNoKey. Old maths: 800 v0.49 = 795 + 5 v0.43 Item 15 keys: IpCountry_AutoDetect + IpCountry_DetectedFmt + IpCountry_FailedFmt + IpCountry_RandomFree + IpCountry_UnsupportedFmt; 791 v0.42 + 4 v0.43 Item 10 keys: Bw_DobNextBanner + Verify_DobNext + Log_LoadingWaitFmt + Log_DobNextFmt. Older: 790 + Dash_SkipRecovery; 788 + 2 login-persist keys: Msg_OpenNoSavedLogin + Title_NoSavedLogin; 774 v0.41 + 14 v0.42 keys: Br_NotDetected re-added + Cr_DobRegen + Dash_CreateAccount + Dash_ExpAccounts + Dash_OpenLogs + F_Show + F_Hide + Mgr_PillAll + Mgr_PillActive + Mob_Address + Set_AutoFill + Set_ClearSession + Set_SepProfile + Set_LogosNote. Older still: 747 v0.31 + 19 v0.32 re-audit keys - Br_NotDetected removed v0.33 + Set_AboutDevelopedBy v0.36 + Cr_FillMethodFmt + ExtWatchdog_Title + ExtWatchdog_MsgFmt v0.40 + Finish_Title + Finish_MessageFmt + Finish_CountdownFmt + Finish_Close + Finish_Stay v0.41: Dash_Subtitle, Dash_QuickCreateTitle, Dash_QuickCreateSub, Side_LicenseCountFmt, Set_StartupDashboard, Set_StartupLastTab, Cr_BrowserIp, Set_TabAppearance, Set_ThemeDescLightBlue/Dark/Green/Amber, Set_OpenBrowserOptions, Ph_SearchAccounts, Ph_SearchLogs, Ph_ClientName, Ph_DisplayName, Ph_SaveLocation)" }
 
   # 10. Activation key field: ALWAYS plain text, REBUILT (v0.24 —
   # Shoaib's 0.23 live test, pixel-measured from his screenshot: the
@@ -439,6 +442,55 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
     }
   }
 
+  # 16. Key deactivation (v0.50 item 3 — his 12:02 EST order: the user
+  # deactivates BEFORE reinstalling Windows, otherwise the old hardware
+  # id stays bound and re-activation fails "limit_reached"). Server:
+  # migration 3 RPC deactivate_license(p_key, p_hwid) SECURITY DEFINER
+  # deletes the matching devices row; the app wipes the local cached
+  # activation ONLY after the server confirms (DeleteLicense runs after
+  # result.Ok — never before, never on failure). Server unreachable /
+  # RPC missing (migration never run — Postgres 42883) → loud message,
+  # everything stays as-is. The key itself is never deleted — only this
+  # device's binding row.
+  if ([string]::IsNullOrEmpty($migration)) { $errors += "docs/supabase-migration-deactivate-license.sql missing (migration 3 — the deactivate_license RPC; Shoaib runs it in the Supabase SQL Editor like migration 2)" }
+  else {
+    if ($migration -notmatch 'deactivate_license\(p_key text, p_hwid text\)') { $errors += "migration 3 : deactivate_license(p_key text, p_hwid text) missing" }
+    if ($migration -notmatch 'security definer') { $errors += "migration 3 : deactivate_license must be SECURITY DEFINER (anon cannot delete from devices directly — RLS)" }
+    if ($migration -notmatch 'delete from public\.devices where public\.devices\.license_id') { $errors += "migration 3 : must delete the matching devices row (public.devices.license_id qualified — migration 2 lesson, Postgres 42702)" }
+    if ($migration -notmatch "not_bound") { $errors += "migration 3 : must return 'not_bound' when no device row matches (nothing to free)" }
+  }
+  if ($svc -notmatch 'public async Task<DeactivateResult> DeactivateAsync\(\)') { $errors += "LicenseService.cs : DeactivateAsync() missing (v0.50 item 3)" }
+  if ($svc -notmatch 'CallRpcAsync\("deactivate_license"') { $errors += "LicenseService.cs : DeactivateAsync must call the deactivate_license RPC" }
+  if ($svc -notmatch 'internal static DeactivateResult ParseDeactivateResponse') { $errors += "LicenseService.cs : ParseDeactivateResponse missing (one-row ok/reason parser, unit-tested)" }
+  if ($svc -notmatch 'DeactivateResult\(bool Ok, string Reason') { $errors += "LicenseService.cs : DeactivateResult record missing" }
+  $deact = ([regex]::Match($svc, 'public async Task<DeactivateResult> DeactivateAsync\(\)[\s\S]*?\n    \}')).Value
+  if ([string]::IsNullOrEmpty($deact)) { $errors += "LicenseService.cs : DeactivateAsync body not found" }
+  else {
+    if ($deact -notmatch 'not_activated') { $errors += "LicenseService.cs : DeactivateAsync must return 'not_activated' when nothing is stored" }
+    $okIdx = $deact.IndexOf('if (result.Ok)')
+    $delIdx = $deact.IndexOf('CredentialService.DeleteLicense()')
+    if ($okIdx -lt 0 -or $delIdx -lt 0) { $errors += "LicenseService.cs : DeactivateAsync must wipe the local cache (DeleteLicense) only after the server confirms (if (result.Ok))" }
+    elseif ($delIdx -lt $okIdx) { $errors += "LicenseService.cs : DeleteLicense must come AFTER the server-ok check — wiping before confirmation would strand the user with a bound key and no local key" }
+    if ($deact -notmatch 'MapFailureReason') { $errors += "LicenseService.cs : DeactivateAsync must map network failures to their real reason (MapFailureReason — server unreachable is not silent)" }
+  }
+  $aboutIdx = $xaml.IndexOf('SettingsTabAbout')
+  if ($aboutIdx -lt 0) { $errors += "MainWindow.xaml : SettingsTabAbout not found (Deactivate button lives there)" }
+  else {
+    $about = $xaml.Substring($aboutIdx)
+    if ($about -notmatch 'x:Name="LicenseDeactivateKeyBtn"') { $errors += "MainWindow.xaml : LicenseDeactivateKeyBtn missing from About (v0.50 item 3 — next to Change Key)" }
+    if ($about -notmatch 'Content="\{DynamicResource Lic_Deactivate\}"') { $errors += "MainWindow.xaml : Deactivate button must show Lic_Deactivate (i18n, not a hardcoded label)" }
+    if ($about -notmatch 'Click="LicenseDeactivateKeyBtn_Click"') { $errors += "MainWindow.xaml : Deactivate button must wire Click=LicenseDeactivateKeyBtn_Click" }
+  }
+  if ($cs -notmatch 'private async void LicenseDeactivateKeyBtn_Click') { $errors += "MainWindow.xaml.cs : LicenseDeactivateKeyBtn_Click handler missing" }
+  else {
+    if ($cs -notmatch 'DialogService\.Confirm\(L\.T\("Lic_DeactivateConfirm"\)') { $errors += "MainWindow.xaml.cs : deactivation must ask first (DialogService.Confirm, Lic_DeactivateConfirm)" }
+    if ($cs -notmatch '_license\.DeactivateAsync\(\)') { $errors += "MainWindow.xaml.cs : handler must call _license.DeactivateAsync()" }
+    if ($cs -notmatch '_licenseActivated = false;[\s\S]{0,200}?RefreshLicenseStatus\(\)') { $errors += "MainWindow.xaml.cs : on deactivate success the app must become unlicensed again (_licenseActivated = false + RefreshLicenseStatus)" }
+    if ($cs -notmatch 'DialogService\.ShowError\(failText, L\.T\("Lic_DeactivateTitle"\)\)') { $errors += "MainWindow.xaml.cs : a failed deactivation must show a loud error (ShowError + Lic_DeactivateTitle) — nothing changes silently" }
+    if ($cs -notmatch 'LicenseDeactivateKeyBtn\.IsEnabled = stored != null') { $errors += "MainWindow.xaml.cs : Deactivate must be disabled while no key is active (RefreshLicenseStatus sets IsEnabled = stored != null)" }
+    if ($cs -notmatch 'Lic_DeactivateNotBound') { $errors += "MainWindow.xaml.cs : the not_bound outcome must show Lic_DeactivateNotBound (the device row was already gone)" }
+  }
+
   return $errors
 }
 
@@ -457,6 +509,7 @@ $allSrc = (Get-ChildItem -Recurse -File $src -Include *.cs, *.xaml |
   ForEach-Object { Get-Content -Raw $_.FullName }) -join "`n"
 $dicts = @{}
 foreach ($lang in 'en', 'ur', 'bn', 'es') { $dicts[$lang] = Get-Content -Raw (Join-Path $src "Strings\Strings.$lang.xaml") }
+$migration = Read-File (Join-Path $Root 'docs\supabase-migration-deactivate-license.sql')
 
 if ($Negative) {
   # Mutate IN-MEMORY copies and run the SAME checks — the gate must
@@ -484,7 +537,11 @@ if ($Negative) {
   # v0.25: the empty-text collapse trigger broken (StatusText no
   # longer collapses when empty — the dead space comes back).
   $negActXaml = $negActXaml -replace '<Trigger Property="Text" Value="">', '<Trigger Property="Text" Value="NEVER">'
-  $negErrors = Test-License $negSvc $cred $models $xaml $cs $negActXaml $negActCs $negAll $negDicts
+  # v0.50 item 3: DeactivateAsync renamed away (the RPC call is gone)
+  # + the Deactivate button renamed away from About.
+  $negSvc = $negSvc -replace 'DeactivateAsync', 'DeactivateAsyncX'
+  $negXaml = $xaml -replace 'x:Name="LicenseDeactivateKeyBtn"', 'x:Name="LicenseDeactivateKeyBtnX"'
+  $negErrors = Test-License $negSvc $cred $models $negXaml $cs $negActXaml $negActCs $negAll $negDicts $migration
   $caught = 0
   if ($negErrors -match 'AnonKey must be the publishable') { $caught++ }
   if ($negErrors -match "service_role") { $caught++ }
@@ -495,25 +552,34 @@ if ($Negative) {
   if ($negErrors -match "BuildRouteHandlersAsync") { $caught++ }
   if ($negErrors -match "KeyBox FontSize") { $caught++ }
   if ($negErrors -match "collapse when empty") { $caught++ }
-  if ($caught -ne 9) {
-    Write-Host "check-license NEGATIVE FAILED: only $caught/9 mutations caught"
+  if ($negErrors -match "DeactivateAsync\(\) missing") { $caught++ }
+  if ($negErrors -match "LicenseDeactivateKeyBtn missing from About") { $caught++ }
+  if ($caught -ne 11) {
+    Write-Host "check-license NEGATIVE FAILED: only $caught/11 mutations caught"
     $negErrors | ForEach-Object { Write-Host "  - $_" }
     exit 1
   }
-  Write-Host "check-license NEGATIVE OK: all 9 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename, KeyBox FontSize shrunk to 15, empty-text collapse trigger broken)"
+  Write-Host "check-license NEGATIVE OK: all 11 mutations caught (AnonKey removal, service_role injection, Lic_Title removal, PasswordBox injection, UseProxy flipped to false, SelectAll injection, BuildRouteHandlersAsync rename, KeyBox FontSize shrunk to 15, empty-text collapse trigger broken, DeactivateAsync renamed away, Deactivate button renamed away)"
   exit 0
 }
 
-$errors = Test-License $svc $cred $models $xaml $cs $actXaml $actCs $allSrc $dicts
+$errors = Test-License $svc $cred $models $xaml $cs $actXaml $actCs $allSrc $dicts $migration
 
 # 9. LicenseTest runs green (real service code, not a duplicate).
 $testOut = & dotnet run --project (Join-Path $Root 'tests\LicenseTest\LicenseTest.csproj') -c Release 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) { $errors += "tests/LicenseTest FAILED (see output above)`n$testOut" }
 elseif ($testOut -notmatch 'LicenseTest OK') { $errors += "tests/LicenseTest did not report OK`n$testOut" }
 
+# 9b. Deactivate JS test runs green (v0.50 item 3 — pins the migration,
+# the service order (wipe-after-confirm), the About button + handler
+# and the 7 new i18n keys; fail-before proven on the v0.49 tree).
+$jsOut = & node (Join-Path $Root 'scripts\test-v050-deactivate.js') 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0) { $errors += "scripts/test-v050-deactivate.js FAILED (see output above)`n$jsOut" }
+elseif ($jsOut -notmatch 'ALL PASS') { $errors += "scripts/test-v050-deactivate.js did not print ALL PASS`n$jsOut" }
+
 if ($errors.Count -gt 0) {
   Write-Host "check-license FAILED:"
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-license OK (service + no service_role + RPC-only + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 800x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only)"
+Write-Host "check-license OK (service + no service_role + RPC-only (4 incl. deactivate_license) + CredMan target + activation gate + HWID hash + 7-day grace + heartbeat + i18n 809x4 + LicenseTest green + key always plain text, no masked mode, no eye toggle + rebuilt key field (FontSize 18, local Style, no hover tip) + live sent-key preview + empty status/detail lines collapse + explicit key-box brushes + no SelectAll + proxy-aware client with real failure reasons + one retry + 30 s timeout + multi-route fallback + sanitized detail + connection test + firewall hint + route order system/direct/configured + invalid-key guidance + attempted key window-only + key deactivation (migration 3 RPC, wipe-after-confirm, confirm dialog, loud failure))"

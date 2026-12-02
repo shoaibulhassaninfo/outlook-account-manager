@@ -14,9 +14,10 @@
       <Grid Margin="18,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AmberHoverBrush}" BorderBrush="#59FFFFFF" BorderThickness="1">
-            <TextBlock Text="O" FontSize="16" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
+          <!-- v0.50 item 8: final logo (V1 Orbit O bold, his 12:12 EST pick) —
+               the header mark is now the new app.ico image, replacing the
+               drawn "O" chip. One logo everywhere (v0.44 order). -->
+          <Image Source="pack://application:,,,/Assets/app.ico" Width="34" Height="34" Stretch="Uniform" VerticalAlignment="Center"/>
           <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold" Foreground="#FFFFFF"/>
             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" Margin="0,1,0,0"/>
@@ -381,20 +382,11 @@
                       <TextBlock Text="{DynamicResource Dash_Banner1}" FontSize="16" FontWeight="Black" Foreground="#FFFFFF" TextWrapping="Wrap"/>
                       <TextBlock Text="{DynamicResource Dash_Banner2}" FontSize="16" FontWeight="Black" Foreground="#F5A623" TextWrapping="Wrap"/>
                     </StackPanel>
-                    <!-- v0.43 (item 6b): mockup .bo EXACTLY — 44x44 Border,
-                         radius 11, gradient 135deg #C85A10->#8A3D06, "O"
-                         19px/900 white, inset ring rgba(255,255,255,.25).
-                         The 3D Orbit O stays in the top bar / About /
-                         taskbar icon; this banner spot follows the mockup. -->
-                    <Border Grid.Column="1" Width="44" Height="44" CornerRadius="11" BorderBrush="#40FFFFFF" BorderThickness="1" VerticalAlignment="Center">
-                      <Border.Background>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                          <GradientStop Color="#C85A10" Offset="0"/>
-                          <GradientStop Color="#8A3D06" Offset="1"/>
-                        </LinearGradientBrush>
-                      </Border.Background>
-                      <TextBlock Text="O" FontSize="19" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <!-- v0.50 item 8: final logo (V1 Orbit O bold, his 12:12 EST
+                         pick) — the banner mark is now the new app.ico image,
+                         replacing the mockup .bo Border (gradient + "O").
+                         Same 44x44 slot, logo image only. -->
+                    <Image Grid.Column="1" Source="pack://application:,,,/Assets/app.ico" Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"/>
                   </Grid>
                 </Border>
               </Grid>
@@ -420,11 +412,24 @@
                           <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                           <Path Data="{StaticResource GeoSearch}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
                           <TextBox x:Name="DashSearchBox" Grid.Column="1" BorderThickness="0" Height="30" TextChanged="DashSearchBox_TextChanged" Tag="{DynamicResource Ph_SearchAccounts}"/>
+                          <!-- v0.50 (item 2): placeholder overlay — the Tag is wired but the v0.47 bare-host template dropped the Watermark, so the text never rendered. Overlay TextBlock in the SAME parent Grid (column 1, over the TextBox): text bound to the TextBox's Tag, muted colour, clicks pass through (IsHitTestVisible False), visible ONLY while the box is empty (DataTrigger on Text.Length == 0; programmatic sets re-evaluate it too). The bare-host template stays bare — NO Watermark element inside it, or the v0.47 invisible-text defect returns. -->
+                          <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="11,0,0,0" FontSize="{DynamicResource AppFontSize}" FontFamily="{DynamicResource AppFontFamily}" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="{Binding Tag, ElementName=DashSearchBox}">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding Text.Length, ElementName=DashSearchBox}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
                         </Grid>
                       </Border>
                     </Grid>
                     <Border Grid.Row="1" CornerRadius="10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                      <DataGrid x:Name="DashboardGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" BorderThickness="0">
+                      <DataGrid x:Name="DashboardGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Extended" BorderThickness="0">
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{DynamicResource Col_Num}" Binding="{Binding Id}" Width="32"/>
                           <DataGridTextColumn Header="{DynamicResource Col_Client}" Binding="{Binding ClientName}" Width="*" MinWidth="115"/>
@@ -661,6 +666,19 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Path Data="{StaticResource GeoSearch}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="SearchBox" Grid.Column="1" BorderThickness="0" Height="30" TextChanged="SearchBox_TextChanged" Tag="{DynamicResource Ph_SearchAccounts}"/>
+                        <!-- v0.50 (item 2): placeholder overlay — same as DashSearchBox (see its comment): Tag-bound, muted, click-through, visible only while empty. Template stays bare. -->
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="11,0,0,0" FontSize="{DynamicResource AppFontSize}" FontFamily="{DynamicResource AppFontFamily}" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="{Binding Tag, ElementName=SearchBox}">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text.Length, ElementName=SearchBox}" Value="0">
+                                  <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
                       </Grid>
                     </Border>
                     <!-- v0.42: HTML filter pills replace the status
@@ -683,7 +701,7 @@
                     <Button  Style="{StaticResource DangerButton}" Margin="0,0,0,8" Click="RemoveBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoTrash}" Fill="{DynamicResource RedLightBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Mgr_BtnDeleteSelected}" VerticalAlignment="Center"/></StackPanel></Button>
                   </WrapPanel>
                   <Border CornerRadius="10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                    <DataGrid x:Name="AccountsGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="False" SelectionMode="Extended" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
+                    <DataGrid x:Name="AccountsGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="False" CanUserAddRows="False" SelectionMode="Extended" BorderThickness="0" SelectionChanged="AccountsGrid_SelectionChanged">
                       <DataGrid.Columns>
                         <DataGridTemplateColumn Width="40">
                           <DataGridTemplateColumn.Header>
@@ -1745,7 +1763,7 @@
                     <StackPanel>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoEye}" Fill="{DynamicResource AmberBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Exp_PreviewTitle}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                       <Border CornerRadius="10" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                        <DataGrid x:Name="ExportPreviewGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0">
+                        <DataGrid x:Name="ExportPreviewGrid" HorizontalScrollBarVisibility="Auto" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" BorderThickness="0">
                           <DataGrid.Columns>
                             <DataGridTextColumn Header="{DynamicResource Exp_ColClient}" Binding="{Binding ClientName}" Width="*"/>
                             <DataGridTextColumn Header="{DynamicResource Exp_ColEmail}" Binding="{Binding Email}" Width="1.6*"/>
@@ -1865,6 +1883,19 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Path Data="{StaticResource GeoSearch}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,7,0"/>
                         <TextBox x:Name="LogSearchBox" Grid.Column="1" BorderThickness="0" Height="30" TextChanged="LogSearchBox_TextChanged" Tag="{DynamicResource Ph_SearchLogs}"/>
+                        <!-- v0.50 (item 2): placeholder overlay — same as DashSearchBox (see its comment): Tag-bound, muted, click-through, visible only while empty. Template stays bare. -->
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="11,0,0,0" FontSize="{DynamicResource AppFontSize}" FontFamily="{DynamicResource AppFontFamily}" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Text="{Binding Tag, ElementName=LogSearchBox}">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Visibility" Value="Collapsed"/>
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text.Length, ElementName=LogSearchBox}" Value="0">
+                                  <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
                       </Grid>
                     </Border>
                   </WrapPanel>
@@ -2197,25 +2228,17 @@
                        has neither). Change Key button + "Developed by"
                        credit stay (standing keeps) under the rows. Card 2 —
                        "What this tool does" with the mockup's 7px amber-dot
-                       feat list. Logo is the dashboard banner .bo (orange
-                       135deg #C85A10->#8A3D06, 42x42 here) — DELIBERATE
-                       deviation: the mockup About itself uses the
-                       multi-colour .logo-mark, but v0.44 orders one logo
-                       everywhere (brand consistency). -->
+                       feat list. Logo is the new app icon (V1 Orbit O bold,
+                       v0.50 item 8, his 12:12 EST final pick) at 42x42 —
+                       the drawn .bo is gone; one logo everywhere (v0.44
+                       brand-consistency order). -->
                   <StackPanel Margin="0,14,0,0">
                     <Border CornerRadius="12" Background="{DynamicResource SubtleBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="16">
                       <StackPanel>
                         <!-- Header row: logo 42 + title 15.5/800 + subtitle 12/600 muted, gap 13, margin-bottom 8. -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                          <Border Width="42" Height="42" CornerRadius="11" BorderBrush="#40FFFFFF" BorderThickness="1" VerticalAlignment="Center">
-                            <Border.Background>
-                              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#C85A10" Offset="0"/>
-                                <GradientStop Color="#8A3D06" Offset="1"/>
-                              </LinearGradientBrush>
-                            </Border.Background>
-                            <TextBlock Text="O" FontSize="19" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                          </Border>
+                          <!-- v0.50 item 8: final logo image (was the drawn .bo Border). -->
+                          <Image Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>
                           <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold"/>
                             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
@@ -2257,8 +2280,14 @@
                             <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Text="{DynamicResource Set_AboutUpdateVal}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
                           </Grid>
                         </Border>
-                        <!-- Change Key stays (standing keep) — under the rows, left-aligned. -->
-                        <Button x:Name="LicenseChangeKeyBtn" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                        <!-- Change Key stays (standing keep) — under the rows, left-aligned.
+                             v0.50 (Item 3): Deactivate Key next to it — the user deactivates
+                             BEFORE reinstalling Windows, so the 1-device slot frees up. The
+                             button is disabled while no key is active (RefreshLicenseStatus). -->
+                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                          <Button x:Name="LicenseChangeKeyBtn" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left"/>
+                          <Button x:Name="LicenseDeactivateKeyBtn" Content="{DynamicResource Lic_Deactivate}" Style="{StaticResource SecondaryButton}" Click="LicenseDeactivateKeyBtn_Click" HorizontalAlignment="Left" Margin="8,0,0,0"/>
+                        </StackPanel>
                         <!-- v0.36: "Developed by Shoaib Azeez" credit — his order (11:51 EST).
                              Only the NAME is a link (https://shoaibazeez.com), opens in the
                              default browser; the "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->

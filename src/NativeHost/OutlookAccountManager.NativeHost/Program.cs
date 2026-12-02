@@ -226,12 +226,21 @@ internal static class Program
     private static string ChallengePath =>
         Path.Combine(PendingDir, "challenge.json");
 
-    // v0.17 (Task 1): the extension reports a DOB that would not fill
-    // here (same pattern as blocked/completed/challenge) with the
-    // engine's reason — the app polls it on the 2-second resource
-    // timer and logs WHY, so the user is never left guessing.
+    // v0.17 (Task 1, reworded v0.50 — MANUAL DOB): the extension
+    // reports a DOB-page problem here (same pattern as
+    // blocked/completed/challenge) with the engine's reason — the app
+    // polls it on the 2-second resource timer and logs WHY, so the
+    // user is never left guessing. (Marker name kept — it still means
+    // "the DOB page needs manual help".)
     private static string DobFailedPath =>
         Path.Combine(PendingDir, "dob-failed.json");
+
+    // v0.50 (Item 10 — MANUAL DOB): the extension reports the DOB the
+    // user TYPED on the page (the engine never fills it) — same
+    // pattern as dob-failed. The app polls it on the 2-second
+    // resource timer and sets the account record to the typed DOB.
+    private static string DobTypedPath =>
+        Path.Combine(PendingDir, "dob-typed.json");
 
     // v0.40 (routing watchdog): the extension's liveness heartbeat —
     // forwarded from background.js on every fillStatus change. The
@@ -597,10 +606,11 @@ internal static class Program
                 }
                 case "dobFailed":
                 {
-                    // v0.17 (Task 1): the DOB would not fill in the
-                    // extension — the engine's reason, for the app log.
-                    // Reporting only, like fillChallenge: the user
-                    // fills the DOB by hand on the page.
+                    // v0.17 (Task 1, reworded v0.50 — MANUAL DOB):
+                    // the DOB page has a problem in the extension —
+                    // the engine's reason, for the app log. Reporting
+                    // only, like fillChallenge: the user fills the DOB
+                    // by hand on the page.
                     string originalEmail = GetString(root, "originalEmail");
                     string reason = GetString(root, "reason");
                     try
@@ -617,6 +627,31 @@ internal static class Program
                     catch (Exception ex)
                     {
                         Console.Error.WriteLine("[NativeHost] dob-failed write failed: " + ex.Message);
+                    }
+                    return "{\"type\":\"ok\"}";
+                }
+                case "dobTyped":
+                {
+                    // v0.50 (Item 10 — MANUAL DOB): the user typed the
+                    // DOB on the page (the engine never fills it) —
+                    // the app sets the account record to this DOB, so
+                    // the record matches the page. Reporting only.
+                    string originalEmail = GetString(root, "originalEmail");
+                    string dob = GetString(root, "dob");
+                    try
+                    {
+                        Directory.CreateDirectory(PendingDir);
+                        var record = new Dictionary<string, string>
+                        {
+                            ["originalEmail"] = originalEmail,
+                            ["dob"] = dob,
+                            ["at"] = DateTime.UtcNow.ToString("o")
+                        };
+                        File.WriteAllText(DobTypedPath, JsonSerializer.Serialize(record));
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.Error.WriteLine("[NativeHost] dob-typed write failed: " + ex.Message);
                     }
                     return "{\"type\":\"ok\"}";
                 }

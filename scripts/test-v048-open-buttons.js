@@ -201,8 +201,8 @@ if (mk === null) {
 }
 
 // --- Version. ---
-check('VERSION is 0.49', ver === '0.49', `got ${ver}`);
-check('AppVersion Display is v0.49', av.includes('Display = "v0.49"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.50', ver === '0.50', `got ${ver}`);
+check('AppVersion Display is v0.50', av.includes('Display = "v0.50"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

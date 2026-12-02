@@ -95,6 +95,35 @@ namespace OutlookAccountManager.Views
         public FillLoadingEventArgs(string email) { Email = email; }
     }
 
+    // v0.50 (Item 10): the user typed the DOB himself on the page.
+    // Mirror of the real type in BrowserWindow.xaml.cs (email + the
+    // typed DOB in yyyy-MM-dd).
+    public sealed class FillDobTypedEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Dob { get; }
+        public FillDobTypedEventArgs(string email, string dob) { Email = email; Dob = dob; }
+    }
+
+    // v0.50 (Item 9): the "A quick note" notice is showing but its OK
+    // button could not be found. Mirror of the real type in
+    // BrowserWindow.xaml.cs (email + what the engine saw on the page).
+    public sealed class NoticeNoButtonEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Diag { get; }
+        public NoticeNoButtonEventArgs(string email, string diag) { Email = email; Diag = diag; }
+    }
+
+    // v0.50 (Item 11): the 2FA wizard's key page shows but the secret
+    // key cannot be read. Mirror of the real type in
+    // BrowserWindow.xaml.cs (the reason only — no key material).
+    public sealed class TwoFactorKeyUnreadableEventArgs : EventArgs
+    {
+        public string Diag { get; }
+        public TwoFactorKeyUnreadableEventArgs(string diag) { Diag = diag; }
+    }
+
     // v0.29 (Item 7): a text field would not verify (email /
     // password / name / recovery) — the engine's writeFailure
     // reason. Mirror of the real type in BrowserWindow.xaml.cs

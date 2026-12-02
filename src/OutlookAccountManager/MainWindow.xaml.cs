@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -164,14 +165,19 @@ public partial class MainWindow : Window
             // fill method (there is no FillChallenge event there).
             try { PollChallenge(); }
             catch (Exception ex) { CrashLog.Write("Challenge poll", ex); }
-            // Extension DOB failure (v0.17 Task 1): the content script
-            // could not fill the date of birth in an installed browser
-            // — the marker carries the engine's reason, so the log
-            // says WHY instead of leaving a silently unfilled DOB.
-            // NOT terminal: the user fills the DOB by hand on the page
-            // and the flow resumes, so no entry is failed here.
+            // Extension DOB failure (v0.17 Task 1, reworded v0.50):
+            // the DOB page has a problem in an installed browser — the
+            // marker carries the engine's reason, so the log says WHY
+            // instead of leaving a silently unfilled DOB. NOT terminal:
+            // the user fills the DOB by hand on the page and the flow
+            // resumes, so no entry is failed here.
             try { PollDobFailed(); }
             catch (Exception ex) { CrashLog.Write("DOB-failed poll", ex); }
+            // Extension typed DOB (v0.50 Item 10 — MANUAL DOB): the user
+            // typed the DOB on the page in an installed browser — the
+            // marker carries it, so the queue row takes the typed DOB.
+            try { PollDobTyped(); }
+            catch (Exception ex) { CrashLog.Write("DOB-typed poll", ex); }
             // Extension 2FA markers (v0.25 Item 10, extension path):
             // the wizard in an installed browser reports its key /
             // recovery code / done (and asks for TOTP codes) through
@@ -247,14 +253,10 @@ public partial class MainWindow : Window
         // (LoadAccounts' ApplyFilter returned early while _initialized was false).
         _initialized = true;
         SafeStartupStep("ApplyFilter", () => { ApplyFilter(); ApplyLogFilter(); RefreshExportPreview(); RefreshRecentExports(); });
-        SafeStartupStep("AutoDob", () =>
-        {
-            // DOB auto-pick (v0.05): the user never types a date — a random
-            // valid 18+ date is already in every DOB field (dice = new one).
-            if (CrDob.SelectedDate == null) CrDob.SelectedDate = RandomDob18Plus();
-            if (BulkDob.SelectedDate == null) BulkDob.SelectedDate = RandomDob18Plus();
-            if (DashCrDob.SelectedDate == null) DashCrDob.SelectedDate = RandomDob18Plus();
-        });
+        // v0.50 (Item 10 — MANUAL DOB): the startup auto-pick is
+        // DELETED — the DOB fields start empty and the user picks /
+        // types the DOB himself (form or page). The dice buttons still
+        // regenerate a random 18+ date on demand (RandomDob18Plus).
         if (_startupProblems.Count > 0)
         {
             var msg = L.T("Msg_StartupProblems", string.Join("\n- ", _startupProblems), CrashLog.LogPath);
@@ -392,6 +394,9 @@ public partial class MainWindow : Window
                 LicenseStatusText.Text = L.T("Lic_StatusActive", stored.DevicesUsed, stored.DeviceLimit);
                 LicenseStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SuccessDarkBrush");
             }
+            // v0.50 (Item 3): Deactivate is only meaningful while a key
+            // is active — disabled when nothing is stored.
+            if (LicenseDeactivateKeyBtn != null) LicenseDeactivateKeyBtn.IsEnabled = stored != null;
             RefreshSidebarLicense(stored);
         }
         catch
@@ -399,6 +404,7 @@ public partial class MainWindow : Window
             LicenseStatusText.Text = L.T("Lic_StatusInactive");
             if (TryFindResource("AmberBrush") is System.Windows.Media.Brush amber2)
                 LicenseStatusText.Foreground = amber2;
+            if (LicenseDeactivateKeyBtn != null) LicenseDeactivateKeyBtn.IsEnabled = false;
             RefreshSidebarLicense(null);
         }
     }
@@ -442,6 +448,42 @@ public partial class MainWindow : Window
         var dlg = new Views.ActivationWindow(_license, "");
         dlg.Owner = this;
         if (dlg.ShowDialog() == true && dlg.IsActivated) RefreshLicenseStatus();
+    }
+
+    // v0.50 (Item 3 — key deactivation, his 12:02 EST order): the user
+    // deactivates BEFORE reinstalling Windows — otherwise the old
+    // hardware id stays bound and re-activation fails with
+    // "limit_reached". Confirm first; the service wipes the local
+    // cached activation ONLY after the server confirms the delete.
+    // Server unreachable / RPC missing (migration 3 never run) → loud
+    // message, everything stays as-is. On success the app is unlicensed
+    // again, so the activation window opens (FORAN LOCK).
+    private async void LicenseDeactivateKeyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        using var _scrollGuard = new ScrollGuard(this);
+        var stored = _license.ReadStored();
+        if (stored == null || string.IsNullOrWhiteSpace(stored.Key))
+        {
+            DialogService.ShowInfo(L.T("Lic_DeactivateNoKey"), L.T("Lic_DeactivateTitle"));
+            return;
+        }
+        if (!DialogService.Confirm(L.T("Lic_DeactivateConfirm"), L.T("Lic_DeactivateTitle"))) return;
+        var result = await _license.DeactivateAsync();
+        if (result.Ok)
+        {
+            _licenseActivated = false;
+            RefreshLicenseStatus();
+            try { _logs.Log("License", L.T("Lic_DeactivateDone")); } catch { }
+            DialogService.ShowInfo(L.T("Lic_DeactivateDone"), L.T("Lic_DeactivateTitle"));
+            _ = EnsureLicensedAsync();
+            return;
+        }
+        var failText = result.Reason == "not_bound"
+            ? L.T("Lic_DeactivateNotBound")
+            : L.T("Lic_DeactivateFailed") + " — " + L.T(LicenseService.ReasonI18nKey(result.Reason));
+        if (!string.IsNullOrEmpty(result.Detail)) failText += " — " + result.Detail;
+        try { _logs.Log("License", "Deactivate failed (" + result.Reason + "): " + result.Detail); } catch { }
+        DialogService.ShowError(failText, L.T("Lic_DeactivateTitle"));
     }
 
     // v0.36: "Developed by Shoaib Azeez" credit link (Settings → About) —
@@ -1015,7 +1057,16 @@ public partial class MainWindow : Window
     private List<Account> SelectedAccounts()
     {
         var sel = _accounts.Where(a => a.IsSelected).ToList();
-        if (sel.Count == 0) sel = AccountsGrid.SelectedItems.Cast<Account>().ToList();
+        // v0.50 (Item 5 — crash, screenshot image-0e178600.png):
+        // SelectedItems can hold a NON-Account item: the DataGrid's
+        // "new item" placeholder (MS.Internal.NamedObject) — with all
+        // accounts deleted the grid holds ONLY that row, it gets
+        // selected, and Cast<Account>() threw InvalidCastException on
+        // it, unhandled, closing the tool. OfType<Account>() silently
+        // skips non-Account items. (Item 1's CanUserAddRows="False"
+        // removes the placeholder itself; this is the belt to its
+        // braces — SelectedAccounts must never throw on grid junk.)
+        if (sel.Count == 0) sel = AccountsGrid.SelectedItems.OfType<Account>().ToList();
         if (sel.Count == 0 && DashboardGrid.SelectedItem is Account d) sel.Add(d);
         return sel;
     }
@@ -1370,7 +1421,10 @@ public partial class MainWindow : Window
             // v0.41 (Item G): record the profile dir this window
             // ACTUALLY runs on (fresh-retry dir) — the sign-in lives
             // there, so the dashboard reopen must use it.
-            a.LastAccessed = DateTime.Now; a.EffectiveProfileDir = w.EffectiveProfileDir ?? ""; _db.UpdateAccount(a);
+            // v0.50 (Item 6): targeted access update ONLY — full
+            // UpdateAccount would persist the (possibly overridden)
+            // Browser of a one-off copy as the saved preference.
+            a.LastAccessed = DateTime.Now; a.EffectiveProfileDir = w.EffectiveProfileDir ?? ""; _db.UpdateAccessInfo(a.Id, a.LastAccessed ?? DateTime.Now, a.EffectiveProfileDir ?? "");
             // v0.16 (Task 8): the desktop Edge UA version in effect, so
             // the log shows what Microsoft actually saw.
             _logs.Log("Browser Opened", $"Built-in browser opened for {a.Email} (desktop Edge UA {BrowserWindow.EffectiveEdgeVersion})");
@@ -1455,9 +1509,11 @@ public partial class MainWindow : Window
                     // must use it.
                     session.Exited += (_, _) => { _cdpSessions.Remove(session); ClearVerificationFor(a.Email); SettleAccountStatusOnSessionClose(a.Email); };
                     if (session.Process != null) _browserProcesses.Add(session.Process);
+                    // v0.50 (Item 6): targeted access update ONLY (see the
+                    // built-in branch above — same reason).
                     a.LastAccessed = DateTime.Now;
                     a.EffectiveProfileDir = session.EffectiveProfileDir ?? "";
-                    _db.UpdateAccount(a);
+                    _db.UpdateAccessInfo(a.Id, a.LastAccessed ?? DateTime.Now, a.EffectiveProfileDir ?? "");
                     // v0.15 (Task 9): the session may run on a suffixed
                     // profile dir ("<dir>-2") when the account's own dir
                     // is already held by another CDP window — log it so
@@ -1487,7 +1543,9 @@ public partial class MainWindow : Window
             }
             var proc = _browsers.OpenAccount(a, url, new List<BrowserWindowInfo>(), proxy.Arg);
             if (proc != null) _browserProcesses.Add(proc);
-            a.LastAccessed = DateTime.Now; _db.UpdateAccount(a);
+            // v0.50 (Item 6): targeted access update ONLY (see the
+            // built-in branch above — same reason).
+            a.LastAccessed = DateTime.Now; _db.UpdateAccessInfo(a.Id, a.LastAccessed ?? DateTime.Now, a.EffectiveProfileDir ?? "");
             _logs.Log("Browser Opened", $"Browser opened for {a.Email} in its own profile");
         }
         catch (Exception ex) { DialogService.Show(ex.Message, L.T("Title_BrowserLaunchFailed"), MessageBoxButton.OK, MessageBoxImage.Error); _logs.Log("Error Occurred", "Browser launch failed: " + ex.Message); }
@@ -2418,10 +2476,38 @@ public partial class MainWindow : Window
 
     // Opens the built-in browser for the selected account, or a blank
     // built-in window when nothing is selected.
+    // v0.50 (Item 6 — "Built-in Browser opens external Edge"): the old
+    // code passed the SELECTED account straight to OpenAccountAsync,
+    // which honours the account's SAVED browser — so an Edge account
+    // opened in Edge, not in the tool's own window. Now the open uses
+    // a one-off COPY with Browser="BuiltIn" (same copy pattern as the
+    // row ▾ menu + Multi-Window override), so the in-tool BrowserWindow
+    // ALWAYS opens — and the saved browser is never touched (the copy
+    // is never persisted; OpenAccountAsync's bookkeeping is the
+    // targeted UpdateAccessInfo, which writes only LastAccessed +
+    // EffectiveProfileDir). The two access fields are synced back onto
+    // the real in-memory account afterwards, so the dashboard reopen
+    // (v0.41 Item G) keeps using the profile dir this window ran on.
     private async void OpenBuiltinBrowser()
     {
         var a = SelectedAccounts().FirstOrDefault();
-        if (a != null) { await OpenAccountAsync(a, BrowserService.OutlookLoginUrl); return; }
+        if (a != null)
+        {
+            var openAs = new Account
+            {
+                Id = a.Id, ClientName = a.ClientName, AccountName = a.AccountName,
+                Email = a.Email, BrowserProfile = a.BrowserProfile, Browser = "BuiltIn",
+                Notes = a.Notes, RecoveryEmail = a.RecoveryEmail, CreatedAt = a.CreatedAt,
+                LastAccessed = a.LastAccessed, Status = a.Status,
+                AssignedEmulator = a.AssignedEmulator, HasStoredPassword = a.HasStoredPassword,
+                HasTwoFactor = a.HasTwoFactor, EffectiveProfileDir = a.EffectiveProfileDir,
+                IpMode = a.IpMode
+            };
+            await OpenAccountAsync(openAs, BrowserService.OutlookLoginUrl);
+            a.LastAccessed = openAs.LastAccessed;
+            a.EffectiveProfileDir = openAs.EffectiveProfileDir;
+            return;
+        }
         var blank = new Account { Email = "", Browser = "BuiltIn", BrowserProfile = "Default", Status = LoginStatus.LoginRequired };
         var proxy = await ResolveProxyArgAsync(null);
         if (proxy.FailedMode != null) DialogService.Show(ProxyFailDialogText(proxy), L.T("Title_BrowserOptions"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -3092,6 +3178,11 @@ public partial class MainWindow : Window
                 // the pause with the account's email (the pill shows
                 // the guidance via Verify_DobNext).
                 if (ev.Kind == "dobnext") _logs.Log("Error Occurred", L.T("Log_DobNextFmt", ev.Email));
+                // v0.50 (Item 9): the notice is showing but its OK
+                // button could not be found — the pill shows the
+                // guidance via Verify_Notice; the diag is logged by
+                // the NoticeNoButton handler below.
+                if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
@@ -3113,17 +3204,26 @@ public partial class MainWindow : Window
             // installed Edge (single creates only — bulk rows have
             // their own fallback in StartBulkEntry, so this must not
             // run for isBulk or the entry would fall back twice).
-            // v0.18 (Item 2): the DOB would not fill — log the
-            // engine's reason like the extension's dobFailed marker
-            // (PollDobFailed). NOT terminal: the user types the DOB
-            // on the page and the flow resumes by itself.
+            // v0.18 (Item 2, reworded v0.50 — MANUAL DOB): the DOB
+            // page has a problem (country would not fill / DOB page
+            // stuck) — log the engine's reason like the extension's
+            // dobFailed marker (PollDobFailed). NOT terminal: the user
+            // types the DOB on the page and the flow resumes by itself.
             window.FillDobFailed += (_, ev) =>
             {
-                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                _logs.Log("Error Occurred", $"DOB page par masla hai ({ev.Email}): {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
                 // v0.36: the DOB step's trail (month/day/year picked,
                 // verify, re-drive) — shows in Logs where it stopped.
                 if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
+            // v0.50 (Item 10 — MANUAL DOB): the user typed the DOB on
+            // the page — the record (queue row + in-flight fill data)
+            // takes the typed DOB, never a silent random one.
+            window.FillDobTyped += (_, ev) => ApplyTypedDob(ev.Email, ev.Dob, fill);
+            // v0.50 (Item 9): the notice is showing but its OK button
+            // could not be found — log what the engine saw (loud) so
+            // the next live report names the exact page shape.
+            window.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
             // reason (NOT terminal: the user types the field on the
@@ -3233,6 +3333,11 @@ public partial class MainWindow : Window
                 // the pause with the account's email (the pill shows
                 // the guidance via Verify_DobNext).
                 if (ev.Kind == "dobnext") _logs.Log("Error Occurred", L.T("Log_DobNextFmt", ev.Email));
+                // v0.50 (Item 9): the notice is showing but its OK
+                // button could not be found — the pill shows the
+                // guidance via Verify_Notice; the diag is logged by
+                // the NoticeNoButton handler below.
+                if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
             };
             cdp.FillUsernameAccepted += (_, ev) =>
             {
@@ -3244,17 +3349,26 @@ public partial class MainWindow : Window
                 // launch email and the export reads empty columns.
                 cdp.UpdateEmail(effectiveEmail);
             };
-            // v0.18 (Item 2): the DOB would not fill — log the
-            // engine's reason like the extension's dobFailed marker
-            // (PollDobFailed). NOT terminal: the user types the DOB
-            // on the page and the flow resumes by itself.
+            // v0.18 (Item 2, reworded v0.50 — MANUAL DOB): the DOB
+            // page has a problem (country would not fill / DOB page
+            // stuck) — log the engine's reason like the extension's
+            // dobFailed marker (PollDobFailed). NOT terminal: the user
+            // types the DOB on the page and the flow resumes by itself.
             cdp.FillDobFailed += (_, ev) =>
             {
-                _logs.Log("Error Occurred", $"DOB auto-fill failed for {ev.Email}: {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+                _logs.Log("Error Occurred", $"DOB page par masla hai ({ev.Email}): {ev.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
                 // v0.36: the DOB step's trail (month/day/year picked,
                 // verify, re-drive) — shows in Logs where it stopped.
                 if (!string.IsNullOrEmpty(ev.DobLog)) _logs.Log("Info", $"DOB: {ev.DobLog}");
             };
+            // v0.50 (Item 10 — MANUAL DOB): the user typed the DOB on
+            // the page — the record (queue row + in-flight fill data)
+            // takes the typed DOB, never a silent random one.
+            cdp.FillDobTyped += (_, ev) => ApplyTypedDob(ev.Email, ev.Dob, fill);
+            // v0.50 (Item 9): the notice is showing but its OK button
+            // could not be found — log what the engine saw (loud) so
+            // the next live report names the exact page shape.
+            cdp.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
             // reason (NOT terminal: the user types the field on the
@@ -3661,6 +3775,9 @@ public partial class MainWindow : Window
         // v0.41 (Item E): recovery-code page shows but the code cannot
         // be read — log it loud (once per session, from the window).
         win.TwoFactorRecoveryUnreadable += (_, _) => _logs.Log("2FA Setup", "Recovery code page par code parha nahi ja raha (" + email + ") — code khud copy karke save kar lein, phir Next dabayein; wizard aage badhega.");
+        // v0.50 (Item 11): key page shows but the secret key cannot be
+        // read — log the reason (loud) instead of stalling silently.
+        win.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
         win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         win.Closed += (_, _) =>
         {
@@ -3694,6 +3811,9 @@ public partial class MainWindow : Window
         // v0.41 (Item E): recovery-code page shows but the code cannot
         // be read — log it loud (once per session, from the session).
         cdp.TwoFactorRecoveryUnreadable += (_, _) => _logs.Log("2FA Setup", "Recovery code page par code parha nahi ja raha (" + email + ") — code khud copy karke save kar lein, phir Next dabayein; wizard aage badhega.");
+        // v0.50 (Item 11): key page shows but the secret key cannot be
+        // read — log the reason (loud) instead of stalling silently.
+        cdp.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
         cdp.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         cdp.Exited += (_, _) =>
         {
@@ -4802,8 +4922,9 @@ public partial class MainWindow : Window
         if (string.IsNullOrEmpty(browser)) browser = "BuiltIn";
         var ipMode = ComboText(BulkIpModeCombo);
         if (string.IsNullOrEmpty(ipMode)) ipMode = "Global";
-        // DOB auto-pick (v0.05): an empty DOB gets a random 18+ date.
-        if (BulkDob.SelectedDate == null) BulkDob.SelectedDate = RandomDob18Plus();
+        // v0.50 (Item 10 — MANUAL DOB): no auto-pick — an empty DOB
+        // stays empty (the user types it on the page); the dice button
+        // regenerates a random 18+ date on demand.
         CaptureDefaultRecoveryEmail(BulkRecovery.Text.Trim()); // v0.19 (Item 3): first typed address becomes the saved default
         _bulkQueue.Add(new BulkEntry
         {
@@ -5840,6 +5961,24 @@ public partial class MainWindow : Window
         if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
     }
 
+    // v0.50 (Item 10 — MANUAL DOB): the DOB the user typed on the
+    // page ("yyyy-MM-dd") — set the in-flight fill data + the matching
+    // bulk queue row to it, so the record agrees with the page and
+    // never holds a silent random DOB. The Account model / DB carry no
+    // DOB column, so there is no DB row to update (no schema change in
+    // this version). No match (taken-retry rename on the extension
+    // path) = log only — the DOB is still on the page, which is what
+    // the account itself is created with.
+    private void ApplyTypedDob(string email, string dob, BrowserFillData? fill = null)
+    {
+        if (!DateTime.TryParseExact(dob, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)) return;
+        if (fill != null) fill.Dob = parsed;
+        var entry = _bulkQueue.FirstOrDefault(e =>
+            string.Equals(e.Email, email, StringComparison.OrdinalIgnoreCase));
+        if (entry != null) entry.Dob = parsed;
+        _logs.Log("Info", $"DOB typed on the page for {email}: {parsed:yyyy-MM-dd} — record updated (queue row + fill data).");
+    }
+
     private void ApplyAcceptedUsername(string originalEmail, string username)
     {
         // v0.16 (Task 3, F7): a taken retry renamed the account — the
@@ -5953,18 +6092,31 @@ public partial class MainWindow : Window
         _logs.Log("Verification Required", $"Extension paused for {challenge.Value.Kind} for {challenge.Value.OriginalEmail}");
     }
 
-    // v0.17 (Task 1): the extension's DOB-failure marker, polled on
-    // the 2-second resource timer like the challenge marker. The
-    // reason is the engine's dobFailure text (field + why) — logged
-    // so the user sees WHY the DOB did not fill. NOT terminal: the
-    // user fills the DOB by hand on the page and the flow resumes by
-    // itself, so no bulk entry is failed and no status is changed.
+    // v0.17 (Task 1, reworded v0.50 — MANUAL DOB): the extension's
+    // DOB-page-problem marker, polled on the 2-second resource timer
+    // like the challenge marker. The reason is the engine's dobFailure
+    // text (field + why) — logged so the user sees WHY the DOB page
+    // has a problem. NOT terminal: the user fills the DOB by hand on
+    // the page and the flow resumes by itself, so no bulk entry is
+    // failed and no status is changed.
     private void PollDobFailed()
     {
         var failed = NativeHostBridge.TryTakeDobFailed();
         if (failed == null) return;
         NoteExtensionActivity(failed.Value.OriginalEmail);
-        _logs.Log("Error Occurred", $"DOB auto-fill failed for {failed.Value.OriginalEmail}: {failed.Value.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+        _logs.Log("Error Occurred", $"DOB page par masla hai ({failed.Value.OriginalEmail}): {failed.Value.Reason} — DOB page par khud bhar dein, fill uske baad khud resume hoga.");
+    }
+
+    // v0.50 (Item 10 — MANUAL DOB): the extension's typed-DOB marker,
+    // polled on the 2-second resource timer like the dob-failed marker.
+    // The user typed the DOB on the page in an installed browser — the
+    // queue row takes the typed DOB, so the record agrees with the page.
+    private void PollDobTyped()
+    {
+        var typed = NativeHostBridge.TryTakeDobTyped();
+        if (typed == null) return;
+        NoteExtensionActivity(typed.Value.OriginalEmail);
+        ApplyTypedDob(typed.Value.OriginalEmail, typed.Value.Dob);
     }
 
     // v0.18 (Item 2): the LIVE extension version, polled on the

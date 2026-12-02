@@ -133,6 +133,17 @@ if ($Negative) {
   $bwcs = $bwcs.Replace('_twoFactorFinishClicked', 'XXXNoFinishXXX')
   $content = $content.Replace('twoFactorFinishClicked', 'XXXNoFinishXXX')
   $bg = $bg.Replace('startTwoFactorClosePoll', 'XXXNoPollXXX')
+  # v0.50 (Item 11): break the key-read hardening — old 80-char cap,
+  # old fallback gate (no "following"), no group assembly, no loud
+  # diagnostic.
+  $engine = $engine.Replace('enter the following key', 'XXXNoFollowingXXX')
+  $engine = $engine.Replace('t.length > 400', 't.length > 80')
+  $engine = $engine.Replace('function twoFactorReadKeyGroups', 'XXXNoGroupsXXX')
+  $engine = $engine.Replace('keyUnreadable', 'XXXNoKeyUnreadXXX')
+  $cdp = $cdp.Replace('TwoFactorKeyUnreadable', 'XXXNoKeyUnreadXXX')
+  $bwcs = $bwcs.Replace('TwoFactorKeyUnreadable', 'XXXNoKeyUnreadXXX')
+  $content = $content.Replace('keyUnreadable', 'XXXNoKeyUnreadXXX')
+  $mwcs = $mwcs.Replace('TwoFactorKeyUnreadable', 'XXXNoKeyUnreadXXX')
   $bridge = $bridge.Replace('WriteTwoFactorCloseTab', 'XXXNoCloseTabXXX')
   $nativeHost = $nativeHost.Replace('getTwoFactorCloseTab', 'XXXNoCloseTabXXX')
   $db = $db.Replace('EffectiveProfileDir', 'XXXNoEpdXXX')
@@ -855,8 +866,37 @@ if (Test-Path $tfTest44) {
     if (-not $t44.Contains($marker)) { $errors += "test-v044-twofactor-live.js does not cover '$marker' (v0.44 Item 9 live-shape pin)" }
   }
 } else { $errors += 'scripts/test-v044-twofactor-live.js missing' }
+# v0.50 (Item 11 — the 12:31 live report: 2FA key not fetched, no
+# TOTP code, no Next after code; recovery code IS fetched + exported,
+# 2FA Key column empty). ROOT CAUSE: twoFactorReadKey() — (1) element
+# scan cap 80 chars; (2) body-fallback gate did not match Microsoft's
+# actual wording "Enter the following key into your authenticator
+# app"; (3) when the read failed, the step fell to 'verify-code' and
+# ticked silently forever. FIX: cap 80 -> 400, gate fixed, per-group
+# span assembly (twoFactorReadKeyGroups), loud keyUnreadable + keyDiag
+# ('no-key-phrasing' / 'fallback-gate-no-match' /
+# 'body-fallback-no-match' / 'read-error') plumbed through both
+# drivers + content.js + MainWindow.
+if (-not $engine.Contains('enter the following key')) { $errors += 'fill-engine: twoFactorReadKey body-fallback gate does not match "enter the following key" (v0.50 Item 11 — Microsoft actual wording)' }
+if (-not $engine.Contains('t.length > 400')) { $errors += 'fill-engine: twoFactorReadKey element scan cap is not 400 (v0.50 Item 11 — long containers skipped)' }
+if (-not $engine.Contains('function twoFactorReadKeyGroups')) { $errors += 'fill-engine: twoFactorReadKeyGroups missing (v0.50 Item 11 — per-group span assembly)' }
+if (-not $engine.Contains('keyUnreadable')) { $errors += 'fill-engine: keyUnreadable missing (v0.50 Item 11 — loud diagnostic instead of a silent stall)' }
+if (-not $engine.Contains('function keyDiagText')) { $errors += 'fill-engine: keyDiagText missing (v0.50 Item 11 — the reason must be named)' }
+foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'BrowserWindow'; Text = $bwcs })) {
+  if (-not $pair.Text.Contains('keyUnreadable')) { $errors += "$($pair.Name) : TwoFactorDriverScript must carry keyUnreadable (v0.50 Item 11)" }
+  if (-not $pair.Text.Contains('TwoFactorKeyUnreadable')) { $errors += "$($pair.Name) : TwoFactorKeyUnreadable event missing (v0.50 Item 11)" }
+}
+if (-not $content.Contains('keyUnreadable')) { $errors += 'extension/content.js : twoFactorTick must log keyUnreadable (v0.50 Item 11)' }
+if (-not $mwcs.Contains('TwoFactorKeyUnreadable += ')) { $errors += 'MainWindow.xaml.cs : TwoFactorKeyUnreadable wiring missing (v0.50 Item 11 — loud log)' }
+$tfTest50 = Join-Path $Root 'scripts/test-v050-2fa-key.js'
+if (Test-Path $tfTest50) {
+  $t50 = Get-Content -Raw $tfTest50
+  foreach ($marker in 'key in a long element is read', 'key split across per-group spans is assembled', 'body-text fallback reads the key on Microsoft wording', 'unreadable key reports keyUnreadable', 'lowercase key is read uppercased', 'username under the key instruction is never read as a key') {
+    if (-not $t50.Contains($marker)) { $errors += "test-v050-2fa-key.js does not cover '$marker' (v0.50 Item 11 pin)" }
+  }
+} else { $errors += 'scripts/test-v050-2fa-key.js missing' }
 if (-not $Negative) {
-  foreach ($t in 'test-two-factor-engine.js', 'test-v042-twofactor-combined.js', 'test-v044-twofactor-live.js') {
+  foreach ($t in 'test-two-factor-engine.js', 'test-v042-twofactor-combined.js', 'test-v044-twofactor-live.js', 'test-v050-2fa-key.js') {
     $tp = Join-Path $Root "scripts/$t"
     if (-not (Test-Path $tp)) { $errors += "scripts/$t missing" }
     else {
@@ -876,4 +916,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-two-factor FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close], v0.41 F/G/H [finish-confirm dialog 15 s + one-at-a-time queue + ApplyTwoFactorCompletion, silent auto-close banned everywhere, effective profile dir + graceful close, post-Finish completion on both drivers + content.js], v0.42 combined page [firstValidKeyIn labelled-first, pageWantsCode, codeInputMissing on both drivers + content.js, verify-code key attach, export key/recovery chain], v0.44 Item 10 [UpdateEmail on both drivers + FillUsernameAccepted and 2FA-wiring re-key, extension re-report on the twoFactor message, save->export seam test], v0.44 Item 9 [findTwoFactorCodeInput ancestor secret-key exclusion REMOVED (input-level guard instead), live-shape repros test-v044-twofactor-live.js green (combined page live heading + key suffix, split-element key, div-label input, turned-on 5-group recovery code + Next, long-container + split-span fallbacks); 2FA JS tests now EXECUTED here, not just marker-checked])."
+Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close], v0.41 F/G/H [finish-confirm dialog 15 s + one-at-a-time queue + ApplyTwoFactorCompletion, silent auto-close banned everywhere, effective profile dir + graceful close, post-Finish completion on both drivers + content.js], v0.42 combined page [firstValidKeyIn labelled-first, pageWantsCode, codeInputMissing on both drivers + content.js, verify-code key attach, export key/recovery chain], v0.44 Item 10 [UpdateEmail on both drivers + FillUsernameAccepted and 2FA-wiring re-key, extension re-report on the twoFactor message, save->export seam test], v0.44 Item 9 [findTwoFactorCodeInput ancestor secret-key exclusion REMOVED (input-level guard instead), live-shape repros test-v044-twofactor-live.js green (combined page live heading + key suffix, split-element key, div-label input, turned-on 5-group recovery code + Next, long-container + split-span fallbacks); 2FA JS tests now EXECUTED here, not just marker-checked]; v0.50 Item 11 [key-read cap 400 + \"enter the following key\" gate + per-group assembly + keyUnreadable/keyDiag on both drivers + content.js + MainWindow, test-v050-2fa-key.js green])."

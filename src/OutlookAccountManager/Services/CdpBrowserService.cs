@@ -918,14 +918,21 @@ public sealed class CdpBrowserService
     // resumes by itself when the user types the DOB).
     private int _dobFailStreak;
     private bool _dobFailedReported;
-    // v0.43 (Item 10): DOB Next retry cap — the engine reports
-    // dobNextStuck after 3 Next clicks without advancing; the driver
-    // pauses once per episode (_dobNextStuckReported) with the
-    // "dobnext" kind, and _waitingDobNext latches the pause until
-    // the page advances or the stuck state clears. _loadingReported
-    // fires the FillLoading event once per Loading episode.
+    // v0.50 (Item 10 — MANUAL DOB): the driver pauses once per
+    // DOB episode (_dobNextStuckReported — name kept, now the
+    // manual-DOB pause latch) with the "dobnext" kind, and
+    // _waitingDobNext latches the pause until the page advances.
+    // The old retry-cap trigger (dobNextStuck) is DELETED with the
+    // auto-fill. _loadingReported fires the FillLoading event once
+    // per Loading episode.
     private bool _waitingDobNext;
     private bool _dobNextStuckReported;
+    // v0.50 (Item 10 — MANUAL DOB): the DOB the user typed on the
+    // page, so the driver reports it once per DOB page (the record
+    // matches the page); _noticeNoButtonReported fires the
+    // NoticeNoButton event once per notice episode (item 9).
+    private string _dobTypedReported = "";
+    private bool _noticeNoButtonReported;
     private bool _loadingReported;
     // v0.29 (Item 7): write-failure streak — mirror the dobFailure
     // one above: 3 straight failure ticks => report once
@@ -949,6 +956,9 @@ public sealed class CdpBrowserService
     private string? _twoFactorKey;
     private bool _twoFactorKeyReported;
     private bool _twoFactorRecoveryUnreadableLogged;
+    // v0.50 (Item 11): fires the TwoFactorKeyUnreadable event once
+    // per wizard (the key page shows but the key cannot be read).
+    private bool _twoFactorKeyUnreadableLogged;
     private bool _twoFactorCompleted;
     private string? _twoFactorRecoveryReportedCode;
     private int _twoFactorCodeAttempts;
@@ -978,6 +988,14 @@ public sealed class CdpBrowserService
     /// failure episode; the main window logs it like the extension's
     /// dobFailed marker. NOT terminal.</summary>
     public event EventHandler<FillDobFailedEventArgs>? FillDobFailed;
+    /// <summary>v0.50 (Item 10 — MANUAL DOB): the user typed the DOB
+    /// on the page. Fired once per DOB page; the main window sets the
+    /// account record to the typed DOB.</summary>
+    public event EventHandler<FillDobTypedEventArgs>? FillDobTyped;
+    /// <summary>v0.50 (Item 9): the notice is showing but its OK
+    /// button could not be found. Fired once per notice episode; the
+    /// main window logs what the engine saw (loud).</summary>
+    public event EventHandler<NoticeNoButtonEventArgs>? NoticeNoButton;
     /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
     /// showing — the drivers wait patiently. Fired once per loading
     /// episode; the main window logs the wait.</summary>
@@ -1019,8 +1037,24 @@ public sealed class CdpBrowserService
     // shows but the code cannot be read — the wizard stalls silently
     // without it. MainWindow logs it (loud) with the account's email.
     public event EventHandler? TwoFactorRecoveryUnreadable;
+    // v0.50 (Item 11): raised once when the wizard's key page shows
+    // but the secret key cannot be read. MainWindow logs it (loud)
+    // with the reason, instead of stalling silently.
+    public event EventHandler<TwoFactorKeyUnreadableEventArgs>? TwoFactorKeyUnreadable;
     // Raised once when the browser process exits (any cause).
     public event EventHandler? Exited;
+
+    // v0.50 (Items 9/10): the shared tick block calls these — the
+    // BrowserWindow driver has the same two helpers (direct-invoke there).
+    private void RaiseDobTyped(string dob)
+    {
+        Raise(() => FillDobTyped?.Invoke(this, new FillDobTypedEventArgs(_originalEmail, dob)));
+    }
+
+    private void RaiseNoticeNoButton(string diag)
+    {
+        Raise(() => NoticeNoButton?.Invoke(this, new NoticeNoButtonEventArgs(_originalEmail, diag)));
+    }
 
     private void Raise(Action action)
     {
@@ -2442,13 +2476,15 @@ public sealed class CdpBrowserService
                 if (challenge != _pausedKind) { _pausedKind = challenge; RaiseChallenge(challenge); }
                 return;
             }
-            // v0.43 (Item 10): DOB Next latch — stay paused while
-            // still on the DOB page AND still stuck; resume by itself
-            // when the page advances (the user clicked Next by hand)
-            // or the stuck state clears (DOB edited).
+            // v0.50 (Item 10 — MANUAL DOB): the DOB latch — stay
+            // paused while still on the DOB page (step 'dob' or
+            // the shared country+DOB page); resume by itself when
+            // the page advances (the user typed the DOB and
+            // clicked Next by hand). The old retry-cap trigger
+            // (dobNextStuck) is DELETED with the auto-fill.
             if (_waitingDobNext)
             {
-                if (step != "dob" || !Flag("dobNextStuck")) { _waitingDobNext = false; _dobNextStuckReported = false; ResumeAutoFill(); return; }
+                if (step != "dob" && step != "country") { _waitingDobNext = false; _dobNextStuckReported = false; ResumeAutoFill(); return; }
                 return;
             }
             if (_waitingRecoverySkip)
@@ -2515,16 +2551,40 @@ public sealed class CdpBrowserService
             _dobFailedReported = false;
         }
 
-        // v0.43 (Item 10): DOB Next retry cap — 3 Next clicks without
-        // advancing: pause once with guidance (the user checks the
-        // DOB + country on the page). The latch in the paused branch
-        // above resumes by itself when the page advances or the
-        // stuck state clears; Resume is the manual fallback.
-        if (step == "dob" && Flag("dobNextStuck") && !_dobNextStuckReported)
+        // v0.50 (Item 10 — MANUAL DOB): the DOB page is showing with
+        // empty fields — pause once with guidance (the user types
+        // the form's DOB and clicks Next himself). The latch in the
+        // paused branch above resumes by itself when the page
+        // advances; Resume is the manual fallback.
+        if ((step == "dob" || step == "country") && Flag("needDob") && !_dobNextStuckReported)
         {
             _dobNextStuckReported = true;
             _waitingDobNext = true;
             PauseForChallenge("dobnext");
+            return;
+        }
+
+        // v0.50 (Item 10 — MANUAL DOB): the user typed the DOB on
+        // the page — report it once so the main window sets the
+        // account record to the typed DOB (the record matches the
+        // page, never a silent random DOB).
+        var dobTyped = Text("dobTyped");
+        if (!string.IsNullOrEmpty(dobTyped) && dobTyped != _dobTypedReported)
+        {
+            _dobTypedReported = dobTyped;
+            RaiseDobTyped(dobTyped);
+        }
+        if (step != "dob" && step != "country") _dobTypedReported = "";
+
+        // v0.50 (Item 9): the notice is showing but its OK button
+        // could not be found — pause once with guidance (the user
+        // clicks OK himself) and log what the engine saw, so the
+        // next live report names the exact page shape.
+        if (Flag("noticeNoButton") && !_noticeNoButtonReported)
+        {
+            _noticeNoButtonReported = true;
+            RaiseNoticeNoButton(Text("noticeDiag"));
+            PauseForChallenge("notice");
             return;
         }
 
@@ -2678,6 +2738,16 @@ public sealed class CdpBrowserService
             _twoFactorRecoveryUnreadableLogged = true;
             Raise(() => TwoFactorRecoveryUnreadable?.Invoke(this, EventArgs.Empty));
         }
+
+        // v0.50 (Item 11): the key page shows but the key cannot be
+        // read — raise it ONCE (loud in the Logs) instead of stalling
+        // silently. The wizard still advances by hand; the log names
+        // the reason so the next report says exactly where it stopped.
+        if (Flag("keyUnreadable") && !_twoFactorKeyUnreadableLogged)
+        {
+            _twoFactorKeyUnreadableLogged = true;
+            Raise(() => TwoFactorKeyUnreadable?.Invoke(this, new TwoFactorKeyUnreadableEventArgs(Text("keyDiag"))));
+        }
         // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
         // (redirected elsewhere) — after 30 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
@@ -2780,6 +2850,7 @@ public sealed class CdpBrowserService
         _twoFactorKey = null;
         _twoFactorKeyReported = false;
         _twoFactorRecoveryUnreadableLogged = false;
+        _twoFactorKeyUnreadableLogged = false;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
@@ -2845,12 +2916,11 @@ public sealed class CdpBrowserService
     {
         _challengePaused = false;
         _pausedKind = "";
-        // v0.43 (Item 10): clear the DOB Next latch AND the engine's
-        // counter — without the engine reset, a manual Resume with no
-        // DOB edit would re-pause on the very next tick.
+        // v0.50 (Item 10 — MANUAL DOB): clear the DOB latch. (The
+        // old engine resetDobNext call is DELETED with the auto-fill
+        // — the engine holds no DOB Next counter anymore.)
         _waitingDobNext = false;
         _dobNextStuckReported = false;
-        _ = EvaluateAsync("if(window.OAMFillEngine&&window.OAMFillEngine.resetDobNext)window.OAMFillEngine.resetDobNext();");
     }
 
     // No stored recovery email — pause so the user types it on the
@@ -2965,7 +3035,7 @@ public sealed class CdpBrowserService
     // CDP Runtime.evaluate here, WebView2 ExecuteScriptAsync there).
     // If the built-in driver changes, this copy changes with it.
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,dobNextStuck:false,dobNextAttempts:0};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,needDob:false,dobTyped:'',noticeNoButton:false,noticeDiag:''};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -3001,16 +3071,17 @@ var em=E.findEmail();if(em)R.currentEmailValue=em.value||'';
 if(d.watch){if(step==='recovery'){var rf=E.findRecoveryEmailField();R.needRecoveryEmail=(!rf||!rf.value)&&!d.recoveryEmail;R.waitingRecoverySkip=!!d.skipRecovery;R.recoveryTyped=!!(rf&&rf.value);}return JSON.stringify(R);}
 if(step==='email'&&d.forceEmail&&em&&em.value&&em.value!==d.forceEmail){E.setNativeValue(em,'');}
 var res=E.fillStep(step,d);
-R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.dobLog=res.dobLog||'';R.writeFailure=res.writeFailure||'';
+R.newEmailClicked=!!res.newEmailClicked;R.waiting=!!res.waiting;R.needRecoveryEmail=!!res.needRecoveryEmail;R.recoveryClicked=!!res.recoveryClicked;R.recoverySkipped=!!res.recoverySkipped;R.needRecoverySkipManual=!!res.needRecoverySkipManual;R.filled=res.fields||[];R.dobFailure=res.dobFailure||'';R.dobLog=res.dobLog||'';R.writeFailure=res.writeFailure||'';R.needDob=!!res.needDob;R.dobTyped=res.dobTyped||'';R.noticeNoButton=!!res.noticeNoButton;R.noticeDiag=res.noticeDiag||'';
 if(res.newEmailClicked||res.waiting)return JSON.stringify(R);
 if(res.needRecoveryEmail)return JSON.stringify(R);
 if(res.needRecoverySkipManual)return JSON.stringify(R);
+if(res.needDob)return JSON.stringify(R);
+if(res.noticeNoButton)return JSON.stringify(R);
 if(step==='email'&&em){var tk=E.findTakenError(em);if(tk){R.takenError=true;R.pageError=tk.substring(0,120);}}
 if(!R.pageError){try{var al=document.querySelectorAll('[role=""alert""],[aria-live=""assertive""]');for(var i=0;i<al.length;i++){var t=(al[i].innerText||'').trim();if(t){R.pageError=t.substring(0,120);break;}}}catch(e){}}
 if(res.filled&&E.allStepFieldsFilled(step,d)){R.clickedNext=E.clickNext();}
-if(E.dobNextStuck)R.dobNextStuck=!!E.dobNextStuck();if(E.dobNextAttempts)R.dobNextAttempts=E.dobNextAttempts();
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,dobNextStuck:false,dobNextAttempts:0,error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needDob:false,dobTyped:'',noticeNoButton:false,noticeDiag:'',error:String((e&&e.message)||e)});}})()";
 
     // v0.25 (Item 10): thin per-tick driver for the two-step-
     // verification wizard — one call to E.twoFactorStep(), nothing
@@ -3019,9 +3090,9 @@ return JSON.stringify(R);
     // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
     // driver, whichever window runs it.
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }

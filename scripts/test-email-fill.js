@@ -352,15 +352,23 @@ var cSel12 = mkSelect(['United States', 'United Kingdom', 'Canada'], 'Country');
 var r12 = E.fillStep('country', { dob: DOB, country: 'USA' });
 check('12 country as a native <select> is set directly (filled + Next)', r12 && r12.filled === true && cSel12.value === 'United States', { r: r12, v: cSel12.value });
 
-// 13. DOB custom dropdowns still fill — Item 11 did not break the one
-// place dropdown-select is allowed (month/day/year).
+// 13. v0.50 (Item 10 — MANUAL DOB): the DOB custom dropdowns are
+// NEVER filled by the engine — it only READS what the user typed.
+// The dropdown machinery itself still works (the country pick uses
+// the same listbox drive), but month/day/year are hands-off.
 resetDom();
-mkControl('month', MONTH_NAMES, 'Month');
-mkControl('day', daysList(), 'Day');
-mkControl('year', yearsList(), 'Year');
+var m13 = mkControl('month', MONTH_NAMES, 'Month', 'Month');
+var d13 = mkControl('day', daysList(), 'Day', 'Day');
+var y13 = mkControl('year', yearsList(), 'Year', 'Year');
 var r13 = tickDob(9);
-check('13a DOB custom dropdowns still fill (Item 11 did not break them)', r13 && r13.filled === true, r13);
-check('13b DOB custom dropdowns pass the Next gate', E.allStepFieldsFilled('dob', { dob: DOB }) === true);
+check('13a DOB custom dropdowns are NEVER filled by the engine (v0.50 Item 10 — manual DOB)', r13 && r13.needDob === true && r13.filled !== true && m13.clicked !== true && d13.clicked !== true && y13.clicked !== true, r13);
+check('13b DOB Next gate is FALSE on the empty page', E.allStepFieldsFilled('dob', { dob: DOB }) === false);
+// The user picks the DOB by hand on the same dropdowns — the gate
+// reads the shown values (dobPageValue), never data.dob.
+m13.textContent = 'March'; m13.innerText = 'March';
+d13.textContent = '15'; d13.innerText = '15';
+y13.textContent = '1998'; y13.innerText = '1998';
+check('13c hand-picked DOB passes the Next gate', E.allStepFieldsFilled('dob', { dob: DOB }) === true, E.dobPageValue());
 
 // v0.34 (REBUILD): every write is synchronous — no chains, no timers,
 // no sleep loops. Each case is ONE fillStep call (a second call only
@@ -428,27 +436,27 @@ function runTypingCases() {
   // 11. v0.43 (Item 14 — Shoaib YES, overrides Item 11): the country
   // custom dropdown IS opened — via pickCountryFromListbox, same DOB
   // listbox machinery — the wanted option is clicked and the shown
-  // value verifies. The failure reason still names the dropdown when
-  // the pick cannot run (11b), the DOB still fills, Next never clicks
-  // on an empty country.
+  // value verifies. v0.50 (Item 10 — MANUAL DOB): the DOB is NEVER
+  // filled by the engine — the country fills, the DOB waits for the
+  // user (needDob). NOTE: the country control carries an aria-label
+  // here (like the real page's persistent label) — without it the
+  // stub control is unfindable after the pick (its text becomes the
+  // picked value) and every later tick reports a phantom country
+  // failure; the real page re-finds the control via its label.
   resetDom('Add some details');
-  var ccCtl = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country');
-  mkControl('month', MONTH_NAMES, 'Month');
-  mkControl('day', daysList(), 'Day');
-  mkControl('year', yearsList(), 'Year');
-  // (The DOB custom dropdowns are a per-call state machine —
-  // open, then pick — so this case ticks until the DOB lands, the
-  // same as the old test; the point is the country control is
-  // never opened while it happens.)
+  var ccCtl = mkControl('country', ['United States', 'United Kingdom', 'Canada'], 'Country', 'Country');
+  mkControl('month', MONTH_NAMES, 'Month', 'Month');
+  mkControl('day', daysList(), 'Day', 'Day');
+  mkControl('year', yearsList(), 'Year', 'Year');
   var r11c = null;
   for (var i11 = 0; i11 < 15; i11++) {
     r11c = E.fillStep('country', { dob: DOB, country: 'USA' });
-    if (r11c && r11c.fields && r11c.fields.indexOf('date of birth') !== -1) break;
+    if (r11c && r11c.needDob && ccCtl.textContent === 'United States') break;
   }
   check('11a custom country dropdown IS opened via listbox pick (v0.43 Item 14)', ccCtl.clicked === true && ccCtl.textContent === 'United States', { clicked: ccCtl.clicked, shown: ccCtl.textContent });
-  check('11b country failure names the custom dropdown (not silent)', r11c && typeof r11c.dobFailure === 'string' && r11c.dobFailure.indexOf('custom dropdown') !== -1, r11c && r11c.dobFailure);
-  check('11c DOB still fills even though the country was left alone', r11c && r11c.fields && r11c.fields.indexOf('date of birth') !== -1, r11c);
-  check('11d Next is NOT clicked with an unfilled country', r11c && r11c.filled !== true, r11c);
+  check('11b no country failure once the pick ran (the pick verifies, nothing to report)', r11c && !r11c.dobFailure, r11c && r11c.dobFailure);
+  check('11c DOB is NOT filled by the engine (v0.50 Item 10 — manual DOB)', r11c && r11c.needDob === true && !(r11c.fields && r11c.fields.indexOf('date of birth') !== -1), r11c);
+  check('11d driver never clicks Next on the empty DOB (needDob holds)', r11c && r11c.needDob === true, r11c);
 
   // 14-16. v0.32 — React desync (the 07:17 screenshot). The prototype
   // descriptor is installed ONLY for these cases (see the helper
@@ -587,4 +595,4 @@ function runTypingCases() {
 
 runTypingCases();
 if (failures > 0) { console.log('test-email-fill FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-email-fill OK (22 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / v0.34 sync: back-to-back fills land in one call each, no chain / re-rendered element fills, detached node untouched / Item 11: domain dropdown never touched + ensureDomainOutlook deleted / v0.43 Item 14: custom country picked from the listbox + reason named on pick failure + DOB still fills + no Next on empty country / native country select fills / DOB custom dropdowns still fill / v0.32 React desync: native-setter sync write lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it / v0.34 loop guard: partial + format error -> rejected, never retyped, hand-fix resumes / taken error is NOT a rejection / typing chain deleted from engine + no timers / focused field waits, never rewrites under the user / v0.40: bare username accepted when the page strips the domain + truncated bulk set recovers via the typed fallback).');
+console.log('test-email-fill OK (22 numbered cases: partial email/password/name/recovery gate-false + corrected to full + gate-true / retry-fill bare username accepted, full rejected / truncating-field exhaustion -> writeFailure + no Next + password failure carries no password / v0.34 sync: back-to-back fills land in one call each, no chain / re-rendered element fills, detached node untouched / Item 11: domain dropdown never touched + ensureDomainOutlook deleted / v0.43 Item 14: custom country picked from the listbox + no failure once the pick ran + DOB never filled by the engine (v0.50 Item 10 — manual DOB) + needDob holds Next / native country select fills / DOB custom dropdowns never filled by the engine, hand-picked DOB passes the gate / v0.32 React desync: native-setter sync write lands React state + survives blur, direct assignment leaves state empty + blur clears it, blur test catches a desynced value + retry repairs it / v0.34 loop guard: partial + format error -> rejected, never retyped, hand-fix resumes / taken error is NOT a rejection / typing chain deleted from engine + no timers / focused field waits, never rewrites under the user / v0.40: bare username accepted when the page strips the domain + truncated bulk set recovers via the typed fallback).');

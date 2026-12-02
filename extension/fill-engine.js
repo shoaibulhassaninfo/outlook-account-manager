@@ -577,38 +577,10 @@
     return '';
   }
 
-  // Year write with verify + retry (v0.27, Item 2; REBUILT v0.34):
-  // after writing, VERIFY the field holds the full 4-digit year. A
-  // native-set value can be truncated by Microsoft's handlers (the
-  // 0.26 screenshot showed "200"). v0.34: the write is TYPED-first
-  // (typeTextSync — sync per-char, his 08:41 order), then native-set
-  // as fallback, each verified by an inline blur test (React state).
-  // Max 3 calls with write attempts, then 'failed' — the DOB
-  // failure pauses the flow and the user types the year by hand
-  // (manual fallback, never a loop, never Next on a partial year).
-  // Returns 'done' | 'failed' | 'waiting'.
-  var yearAttempts = {}; // 'year|' + year -> {el, count} calls that attempted writes
-  function writeYearField(el, year) {
-    try {
-      if (!el || !year) return 'failed';
-      year = String(year);
-      if ((el.value || '').trim() === year) {
-        if (blurHolds(el, year)) return 'done';
-        // Desynced: the blur cleared the field — fall through to rewrite.
-      }
-      if (isUserTypingIn(el)) return 'waiting';
-      var key = 'year|' + year;
-      var entry = yearAttempts[key];
-      if (entry && entry.el === el && entry.count >= 3) return 'failed';
-      yearAttempts[key] = { el: el, count: (entry && entry.el === el) ? entry.count + 1 : 1 };
-      for (var a = 0; a < 3; a++) {
-        if (typeTextSync(el, year) && blurHolds(el, year)) { delete yearAttempts[key]; return 'done'; }
-        if (fillField(el, year) && blurHolds(el, year)) { delete yearAttempts[key]; return 'done'; }
-      }
-      try { if (el.blur) el.blur(); } catch (e) {}
-      return 'failed';
-    } catch (e) { return 'failed'; }
-  }
+  // v0.50 (Item 10 — MANUAL DOB): writeYearField + yearAttempts
+  // are DELETED with fillDobFields — the engine never writes the
+  // DOB year. (The sync typed write + inline blur test live on in
+  // writeVerifiedField for email/password/name/recovery.)
 
   // v0.40 (Items 1-2, SYSTEMIC): a field the page NORMALISED still
   // counts — Microsoft's username-mode field strips "@outlook.com"
@@ -814,24 +786,16 @@
   // tick) drive the same flow without knowing about each other.
   var pendingDropdown = null; // {kind, value, tries, at}
   // Values already picked via a custom dropdown on THIS page, by kind.
-  // Without this, a multi-field custom DOB loops forever: fillDobFields
-  // always checks month first, so after the day dropdown opens, the
-  // next tick re-opens the month dropdown instead of picking the day.
+  // (v0.50 Item 10: the DOB auto-fill is REMOVED — these picks now
+  // belong to the COUNTRY drive only; the DOB itself is typed by the
+  // user on the page, never picked by the engine. pickedDob stays
+  // only as the resetDropdownState / log-dedupe key, always ''.)
   var pickedKinds = {};
-  var pickedDob = ''; // the dob the picks above belong to
+  var pickedDob = '';
   // v0.36: a pick that does not stick gets ONE re-drive, then the
   // DOB step fails (dobFailure) and the driver pauses — the v0.35
   // live loop re-drove the same kind on EVERY tick forever.
   var dobRetries = {};
-  // v0.43 (Item 10): DOB Next retry cap — a Next click that does not
-  // advance the page is retried with pacing, up to DOB_NEXT_MAX (3)
-  // attempts, then the drivers pause with guidance (never an infinite
-  // loop). The counter is keyed by the shown DOB signature: editing
-  // the DOB (or leaving the page) changes the signature, so stuck
-  // clears itself without any driver call.
-  var DOB_NEXT_MAX = 3;
-  var dobNextCount = 0;
-  var dobNextSig = '';
   // v0.36: a plain-language log of the DOB step (month selected /
   // day selected / year filled / verify / Next) so a live
   // screenshot/log shows exactly where the step stopped. Surfaced
@@ -842,7 +806,9 @@
   function dobLogText() { try { return dobLogLines.join(' | '); } catch (e) { return ''; } }
   function noteDobPicked(kind, valueText) {
     try {
-      var k = pickedDob + ':' + kind;
+      // v0.50 (Item 10): the dedupe key is the kind alone — the old
+      // pickedDob prefix died with the DOB auto-fill.
+      var k = kind;
       if (dobLogged[k]) return;
       dobLogged[k] = true;
       noteDobLog(kind + ' selected ' + valueText);
@@ -995,12 +961,13 @@
     return out;
   }
 
-  // v0.17 (Task 1): WHY the last DOB drive failed — never silent.
+  // v0.17 (Task 1): WHY the last DOB-page drive failed — never silent.
   // {kind, reason, detail} or null. reason: 'control-not-found' |
-  // 'option-not-found' | 'dropdown-timeout' | 'no-dob-data' |
-  // 'write-failed'. fillDobFields sets it per field; fillStep
-  // surfaces it as dobFailure; the content script logs it and shows
-  // it in the banner (and reports it to the app).
+  // 'option-not-found' | 'dropdown-timeout' | 'write-failed'.
+  // (v0.50 Item 10: the DOB auto-fill is gone — the only producer
+  // left is the COUNTRY drive; fillStep surfaces it as dobFailure,
+  // the content script logs it and shows it in the banner (and
+  // reports it to the app).)
   var lastDobFailure = null;
   function noteDobFailure(kind, reason, detail) {
     try { lastDobFailure = { kind: kind || '', reason: reason || '', detail: detail || '' }; } catch (e) {}
@@ -1651,6 +1618,39 @@
     return '';
   }
 
+  // v0.50 (Item 9): what the engine saw on a notice page whose OK
+  // button it could not find — visible headings + visible buttons +
+  // whether a Microsoft-host iframe exists (the notice may be framed).
+  // Truncated; the notice page carries no secret, so nothing here can
+  // leak one.
+  function noticeDiagText() {
+    try {
+      var heads = [];
+      var hs = document.querySelectorAll('h1, h2, [role="heading"]');
+      for (var i = 0; i < hs.length && heads.length < 5; i++) {
+        var ht = (hs[i].innerText || '').trim();
+        if (ht) heads.push(ht);
+      }
+      var btns = [];
+      var bs = document.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
+      for (var j = 0; j < bs.length && btns.length < 8; j++) {
+        var b = bs[j];
+        if (!isVisible(b)) continue;
+        var bt = ((b.tagName === 'INPUT' ? (b.value || '') : (b.textContent || '')) + ' ' + (b.getAttribute && (b.getAttribute('aria-label') || ''))).trim().replace(/\s+/g, ' ');
+        if (bt) btns.push(bt);
+      }
+      var framed = '';
+      try {
+        var frs = document.querySelectorAll('iframe');
+        for (var k = 0; k < frs.length; k++) {
+          var fs = (frs[k].getAttribute && (frs[k].getAttribute('src') || '')) || '';
+          if (/live\.com|microsoft\.com|microsoftonline\.com/i.test(fs)) { framed = 'ms-iframe:' + fs.substring(0, 80); break; }
+        }
+      } catch (e2) {}
+      return 'headings=[' + heads.join(' | ') + '] buttons=[' + btns.join(' | ') + ']' + (framed ? ' ' + framed : '');
+    } catch (e) { return ''; }
+  }
+
   // v0.43 (Item 10): the Microsoft Loading interstitial — a black
   // page (Microsoft logo top, spinner, "Loading..." text) that the
   // DOB Next lands on while Microsoft holds the request. The app
@@ -1693,37 +1693,51 @@
   // v0.43 (Item 10): the DOB currently shown on the page (month/day/
   // year, native or custom). The Next-retry counter is keyed by this
   // signature, so any DOB edit invalidates the count.
-  function dobPageSignature() {
+  // v0.50 (Item 10 — MANUAL DOB): the engine NEVER fills a date of
+  // birth. These two readers only OBSERVE what the user typed on the
+  // page, so the app record can be set to the typed DOB (the DOB the
+  // account is created with is the DOB he typed, never a silent
+  // random one). dobPageValue returns 'yyyy-MM-dd' or ''; a custom
+  // dropdown's shown text is read the same way the country gate
+  // reads it (controlShownText). The old DOB Next retry machinery
+  // (dobPageSignature / dobNextNoteClick / dobNextStuck /
+  // resetDobNext / dobNextAttempts / DOB_NEXT_MAX) is DELETED with
+  // the auto-fill — the engine never clicks Next on a DOB page, so
+  // there is no retry cap left to trip.
+  function dobPageValue() {
     try {
-      var parts = [];
+      var dt = findDateInput();
+      if (dt && dt.value) {
+        var v = String(dt.value).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+        var mp = v.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+        if (mp) {
+          var mm = parseInt(mp[1], 10), dd = parseInt(mp[2], 10), yy = parseInt(mp[3], 10);
+          if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && yy >= 1900 && yy <= 2100)
+            return yy + '-' + (mm < 10 ? '0' : '') + mm + '-' + (dd < 10 ? '0' : '') + dd;
+        }
+        return '';
+      }
       var m = null, d = null, y = null;
       try { m = findMonth(); } catch (e) {}
       try { d = findDay(); } catch (e) {}
       try { y = findYear(); } catch (e) {}
-      parts.push(m ? (m.value || '') : (function () { var c = findCustomControl('month'); return c ? controlShownText(c) : ''; })());
-      parts.push(d ? (d.value || '') : (function () { var c = findCustomControl('day'); return c ? controlShownText(c) : ''; })());
-      parts.push(y ? (y.value || '') : (function () { var c = findCustomControl('year'); return c ? controlShownText(c) : ''; })());
-      return parts.join('|');
+      var mv = '', dv = '', yv = '';
+      if (m) mv = String(m.value || '').trim();
+      else { var mc = findCustomControl('month'); if (mc) mv = controlShownText(mc); }
+      if (d) dv = String(d.value || '').trim();
+      else { var dc = findCustomControl('day'); if (dc) dv = controlShownText(dc); }
+      if (y) yv = String(y.value || '').trim();
+      else { var yc = findCustomControl('year'); if (yc) yv = controlShownText(yc); }
+      if (!mv || !dv || !yv) return '';
+      var mn = parseInt(mv, 10);
+      if (isNaN(mn)) mn = monthNameToNum(mv);
+      var dn = parseInt(dv, 10), yn = parseInt(yv, 10);
+      if (!mn || mn < 1 || mn > 12 || !dn || dn < 1 || dn > 31 || !yn || yn < 1900 || yn > 2100) return '';
+      return yn + '-' + (mn < 10 ? '0' : '') + mn + '-' + (dn < 10 ? '0' : '') + dn;
     } catch (e) { return ''; }
   }
-  function resetDobNext() { try { dobNextCount = 0; dobNextSig = ''; } catch (e) {} }
-  function dobNextNoteClick() {
-    try {
-      var sig = dobPageSignature();
-      if (sig !== dobNextSig) { dobNextSig = sig; dobNextCount = 0; }
-      dobNextCount++;
-    } catch (e) {}
-  }
-  function dobNextStuck() {
-    try {
-      // Re-check the signature on EVERY call: a DOB the user edited
-      // (or a page that moved on) clears the stuck state by itself,
-      // without needing clickNext to run while paused.
-      if (dobPageSignature() !== dobNextSig) { resetDobNext(); return false; }
-      return dobNextCount >= DOB_NEXT_MAX;
-    } catch (e) { return false; }
-  }
-  function dobNextAttempts() { try { return dobNextCount; } catch (e) { return 0; } }
+  function dobFilledOnPage() { try { return dobPageValue() !== ''; } catch (e) { return false; } }
 
   function detectStep() {
     try {
@@ -1789,9 +1803,16 @@
       // via "sign in" and call it 'email', stalling the flow: there
       // is no email field on that page). These pages have no fillable
       // fields, so the field checks above already passed them by.
-      if (/a quick note/i.test(h)) return 'notice';
-      if (/stay signed in/i.test(h)) return 'staysignedin';
-      if (/create a passkey|set up a passkey|passkey/i.test(h)) return 'passkey';
+      // v0.50 (Item 9): the notice / passkey / stay-signed-in pages
+      // are checked with postCreationOverlay() (ALL headings + the
+      // notice's exact title phrase in body text) on EVERY host —
+      // the old first-heading-only read missed a modal whose heading
+      // is not the page's first h1/h2 (his 12:22 live report: the
+      // notice sat unclicked after recovery mail + OTP). The overlay
+      // check already ran on outlook.live.com + account.microsoft.com
+      // '/' above; this extends the same rule to the signup hosts.
+      var _ov = postCreationOverlay();
+      if (_ov) return _ov;
       if (/help protect your account|let.?s protect your account|protect your account|add (a |an )?recovery|secure your account|add security info|more information required/i.test(h)) return 'recovery';
       if (/email|sign.?in|create your/i.test(h)) return 'email';
       if (/welcome|account created|you.?re all set/i.test(h)) return 'done';
@@ -1935,17 +1956,15 @@
       // field was written — wait out the short random pause first. The
       // driver calls clickNext() again on the next tick.
       if (!paceReady()) return false;
-      // v0.43 (Item 10): DOB Next retry cap — after DOB_NEXT_MAX
-      // clicks without advancing, stop clicking and let the driver
-      // pause with guidance (dobNextStuck re-checks the signature,
-      // so a hand-edited DOB clears it by itself).
-      if (stepNow === 'dob' && dobNextStuck()) return false;
+      // v0.50 (Item 10 — MANUAL DOB): the DOB Next retry cap is DELETED
+      // with the auto-fill — the engine never clicks Next on a DOB
+      // page, so there is no retry cap left to trip.
       var btn = firstVisible(['button[type="submit"]', '#idSIButton9', 'input[type="submit"]']);
-      if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; if (stepNow === 'dob') dobNextNoteClick(); return true; }
+      if (btn && !btn.disabled) { btn.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
       var buttons = document.querySelectorAll('button');
       for (var i = 0; i < buttons.length; i++) {
         var b = buttons[i];
-        if (isVisible(b) && !b.disabled && /^(next|continue|sign in)$/i.test((b.textContent || '').trim())) { b.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; if (stepNow === 'dob') dobNextNoteClick(); return true; }
+        if (isVisible(b) && !b.disabled && /^(next|continue|sign in)$/i.test((b.textContent || '').trim())) { b.click(); window.__oamNextAt = now; window.__oamNextStep = stepNow; return true; }
       }
     } catch (e) {}
     return false;
@@ -1979,180 +1998,6 @@
       if (data.email) return data.email.split('@')[0];
       return '';
     } catch (e) { return ''; }
-  }
-
-  function fillDobFields(data) {
-    // Returns {filled: bool, waiting: bool, failures: [], reason: ''} —
-    // fills month/day/year from native controls or custom dropdowns,
-    // whichever the page uses.
-    // v0.17 (Task 1): a failure names the field + why (never silent);
-    // a month NAME showing the WRONG month is corrected, not left
-    // alone; a date input holding the wrong date is corrected too.
-    var out = { filled: true, waiting: false, failures: [], reason: '' };
-    function fail(field, reason, detail) {
-      out.filled = false;
-      noteDobFailure(field, reason, detail);
-      out.failures.push({ field: field, reason: reason, detail: detail || '' });
-    }
-    function finish() {
-      // v0.17 (Task 1): the reason is this call's failures when there
-      // are any; otherwise — a waiting tick mid-drive — the last
-      // remembered failure, so a missing option is reported on EVERY
-      // tick while the drive is stuck on it, not only on the tick it
-      // happened to fail. A clean finish clears the remembered
-      // failure, so a recovered drive never re-reports it.
-      if (out.failures.length) {
-        out.reason = out.failures.map(function (f) { return f.field + ': ' + f.reason + (f.detail ? ' (' + f.detail + ')' : ''); }).join('; ');
-      } else if (out.filled) {
-        lastDobFailure = null;
-        out.reason = '';
-        // v0.36: the verify line — the DOB step's own proof that all
-        // three values hold and Next may click (logged once per DOB).
-        if (!dobLogged[pickedDob + ':verified']) { dobLogged[pickedDob + ':verified'] = true; noteDobLog('DOB verified ' + data.dob + ' — ready for Next'); }
-      } else {
-        out.reason = dobFailureText();
-      }
-      return out;
-    }
-    try {
-      if (!data.dob) { fail('dob', 'no-dob-data', 'fill data has no date of birth — the app sent an empty DOB'); return finish(); }
-      var parts = String(data.dob).split('-'); // yyyy-MM-dd
-      if (parts.length !== 3) { fail('dob', 'no-dob-data', 'DOB "' + data.dob + '" is not yyyy-MM-dd'); return finish(); }
-      // A different DOB than the one already picked: forget old picks
-      // (and any failure remembered for the old DOB).
-      if (data.dob !== pickedDob) {
-        pickedKinds = {}; pickedDob = data.dob;
-        // v0.36: only forget failures that belong to the DOB itself.
-        // A COUNTRY failure noted earlier in this same fillStep call
-        // (the country branch runs before the DOB block) must survive
-        // — wiping it made the driver report the bare 'country:
-        // control-not-found' fallback from the second tick on, losing
-        // the 'custom dropdown' detail (test-email-fill 11b).
-        if (!lastDobFailure || lastDobFailure.kind !== 'country') lastDobFailure = null;
-        dobRetries = {}; dobLogLines = []; dobLogged = {}; noteDobLog('DOB fill started for ' + data.dob);
-      }
-      var year = parts[0], monthNum = parseInt(parts[1], 10), day = parseInt(parts[2], 10);
-      var monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-      var dateEl = findDateInput();
-      if (dateEl) {
-        // v0.17: a date input holding the WRONG date is corrected,
-        // not trusted — the old code only filled an empty one.
-        if (!dateEl.value || dateEl.value !== data.dob) {
-          // v0.34: the user is typing the date by hand — do not
-          // clear/rewrite under their keystrokes; wait a tick.
-          if (isUserTypingIn(dateEl)) { out.filled = false; out.waiting = true; return finish(); }
-          fillField(dateEl, data.dob);
-        }
-        if (dateEl.value !== data.dob) fail('date', 'write-failed', 'date input did not take "' + data.dob + '"');
-        return finish();
-      }
-      // Month
-      var mEl = findMonth();
-      if (mEl && isComboBoxInput(mEl)) {
-        // v0.41 (Item A): ComboBox filter input — drive the dropdown
-        // (a real option pick sticks); never type into the filter.
-        var rmc = fillCustomDropdown('month', monthNames[monthNum - 1]);
-        if (rmc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (rmc === 'failed') fail('month', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      } else if (mEl) {
-        if (mEl.tagName === 'SELECT') { if (!mEl.value || parseInt(mEl.value, 10) !== monthNum) { if (!setSelect(mEl, monthNum, monthNames[monthNum - 1])) fail('month', 'write-failed', 'month select did not take ' + monthNum); } }
-        else {
-          var mv = (mEl.value || '').trim();
-          var mNum = parseInt(mv, 10);
-          var mNameNum = isNaN(mNum) ? monthNameToNum(mv) : 0;
-          // v0.17 (Task 1): a month NAME is a value — correct it when
-          // it names the WRONG month (the old code left ANY name
-          // alone, right or wrong: "July" stayed even for a May DOB).
-          // A name for the RIGHT month stays untouched.
-          if (!mv || (!isNaN(mNum) && mNum !== monthNum) || (mNameNum !== 0 && mNameNum !== monthNum)) {
-            // v0.34: the user is typing the month by hand — wait, do not rewrite.
-            if (isUserTypingIn(mEl)) { out.filled = false; out.waiting = true; return finish(); }
-            fillField(mEl, String(monthNum));
-            var mv2 = (mEl.value || '').trim();
-            var mNum2 = parseInt(mv2, 10);
-            var mName2 = isNaN(mNum2) ? monthNameToNum(mv2) : 0;
-            // v0.27 (Item 2): same verify discipline as the year —
-            // one native retry (clear + write again) before failing.
-            if ((!mv2 || (!isNaN(mNum2) && mNum2 !== monthNum) || (mName2 !== 0 && mName2 !== monthNum))) {
-              try { setNativeValue(mEl, ''); } catch (e) {}
-              try { if (mEl.value) mEl.value = ''; } catch (e) {}
-              fillField(mEl, String(monthNum));
-              mv2 = (mEl.value || '').trim();
-              mNum2 = parseInt(mv2, 10);
-              mName2 = isNaN(mNum2) ? monthNameToNum(mv2) : 0;
-            }
-            if ((!mv2 || (!isNaN(mNum2) && mNum2 !== monthNum) || (mName2 !== 0 && mName2 !== monthNum))) fail('month', 'write-failed', 'month still shows "' + mv2 + '" after writing ' + monthNum);
-          }
-        }
-      } else {
-        var rm = fillCustomDropdown('month', monthNames[monthNum - 1]);
-        if (rm === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (rm === 'failed') fail('month', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      }
-      // Day
-      var dEl = findDay();
-      if (dEl && isComboBoxInput(dEl)) {
-        // v0.41 (Item A): ComboBox filter input — drive the dropdown.
-        var rdc = fillCustomDropdown('day', String(day));
-        if (rdc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (rdc === 'failed') fail('day', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      } else if (dEl) {
-        if (dEl.tagName === 'SELECT') { if (!dEl.value || parseInt(dEl.value, 10) !== day) { if (!setSelect(dEl, day)) fail('day', 'write-failed', 'day select did not take ' + day); } }
-        else {
-          var dv = (dEl.value || '').trim();
-          var dNum = parseInt(dv, 10);
-          if (!dv || (!isNaN(dNum) && dNum !== day)) {
-            // v0.34: the user is typing the day by hand — wait, do not rewrite.
-            if (isUserTypingIn(dEl)) { out.filled = false; out.waiting = true; return finish(); }
-            fillField(dEl, String(day));
-            // v0.27 (Item 2): one native retry (clear + write again)
-            // before failing, same verify discipline as the year.
-            if (parseInt((dEl.value || '').trim(), 10) !== day) {
-              try { setNativeValue(dEl, ''); } catch (e) {}
-              try { if (dEl.value) dEl.value = ''; } catch (e) {}
-              fillField(dEl, String(day));
-            }
-            if (parseInt((dEl.value || '').trim(), 10) !== day) fail('day', 'write-failed', 'day still shows "' + (dEl.value || '').trim() + '" after writing ' + day);
-          }
-        }
-      } else {
-        var rd = fillCustomDropdown('day', String(day));
-        if (rd === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (rd === 'failed') fail('day', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      }
-      // Year
-      // v0.35: any dropdown left open (month/day) is dismissed
-      // before the year is written, so no popup covers the year
-      // input or steals its focus (v0.34 screenshot: Year focused
-      // but empty while both lists stood open).
-      closeOpenDropdown(null);
-      var yEl = findYear();
-      if (yEl && isComboBoxInput(yEl)) {
-        // v0.41 (Item A): ComboBox filter input — drive the dropdown.
-        var ryc = fillCustomDropdown('year', String(year));
-        if (ryc === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (ryc === 'failed') fail('year', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      } else if (yEl) {
-        if (yEl.tagName === 'SELECT') { if (!yEl.value || parseInt(yEl.value, 10) !== parseInt(year, 10)) { if (!setSelect(yEl, year)) fail('year', 'write-failed', 'year select did not take ' + year); } }
-        else {
-          // v0.34 (REBUILD): the year is written TYPED-first (sync
-          // per-char, his 08:41 order), then native-set as fallback,
-          // verified by an inline blur test — a partial year ("200")
-          // must never count as filled, and Next is never clicked
-          // on it. Max 3 calls, then 'failed' — the DOB failure
-          // pauses the flow and the user types the year by hand.
-          var yw = writeYearField(yEl, year);
-          if (yw === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-          if (yw === 'failed') fail('year', 'write-failed', 'year still shows "' + (yEl.value || '').trim() + '" after writing ' + year);
-          else if (!dobLogged[pickedDob + ':year']) { dobLogged[pickedDob + ':year'] = true; noteDobLog('year filled ' + year); }
-        }
-      } else {
-        var ry = fillCustomDropdown('year', String(year));
-        if (ry === 'waiting') { out.filled = false; out.waiting = true; return finish(); }
-        if (ry === 'failed') fail('year', (lastDobFailure && lastDobFailure.reason) || 'control-not-found', (lastDobFailure && lastDobFailure.detail) || '');
-      }
-      return finish();
-    } catch (e) { fail('dob', 'write-failed', ''); return finish(); }
   }
 
   // v0.43 (Item 14): pick the country from the custom ComboBox
@@ -2225,6 +2070,11 @@
         if (!isVisible(el) || el.disabled) continue;
         var t = (el.tagName === 'INPUT' ? (el.value || '') : (el.textContent || '')).trim().replace(/\s+/g, ' ');
         if (t && re.test(t)) return el;
+        // v0.50 (Item 9): a button with no visible text (icon-only)
+        // can still carry its label in aria-label / title — the
+        // notice OK on Microsoft's page did.
+        var al = ((el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title'))) || '').trim().replace(/\s+/g, ' ');
+        if (al && re.test(al)) return el;
       }
     } catch (e) {}
     return null;
@@ -2413,26 +2263,25 @@
         } else {
           res.fields = ['country'];
         }
-        // Country and DOB sometimes share one page — fill DOB too
-        // before Next, so we never click Next with an empty DOB.
+        // v0.50 (Item 10 — MANUAL DOB): country and DOB sometimes
+        // share one page — the country still fills, but the DOB is
+        // NEVER filled by the engine. If the page shows DOB fields,
+        // the user types the DOB (the form's DOB, named in the pause
+        // guidance) and clicks Next himself; the engine only reports
+        // what he typed (dobTyped) so the app record matches the
+        // page. NOTE: res.filled IS set true below once the country
+        // fills — the "no Next while the DOB is empty" guard lives in
+        // the DRIVERS, not here: FillDriverScript returns early on
+        // needDob and content.js pauses on needDob, both BEFORE the
+        // clickNext line, so Next is never clicked on an empty DOB.
         if (findMonth() || findDay() || findYear() || findDateInput()
           || findCustomControl('month') || findCustomControl('day') || findCustomControl('year')) {
-          var dob = fillDobFields(data);
-          // v0.17 (Task 1): a waiting tick can still carry a failure
-          // recorded on THIS call (one field failed, another is still
-          // driving) — surface it, or a missing option starves the
-          // other fields forever while the driver sees only "waiting".
-          // v0.25: only overwrite the country reason when the DOB
-          // drive actually has one — an empty dob.reason on a waiting
-          // tick used to ERASE the country reason, so the driver's
-          // 3-tick failure streak never completed and the reason was
-          // never reported.
-          if (dob.waiting) { res.waiting = true; if (dob.reason) res.dobFailure = dob.reason; return res; }
-          // v0.17 (Task 1): a DOB failure names the field + why —
-          // the driver logs it and shows it instead of waiting
-          // silently on an unfilled DOB.
-          if (!dob.filled) { res.dobFailure = dob.reason || res.dobFailure; if (dob.failures && dob.failures.length) res.dobFailures = dob.failures; return res; }
-          res.fields.push('date of birth');
+          if (dobFilledOnPage()) {
+            res.dobManualFilled = true;
+            res.dobTyped = dobPageValue();
+          } else {
+            res.needDob = true;
+          }
         }
         // A failed country never clicks Next — even with a filled
         // DOB (the driver's allStepFieldsFilled('country') gates it
@@ -2451,9 +2300,16 @@
         // Item 7: "A quick note about your Microsoft account" + OK.
         // Informational only — auto-OK is allowed, same line as the
         // other non-verification steps.
+        // v0.50 (Item 9): when the OK button cannot be found, say so
+        // LOUDLY (noticeNoButton + noticeDiag) instead of ticking
+        // silently — the drivers pause with guidance and log what the
+        // engine saw (headings, buttons, iframe hint), so the next
+        // live report names the exact page shape.
         var okBtn = findButtonByText(/^(ok|okay|got it)$/i);
         if (okBtn) { okBtn.click(); res.waiting = true; return res; }
-        return res; // no OK button yet — wait
+        res.noticeNoButton = true;
+        res.noticeDiag = noticeDiagText();
+        return res;
       }
       if (step === 'passkey') {
         // Item 8: Microsoft asks for a passkey after creation.
@@ -2510,17 +2366,23 @@
             } else if (!countryShowsWant(countryDisplay(data.country))) countryOk = false;
           }
         }
-        var d = fillDobFields(data);
-        if (d.waiting) { res.waiting = true; res.dobFailure = d.reason; res.dobLog = dobLogText(); return res; }
-        if (!d.filled) { res.dobFailure = d.reason; res.dobFailures = d.failures; res.dobLog = dobLogText(); return res; }
+        // v0.50 (Item 10 — MANUAL DOB): the DOB is never filled by
+        // the engine. Empty fields -> needDob (the driver pauses with
+        // guidance: type the form's DOB and click Next yourself).
+        // Filled by hand -> report what he typed (dobTyped) so the
+        // app record matches the page. res.filled stays false on a
+        // DOB page in both cases — the engine NEVER clicks Next here.
+        if (dobFilledOnPage()) {
+          res.dobManualFilled = true;
+          res.dobTyped = dobPageValue();
+        } else {
+          res.needDob = true;
+        }
         if (!countryOk) {
           res.dobFailure = countryReason;
-          res.fields = ['date of birth'];
           res.dobLog = dobLogText();
           return res; // filled stays false — no Next on an empty country
         }
-        res.filled = true;
-        res.fields = ['date of birth'];
         res.dobLog = dobLogText();
         return res;
       }
@@ -2665,50 +2527,13 @@
         return countryShowsAnyValue();
       }
       if (step === 'dob') {
-        // v0.15 (Task 12 — THE DOB BUG): the old code only knew
-        // native controls (`!!(m || d || y)`). On a custom-dropdown
-        // DOB page there is no native control at all, so this returned
-        // false forever — fillDobFields had picked all three values,
-        // but the drivers gate clickNext() on this function and Next
-        // was never clicked. Verify per kind instead: a native
-        // control must hold a value; a custom dropdown counts when
-        // its control (when findable) shows the wanted value — that
-        // covers engine picks AND values the user picked by hand —
-        // and falls back to the engine's pick state for this DOB when
-        // the control cannot be found.
-        // v0.17 (Task 1): a value is not enough — it must be the
-        // WANTED value. A month text field showing "July" for a May
-        // DOB, or a day field showing 20 for day 14, fails the gate
-        // instead of letting Next click on a wrong DOB.
-        var dt2 = findDateInput();
-        if (dt2) return !!dt2.value && (!data || !data.dob || dt2.value === data.dob);
-        if (!data || !data.dob) return false;
-        var dp = String(data.dob).split('-');
-        if (dp.length !== 3) return false;
-        var mNum2 = parseInt(dp[1], 10);
-        var monthNames2 = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-        var kinds = [
-          { kind: 'month', el: findMonth(), want: monthNames2[mNum2 - 1] || '' },
-          { kind: 'day', el: findDay(), want: String(parseInt(dp[2], 10)) },
-          { kind: 'year', el: findYear(), want: dp[0] }
-        ];
-        for (var k = 0; k < kinds.length; k++) {
-          var kk = kinds[k];
-          if (kk.el) {
-            var ev = (kk.el.value || '').trim();
-            if (!ev) return false;
-            if (kk.kind === 'month') {
-              var evNum = parseInt(ev, 10);
-              if (!isNaN(evNum)) { if (evNum !== mNum2) return false; }
-              else { var evName = monthNameToNum(ev); if (evName !== 0 && evName !== mNum2) return false; }
-            } else if (parseInt(ev, 10) !== parseInt(kk.want, 10)) return false;
-            continue;
-          }
-          var ctl = findCustomControl(kk.kind);
-          if (ctl) { if (!controlShowsValue(ctl, kk.kind, kk.want)) return false; continue; }
-          if (pickedDob !== data.dob || pickedKinds[kk.kind] !== kk.want) return false;
-        }
-        return true;
+        // v0.50 (Item 10 — MANUAL DOB): the gate is "any valid DOB
+        // the user typed", never the wanted value from the data —
+        // the engine does not know which DOB he chose on the page,
+        // and the record is updated to the typed DOB instead. The
+        // old exact-match-to-data.dob check (plus the pickedDob /
+        // pickedKinds state) is DELETED with the auto-fill.
+        return dobFilledOnPage();
       }
       if (step === 'recovery') {
         var r = findRecoveryEmailField();
@@ -2978,6 +2803,17 @@
       var re = new RegExp(TWOFACTOR_KEY_RE.source, 'gi');
       var m;
       while ((m = re.exec(t)) !== null) {
+        // v0.50 (Item 11): never read the USERNAME as the key. On the
+        // combined page the account name ('Account name:
+        // Microsoft:<user>@outlook.com') sits right under the "Enter
+        // the following key" instruction, so the 60-char label window
+        // validates the username as if it were the secret. A real
+        // secret key is never the local part of an email address
+        // (followed by '@') and never follows 'Microsoft:'.
+        var afterMatch = t.slice(m.index + m[0].length, m.index + m[0].length + 1);
+        if (afterMatch === '@') continue;
+        var beforeShort = t.slice(Math.max(0, m.index - 10), m.index);
+        if (/microsoft:$/i.test(beforeShort)) continue;
         if (labeledOnly) {
           var before = t.slice(Math.max(0, m.index - 60), m.index);
           if (!/secret|key/i.test(before)) continue;
@@ -2990,11 +2826,27 @@
   }
 
   // Reads the manual secret key from the page (after the "Can't scan"
-  // option was clicked). Only short elements are scanned, so a long
-  // page blob can never match; the page must also mention the key
-  // ("secret"/"manual"/"key") so a random Base32-looking token on an
-  // unrelated page is never taken for the secret. Returns '' when the
-  // key is not visible (yet).
+  // option was clicked). Elements up to 400 chars are scanned (v0.50
+  // Item 11 — was 80, which skipped Microsoft's long key containers);
+  // the page must also mention the key ("secret"/"manual"/"key") so a
+  // random Base32-looking token on an unrelated page is never taken
+  // for the secret, and the account USERNAME is never taken for the
+  // key (firstValidKeyIn skips email local parts / 'Microsoft:'-led
+  // tokens). Returns '' when the key is not visible (yet).
+  // v0.50 (Item 11): WHY a key was not read, for the loud diagnostic
+  // (keyDiagText) — the old code returned '' silently and the wizard
+  // stalled on 'verify-code' with generic help.
+  var lastKeyDiag = '';
+  function keyDiagText() { try { return lastKeyDiag || ''; } catch (e) { return ''; } }
+
+  // Reads the manual secret key from the page (after the "Can't scan"
+  // option was clicked). Elements up to 400 chars are scanned (v0.50
+  // Item 11 — was 80, which skipped Microsoft's long key containers);
+  // the page must also mention the key ("secret"/"manual"/"key") so a
+  // random Base32-looking token on an unrelated page is never taken
+  // for the secret, and the account USERNAME is never taken for the
+  // key (firstValidKeyIn skips email local parts / 'Microsoft:'-led
+  // tokens). Returns '' when the key is not visible (yet).
   function twoFactorReadKey() {
     try {
       var bodyText = (document.body ? (document.body.innerText || '') : '');
@@ -3003,20 +2855,26 @@
       // "Enter the following key into your authenticator app",
       // which matches NONE of those, so the key was never read at
       // all and no code was ever generated.
-      if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) return '';
+      if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) { lastKeyDiag = 'no-key-phrasing'; return ''; }
       // v0.42 (2FA combined page): TWO PASSES over the elements.
       // Pass 1 takes only a match labelled 'secret'/'key' in its own
       // element — the real key beats the account username (which sits
       // in an EARLIER element on the combined page) whatever the DOM
       // order. Pass 2 takes any other valid match. Each element is
       // scanned for EVERY match, not just the first.
+      // v0.50 (Item 11): the cap is 400, not 80 — the key's groups
+      // can sit in a container that also holds the label and the
+      // instructions ("Enter the following key into your
+      // authenticator app" + the key is ~60 chars by itself).
+      // keyMatchValid still guards every match (label / only-key /
+      // space+digit).
       var els = document.querySelectorAll('div, span, p, td, code, strong, b, li');
       for (var pass = 0; pass < 2; pass++) {
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
           if (!isVisible(el)) continue;
           var t = (el.textContent || '').trim();
-          if (!t || t.length > 80) continue;
+          if (!t || t.length > 400) continue;
           var k = firstValidKeyIn(t, pass === 0);
           if (k) return k;
         }
@@ -3031,6 +2889,12 @@
         var k2 = firstValidKeyIn(v, false);
         if (k2) return k2;
       }
+      // v0.50 (Item 11): the key can be split across per-group spans
+      // inside a LONG container (the 400-char scan above skips it) —
+      // join adjacent single-group children of the same parent and
+      // validate the joined key.
+      var gk = twoFactorReadKeyGroups();
+      if (gk) return gk;
       // v0.40: the key can be split across per-group spans (no
       // single element holds the full key) — fall back to the body
       // text itself. Narrow gate for this fallback only (the QR
@@ -3038,9 +2902,52 @@
       // "enter the key", so it can never false-positive there).
       // v0.42: iterate EVERY match in the body — the first one can
       // be prose and the real key later in the same text.
-      if (/secret key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
+      // v0.50 (Item 11): the gate MUST match Microsoft's actual
+      // wording "Enter the following key into your authenticator
+      // app" — the old gate demanded "enter the key" with nothing
+      // between "enter" and "key", so "following" broke it and the
+      // fallback never ran (his 12:31 live report).
+      if (/secret key|enter the following key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
         var bk = firstValidKeyIn(bodyText, false);
         if (bk) return bk;
+        lastKeyDiag = 'body-fallback-no-match';
+      } else {
+        lastKeyDiag = 'fallback-gate-no-match';
+      }
+    } catch (e) { lastKeyDiag = 'read-error'; }
+    return '';
+  }
+
+  // v0.50 (Item 11): per-group span assembly — join adjacent visible
+  // children of one parent that each hold exactly one 4-char Base32
+  // group, and validate the joined key. A separator child ('-' or
+  // blank) does not break the run. The joined key counts when its
+  // parent mentions secret/key or the key holds a digit (the same two
+  // guards as keyMatchValid's label / space+digit rules).
+  function twoFactorReadKeyGroups() {
+    try {
+      var parents = document.querySelectorAll('div, span, p, td, li');
+      for (var i = 0; i < parents.length; i++) {
+        var p = parents[i];
+        if (!isVisible(p)) continue;
+        var kids = p.children || [];
+        var groups = [];
+        for (var j = 0; j < kids.length; j++) {
+          var c = kids[j];
+          if (!isVisible(c)) continue;
+          var ct = (c.textContent || '').trim();
+          if (/^[A-Z0-9]{4}$/i.test(ct)) groups.push(ct.toUpperCase());
+          else if (ct === '' || ct === '-') continue;
+          else if (groups.length > 0) break;
+        }
+        if (groups.length >= 4) {
+          var joined = groups.join(' ');
+          var k = firstValidKeyIn(joined, false);
+          if (k) {
+            var pt = (p.textContent || '');
+            if (/secret|key/i.test(pt) || /\d/.test(joined)) return k;
+          }
+        }
       }
     } catch (e) {}
     return '';
@@ -3368,6 +3275,11 @@
           out.action = 'clickedKeyNext'; out.waiting = true;
           return out;
         }
+        // v0.50 (Item 11): the key page is showing but the key is not
+        // readable — say so loudly instead of returning an empty
+        // 'key' step the drivers do nothing with.
+        out.keyUnreadable = true;
+        out.keyDiag = keyDiagText();
         return out;
       }
       if (out.step === 'verify-code') {
@@ -3376,6 +3288,10 @@
         // saves it before asking for a code, never the reverse.
         var vk = twoFactorReadKey();
         if (vk) out.key = vk;
+        // v0.50 (Item 11): no key on a page that mentions one — the
+        // read failed, not the wizard. Loud diagnostic so the driver
+        // pauses with the reason instead of generic help.
+        else if (keyDiagText() !== '' && keyDiagText() !== 'no-key-phrasing') { out.keyUnreadable = true; out.keyDiag = keyDiagText(); }
         out.needCode = true; return out;
       }
       if (out.step === 'setup-app') {
@@ -3399,6 +3315,11 @@
         out.action = 'clickedCantScan'; out.waiting = true; return out;
       }
     } catch (e) {}
+    // v0.50 (Item 11): no wizard step detected, but the page mentions
+    // a key the read could not find — loud diagnostic, not a silent
+    // 'unknown' tick. (keyDiagText is fresh here: detectTwoFactorStep
+    // ran the key check on every path that reaches 'unknown'.)
+    if (out.step === 'unknown' && keyDiagText() !== '' && keyDiagText() !== 'no-key-phrasing') { out.keyUnreadable = true; out.keyDiag = keyDiagText(); }
     return out;
   }
 
@@ -3440,7 +3361,6 @@
     // 'done' | 'failed' | 'rejected' | 'waiting'.
     typeTextSync: typeTextSync,
     findStepError: findStepError,
-    writeYearField: writeYearField,
     // v0.29 (Item 7): verify-before-Next for the main text fields.
     writeVerifiedField: writeVerifiedField,
     // v0.40: normalised value matcher (first-fill bare username).
@@ -3448,12 +3368,14 @@
     writeFailureText: writeFailureText,
     rejectedText: rejectedText,
     clickNext: clickNext,
-    // v0.43 (Item 10): Loading detection + DOB Next retry cap.
+    // v0.43 (Item 10): Loading detection. (v0.50 Item 10: the DOB Next
+    // retry cap — dobNextStuck / dobNextAttempts / dobNextMax /
+    // resetDobNext — is DELETED with the DOB auto-fill.)
     isLoadingPage: isLoadingPage,
-    dobNextStuck: dobNextStuck,
-    dobNextAttempts: dobNextAttempts,
-    dobNextMax: DOB_NEXT_MAX,
-    resetDobNext: resetDobNext,
+    // v0.50 (Item 10 — MANUAL DOB): the page-DOB readers, exported so
+    // the drivers and the Node tests can see what the user typed.
+    dobPageValue: dobPageValue,
+    dobFilledOnPage: dobFilledOnPage,
     fillField: fillField,
     setNativeValue: setNativeValue,
     fillStep: fillStep,
@@ -3464,8 +3386,8 @@
     // v0.17 (Task 1): DOB diagnostics + custom-dropdown driving,
     // exported so the content script can report WHY a DOB did not
     // fill and the Node tests can drive the pieces directly.
+    // (v0.50 Item 10: fillDobFields is DELETED with the DOB auto-fill.)
     monthNameToNum: monthNameToNum,
-    fillDobFields: fillDobFields,
     findCustomControl: findCustomControl,
     fillCustomDropdown: fillCustomDropdown,
     controlShowsValue: controlShowsValue,
@@ -3495,6 +3417,10 @@
     findWizardAdvanceButton: findWizardAdvanceButton,
     findButtonByText: findButtonByText,
     twoFactorReadKey: twoFactorReadKey,
+    // v0.50 (Item 11): the key-read diagnostic — why the key was not
+    // readable on this page ('', 'no-key-phrasing',
+    // 'fallback-gate-no-match', 'body-fallback-no-match', 'read-error').
+    keyDiagText: keyDiagText,
     twoFactorReadRecoveryCode: twoFactorReadRecoveryCode,
     twoFactorEnterCode: twoFactorEnterCode,
     // v0.42 (2FA combined page): the code-input finder, exported so

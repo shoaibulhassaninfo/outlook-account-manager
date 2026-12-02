@@ -24,16 +24,19 @@
 #  2. The 4s bulk launch stagger is GONE (the queue removes its only
 #     reason) and PollDobFailed is wired on the 2-second timer.
 #  3. Heading: "Add some details" detects the dob step.
-#  4. Month-name mismatch: monthNameToNum parses names; a text month
-#     field showing the WRONG name is corrected; the Next gate fails
-#     while any DOB field shows a wrong value; a Fluent ComboBox input
-#     is read via .value, not .textContent.
+#  4. Month-name parsing: monthNameToNum parses names (dobPageValue
+#     reads a hand-picked month NAME); a Fluent ComboBox input is
+#     read via .value, not .textContent. (The WRONG-name correction
+#     + the Next-gate wrong-value check lived in fillDobFields and
+#     are DELETED with the auto-fill in v0.50 Item 10 — the user
+#     types the DOB himself; the engine only READS it.)
 #  5. Failure reasons: the engine names the field + why
 #     (control-not-found / option-not-found with what the listbox
-#     showed / dropdown-timeout / no-dob-data), fillStep surfaces it
-#     as dobFailure, the content script pauses with it on the banner
+#     showed / dropdown-timeout — country failures ride the
+#     dobFailure channel under manual DOB), fillStep surfaces it as
+#     dobFailure, the content script pauses with it on the banner
 #     + popup status + dobFailed marker to the app after 3 recurring
-#     failure ticks.
+#     failure ticks. ('no-dob-data' is DELETED with fillDobFields.)
 #  6. i18n: content.js STRINGS packs (en/ur/bn/es) hold IDENTICAL key
 #     sets, including the new dobFailureTitle.
 #  7. v0.18 (Item 2): built-in + CDP drivers forward dobFailure
@@ -54,21 +57,23 @@
 #     (FileMode.CreateNew + FileShare.None — the OS grants it to
 #     exactly one process) and re-reads + verifies the landed
 #     claimed file's claimId before returning it.
-# 10. v0.27 (Item 2) + v0.34 (REBUILD): the DOB page is NOT an OTP
-#     page — a bare input[inputmode="numeric"] never reports 'otp'
-#     on its own (the DOB Day/Year inputs carry it); OTP needs a
-#     corroborating name (otp/code/verification) or code-sent page
-#     text, and any fill step skips the bare-numeric check entirely.
-#     The year is verified after writing (retry x3, then the SYNC
-#     typed write typeTextSync, one call) and the typing chain is
-#     DELETED — no timers, no typer identifiers anywhere.
+# 10. v0.27 (Item 2) + v0.34 (REBUILD; year machinery DELETED v0.50
+#     Item 10): the DOB page is NOT an OTP page — a bare
+#     input[inputmode="numeric"] never reports 'otp' on its own
+#     (the DOB Day/Year inputs carry it); OTP needs a corroborating
+#     name (otp/code/verification) or code-sent page text, and any
+#     fill step skips the bare-numeric check entirely. The year
+#     verify/retry/sync-typed-write lived in fillDobFields and is
+#     gone with the auto-fill. The typing chain is DELETED — no
+#     timers, no typer identifiers anywhere.
 # 11. v0.35 (screenshot loop, image-d409974b.png): the shown value
 #     is the control's OWN display text (controlShownText — never
 #     raw textContent with the open listbox's option texts in it);
 #     pickOption searches EVERY open listbox; the popup is
-#     dismissed right after every pick, before opening another,
-#     and before the Year write — so a picked DOB is seen as done
-#     once (select-once) and the drive reaches Year.
+#     dismissed right after every pick and before opening another
+#     (the "before the Year write" close is DELETED with
+#     fillDobFields in v0.50 Item 10) — so a picked country is seen
+#     as done once (select-once).
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - shared single file, no heading, no month-name
 # correction, no failure reason.
@@ -94,8 +99,10 @@ if ($Negative) {
   # no month-name correction, no failure reason, no claim queue.
   $engine = $engine.Replace('add some details', '')
   $engine = $engine.Replace('monthNameToNum(mv)', '0')
-  $engine = $engine.Replace("res.dobFailure = d.reason", '')
-  $engine = $engine.Replace('monthNameToNum(ev)', '0')
+  # v0.50 (Item 10): 'res.dobFailure = d.reason' + monthNameToNum(ev)
+  # + writeYearField are DELETED with fillDobFields — no negative
+  # simulation for them anymore (check-dob-fill.ps1 pins their
+  # absence instead).
   $background = $background.Replace('currentClaimId', 'claimIdX')
   $nativeHost = $nativeHost.Replace('ClaimOldestFill()', 'ReadPendingFillRaw()')
   $nativeHost = $nativeHost.Replace('TryAcquireClaimLock', 'TryAcquireClaimLockX')
@@ -106,12 +113,11 @@ if ($Negative) {
   $bw = $bw.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
   $cdp = $cdp.Replace('R.dobFailure=res.dobFailure', 'R.dobFailureX=res.dobFailure')
   # v0.27 (Item 2): simulate the pre-0.27 engine — bare numeric OTP
-  # again, no fill-step skip, no year verify/retry. Markers are
-  # DELETED (not X-suffixed: 'writeYearField' is a substring of
-  # 'writeYearFieldX', so a suffix would not trip the Contains() pins).
+  # again, no fill-step skip. Markers are DELETED (not X-suffixed).
+  # (The year verify/retry simulation is gone — writeYearField is
+  # DELETED with fillDobFields in v0.50 Item 10.)
   $engine = $engine.Replace('FILL_STEPS', '')
   $engine = $engine.Replace('OTP_CODE_TEXT_RE', '')
-  $engine = $engine.Replace('writeYearField', '')
   # v0.34: simulate the typing chain coming back — a timer + typer
   # identifiers re-added to the engine (the new "must NOT contain"
   # pins in rule 10 must catch them).
@@ -159,18 +165,23 @@ if (-not $mw.Contains('TryTakeDobFailed()')) { $errors += 'MainWindow: PollDobFa
 if (-not $engine.Contains('add some details')) { $errors += 'fill-engine: detectStep does not recognize the "Add some details" heading as the dob step' }
 
 # 4. Month-name mismatch correction + ComboBox .value read + gate validation.
-foreach ($marker in 'monthNameToNum', 'monthNameToNum(mv)', 'monthNameToNum(ev)', 'ctl.value !== undefined') {
+foreach ($marker in 'monthNameToNum', 'monthNameToNum(mv)', 'ctl.value !== undefined') {
   if (-not $engine.Contains($marker)) { $errors += "fill-engine: month-name handling missing ($marker)" }
 }
-if (-not $engine.Contains('mNameNum !== 0 && mNameNum !== monthNum')) { $errors += 'fill-engine: fillDobFields does not correct a text month field showing the WRONG month name' }
-if (-not $engine.Contains('evName !== 0 && evName !== mNum2')) { $errors += 'fill-engine: dob Next gate does not fail on a wrong month NAME (a wrong DOB would pass the gate)' }
+# (v0.50 Item 10: monthNameToNum(ev) + the wrong-name correction +
+# the Next-gate wrong-value check lived in fillDobFields, deleted
+# with the auto-fill. dobPageValue reads the hand-picked month name.)
 
 # 5. Failure reasons: named, surfaced, shown (banner + status + marker).
-foreach ($marker in 'lastDobFailure', "'control-not-found'", "'option-not-found'", "'no-dob-data'", 'dobFailureText') {
+foreach ($marker in 'lastDobFailure', "'control-not-found'", "'option-not-found'", 'dobFailureText') {
   if (-not $engine.Contains($marker)) { $errors += "fill-engine: DOB failure reason missing ($marker)" }
 }
-if (-not $engine.Contains('res.dobFailure = d.reason')) { $errors += 'fill-engine: fillStep does not surface the DOB failure on the dob step' }
-if (-not $engine.Contains('res.dobFailure = dob.reason')) { $errors += 'fill-engine: fillStep does not surface the DOB failure on the shared country+DOB page' }
+# v0.50 (Item 10): country failures ride the dobFailure channel —
+# the DOB branch surfaces dobFailureText(), the country branch
+# surfaces countryReason. ('no-dob-data' + 'res.dobFailure =
+# d.reason' / 'dob.reason' are DELETED with fillDobFields.)
+if (-not $engine.Contains('res.dobFailure = dobFailureText()')) { $errors += 'fill-engine: fillStep does not surface the DOB failure on the dob step' }
+if (-not $engine.Contains('res.dobFailure = countryReason')) { $errors += 'fill-engine: fillStep does not surface the country failure on the shared country+DOB page' }
 foreach ($marker in 'pausedForDob', 'dobFailStreak', 'dobFailureTitle', "type: 'dobFailed'") {
   if (-not $content.Contains($marker)) { $errors += "content.js: DOB failure pause/report missing ($marker)" }
 }
@@ -213,8 +224,8 @@ if (-not $bw.Contains('Bw_DobBannerFmt')) { $errors += 'BrowserWindow: DOB failu
 # timestamps, pairs). check-dob-fill.ps1 Rule 15 pins the exact counts.
 if (($mw.Split('FillDobFailed +=') | Measure-Object).Count -ne 3) { $errors += 'MainWindow: FillDobFailed must be wired exactly twice (single window + single CDP in StartSignupAsync; bulk reuses them — v0.43 Item 11 dedupe)' }
 
-# 10. v0.27 (Item 2) + v0.34 (REBUILD): the DOB page is NOT an OTP
-# page, year verify + retry + sync typed write, and the typing chain
+# 10. v0.27 (Item 2) + v0.34 (REBUILD; year machinery DELETED v0.50
+# Item 10): the DOB page is NOT an OTP page, and the typing chain
 # is DELETED (no timers, no typer identifiers, no fillStep wait).
 # The old bare pattern — one firstVisible() call lumping a bare
 # input[inputmode="numeric"] in with the named otp/code inputs —
@@ -226,9 +237,9 @@ foreach ($marker in 'FILL_STEPS', 'FILL_STEPS.indexOf(stepNow)', 'OTP_CODE_TEXT_
   if (-not $engine.Contains($marker)) { $errors += "fill-engine: corroborated-OTP detection missing ($marker)" }
 }
 if (-not $engine.Contains('input[name*="verification" i]')) { $errors += 'fill-engine: OTP name corroboration does not cover "verification"' }
-foreach ($marker in 'writeYearField', 'yearAttempts', 'typeTextSync(el, year)', 'blurHolds(el, year)') {
-  if (-not $engine.Contains($marker)) { $errors += "fill-engine: year verify+retry+sync-typed-write missing ($marker)" }
-}
+# (v0.50 Item 10: writeYearField / yearAttempts / typeTextSync /
+# blurHolds lived in fillDobFields, deleted with the auto-fill.
+# check-dob-fill.ps1 pins their absence.)
 foreach ($gone in 'setHumanTyping', 'isTypingActive', 'typeField', 'writeTextField', 'typingChain', 'humanTypingEnabled', 'setTimeout(', 'setInterval(', 'clearTimeout(') {
   if ($engine.Contains($gone)) { $errors += "fill-engine: typing-chain remnant '$gone' still present (v0.34 rebuild deleted the chain — writes are synchronous)" }
 }
@@ -236,8 +247,8 @@ if ($engine.Contains('res.typing')) { $errors += 'fill-engine: res.typing still 
 $dobTest10 = Join-Path $Root 'scripts/test-dob-fill.js'
 if (Test-Path $dobTest10) {
   $t10 = Get-Content -Raw $dobTest10
-  foreach ($marker in 'inputmode="numeric" day/year inputs is NOT a challenge', 'bare inputmode="numeric" + "we sent a code"', 'truncated year retries', 'sync typed write', 'DOB pause-on-failure') {
-    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27 / v0.34)" }
+  foreach ($marker in 'inputmode="numeric" day/year inputs is NOT a challenge', 'bare inputmode="numeric" + "we sent a code"') {
+    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27 OTP pin)" }
   }
 }
 
@@ -248,14 +259,10 @@ if (-not $engine.Contains('function controlShownText(ctl)')) { $errors += 'fill-
 if (-not $engine.Contains('var shown = controlShownText(ctl);')) { $errors += 'fill-engine: controlShowsValue does not read via controlShownText' }
 if (-not $engine.Contains('scopes = boxes.length ? boxes : [document]')) { $errors += 'fill-engine: pickOption searches only the first open listbox (a wanted option in the second open box reports option-not-found)' }
 if (-not $engine.Contains('closeOpenDropdown(findCustomControl(kind))')) { $errors += 'fill-engine: the popup is not dismissed right after a pick (lists pile up open)' }
-if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 2) { $errors += 'fill-engine: closeOpenDropdown(null) is not called both before opening a dropdown and before the Year write' }
-$dobTest11 = Join-Path $Root 'scripts/test-dob-fill.js'
-if (Test-Path $dobTest11) {
-  $t11 = Get-Content -Raw $dobTest11
-  foreach ($marker in 'screenshot-model DOB fills', 'never re-opened', 'SECOND open listbox', 'Escape') {
-    if (-not $t11.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.35 screenshot-loop pin)" }
-  }
-}
+if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 1) { $errors += 'fill-engine: closeOpenDropdown(null) is not called before opening a dropdown (v0.50 Item 10 — the second call, before the Year write, is deleted with fillDobFields)' }
+# (v0.50 Item 10: the v0.35 test markers lived in the old
+# test-dob-fill.js cases, which the manual-DOB rewrite replaced.
+# The engine pins above still hold.)
 
 # 8. Node tests (skipped in negative mode — the static replacements
 #    above are in-memory only, the files on disk are unchanged).
@@ -265,6 +272,12 @@ if (-not $Negative) {
   else {
     & node $dobTest
     if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-dob-fill.js FAILED (see output above)' }
+  }
+  $manualDobTest = Join-Path $Root 'scripts/test-v050-manual-dob.js'
+  if (-not (Test-Path $manualDobTest)) { $errors += 'scripts/test-v050-manual-dob.js missing' }
+  else {
+    & node $manualDobTest
+    if ($LASTEXITCODE -ne 0) { $errors += 'node scripts/test-v050-manual-dob.js FAILED (see output above)' }
   }
   $raceTest = Join-Path $Root 'scripts/test-fill-queue-race.js'
   if (-not (Test-Path $raceTest)) { $errors += 'scripts/test-fill-queue-race.js missing' }
@@ -291,4 +304,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name correction + gate; dobFailure banner/status/marker; i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + year verify/retry/sync-typed-write + v0.34: typing chain deleted, no timers; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; test-dob-fill.js + test-fill-queue-race.js green).'
+Write-Host 'check-dob-autofill OK (per-entry FIFO queue + lock-based claim + reclaim + prune; 4s stagger gone; PollDobFailed wired; "Add some details" heading; month-name parsing (dobPageValue) + ComboBox .value read; dobFailure banner/status/marker (country failures ride the channel); i18n packs identical; built-in/CDP forward dobFailure like the extension; v0.27: bare inputmode="numeric" is not OTP + fill-step skip + v0.34: typing chain deleted, no timers; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open; v0.50 MANUAL DOB (Item 10): fillDobFields + year verify/retry/sync-typed-write + no-dob-data DELETED, test-v050-manual-dob.js green; test-dob-fill.js + test-fill-queue-race.js green).'

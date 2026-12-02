@@ -83,11 +83,19 @@ public static class NativeHostBridge
     // timer and shows Paused for that kind (StateForKind mapping).
     public static string ChallengePath => Path.Combine(PendingDir, "challenge.json");
 
-    // v0.17 (Task 1): the extension reports a DOB that would not fill
-    // here (same pattern as blocked/completed/challenge), with the
-    // engine's reason. The native host writes it on "dobFailed"; the
-    // app polls it on the 2-second resource timer and logs WHY.
+    // v0.17 (Task 1, reworded v0.50 — MANUAL DOB): the extension
+    // reports a DOB-page problem here (same pattern as
+    // blocked/completed/challenge), with the engine's reason. The
+    // native host writes it on "dobFailed" (marker name kept — it
+    // still means "the DOB page needs manual help"); the app polls it
+    // on the 2-second resource timer and logs WHY.
     public static string DobFailedPath => Path.Combine(PendingDir, "dob-failed.json");
+
+    // v0.50 (Item 10 — MANUAL DOB): the extension reports the DOB the
+    // user TYPED on the page (the engine never fills it). The native
+    // host writes it on "dobTyped"; the app polls it on the 2-second
+    // resource timer and sets the account record to the typed DOB.
+    public static string DobTypedPath => Path.Combine(PendingDir, "dob-typed.json");
 
     // v0.40 (routing watchdog): the extension's liveness heartbeat
     // (same pattern as the extension version). The native host writes
@@ -390,6 +398,28 @@ public static class NativeHostBridge
             string reason = GetString(doc.RootElement, "reason");
             if (string.IsNullOrWhiteSpace(originalEmail)) return null;
             return (originalEmail, reason);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // v0.50 (Item 10 — MANUAL DOB): if the extension reported the DOB
+    // the user typed on the page, returns it (and deletes the file so
+    // it is only consumed once). Else null. The dob is "yyyy-MM-dd".
+    public static (string OriginalEmail, string Dob)? TryTakeDobTyped()
+    {
+        try
+        {
+            if (!File.Exists(DobTypedPath)) return null;
+            string json = File.ReadAllText(DobTypedPath);
+            try { File.Delete(DobTypedPath); } catch { /* best effort */ }
+            using var doc = JsonDocument.Parse(json);
+            string originalEmail = GetString(doc.RootElement, "originalEmail");
+            string dob = GetString(doc.RootElement, "dob");
+            if (string.IsNullOrWhiteSpace(originalEmail) || string.IsNullOrWhiteSpace(dob)) return null;
+            return (originalEmail, dob);
         }
         catch
         {

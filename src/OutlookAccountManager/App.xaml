@@ -1005,6 +1005,19 @@
         <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <!-- v0.50 (item 4 — dark-mode audit, screenshot image-3e00a79e.png):
+             the tile titles ("Use Installed Browser", "Use Built-in
+             Browser", "Mobile Tab", "Run in Background") rendered BLACK
+             in Dark mode. Root cause, traced: the title TextBlocks carry
+             no Foreground, and this style sets none either — an explicitly
+             styled Button does NOT inherit the implicit Button style's
+             TextBrush (WPF rule), so the titles fell back to the WPF
+             default black. The subtitles were fine only because they bind
+             MutedBrush explicitly. Fix: Foreground TextBrush HERE, so
+             every tile title (and any future tile text) inherits it; the
+             subtitles (explicit MutedBrush) and the "Coming Soon" badge
+             (explicit #3A2A1C on the fixed amber #F5A623) are untouched. -->
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Padding" Value="12,14"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -1129,6 +1142,15 @@
         <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
+        <!-- v0.50 (item 4 — his screenshot image-2eaff550.png, Settings →
+             Appearance, Dark selected): the theme card NAMES ("Light
+             Blue", "Dark", "Green / Teal", "Amber / Warm") rendered BLACK
+             in Dark mode — same root cause as the tile titles (see
+             TileButton comment): the name TextBlocks carry no Foreground
+             and this style set none, so they fell back to the WPF default
+             black. Fix: Foreground TextBrush HERE. The description lines
+             already bind MutedBrush explicitly — untouched. -->
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         <Setter Property="VerticalContentAlignment" Value="Top"/>
@@ -1349,7 +1371,26 @@
         </Style.Triggers>
       </Style>
 
-      <!-- ============ DatePicker (light calendar) ============ -->
+      <!-- ============ DatePicker (theme-aware calendar) ============ -->
+      <!-- v0.50 item 7 (his 12:08 EST order — DOB calendar popup wrong
+           in Dark mode): DarkDayButton + DarkCalButton were themed, but
+           DarkCalendar never set CalendarItemStyle, so the popup used the
+           WPF DEFAULT CalendarItem template — its day titles are a
+           hardcoded #FF333333 DataTemplate, its prev/next arrows are
+           hardcoded #FF333333 Paths, and its header + nav buttons wear
+           the default LIGHT Button chrome. On the dark CardBrush popup
+           (#232833) that is dark-on-dark: unreadable weekday row,
+           invisible arrows, light-grey pills. The fix is a full
+           CalendarItem template (DarkCalendarItem) that renders every
+           part with theme-aware brushes — day titles MutedBrush, arrows
+           + month/year header TextBrush, transparent buttons with
+           HoverBrush hover, Nunito throughout, rounded 6 to sit inside
+           the popup's rounded-9 Border. Selected day stays AmberBrush
+           (the theme accent token — blue #0F6CBD in Dark, amber in
+           Amber/LightBlue/Green — same token every other selected state
+           uses; NOT literal amber in Dark). DOB AUTO-FILL UNTOUCHED:
+           no change to RandomDob18Plus(), SelectedDate, or the fill
+           engine — popup UI styling only. -->
       <Style x:Key="DarkDayButton" TargetType="CalendarDayButton">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -1374,6 +1415,98 @@
           <Trigger Property="HasSelectedDays" Value="True"><Setter Property="Background" Value="{DynamicResource AmberTintBrush}"/><Setter Property="Foreground" Value="{DynamicResource AmberBrush}"/></Trigger>
         </Style.Triggers>
       </Style>
+      <!-- v0.50 item 7: the CalendarItem template — every part theme-aware.
+           Required named parts (WPF CalendarItem contract): PART_HeaderButton,
+           PART_PreviousButton, PART_NextButton, PART_MonthView (7x7 Grid the
+           code-behind fills with day titles + day buttons). -->
+      <Style x:Key="DarkCalendarItem" TargetType="CalendarItem">
+        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="CalendarItem">
+              <ControlTemplate.Resources>
+                <!-- Weekday header row (Mo/Tu/...) — the default template
+                     hardcodes #FF333333 here (dark-on-dark in Dark mode);
+                     MutedBrush reads in all 4 themes. -->
+                <DataTemplate x:Key="{x:Static CalendarItem.DayTitleTemplateResourceKey}">
+                  <TextBlock Text="{Binding}" Foreground="{DynamicResource MutedBrush}" FontFamily="{DynamicResource AppFontFamily}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,2,0,4"/>
+                </DataTemplate>
+              </ControlTemplate.Resources>
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                  </Grid.RowDefinitions>
+                  <!-- Month / year header: prev chevron, month-year button, next chevron.
+                       All three are transparent buttons (no default light Button
+                       chrome) with theme-aware glyphs/text + HoverBrush hover. -->
+                  <Grid Grid.Row="0" Margin="2,2,2,4">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PART_PreviousButton" Grid.Column="0" Width="28" Height="28" Focusable="False" Background="Transparent" BorderThickness="0">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                          <Border Background="{TemplateBinding Background}" CornerRadius="6">
+                            <Path Data="M7,0 L0,7 L7,14 Z" Fill="{DynamicResource TextBrush}" Width="7" Height="14" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Button.Template>
+                    </Button>
+                    <Button x:Name="PART_HeaderButton" Grid.Column="1" Focusable="False" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextBrush}" FontFamily="{DynamicResource AppFontFamily}" FontSize="13" FontWeight="SemiBold">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                          <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="8,2">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" TextElement.FontFamily="{TemplateBinding FontFamily}" TextElement.FontSize="{TemplateBinding FontSize}" TextElement.FontWeight="{TemplateBinding FontWeight}"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Button.Template>
+                    </Button>
+                    <Button x:Name="PART_NextButton" Grid.Column="2" Width="28" Height="28" Focusable="False" Background="Transparent" BorderThickness="0">
+                      <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                          <Border Background="{TemplateBinding Background}" CornerRadius="6">
+                            <Path Data="M0,0 L7,7 L0,14 Z" Fill="{DynamicResource TextBrush}" Width="7" Height="14" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Button.Template>
+                    </Button>
+                  </Grid>
+                  <!-- Month view: row 0 = weekday titles, rows 1-6 = weeks.
+                       The CalendarItem code-behind fills this Grid. -->
+                  <Grid x:Name="PART_MonthView" Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="*"/><RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                  </Grid>
+                </Grid>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
       <Style x:Key="DarkCalendar" TargetType="Calendar">
         <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
@@ -1381,6 +1514,7 @@
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CalendarDayButtonStyle" Value="{StaticResource DarkDayButton}"/>
         <Setter Property="CalendarButtonStyle" Value="{StaticResource DarkCalButton}"/>
+        <Setter Property="CalendarItemStyle" Value="{StaticResource DarkCalendarItem}"/>
       </Style>
       <Style TargetType="DatePickerTextBox">
         <Setter Property="Background" Value="Transparent"/>

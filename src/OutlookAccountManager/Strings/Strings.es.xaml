@@ -131,7 +131,8 @@
   <system:String x:Key="Bw_BadAddress">No se pudo abrir esa dirección. Compruebe la dirección e inténtelo de nuevo.</system:String>
   <system:String x:Key="Bw_BlockedFmt">Microsoft bloqueó la creación de esta cuenta: {0}</system:String>
   <system:String x:Key="Bw_DobBannerFmt">La fecha de nacimiento no se rellenó — {0}. Complétala en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
-  <system:String x:Key="Bw_DobNextBanner">Siguiente no avanzó la página tras 3 intentos: revisa la fecha de nacimiento Y el país en la página (¿desplegable de país vacío? ¿fecha incorrecta? ¿algún error?), corrígelos a mano y pulsa Reanudar.</system:String>
+  <system:String x:Key="Bw_DobNextBanner">Escribe la fecha de nacimiento tú mismo: completa la fecha en la página y haz clic en Siguiente; el motor no rellena la fecha. Cuando la página avance, el autocompletado seguirá solo.</system:String>
+  <system:String x:Key="Bw_NoticeBanner">Haz clic en Aceptar en el aviso tú mismo: el aviso 'A quick note about your Microsoft account' está abierto pero el motor no encontró su botón Aceptar. Cuando se cierre el aviso, el autocompletado seguirá solo.</system:String>
   <system:String x:Key="Bw_WriteBannerFmt">El campo no se rellenó — {0}. Complétalo en la página y pulsa Reanudar; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_CaptchaBanner">CAPTCHA paused: complete el CAPTCHA y pulse Resume; el autocompletado continuará desde ahí.</system:String>
   <system:String x:Key="Bw_TwoFactorCodeEntered">Código del autenticador introducido — esperando a que Microsoft lo acepte.</system:String>
@@ -418,7 +419,7 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Log_DateYesterday">Ayer</system:String>
   <system:String x:Key="Log_DetailHint">Selecciona una entrada para ver todos sus detalles.</system:String>
   <system:String x:Key="Log_DetailTitle">Detalles</system:String>
-  <system:String x:Key="Log_DobNextFmt">Se pulsó Siguiente 3 veces en la página de fecha de nacimiento de {0} sin avanzar: en pausa. Revisa la fecha de nacimiento en la página, corrígela a mano y pulsa Reanudar.</system:String>
+  <system:String x:Key="Log_DobNextFmt">Página de fecha de nacimiento de {0}: en pausa. Escribe la fecha en la página tú mismo y haz clic en Siguiente; el motor no rellena la fecha.</system:String>
   <system:String x:Key="Log_Empty">Aún no hay entradas de registro: la actividad aparecerá aquí.</system:String>
   <system:String x:Key="Log_Error">Error</system:String>
   <system:String x:Key="Log_Export">Exportar registros</system:String>
@@ -768,7 +769,8 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Dlg_No">No</system:String>
   <system:String x:Key="Verify_AccountFmt">Cuenta: {0}</system:String>
   <system:String x:Key="Verify_Captcha">Esperando el CAPTCHA: complételo en el navegador y pulse Resume.</system:String>
-  <system:String x:Key="Verify_DobNext">Fecha de nacimiento: Siguiente no avanzó</system:String>
+  <system:String x:Key="Verify_DobNext">Fecha de nacimiento: escríbela tú en la página</system:String>
+  <system:String x:Key="Verify_Notice">Aviso: haz clic en su botón Aceptar</system:String>
   <system:String x:Key="Verify_PressHold">Esperando el botón de mantener pulsado: mantenga pulsado el botón en el navegador y pulse Resume.</system:String>
   <system:String x:Key="Verify_Taken">Esperando un nombre de usuario libre: el nombre está ocupado, escriba otro nombre de usuario en el navegador y pulse Resume.</system:String>
   <system:String x:Key="Verify_TwoFactorHelp">Esperando la configuración en dos pasos — revisa la ventana del navegador y sigue el asistente, luego pulsa Reanudar.</system:String>
@@ -816,6 +818,13 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Lic_RouteDirect">Directa (sin proxy)</system:String>
   <system:String x:Key="Lic_Detail">Detalle:</system:String>
   <system:String x:Key="Lic_FirewallHint">Las tres rutas fallaron. Si el servidor abre en el navegador, el Firewall de Windows o el antivirus podrían estar bloqueando esta aplicación: permita 'Outlook AM' en el Firewall de Windows e inténtelo de nuevo.</system:String>
+  <system:String x:Key="Lic_Deactivate">Desactivar clave</system:String>
+  <system:String x:Key="Lic_DeactivateTitle">Desactivar clave</system:String>
+  <system:String x:Key="Lic_DeactivateConfirm">¿Desactivar esta clave en este dispositivo? Para volver a usar la herramienta en este dispositivo tendrás que activarla de nuevo.</system:String>
+  <system:String x:Key="Lic_DeactivateDone">Clave desactivada en este dispositivo. Activa la clave de nuevo para usar la herramienta.</system:String>
+  <system:String x:Key="Lic_DeactivateFailed">No se pudo desactivar la clave: no se pudo contactar con el servidor. La clave y este dispositivo quedan como estaban.</system:String>
+  <system:String x:Key="Lic_DeactivateNotBound">Esta clave no está activa en este dispositivo.</system:String>
+  <system:String x:Key="Lic_DeactivateNoKey">No hay ninguna clave activa en este dispositivo.</system:String>
   <system:String x:Key="Dash_Subtitle">Todo empieza aquí — cuentas de un vistazo.</system:String>
   <system:String x:Key="Dash_QuickCreateTitle">Creación rápida</system:String>
   <system:String x:Key="Dash_QuickCreateSub">Una cuenta nueva: nombre, fecha de nacimiento y contraseña elegidos para ti.</system:String>

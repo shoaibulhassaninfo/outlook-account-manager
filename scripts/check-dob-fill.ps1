@@ -21,30 +21,40 @@
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. Selectors: month/day/year cover input[aria-label] (Fluent text
 #     fields) and the single-date input covers input[autocomplete=bday].
-#  2. Next gate: the old `return !!(m || d || y);` is GONE; the dob
-#     branch verifies each kind — a native control must hold a value,
-#     a custom dropdown counts when its control shows the wanted value
-#     (or the engine's pick for this DOB when the control is unfound).
+#  2. v0.50 (Item 10 — MANUAL DOB): the engine NEVER writes the DOB.
+#     fillDobFields, the DOB Next retry machinery (DOB_NEXT_MAX,
+#     dobNextStuck, resetDobNext, dobNextAttempts) and the clickNext
+#     DOB guard are DELETED. fillStep('dob') reports needDob on an
+#     empty page and dobManualFilled + dobTyped on a hand-typed page;
+#     the DOB gate (allStepFieldsFilled 'dob') returns
+#     dobFilledOnPage() — ANY valid DOB the user typed, never an exact
+#     match to data.dob. Both driver scripts early-return on
+#     res.needDob BEFORE clickNext; the extension pauses on needDob.
 #  3. Stale picks: fillCustomDropdown re-verifies a remembered pick
 #     against the control and drops it (delete pickedKinds[kind])
-#     when the control shows something else.
-#  4. Wrong values: a text month/day/year field holding a WRONG number
-#     is corrected, not skipped (numeric-mismatch refill).
-#  5. Node test: scripts/test-dob-fill.js exists and covers the custom
-#     dropdown + Next gate, aria-label inputs, date/bday inputs, the
-#     stale-pick re-drive and the mixed/native pages.
+#     when the control shows something else. (Shared with the country
+#     pick — still live under manual DOB.)
+#  4. (DELETED v0.50 Item 10 — the wrong-value correction lived in
+#     fillDobFields, which is gone with the auto-fill. The user types
+#     the DOB himself; the engine only READS it.)
+#  5. Node test: scripts/test-dob-fill.js exists and covers the
+#     manual-DOB cases — needDob on empty pages, dobManualFilled +
+#     dobTyped on hand-typed pages, the engine never writes the DOB
+#     or clicks Next on a DOB page, dobPageValue readers, the shared
+#     country+DOB page, detectStep, and the deleted auto-fill
+#     exports being gone.
 #  6. Shared engine reaches all three drivers: built-in, CDP and the
 #     extension still gate clickNext() on allStepFieldsFilled (nobody
 #     bypassed the gate per-driver).
-#  7. Neighbours untouched: the native-select month path (setSelect
-#     with the month name) and the DOB auto-pick generation
-#     (RandomDob18Plus, 22-45, v0.36 — year 2004 or earlier) are
-#     still present.
-#  8. v0.27 (Item 2; REBUILT v0.34): the Next gate fails on a PARTIAL
-#     year ("200" vs "1998") and the year write verifies + retries +
-#     falls back to the SYNC typed write (typeTextSync, one call —
-#     the typing chain is deleted), each attempt blur-tested. After
-#     3 calls the DOB failure pauses the flow (manual fallback).
+#  7. Neighbours untouched: the DOB auto-pick generation
+#     (RandomDob18Plus, 22-45, v0.36 — year 2004 or earlier) is still
+#     present (the Create form's dice buttons + Bulk regeneration
+#     still offer it; the engine never fills it). The native-select
+#     month path (setSelect with the month name) is DELETED with
+#     fillDobFields — it lived there.
+#  8. (DELETED v0.50 Item 10 — the partial-year gate + year write
+#     verify/retry/sync-typed-fallback lived in fillDobFields, which
+#     is gone with the auto-fill. The year is typed by the user.)
 #  9. v0.35 (screenshot loop, image-d409974b.png): month November +
 #     day 8 picked, BOTH listboxes open, Year empty — the control's
 #     raw textContent included the open listbox's option texts, so
@@ -55,14 +65,15 @@
 #     searches EVERY open listbox (not just the first); the popup is
 #     dismissed right after every pick, before opening another, and
 #     before the Year write (Escape, else toggle-click).
-#  13. v0.43 (Item 10): DOB Next retry-until-success (cap 3, then
-#     PAUSE with guidance — never an infinite loop) + Microsoft
-#     Loading interstitial wait-through: detectStep returns
-#     'loading', every driver early-returns on it (no fill, no
-#     click, no fail, NO reload — the engine contains no
-#     location.reload at all), and the loading episode logs once.
-#     The dobnext pause is wired on all three paths (built-in,
-#     CDP, extension) with a _waitingDobNext latch + Resume reset.
+#  13. v0.43 (Item 10; REBUILT v0.50 Item 10 — MANUAL DOB): the DOB
+#     Next retry-until-success (cap 3) is DELETED with the auto-fill.
+#     What stays: Microsoft Loading interstitial wait-through —
+#     detectStep returns 'loading', every driver early-returns on it
+#     (no fill, no click, no fail, NO reload — the engine contains
+#     no location.reload at all), and the loading episode logs once.
+#     The dobnext pause is wired on all three paths (built-in, CDP,
+#     extension) with a _waitingDobNext latch — it now fires on
+#     res.needDob (empty DOB page), not on a stuck Next retry.
 #  14. v0.43 (Item 14): country listbox auto-pick (Shoaib's YES,
 #     2026-12-01 — overrides the old 'custom country by hand'
 #     rule): pickCountryFromListbox opens the ComboBox listbox and
@@ -70,9 +81,13 @@
 #     filter input is NEVER typed into; the shown value is verified
 #     before Next; a missing option / dead listbox / non-sticking
 #     pick fails LOUD with the old hand-pick guidance.
+# v0.50 (Item 10): DOB auto-fill REMOVED — the engine never writes
+# the DOB. The negative test injects the deleted machinery back
+# (fillDobFields / DOB_NEXT_MAX / dobNextStuck / resetDobNext) so
+# the v0.50 absence pins fail on it.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - aria-label month selector removed, custom-dropdown
-# verification removed from the Next gate.
+# verification removed from the Next gate, DOB auto-fill back in.
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -92,12 +107,11 @@ if ($Negative) {
   # custom-dropdown verification gone from the Next gate.
   $engine = $engine.Replace('input[aria-label*="month" i]', '')
   $engine = $engine.Replace('controlShowsValue(ctl, kk.kind, kk.want)', 'false')
-  # v0.27 (Item 2): simulate the pre-0.27 year write — no verify,
-  # no retry, no typed fallback. The marker is DELETED (not
-  # X-suffixed: 'writeYearField' is a substring of
-  # 'writeYearFieldX', so a suffix would not trip the Contains()
-  # pin).
-  $engine = $engine.Replace('writeYearField', '')
+  # v0.50 (Item 10): simulate the pre-0.50 engine — the DOB auto-fill
+  # is back in. The deleted machinery is INJECTED (not X-suffixed)
+  # so the v0.50 absence pins trip on it.
+  $engine = $engine.Replace('function dobPageValue()', 'function fillDobFields() {} function dobPageValue()')
+  $engine = $engine.Replace('function dobFilledOnPage()', 'var DOB_NEXT_MAX = 3; function dobNextStuck() {} function resetDobNext() {} function dobFilledOnPage()')
   # v0.35: simulate the pre-0.35 screenshot loop — raw textContent
   # read (option texts pollute it), single-listbox pick, no popup
   # close after a pick.
@@ -116,12 +130,12 @@ if ($Negative) {
   $engine = $engine.Replace('only return a non-empty native value', '')
   $engine = $engine.Replace('fall through and check it below', '')
   # v0.43 (Item 10): simulate the pre-0.43 engine — no Loading
-  # detection, no DOB Next retry cap. Deleting the names (not
-  # X-suffixing: 'isLoadingPage' is a substring of nothing else
-  # here, and a suffix would not trip the Contains() pins).
+  # detection. Deleting the name (not X-suffixing: 'isLoadingPage'
+  # is a substring of nothing else here, and a suffix would not
+  # trip the Contains() pins). The DOB Next retry cap (dobNextStuck
+  # / resetDobNext) is NOT deleted here — it is deleted for good in
+  # v0.50 (see the Item-10 injections above, which put it BACK).
   $engine = $engine.Replace('isLoadingPage', '')
-  $engine = $engine.Replace('dobNextStuck', '')
-  $engine = $engine.Replace('resetDobNext', '')
   # v0.43 (Item 14): simulate the pre-0.43 engine — no country
   # listbox auto-pick.
   $engine = $engine.Replace('pickCountryFromListbox', '')
@@ -133,24 +147,37 @@ foreach ($sel in "input[aria-label*=`"month`" i]", "input[aria-label*=`"day`" i]
 }
 if (-not $engine.Contains('input[autocomplete="bday"]')) { $errors += 'fill-engine: DATE_SELECTORS does not cover input[autocomplete="bday"]' }
 
-# 2. Next gate verifies custom dropdowns; the old native-only return is gone.
-if ($engine.Contains('return !!(m || d || y);')) { $errors += 'fill-engine: allStepFieldsFilled dob branch still uses the old native-only `!!(m || d || y)` (custom DOB never passes the Next gate)' }
-if (-not $engine.Contains('controlShowsValue(ctl, kk.kind, kk.want)')) { $errors += 'fill-engine: dob Next gate does not verify the custom control shows the wanted value' }
-if (-not $engine.Contains('pickedKinds[kk.kind] !== kk.want')) { $errors += 'fill-engine: dob Next gate does not fall back to the engine pick state' }
+# 2. v0.50 (Item 10 — MANUAL DOB): the engine NEVER writes the DOB.
+if ($engine.Contains('function fillDobFields')) { $errors += 'fill-engine: fillDobFields still present (v0.50 Item 10 — DOB auto-fill is REMOVED; the engine never writes the DOB)' }
+if ($engine.Contains('function dobNextStuck')) { $errors += 'fill-engine: dobNextStuck still present (v0.50 Item 10 — the DOB Next retry machinery is deleted)' }
+if ($engine.Contains('function resetDobNext')) { $errors += 'fill-engine: resetDobNext still present (v0.50 Item 10)' }
+if ($engine.Contains('var DOB_NEXT_MAX = 3;')) { $errors += 'fill-engine: DOB_NEXT_MAX still present (v0.50 Item 10 — the retry cap is deleted with the machinery)' }
+if (-not $engine.Contains('function dobPageValue()')) { $errors += 'fill-engine: dobPageValue missing (v0.50 Item 10 — the engine must READ the hand-typed DOB)' }
+if (-not $engine.Contains('function dobFilledOnPage()')) { $errors += 'fill-engine: dobFilledOnPage missing (v0.50 Item 10 — the DOB gate is any valid typed DOB)' }
+if (-not $engine.Contains('res.needDob = true;')) { $errors += 'fill-engine: fillStep never reports needDob (v0.50 Item 10 — an empty DOB page must pause for the user)' }
+if (-not $engine.Contains('res.dobManualFilled = true;')) { $errors += 'fill-engine: fillStep never reports dobManualFilled (v0.50 Item 10 — a hand-typed DOB must be reported)' }
+if (-not $engine.Contains('dobPageValue: dobPageValue,')) { $errors += 'fill-engine: dobPageValue not exported (v0.50 Item 10)' }
+if (-not $engine.Contains('dobFilledOnPage: dobFilledOnPage,')) { $errors += 'fill-engine: dobFilledOnPage not exported (v0.50 Item 10)' }
+if (-not $engine.Contains('return dobFilledOnPage();')) { $errors += 'fill-engine: the DOB gate is not dobFilledOnPage() (v0.50 Item 10 — the gate is any valid typed DOB, never data.dob)' }
+foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'BrowserWindow'; Text = $bw })) {
+  if (-not $pair.Text.Contains('if(res.needDob)return JSON.stringify(R);')) { $errors += "$($pair.Name): driver does not early-return on needDob before clickNext (v0.50 Item 10 — the engine would click Next on an empty DOB page)" }
+}
+if (-not $content.Contains('if (res.needDob')) { $errors += 'content.js: extension does not pause on needDob (v0.50 Item 10)' }
 
-# 3. Stale picks are re-verified, not trusted blindly.
+# 3. Stale picks are re-verified, not trusted blindly. (Shared with
+# the country pick — still live under manual DOB.)
 if (-not $engine.Contains('delete pickedKinds[kind];')) { $errors += 'fill-engine: fillCustomDropdown does not drop a stale pick (re-rendered page reports filled=true with empty fields)' }
 
-# 4. Wrong numeric values in text fields are corrected.
-if (-not $engine.Contains('mNum !== monthNum')) { $errors += 'fill-engine: fillDobFields does not correct a wrong month number in a text field' }
+# 4. (DELETED v0.50 Item 10 — the wrong-value correction lived in
+# fillDobFields, which is gone with the auto-fill.)
 
 # 5. Node test exists and covers the fixed cases.
 $dobTest = Join-Path $Root 'scripts/test-dob-fill.js'
 if (-not (Test-Path $dobTest)) { $errors += 'scripts/test-dob-fill.js missing' }
 else {
   $t = Get-Content -Raw $dobTest
-  foreach ($marker in 'custom DOB', 'aria-label inputs', 'stale', 'Next gate') {
-    if (-not $t.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker'" }
+  foreach ($marker in 'empty DOB page reports needDob', 'hand-picked DOB reports dobManualFilled', 'dobPageValue reads the hand-picked custom dropdowns', 'shared page reports needDob while the DOB is empty', 'fillDobFields is gone') {
+    if (-not $t.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.50 manual-DOB pin)" }
   }
 }
 
@@ -159,25 +186,17 @@ foreach ($pair in @(@{ Name = 'BrowserWindow'; Text = $bw }, @{ Name = 'CdpBrows
   if (-not $pair.Text.Contains('allStepFieldsFilled(step')) { $errors += "$($pair.Name): driver no longer gates clickNext() on allStepFieldsFilled" }
 }
 
-# 7. Neighbours untouched: native-select month path + DOB auto-pick generation.
-if (-not $engine.Contains('setSelect(mEl, monthNum, monthNames[monthNum - 1])')) { $errors += 'fill-engine: native-select month path changed (regression)' }
+# 7. Neighbours untouched: DOB auto-pick generation (the Create
+# form's dice buttons + Bulk regeneration still offer a random DOB;
+# the engine never fills it). The native-select month path lived in
+# fillDobFields and is deleted with it (v0.50 Item 10).
 if (-not $mw.Contains('private static DateTime RandomDob18Plus()')) { $errors += 'MainWindow: RandomDob18Plus missing (DOB auto-pick generation lost)' }
 if (-not $mw.Contains('AddYears(-45)')) { $errors += 'MainWindow: RandomDob18Plus no longer picks 22-45 (regression)' }
 if (-not $mw.Contains('AddYears(-22)')) { $errors += 'MainWindow: RandomDob18Plus max is not AddYears(-22) — the year must be 2004 or earlier (v0.36 year rule)' }
 
-# 8. v0.27 (Item 2; REBUILT v0.34): the Next gate fails on a partial
-# year and the year write verifies + retries + falls back to the SYNC
-# typed write (typeTextSync, one call — no chain), blur-tested.
-if (-not $engine.Contains('writeYearField')) { $errors += 'fill-engine: year write does not verify+retry (writeYearField missing — a partial year like "200" would count as filled)' }
-if (-not $engine.Contains('typeTextSync(el, year)')) { $errors += 'fill-engine: year write has no sync typed fallback after native retries (a bulk native set truncates to "200")' }
-if (-not $engine.Contains('blurHolds(el, year)')) { $errors += 'fill-engine: year write does not blur-test the year (a desynced year would pass)' }
-if ($engine.Contains('parseInt((yEl.value ||')) { $errors += 'fill-engine: fillDobFields still uses the old single-attempt year write (no writeYearField call in the year branch)' }
-if (Test-Path $dobTest) {
-  $t8 = Get-Content -Raw $dobTest
-  foreach ($marker in 'partial ("200")', 'truncated year retries', 'sync typed write', 'DOB pause-on-failure') {
-    if (-not $t8.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.27 partial-year pin / v0.34 DOB fallback)" }
-  }
-}
+# 8. (DELETED v0.50 Item 10 — the partial-year gate + year write
+# verify/retry/sync-typed-fallback lived in fillDobFields, which is
+# gone with the auto-fill. The year is typed by the user.)
 
 # 9. v0.35 (screenshot loop): the shown value is the control's OWN
 # display text (never raw textContent with option texts in it);
@@ -188,13 +207,7 @@ if (-not $engine.Contains('var shown = controlShownText(ctl);')) { $errors += 'f
 if ($engine.Contains("if (!shown) shown = (ctl.textContent || '').trim();")) { $errors += 'fill-engine: controlShowsValue still falls back to raw textContent (an open listbox pollutes the read)' }
 if (-not $engine.Contains('scopes = boxes.length ? boxes : [document]')) { $errors += 'fill-engine: pickOption searches only the first open listbox (a wanted option in the second open box reports option-not-found)' }
 if (-not $engine.Contains('closeOpenDropdown(findCustomControl(kind))')) { $errors += 'fill-engine: the popup is not dismissed right after a pick (Microsoft dropdowns do not close themselves — lists pile up open)' }
-if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 2) { $errors += 'fill-engine: closeOpenDropdown(null) is not called both before opening a dropdown and before the Year write (an open popup can cover/steal the Year input)' }
-if (Test-Path $dobTest) {
-  $t9 = Get-Content -Raw $dobTest
-  foreach ($marker in 'screenshot-model DOB fills', 'never re-opened', 'SECOND open listbox', 'Escape') {
-    if (-not $t9.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.35 screenshot-loop pin)" }
-  }
-}
+if (([regex]::Matches($engine, 'closeOpenDropdown\(null\)')).Count -lt 1) { $errors += 'fill-engine: closeOpenDropdown(null) is not called before opening a dropdown (v0.50 Item 10 — the second call, before the Year write, is deleted with fillDobFields)' }
 
 # 10. v0.36 (real-page loop — user CONFIRMED on 0.35, 11:49 EST:
 # the v0.35 fix never changed live behaviour): Microsoft's Fluent
@@ -223,12 +236,9 @@ if ($engine -notmatch 'for \(var round = 0; round < 4; round\+\+\)') { $errors +
 if (-not $content.Contains('res.dobLog')) { $errors += 'content.js: extension does not surface res.dobLog (the DOB log never reaches the extension log)' }
 if (-not $cdp.Contains("dobLog:''")) { $errors += 'CdpBrowserService: tick R object has no dobLog field (CDP path cannot surface the DOB log)' }
 if (-not $bw.Contains("dobLog:''")) { $errors += 'BrowserWindow: tick R object has no dobLog field (built-in path cannot surface the DOB log)' }
-if (Test-Path $dobTest) {
-  $t10 = Get-Content -Raw $dobTest
-  foreach ($marker in 'real-page model', 'aria-labelledby', 'shared row', 'verify-once', 'dobLog') {
-    if (-not $t10.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.36 real-page pin)" }
-  }
-}
+# (v0.50 Item 10: the v0.36 test markers lived in the old
+# test-dob-fill.js cases, which the manual-DOB rewrite replaced.
+# The engine pins above still hold.)
 
 # 11. v0.37 (Item 1 — the 13:00/13:04 DOB-Next report, user CONFIRMED
 # on 0.36): the 0.36 gate was correct only when Microsoft pre-selects
@@ -252,8 +262,8 @@ if (Test-Path $dobTest37) {
   # names the country to pick by hand') are replaced by the pick
   # markers below. The any-shown-value rescue still applies only
   # when the pick cannot run (case 43).
-  foreach ($marker in 'wanted country picked — DOB fills + Next gate TRUE', 'the wanted country (United States) is now shown, not the pre-selected one', 'custom country dropdown is still NEVER opened', 'placeholder country still blocks Next') {
-    if (-not $t11.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.37 DOB-Next pin, as amended by v0.43 Item 14)" }
+  foreach ($marker in 'shared page reports needDob while the DOB is empty', 'shared page: the country DID fill', 'shared page with typed DOB reports dobManualFilled') {
+    if (-not $t11.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.37 DOB-Next pin, as amended by v0.50 Item 10 — the country fills, the DOB waits for the user)" }
   }
 } else { $errors += 'scripts/test-dob-fill.js missing' }
 
@@ -274,31 +284,38 @@ if (-not $engine.Contains('only return a non-empty native value')) { $errors += 
 if (-not $engine.Contains('fall through and check it below')) { $errors += 'fill-engine: countryShowsWant does not fall through to the custom control when the native element does not match (a hand-picked country never clears the failure guard, v0.39)' }
 if (Test-Path $dobTest37) {
   $t12 = Get-Content -Raw $dobTest37
-  foreach ($marker in 'blank native (text-only value)', 'blank native + shown custom country', 'placeholder country still blocks Next (filled stays false)', 'hand-picked country clears the failure guard') {
-    if (-not $t12.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.39 blank-native pin)" }
+  foreach ($marker in 'blank native + placeholder custom country blocks Next (filled stays false)', 'hand-picked country clears the failure guard and resumes (filled + needDob)') {
+    if (-not $t12.Contains($marker)) { $errors += "test-dob-fill.js does not cover '$marker' (v0.39 blank-native pin, as amended by v0.50 Item 10)" }
   }
 }
 
-# 13. v0.43 (Item 10): DOB Next retry cap (3) + Loading wait-through.
+# 13. v0.43 (Item 10; REBUILT v0.50 Item 10 — MANUAL DOB): the DOB
+# Next retry-until-success (cap 3) is DELETED with the auto-fill.
+# What stays: Microsoft Loading interstitial wait-through —
+# detectStep returns 'loading', every driver early-returns on it
+# (no fill, no click, no fail, NO reload — the engine contains no
+# location.reload at all), and the loading episode logs once. The
+# dobnext pause is wired on all three paths (built-in, CDP,
+# extension) with a _waitingDobNext latch — it now fires on
+# res.needDob (empty DOB page), not on a stuck Next retry.
 $vs = Get-Content -Raw (Join-Path $src 'Services/VerificationService.cs')
 $models = Get-Content -Raw (Join-Path $src 'Models/Models.cs')
 $en = Get-Content -Raw (Join-Path $src 'Strings/Strings.en.xaml')
 if (-not $engine.Contains('function isLoadingPage()')) { $errors += 'fill-engine: isLoadingPage missing (the Microsoft Loading interstitial is not detected — it falls back to step unknown and waits blind)' }
 if (-not $engine.Contains("return 'loading'")) { $errors += 'fill-engine: detectStep never returns loading (the Loading page is not a distinct step)' }
-if (-not $engine.Contains('var DOB_NEXT_MAX = 3;')) { $errors += 'fill-engine: DOB_NEXT_MAX cap missing (DOB Next would retry forever)' }
-if (-not $engine.Contains('function dobNextStuck()')) { $errors += 'fill-engine: dobNextStuck missing (no stuck detection after the cap)' }
-if (-not $engine.Contains('function resetDobNext()')) { $errors += 'fill-engine: resetDobNext missing (a manual Resume would re-pause immediately)' }
+if ($engine.Contains('var DOB_NEXT_MAX = 3;')) { $errors += 'fill-engine: DOB_NEXT_MAX still present (v0.50 Item 10 — the DOB Next retry cap is deleted with the auto-fill)' }
+if ($engine.Contains('function dobNextStuck')) { $errors += 'fill-engine: dobNextStuck still present (v0.50 Item 10)' }
+if ($engine.Contains('function resetDobNext')) { $errors += 'fill-engine: resetDobNext still present (v0.50 Item 10)' }
 if (-not $engine.Contains('isLoadingPage: isLoadingPage,')) { $errors += 'fill-engine: isLoadingPage not exported' }
-if (-not $engine.Contains('dobNextStuck: dobNextStuck,')) { $errors += 'fill-engine: dobNextStuck not exported' }
-if (-not $engine.Contains('resetDobNext: resetDobNext,')) { $errors += 'fill-engine: resetDobNext not exported' }
+if ($engine.Contains('dobNextStuck: dobNextStuck,')) { $errors += 'fill-engine: dobNextStuck still exported (v0.50 Item 10)' }
+if ($engine.Contains('resetDobNext: resetDobNext,')) { $errors += 'fill-engine: resetDobNext still exported (v0.50 Item 10)' }
 if ($engine.Contains('location.reload')) { $errors += 'fill-engine: engine reloads a page (the Loading page must NEVER be reloaded by the app — the loop is Microsoft own retry)' }
 if ($content.Contains('location.reload')) { $errors += 'content.js: extension reloads a page (the Loading page must NEVER be reloaded by the app)' }
 foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'BrowserWindow'; Text = $bw })) {
-  if (-not $pair.Text.Contains('dobNextStuck:false')) { $errors += "$($pair.Name): tick R object has no dobNextStuck field (the driver cannot see the engine stuck state)" }
+  if (-not $pair.Text.Contains('needDob:false')) { $errors += "$($pair.Name): tick R object has no needDob field (the driver cannot see the empty-DOB pause state)" }
   if (-not $pair.Text.Contains('if (step == "loading")')) { $errors += "$($pair.Name): no loading early-return (the driver would treat the Loading page as an unknown step)" }
-  if (-not $pair.Text.Contains('PauseForChallenge("dobnext")')) { $errors += "$($pair.Name): no dobnext pause (DOB Next stuck after 3 tries never pauses with guidance)" }
+  if (-not $pair.Text.Contains('PauseForChallenge("dobnext")')) { $errors += "$($pair.Name): no dobnext pause (an empty DOB page never pauses with guidance)" }
   if (-not $pair.Text.Contains('_waitingDobNext')) { $errors += "$($pair.Name): no _waitingDobNext latch (the pause would not hold while the page stays on DOB)" }
-  if (-not $pair.Text.Contains('resetDobNext')) { $errors += "$($pair.Name): Resume does not reset the engine dobNext counter (a manual Resume re-pauses immediately)" }
   if (-not $pair.Text.Contains('FillLoading')) { $errors += "$($pair.Name): no FillLoading event (the Loading wait is never logged)" }
 }
 if (-not $bw.Contains('FillLoadingEventArgs')) { $errors += 'BrowserWindow: FillLoadingEventArgs missing (the FillLoading event has no args type)' }
@@ -306,7 +323,7 @@ if (-not $vs.Contains('"dobnext" => VerificationState.WaitingDobNext')) { $error
 if (-not $vs.Contains('WaitingDobNext => L.T("Verify_DobNext")')) { $errors += 'VerificationService: no Verify_DobNext display text' }
 if (-not $models.Contains('WaitingDobNext')) { $errors += 'Models: VerificationState.WaitingDobNext missing' }
 if (-not $content.Contains("step === 'loading'")) { $errors += 'content.js: extension does not handle the loading step (it would fill/click on the Loading page)' }
-if (-not $content.Contains('pausedForDobNext')) { $errors += 'content.js: extension has no pausedForDobNext flag (the DOB-Next pause never happens on the extension path)' }
+if (-not $content.Contains('pausedForDob')) { $errors += 'content.js: extension has no pausedForDob flag (the manual-DOB pause never happens on the extension path)' }
 if (-not $content.Contains("t('dobNextTitle')")) { $errors += 'content.js: extension never shows the dobNext banner title' }
 if (([regex]::Matches($content, 'dobNextTitle:')).Count -ne 4) { $errors += 'content.js: dobNextTitle is not in all 4 STRINGS packs (en/ur/bn/es)' }
 # v0.43 (Item 11): 2, not 4 — bulk entries get FillLoading from
@@ -316,14 +333,14 @@ if (([regex]::Matches($mw, 'FillLoading \+=')).Count -ne 2) { $errors += 'MainWi
 if (-not $mw.Contains('Log_LoadingWaitFmt')) { $errors += 'MainWindow: no Log_LoadingWaitFmt log line (the Loading wait is never logged)' }
 if (-not $mw.Contains('Log_DobNextFmt')) { $errors += 'MainWindow: no Log_DobNextFmt log line (the DOB-Next pause is never logged)' }
 foreach ($key in 'Bw_DobNextBanner', 'Verify_DobNext', 'Log_LoadingWaitFmt', 'Log_DobNextFmt') {
-  if (-not $en.Contains("x:Key=`"$key`"")) { $errors += "Strings.en: item-10 key $key missing (i18n count must be 795, not 791)" }
+  if (-not $en.Contains("x:Key=`"$key`"")) { $errors += "Strings.en: item-10 key $key missing (i18n count must be 809, not 807)" }
 }
 $v043LoadTest = Join-Path $Root 'scripts/test-v043-dob-loading.js'
 if (-not (Test-Path $v043LoadTest)) { $errors += 'scripts/test-v043-dob-loading.js missing' }
 else {
   $t13 = Get-Content -Raw $v043LoadTest
-  foreach ($marker in 'loading page with spinner detects as loading', 'loading page without spinner still detects as loading', 'DOB page with Loading text still detects as dob', 'loading tick clicks nothing', 'DOB Next clicks exactly 3 times', 'DOB Next stops clicking', 'editing the DOB clears stuck', 'resetDobNext') {
-    if (-not $t13.Contains($marker)) { $errors += "test-v043-dob-loading.js does not cover '$marker' (v0.43 DOB-Next/Loading pin)" }
+  foreach ($marker in 'loading page with spinner detects as loading', 'loading page without spinner still detects as loading', 'DOB page with Loading text still detects as dob', 'loading tick clicks nothing', 'empty DOB page reports needDob', 'typed DOB still clicks nothing', 'fillDobFields is gone', 'non-Microsoft Loading text stays unknown') {
+    if (-not $t13.Contains($marker)) { $errors += "test-v043-dob-loading.js does not cover '$marker' (v0.43 Loading pin / v0.50 manual-DOB pin)" }
   }
 }
 
@@ -368,7 +385,9 @@ foreach ($pair in @(
   @{ Name = 'FillSetupHandled'; Count = 2 },
   @{ Name = 'FillSetupStuck'; Count = 2 },
   @{ Name = 'FillProxyFailed'; Count = 1 },
-  @{ Name = 'FillLoading'; Count = 2 }
+  @{ Name = 'FillLoading'; Count = 2 },
+  @{ Name = 'FillDobTyped'; Count = 2 },
+  @{ Name = 'NoticeNoButton'; Count = 2 }
 )) {
   $c = ([regex]::Matches($mw, [regex]::Escape($pair.Name) + ' \+=')).Count
   if ($c -ne $pair.Count) { $errors += "MainWindow: $($pair.Name) is subscribed $c time(s), expected $($pair.Count) (StartSignupAsync only — a StartBulkEntry duplicate logs every failure twice)" }
@@ -383,7 +402,7 @@ if (-not $mw.Contains('v0.43 (Item 11): NO pure-log subscriptions here')) { $err
 # expectations failed silently while the build stayed green. They
 # run here now (DOB engine regressions + Edge CDP live-issue pins).
 if (-not $Negative) {
-  foreach ($t in 'test-v043-dob-loading.js', 'test-v043-country-pick.js', 'test-v041-live-issues.js', 'test-v042-edge-cdp.js') {
+  foreach ($t in 'test-v043-dob-loading.js', 'test-v043-country-pick.js', 'test-v041-live-issues.js', 'test-v042-edge-cdp.js', 'test-dob-fill.js', 'test-v050-manual-dob.js') {
     $tp = Join-Path $Root "scripts/$t"
     if (-not (Test-Path $tp)) { $errors += "scripts/$t missing" }
     else {
@@ -403,4 +422,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next (as amended by v0.43 Item 14: the wanted country is now picked from the listbox, not merely accepted) + placeholder still blocks with a named reason; v0.39 blank-native stall: country gate uses the shown country + countryShownText/countryShowsWant fall through to the custom control + placeholder still blocks + hand-pick clears the guard; v0.43 DOB-Next: retry cap 3 + pause + Loading wait-through (no reload) + dobnext wiring on all 3 paths + test-v043-dob-loading.js green; v0.43 country pick: listbox click + verify, filter input never typed + loud fallback + test-v043-country-pick.js green; v0.43: orphaned test-v041-live-issues.js + test-v042-edge-cdp.js run here too (Item 14 country-pick expectations); v0.44 full-name country (CORRECTED per Shoaib: NO alias table — COUNTRY_ALIASES + countrySame REMOVED; pick clicks the full-name option exactly, verify fails on "UK"/"USA", hidden code inputs ignored, native SELECT judged by displayed text; countryDisplay expands stored codes one direction only) + test-v043-country-pick.js case 6 green.'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + stale-pick re-verify (country pick) + test-dob-fill.js + shared gate on all 3 drivers; RandomDob18Plus untouched (form dice buttons only — the engine never fills it); v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next (as amended by v0.43 Item 14: the wanted country is now picked from the listbox, not merely accepted) + placeholder still blocks with a named reason; v0.39 blank-native stall: country gate uses the shown country + countryShownText/countryShowsWant fall through to the custom control + placeholder still blocks + hand-pick clears the guard; v0.50 MANUAL DOB (Item 10): fillDobFields + DOB Next retry machinery DELETED, dobPageValue/dobFilledOnPage readers + needDob/dobManualFilled + driver needDob early-return + test-dob-fill.js + test-v050-manual-dob.js green; v0.43 Loading wait-through (no reload) + dobnext wiring on all 3 paths + test-v043-dob-loading.js green; v0.43 country pick: listbox click + verify, filter input never typed + loud fallback + test-v043-country-pick.js green; v0.43: orphaned test-v041-live-issues.js + test-v042-edge-cdp.js run here too (Item 14 country-pick expectations); v0.44 full-name country (CORRECTED per Shoaib: NO alias table — COUNTRY_ALIASES + countrySame REMOVED; pick clicks the full-name option exactly, verify fails on "UK"/"USA", hidden code inputs ignored, native SELECT judged by displayed text; countryDisplay expands stored codes one direction only) + test-v043-country-pick.js case 6 green.'

@@ -47,6 +47,9 @@ public sealed class VerificationService
         VerificationState.WaitingPressHold => L.T("Verify_PressHold"),
         VerificationState.WaitingUsernameTaken => L.T("Verify_Taken"),
         VerificationState.WaitingDobNext => L.T("Verify_DobNext"),
+        // v0.50 (Item 9): the notice is showing but its OK button
+        // could not be found — the user clicks OK himself.
+        VerificationState.WaitingNotice => L.T("Verify_Notice"),
         // v0.16 (Task 5): the 2FA wizard wants an identity code first
         // (recovery email / phone) — the USER's step, never automated.
         VerificationState.WaitingTwoFactorIdentity => L.T("Verify_TwoFactorIdentity"),
@@ -71,6 +74,9 @@ public sealed class VerificationService
         "taken" => VerificationState.WaitingUsernameTaken,
         // v0.43 (Item 10): DOB Next clicked 3 times without advancing.
         "dobnext" => VerificationState.WaitingDobNext,
+        // v0.50 (Item 9): the notice is showing but its OK button
+        // could not be found.
+        "notice" => VerificationState.WaitingNotice,
         // v0.16 (Task 5): the 2FA wizard's identity-verify step, and
         // the wizard-needs-the-user step (sign in / no Other option).
         "twofactor-identity" => VerificationState.WaitingTwoFactorIdentity,

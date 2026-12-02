@@ -16,6 +16,12 @@ public enum VerificationState
     // Own state so the pill/banner guide him to it instead of
     // calling it "CAPTCHA".
     WaitingDobNext,
+    // v0.50 (Item 9): the "A quick note" notice is showing but its OK
+    // button could not be found — the user clicks OK himself. Own
+    // state so the pill/banner guide him to it instead of calling it
+    // "CAPTCHA". Mirrors WaitingDobNext: NOT in IsPaused (the driver
+    // resumes by itself when the notice leaves).
+    WaitingNotice,
     // v0.16 (Task 5): the two-step-verification wizard asked Microsoft
     // to prove the user's identity first (code to the recovery email /
     // phone) — that step is THE USER'S, never the app's. Own state so
