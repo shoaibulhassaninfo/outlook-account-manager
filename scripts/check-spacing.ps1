@@ -167,9 +167,16 @@ foreach ($name in $mustExist) {
 $namedCount = ([regex]::Matches($xaml, 'x:Name="[^"]+"')).Count
 if ($namedCount -lt 280) { $errors += "MainWindow.xaml : named controls dropped to $namedCount (v0.32 baseline 280) — a control was removed, Item 9 must not remove anything" }
 
-# 3. About: 2-pair info grid + restored interval field.
-if ($xaml -notmatch 'x:Name="AboutVersionText" Grid\.Column="1"') { $errors += 'MainWindow.xaml : About info grid must keep Version in the first pair (Grid.Column="1")' }
-if ($xaml -notmatch 'x:Name="LicenseStatusText" Grid\.Column="3"') { $errors += 'MainWindow.xaml : About info grid must keep License in the second pair (Grid.Column="3")' }
+# 3. About: single-column .rowline rows (v0.44 item 3 rebuild — the
+#    old 2-pair grid is gone; the HTML mockup uses one label/value
+#    row per line: Version, License, Device, Purpose, Update, each
+#    its own Border with an Auto/* Grid, value Grid.Column="1",
+#    right-aligned) + restored interval field.
+if ($xaml -notmatch 'x:Name="AboutVersionText" Grid\.Column="1"') { $errors += 'MainWindow.xaml : About rowline must keep Version value in Grid.Column="1" (v0.44 item 3)' }
+if ($xaml -notmatch '(?s)Lic_StatusLabel[\s\S]{0,400}?x:Name="LicenseStatusText" Grid\.Column="1"') { $errors += 'MainWindow.xaml : About rowline must keep License value in Grid.Column="1" in its own row (v0.44 item 3 — the old 2-pair Grid.Column="3" layout is gone)' }
+if ($xaml -notmatch 'x:Name="AboutDeviceText" Grid\.Column="1"') { $errors += 'MainWindow.xaml : About rowline must keep Device value in Grid.Column="1" (v0.44 item 3)' }
+if ($xaml -notmatch '(?s)Set_AboutPurpose[\s\S]{0,400}?Set_AboutPurposeVal') { $errors += 'MainWindow.xaml : About rowline must keep the Purpose row (v0.44 item 3)' }
+if ($xaml -notmatch '(?s)Set_AboutUpdate[\s\S]{0,400}?Set_AboutUpdateVal') { $errors += 'MainWindow.xaml : About rowline must keep the Update row (v0.44 item 3)' }
 if ($xaml -notmatch 'x:Name="SetUpdateInterval"') { $errors += 'MainWindow.xaml : About must keep the restored SetUpdateInterval field (Item 2 dropped it; the 0.28 screenshot proves it belongs here)' }
 if ($xaml -notmatch 'Text="\{DynamicResource Set_UpdateInterval\}"') { $errors += 'MainWindow.xaml : Set_UpdateInterval label must be present beside the interval field' }
 
@@ -183,4 +190,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-spacing OK (5 shorter cards top-aligned + 3 dashboard cards stretched (v0.42 gap fix) + named controls intact (301) + About 2-pair grid + SetUpdateInterval restored).'
+Write-Host 'check-spacing OK (5 shorter cards top-aligned + 3 dashboard cards stretched (v0.42 gap fix) + named controls intact (301) + About single-column rowlines (v0.44 item 3) + SetUpdateInterval restored).'

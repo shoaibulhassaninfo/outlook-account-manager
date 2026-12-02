@@ -13,9 +13,11 @@
 #  3. FlatButtonTemplate (radius 10) + FlatButtonTemplateSm (radius 9):
 #     NO DropShadowEffect anywhere (HTML .btn-light has no shadow).
 #  4. TableOpenButton (HTML table .open-btn, FLAT): MinHeight 28,
-#     Padding 12,4, FontSize 12, ExtraBold, Background #FFF7E8,
-#     BorderBrush #F3D9AE, Foreground #D97A16, template radius 8,
-#     hover Background #FDF0D5.
+#     Padding 12,4, FontSize 12, ExtraBold, Background/BorderBrush/
+#     Foreground/Hover from the OpenBtn*Brush palette keys (v0.44 —
+#     theme-aware: light themes keep the exact HTML values
+#     #FFF7E8/#F3D9AE/#D97A16/#FDF0D5, Dark uses the dark amber tint),
+#     template radius 8.
 #  5. TableOpenSplitButton: BasedOn TableOpenButton, template radius
 #     8,0,0,8, BorderThickness 1,1,0,1 (left half of the split).
 #  6. TableOpenChevronButton: BasedOn TableOpenButton, Width 34,
@@ -52,7 +54,7 @@ $app = Get-Content -Raw (Join-Path $src 'App.xaml')
 $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 
 if ($Negative) {
-  $app = $app.Replace('Background" Value="#FFF7E8"', 'Background" Value="#FFFFFF"')
+  $app = $app.Replace('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background" Value="#FFFFFF"')
   # ActionButtonTemplate radius 10 -> 5 (only the FIRST CornerRadius="10"
   # after the template key — the Bd Border — so rule 2 must catch it).
   $app = $app -replace '(?s)(<ControlTemplate x:Key="ActionButtonTemplate".*?)CornerRadius="10"', '${1}CornerRadius="5"'
@@ -96,18 +98,18 @@ foreach ($key in 'FlatButtonTemplate', 'FlatButtonTemplateSm') {
   elseif ($tpl -match 'DropShadowEffect') { $errors += "Rule 3: $key must have NO DropShadowEffect (HTML .btn-light has no shadow)" }
 }
 
-# 4. TableOpenButton (flat .open-btn).
+# 4. TableOpenButton (flat .open-btn, theme-aware v0.44).
 $open = Get-StyleBlock $app 'TableOpenButton'
 if ($open -eq '') { $errors += 'Rule 4: TableOpenButton style missing' }
 else {
   foreach ($pin in @(
     @('MinHeight" Value="28"', 'MinHeight 28'), @('Padding" Value="12,4"', 'Padding 12,4'),
     @('FontSize" Value="12"', 'FontSize 12'), @('FontWeight" Value="ExtraBold"', 'ExtraBold 800'),
-    @('Background" Value="#FFF7E8"', 'Background #FFF7E8'), @('BorderBrush" Value="#F3D9AE"', 'BorderBrush #F3D9AE'),
-    @('Foreground" Value="#D97A16"', 'Foreground #D97A16'), @('CornerRadius="8"', 'template radius 8'),
-    @('Background" Value="#FDF0D5"', 'hover Background #FDF0D5')
+    @('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background OpenBtnBgBrush'), @('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush OpenBtnBorderBrush'),
+    @('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground OpenBtnFgBrush'), @('CornerRadius="8"', 'template radius 8'),
+    @('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'hover Background OpenBtnHoverBrush')
   )) {
-    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 4: TableOpenButton $($pin[1]) missing (HTML .open-btn)" }
+    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 4: TableOpenButton $($pin[1]) missing (HTML .open-btn, theme-aware v0.44)" }
   }
 }
 
@@ -160,7 +162,7 @@ if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="Dash
   $errors += 'Rule 9: Dashboard chevron must use TableOpenChevronButton'
 }
 $chevLine = ([regex]::Match($mw, '<Button Style="\{StaticResource TableOpenChevronButton\}"[^>]*>.*?</Button>')).Value
-if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="#D97A16"') { $errors += 'Rule 9: Dashboard chevron glyph must be #D97A16 (not TextBrush #2B2118)' }
+if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="\{DynamicResource OpenBtnFgBrush\}"') { $errors += 'Rule 9: Dashboard chevron glyph must be {DynamicResource OpenBtnFgBrush} (HTML #D97A16 in light themes, #F5B74B in Dark)' }
 if ($chevLine -match 'Margin="4,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be JOINED to Open (no 4px gap — shared border)' }
 if ($mw -notmatch 'Style="\{StaticResource TableOpenButton\}" Click="MgrRowOpenBtn_Click"') {
   $errors += 'Rule 9: Manager row Open must use TableOpenButton (flat .open-btn)'
@@ -188,5 +190,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + .open-btn flat #FFF7E8/#F3D9AE/#D97A16 + split 8,0,0,8/0,8,8,0 + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
+Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + .open-btn theme-aware OpenBtn*Brush (HTML #FFF7E8/#F3D9AE/#D97A16 in light themes) + split 8,0,0,8/0,8,8,0 + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
 exit 0

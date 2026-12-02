@@ -14,8 +14,10 @@
 #   0 24px 60px rgba(4,20,45,.42); gradient header #DEEBFB ->
 #   #EFF6FE, 46px white icon circle + shield, title 18.5px navy;
 #   VPN card #EAF2FB / #C4DFF8 + globe, note 13px muted; Edge row
-#   #F5F9FE / #E1EDF9 + blue "e" badge; amber reason pill
-#   #FEF3E2 / #F5D48B / #B45309; buttons [Later] auto-width LEFT +
+#   TintBgBrush / LineBrush + amber "e" badge (v0.44 item 5: the old
+#   #F5F9FE / #E1EDF9 were light-theme-only); amber reason pill
+#   PillOrangeBgBrush / #F5D48B / PillOrangeFgBrush (v0.44 item 5);
+#   buttons [Later] auto-width LEFT +
 #   gradient primary flex:1 RIGHT, min-height 47; position centred
 #   on the owner then (108-26)/2 = 41px BELOW centre.
 #
@@ -36,8 +38,10 @@
 #     its first sentence (block message) + the rest (VPN card);
 #     the sentence split handles '.' and the Bengali danda '।'.
 #  6. VPN card #EAF2FB / #C4DFF8 + GeoGlobe; note 13px; Edge row
-#     #F5F9FE / #E1EDF9 + blue "e" badge + "Microsoft Edge" bold;
-#     reason pill #FEF3E2 / #F5D48B / #B45309 + VpnTip_ReasonLabel.
+#     TintBgBrush / LineBrush + amber "e" badge + "Microsoft Edge" bold;
+#     reason pill PillOrangeBgBrush / #F5D48B / PillOrangeFgBrush
+#     (v0.44 item 5: theme-aware, the old hardcoded mockup colours
+#     were light-theme-only) + VpnTip_ReasonLabel.
 #  7. Buttons: columns Auto + * (Later auto LEFT, primary flex:1
 #     RIGHT), MinHeight 47, primary gradient #1B7FE0 -> #0F6CBD,
 #     both button texts TextWrapping Wrap, NO fixed Width on
@@ -122,10 +126,10 @@ if ($cs -notmatch "c == '\.' \|\| c == '।'") { $errors += 'VpnTipWindow.xaml.c
 if ($xaml -notmatch 'Background="#EAF2FB" BorderBrush="#C4DFF8"') { $errors += 'VpnTipWindow.xaml : VPN card must be #EAF2FB / #C4DFF8 (mockup)' }
 if ($xaml -notmatch 'Data="\{StaticResource GeoGlobe\}" Fill="#0F6CBD" Width="21" Height="21"') { $errors += 'VpnTipWindow.xaml : VPN card globe must be 21px blue (mockup)' }
 if ($xaml -notmatch 'x:Name="NoteText" FontSize="13"') { $errors += 'VpnTipWindow.xaml : no-guarantee note must be 13px muted (mockup)' }
-if ($xaml -notmatch 'Background="#F5F9FE" BorderBrush="#E1EDF9"') { $errors += 'VpnTipWindow.xaml : Edge row must be #F5F9FE / #E1EDF9 (mockup)' }
-if ($xaml -notmatch 'Background="\{DynamicResource AmberBrush\}"[^>]*>\s*<TextBlock Text="e"') { $errors += 'VpnTipWindow.xaml : Edge row badge must be the blue "e" circle (mockup)' }
-if ($xaml -notmatch 'Background="#FEF3E2" BorderBrush="#F5D48B"') { $errors += 'VpnTipWindow.xaml : reason pill must be #FEF3E2 / #F5D48B (mockup)' }
-if ($xaml -notmatch 'Foreground="#B45309"') { $errors += 'VpnTipWindow.xaml : reason pill text must be #B45309 (mockup)' }
+if ($xaml -notmatch 'Background="\{DynamicResource TintBgBrush\}" BorderBrush="\{DynamicResource LineBrush\}"') { $errors += 'VpnTipWindow.xaml : Edge row must be TintBgBrush / LineBrush (v0.44 item 5: the old hardcoded #F5F9FE / #E1EDF9 are light-theme-only and unreadable in dark mode)' }
+if ($xaml -notmatch 'Background="\{DynamicResource AmberBrush\}"[^>]*>\s*<TextBlock Text="e"') { $errors += 'VpnTipWindow.xaml : Edge row badge must be the amber "e" circle' }
+if ($xaml -notmatch 'Background="\{DynamicResource PillOrangeBgBrush\}" BorderBrush="#F5D48B"') { $errors += 'VpnTipWindow.xaml : reason pill must be PillOrangeBgBrush / #F5D48B (v0.44 item 5: the old hardcoded #FEF3E2 is light-theme-only)' }
+if ($xaml -notmatch 'Foreground="\{DynamicResource PillOrangeFgBrush\}"') { $errors += 'VpnTipWindow.xaml : reason pill text must be PillOrangeFgBrush (v0.44 item 5: the old hardcoded #B45309 is light-theme-only)' }
 if ($mw -notmatch 'reasonLabel: L\.T\("VpnTip_ReasonLabel"\)') { $errors += 'MainWindow.xaml.cs : block call must pass the VpnTip_ReasonLabel label ("Block ki wajah")' }
 
 # 7. Buttons: Auto + * (Later auto LEFT, primary flex:1 RIGHT),

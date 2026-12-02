@@ -15,8 +15,10 @@
 #  3. The 3 Dashboard bottom buttons carry NO inline Padding (v0.43 —
 #     the base .btn style governs: Padding 14,11, MinHeight 42; the old
 #     inline Padding="12,0" squeezed Spanish labels at 1366px).
-#  4. Bulk default country is USA, not UK (single Create defaults USA,
-#     the design lists USA first, code falls back to "USA").
+#  4. Bulk default country is United States, not United Kingdom (single
+#     Create defaults United States, the design lists United States
+#     first, code falls back to "United States"). v0.44 (Item 8): the
+#     combos offer FULL names only — "USA"/"UK" must not appear.
 #  5. v0.42: LogFilterCombo/LogDateCombo are GONE — replaced by
 #     7 level pills + 4 date pills (FilterPillButton, HTML .fpill).
 #     The per-level colours now live in the log ROW icons, which are
@@ -115,12 +117,12 @@ foreach ($h in 'DashOpenSelectedBtn_Click','DashAddBtn_Click','DashCreateBtn_Cli
   }
 }
 
-# 4. Bulk default country USA.
-if ($mw -notmatch '<ComboBoxItem Content="USA" IsSelected="True"/>') {
-  $errors += 'MainWindow.xaml : BulkCountryCombo does not default to USA'
+# 4. Bulk default country United States.
+if ($mw -notmatch '<ComboBoxItem Content="United States" IsSelected="True"/>') {
+  $errors += 'MainWindow.xaml : BulkCountryCombo does not default to United States'
 }
-if ($mw -match '<ComboBoxItem Content="UK" IsSelected="True"/>') {
-  $errors += 'MainWindow.xaml : BulkCountryCombo still defaults to UK'
+if ($mw -match '<ComboBoxItem Content="United Kingdom" IsSelected="True"/>') {
+  $errors += 'MainWindow.xaml : BulkCountryCombo still defaults to United Kingdom'
 }
 
 # 5. v0.42: Log filter pills exist (7 level + 4 date), combos gone,
@@ -192,8 +194,11 @@ foreach ($b in @('FillPauseBtn|86','FillResumeBtn|100')) {
 }
 
 # 10. Settings Data + About labels wrap.
+# v0.44 (Item 3): the About Design row was dropped in the rebuild, so
+# Set_AboutDesign has no label any more (key unused, harmless) — it
+# is deliberately NOT in this list.
 foreach ($k in 'Set_DataAccounts','Set_DataLogs','Set_DataFolder','Set_DataExt',
-              'Set_AboutVersion','Set_AboutDesign','Set_AboutPurpose','Set_AboutUpdate') {
+              'Set_AboutVersion','Set_AboutPurpose','Set_AboutUpdate') {
   if ($mw -notmatch [regex]::Escape("Text=`"{DynamicResource $k}`"") + '[^>]*TextWrapping="Wrap"') {
     $errors += "MainWindow.xaml : Settings label '$k' has no TextWrapping (Spanish overflows the 130/120px column)"
   }
@@ -284,5 +289,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-polish OK (nav ellipsis 10/10 + Mobile wraps (v0.43), Action col 120, dash buttons no inline Padding (v0.43), bulk USA, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
+Write-Host 'check-polish OK (nav ellipsis 10/10 + Mobile wraps (v0.43), Action col 120, dash buttons no inline Padding (v0.43), bulk United States, v0.42: 7 level + 4 date filter pills, row icons converter-bound, combo ellipsis 6/6 (Sort + Browser only), MinWidth buttons, Settings labels wrap, Export sub-lines, i18n counts identical, About tab single-column).'
 exit 0

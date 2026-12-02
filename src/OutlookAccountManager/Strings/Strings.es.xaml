@@ -354,8 +354,8 @@ Encrypted credentials: {0}</system:String>
   <system:String x:Key="Ip_CountryBd">Bangladesh</system:String>
   <system:String x:Key="Ip_CountryIndia">India</system:String>
   <system:String x:Key="Ip_CountryRandom">Aleatorio</system:String>
-  <system:String x:Key="Ip_CountryUk">UK</system:String>
-  <system:String x:Key="Ip_CountryUsa">USA</system:String>
+  <system:String x:Key="Ip_CountryUk">United Kingdom</system:String>
+  <system:String x:Key="Ip_CountryUsa">United States</system:String>
   <system:String x:Key="IpCountry_AutoDetect">País: detectar automáticamente desde la IP</system:String>
   <system:String x:Key="IpCountry_DetectedFmt">País de la IP: {0} (detectado)</system:String>
   <system:String x:Key="IpCountry_FailedFmt">No se pudo detectar el país de la IP: se usará {0}</system:String>

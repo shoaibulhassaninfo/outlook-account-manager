@@ -83,7 +83,8 @@ public partial class MainWindow : Window
         _license.SettingsProvider = () => _settings.Current;
         _logs = new LogService(_db);
         SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
-        AboutVersionText.Text = $"Outlook Automation Tool {AppVersion.Display}";
+        // v0.44 (Item 3): About row shows just the version ("v0.43") like the mockup — the title above already names the tool.
+        AboutVersionText.Text = AppVersion.Display;
         SafeStartupStep("LoadAccounts", LoadAccounts);
         // v0.29 (Item 1): RefreshBrowsers runs BEFORE
         // LoadSettingsIntoUi — the browser combos are filled from
@@ -334,14 +335,25 @@ public partial class MainWindow : Window
         try
         {
             var stored = _license.ReadStored();
-            LicenseStatusText.Text = stored == null
-                ? L.T("Lic_StatusInactive")
-                : L.T("Lic_StatusActive", stored.DevicesUsed, stored.DeviceLimit);
+            if (stored == null)
+            {
+                LicenseStatusText.Text = L.T("Lic_StatusInactive");
+                // v0.44 (Item 3): mockup .v.ok is green only when active — "Not activated" reads amber instead.
+                if (TryFindResource("AmberBrush") is System.Windows.Media.Brush amber)
+                    LicenseStatusText.Foreground = amber;
+            }
+            else
+            {
+                LicenseStatusText.Text = L.T("Lic_StatusActive", stored.DevicesUsed, stored.DeviceLimit);
+                LicenseStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SuccessDarkBrush");
+            }
             RefreshSidebarLicense(stored);
         }
         catch
         {
             LicenseStatusText.Text = L.T("Lic_StatusInactive");
+            if (TryFindResource("AmberBrush") is System.Windows.Media.Brush amber2)
+                LicenseStatusText.Foreground = amber2;
             RefreshSidebarLicense(null);
         }
     }
@@ -355,6 +367,8 @@ public partial class MainWindow : Window
     {
         if (SideLicenseStatus == null || SideDeviceName == null || SideLicenseCount == null) return;
         SideDeviceName.Text = LicenseService.DeviceName();
+        // v0.44 (Item 3): the About Device row shows the same machine name as the sidebar license card.
+        if (AboutDeviceText != null) AboutDeviceText.Text = LicenseService.DeviceName();
         if (stored == null)
         {
             SideLicenseStatus.Text = L.T("Lic_StatusInactive");
@@ -508,11 +522,11 @@ public partial class MainWindow : Window
         if (name == "BrowserOptions") { LoadBrowserOptions(); UpdateExtensionStatus(); }
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
         if (name == "AccountManager") UpdateManagerBadge();
-        if (name == "Dashboard") RefreshDashboard();
+        if (name == "Dashboard") { RefillEmptyRecoveryBoxes(); RefreshDashboard(); }
         // v0.43 (Item 15): the CreateAccount page holds both the
         // Create and the Bulk forms — detect the IP country when it
         // is shown (cached per mode+proxy, so repeat visits are free).
-        if (name == "CreateAccount") { _ = RefreshIpCountryDisplayAsync(); }
+        if (name == "CreateAccount") { RefillEmptyRecoveryBoxes(); _ = RefreshIpCountryDisplayAsync(); }
     }
     // v0.19 (Item 2): ONE amber nav item, all 11 buttons. NavBuiltin
     // included — it opens a window, not a page, but the sidebar must
@@ -2025,7 +2039,7 @@ public partial class MainWindow : Window
         // turned the setting off while the lookup was in flight.
         if (!_initialized || !_settings.Current.AutoDetectCountry) return;
         var manual = ComboText(countryCombo);
-        if (string.IsNullOrEmpty(manual)) manual = "USA";
+        if (string.IsNullOrEmpty(manual)) manual = "United States";
         if (detected == null)
         {
             label.Text = mode == ProxyModes.Free
@@ -2759,7 +2773,14 @@ public partial class MainWindow : Window
     {
         ["USA"] = (new[] { "James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica" },
                    new[] { "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas" }),
+        // v0.44 (Item 8): full-name keys — the combos now offer the full
+        // names Microsoft's form shows. The "USA"/"UK" keys stay for
+        // stored values (settings.json / old BulkEntry.Country).
+        ["United States"] = (new[] { "James", "Mary", "John", "Patricia", "Robert", "Jennifer", "Michael", "Linda", "William", "Elizabeth", "David", "Barbara", "Richard", "Susan", "Joseph", "Jessica" },
+                   new[] { "Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas" }),
         ["UK"] = (new[] { "Oliver", "Amelia", "George", "Isla", "Harry", "Ava", "Jack", "Grace", "Charlie", "Freya", "Thomas", "Ivy", "William", "Ella", "James", "Mia" },
+                  new[] { "Smith", "Jones", "Taylor", "Brown", "Williams", "Wilson", "Johnson", "Davies", "Robinson", "Wright", "Thompson", "White", "Walker", "Harris", "Martin", "Clarke" }),
+        ["United Kingdom"] = (new[] { "Oliver", "Amelia", "George", "Isla", "Harry", "Ava", "Jack", "Grace", "Charlie", "Freya", "Thomas", "Ivy", "William", "Ella", "James", "Mia" },
                   new[] { "Smith", "Jones", "Taylor", "Brown", "Williams", "Wilson", "Johnson", "Davies", "Robinson", "Wright", "Thompson", "White", "Walker", "Harris", "Martin", "Clarke" }),
         ["Canada"] = (new[] { "Liam", "Emma", "Noah", "Olivia", "Lucas", "Ava", "Ethan", "Sophia", "Mason", "Isabella", "Logan", "Mia", "James", "Charlotte", "Benjamin", "Amelia" },
                     new[] { "Smith", "Brown", "Tremblay", "Martin", "Roy", "Wilson", "MacDonald", "Gagnon", "Taylor", "Johnson", "White", "Anderson", "Thompson", "Clark", "Harris", "Lewis" }),
@@ -2921,6 +2942,7 @@ public partial class MainWindow : Window
         CrCountryHint.Text = ComboText(CrCountryCombo) switch
         {
             "UK" => L.T("Hint_UK"),
+            "United Kingdom" => L.T("Hint_UK"),
             "Canada" => L.T("Hint_Canada"),
             "Australia" => L.T("Hint_Australia"),
             "Ireland" => L.T("Hint_Ireland"),
@@ -2939,8 +2961,8 @@ public partial class MainWindow : Window
     private void SuggestNames(bool force)
     {
         var country = ComboText(CrCountryCombo);
-        if (string.IsNullOrEmpty(country)) country = "USA";
-        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
+        if (string.IsNullOrEmpty(country)) country = "United States";
+        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["United States"];
         var rnd = Random.Shared;
         if (force || string.IsNullOrWhiteSpace(CrFirstName.Text)) CrFirstName.Text = names.First[rnd.Next(names.First.Length)];
         if (force || string.IsNullOrWhiteSpace(CrLastName.Text)) CrLastName.Text = names.Last[rnd.Next(names.Last.Length)];
@@ -3015,6 +3037,11 @@ public partial class MainWindow : Window
             {
                 effectiveEmail = ev.Username + "@outlook.com";
                 ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+                // v0.44 (Item 10): the window's reporting email follows
+                // the rename — its 2FA events must carry the effective
+                // email, or the key / recovery code are saved under the
+                // launch email and the export reads empty columns.
+                window.UpdateEmail(effectiveEmail);
             };
             // Microsoft refused this signup (v0.08): record the outcome
             // (created / blocked + page error) — never a bypass. The
@@ -3149,6 +3176,11 @@ public partial class MainWindow : Window
             {
                 effectiveEmail = ev.Username + "@outlook.com";
                 ApplyAcceptedUsername(ev.OriginalEmail, ev.Username);
+                // v0.44 (Item 10): the session's reporting email follows
+                // the rename — its 2FA events must carry the effective
+                // email, or the key / recovery code are saved under the
+                // launch email and the export reads empty columns.
+                cdp.UpdateEmail(effectiveEmail);
             };
             // v0.18 (Item 2): the DOB would not fill — log the
             // engine's reason like the extension's dobFailed marker
@@ -3549,6 +3581,12 @@ public partial class MainWindow : Window
     // path and the fresh-window fallback.
     private void WireTwoFactorWindow(BrowserWindow win, string email)
     {
+        // v0.44 (Item 10): the wizard's target email is authoritative
+        // — re-key the window's reporting email to it before any 2FA
+        // event fires, so the key / recovery code are saved under the
+        // email the account + export use (a taken rename before this
+        // point would otherwise leave them under the launch email).
+        win.UpdateEmail(email);
         // The wizard's identity-verify step pauses for the user
         // (recovery email / phone code) — the pill shows it via
         // StateForKind("twofactor-identity" / "twofactor-help").
@@ -3581,6 +3619,10 @@ public partial class MainWindow : Window
     // built-in window, so the same completion path runs.
     private void WireTwoFactorCdp(CdpBrowserService cdp, string email)
     {
+        // v0.44 (Item 10): same re-key as WireTwoFactorWindow — the
+        // wizard's target email is authoritative; the key / recovery
+        // code must be saved under it, never under the launch email.
+        cdp.UpdateEmail(email);
         cdp.FillChallenge += (_, ev) =>
         {
             RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
@@ -4215,7 +4257,7 @@ public partial class MainWindow : Window
         public event PropertyChangedEventHandler? PropertyChanged;
         public string FirstName { get; set; } = "";
         public string LastName { get; set; } = "";
-        public string Country { get; set; } = "USA";
+        public string Country { get; set; } = "United States";
         private string _username = "";
         public string Username
         {
@@ -4630,8 +4672,8 @@ public partial class MainWindow : Window
     {
         using var _scrollGuard = new ScrollGuard(this);
         var country = ComboText(BulkCountryCombo);
-        if (string.IsNullOrEmpty(country)) country = "USA";
-        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
+        if (string.IsNullOrEmpty(country)) country = "United States";
+        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["United States"];
         var rnd = Random.Shared;
         BulkFirstName.Text = names.First[rnd.Next(names.First.Length)];
         BulkLastName.Text = names.Last[rnd.Next(names.Last.Length)];
@@ -4645,8 +4687,8 @@ public partial class MainWindow : Window
     {
         using var _scrollGuard = new ScrollGuard(this);
         if ((s as Button)?.Tag is not BulkEntry entry) return;
-        var country = string.IsNullOrEmpty(entry.Country) ? "USA" : entry.Country;
-        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["USA"];
+        var country = string.IsNullOrEmpty(entry.Country) ? "United States" : entry.Country;
+        if (!CountryNames.TryGetValue(country, out var names)) names = CountryNames["United States"];
         var rnd = Random.Shared;
         entry.FirstName = names.First[rnd.Next(names.First.Length)];
         entry.LastName = names.Last[rnd.Next(names.Last.Length)];
@@ -4666,8 +4708,8 @@ public partial class MainWindow : Window
         var last = BulkLastName.Text.Trim();
         if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(last))
         {
-            var country = string.IsNullOrEmpty(ComboText(BulkCountryCombo)) ? "USA" : ComboText(BulkCountryCombo);
-            if (!CountryNames.TryGetValue(country, out var cn)) cn = CountryNames["USA"];
+            var country = string.IsNullOrEmpty(ComboText(BulkCountryCombo)) ? "United States" : ComboText(BulkCountryCombo);
+            if (!CountryNames.TryGetValue(country, out var cn)) cn = CountryNames["United States"];
             var rnd = Random.Shared;
             if (string.IsNullOrWhiteSpace(first)) { first = cn.First[rnd.Next(cn.First.Length)]; BulkFirstName.Text = first; }
             if (string.IsNullOrWhiteSpace(last)) { last = cn.Last[rnd.Next(cn.Last.Length)]; BulkLastName.Text = last; }
@@ -4704,7 +4746,7 @@ public partial class MainWindow : Window
         _bulkQueue.Add(new BulkEntry
         {
             FirstName = first, LastName = last,
-            Country = string.IsNullOrEmpty(ComboText(BulkCountryCombo)) ? "USA" : ComboText(BulkCountryCombo),
+            Country = string.IsNullOrEmpty(ComboText(BulkCountryCombo)) ? "United States" : ComboText(BulkCountryCombo),
             Username = username, DisplayName = first + " " + last,
             Dob = BulkDob.SelectedDate, RecoveryEmail = BulkRecovery.Text.Trim(),
             SkipRecoveryEmail = BulkSkipRecovery.IsChecked == true,
@@ -6437,11 +6479,34 @@ public partial class MainWindow : Window
     private void SyncRecoveryBoxesFromSetting(string oldDefault)
     {
         var next = _settings.Current.DefaultRecoveryEmail ?? "";
+        var oldNorm = (oldDefault ?? "").Trim();
         foreach (var box in new[] { CrRecovery, BulkRecovery, DashCrRecovery })
         {
             if (box == null) continue;
-            if (string.IsNullOrWhiteSpace(box.Text) || box.Text == oldDefault) box.Text = next;
+            // v0.44 (Item 7): a box still holds the OLD default when its text
+            // matches after Trim + case-insensitive compare — a pasted/typed
+            // trailing space (or case drift) used to make the exact-match test
+            // miss, so the box kept showing the stale address after the default
+            // changed in Settings. A genuinely different address is still a
+            // typed per-account override and is never clobbered.
+            if (string.IsNullOrWhiteSpace(box.Text)
+                || (!string.IsNullOrEmpty(oldNorm) && string.Equals(box.Text.Trim(), oldNorm, StringComparison.OrdinalIgnoreCase)))
+                box.Text = next;
         }
+    }
+
+    // v0.44 (Item 7): the Create/Bulk/Dashboard recovery boxes are only
+    // pre-filled at startup + on save events — never when the form is
+    // OPENED. A box the user cleared mid-session therefore stayed empty
+    // until the next LoadSettingsIntoUi. Refill EMPTY boxes only (a typed
+    // per-account override is never clobbered) when the page is shown.
+    private void RefillEmptyRecoveryBoxes()
+    {
+        var def = _settings.Current.DefaultRecoveryEmail ?? "";
+        if (string.IsNullOrWhiteSpace(def)) return;
+        if (CrRecovery != null && string.IsNullOrWhiteSpace(CrRecovery.Text)) CrRecovery.Text = def;
+        if (BulkRecovery != null && string.IsNullOrWhiteSpace(BulkRecovery.Text)) BulkRecovery.Text = def;
+        if (DashCrRecovery != null && string.IsNullOrWhiteSpace(DashCrRecovery.Text)) DashCrRecovery.Text = def;
     }
 
     private void RecoveryBox_LostFocus(object s, System.Windows.RoutedEventArgs e) =>
@@ -6647,7 +6712,7 @@ public partial class MainWindow : Window
             FirstName = first,
             LastName = last,
             Dob = DashCrDob.SelectedDate,
-            Country = "USA",
+            Country = "United States",
             RecoveryEmail = DashCrRecovery.Text.Trim(),
             SkipRecoveryEmail = DashCrSkipRecovery.IsChecked == true,
             SetupTwoFactor = DashCrSetupTwoFactor.IsChecked == true,

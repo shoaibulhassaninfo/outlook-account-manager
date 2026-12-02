@@ -316,7 +316,12 @@ check('E1b Fluent containers already filled: Next clicked within 8 ticks', e1b.n
 // (the whole flow lands within the 6 ticks in this shape).
 var nextE2 = fluentPage('');
 var sawCountryFailureE2 = false;
-for (var tE2 = 0; tE2 < 6; tE2++) {
+// v0.44: 8 ticks, not 6 — the final DOB pick lands on tick 4 and
+// clickNext() paces 900–2500 ms after the last write (noteWrite), so
+// with 2000 ms/tick the click can only be GUARANTEED by tick 6.
+// 6 ticks failed 1 in 5 runs on the random pace alone (pre-existing
+// flake, no engine change).
+for (var tE2 = 0; tE2 < 8; tE2++) {
   fakeNow += 2000;
   var stepE2 = E.detectStep();
   var resE2 = E.fillStep(stepE2, DATA);

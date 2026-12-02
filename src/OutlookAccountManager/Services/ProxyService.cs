@@ -98,8 +98,8 @@ public static class ProxyService
 
     public static string CountryName(string code) => code switch
     {
-        "US" => "USA",
-        "GB" => "UK",
+        "US" => "United States",
+        "GB" => "United Kingdom",
         "BD" => "Bangladesh",
         "IN" => "India",
         _ => "Random",

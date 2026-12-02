@@ -23,7 +23,7 @@
 #  5. Wiring: the detected country becomes data.country at Start
 #     (OpenAccountAsync, after the proxy is resolved) and the forms
 #     show it (detected label + combo set). Fallback: a failed lookup
-#     keeps the manual/default country (USA) — creation is NEVER
+#     keeps the manual/default country (United States) — creation is NEVER
 #     blocked on a failed lookup.
 #  6. Cache: detected countries are cached per session; a new IP mode
 #     re-detects (new cache key); toggling the setting ON clears it.
@@ -72,6 +72,13 @@ foreach ($combo in 'CrCountryCombo', 'BulkCountryCombo') {
   foreach ($item in 'Bangladesh', 'India') {
     if (-not $seg.Contains("Content=`"$item`"")) { $errors += "MainWindow.xaml: $combo has no $item item (a detected BD/IN country cannot be the account country)" }
   }
+  # 2b. (v0.44 Item 8, CORRECTED per Shoaib 2026-12-02) The combos
+  # offer the FULL names Microsoft's DOB form shows — "United States"
+  # / "United Kingdom" — NEVER the abbreviations "USA"/"UK".
+  foreach ($item in 'United States', 'United Kingdom') {
+    if (-not $seg.Contains("Content=`"$item`"")) { $errors += "MainWindow.xaml: $combo has no $item item (v0.44 Item 8 — the combo must offer the full name Microsoft's form shows)" }
+  }
+  if ($seg.Contains('Content="USA"') -or $seg.Contains('Content="UK"')) { $errors += "MainWindow.xaml: $combo still offers an abbreviated country (v0.44 Item 8 — USA/UK must not be offered)" }
 }
 foreach ($label in 'CrIpCountryText', 'BulkIpCountryText') {
   if (-not $xaml.Contains("x:Name=`"$label`"")) { $errors += "MainWindow.xaml: $label label missing (the detected country is never shown on the form)" }
@@ -99,7 +106,7 @@ if (-not $mw.Contains('IpCountryService.DetectForStartAsync(')) { $errors += 'Ma
 if (-not $mw.Contains('fill.Country = detected.DisplayName;')) { $errors += 'MainWindow: the detected country is never assigned to fill.Country' }
 if (-not $mw.Contains('IP country could not be detected (')) { $errors += 'MainWindow: no fallback log line when detection fails (the user never learns the manual country was used)' }
 if (-not $mw.Contains('RefreshIpCountryDisplayAsync')) { $errors += 'MainWindow: no form-display refresh (the detected country is never shown / never sets the combo)' }
-if (-not $mw.Contains('if (name == "CreateAccount") { _ = RefreshIpCountryDisplayAsync(); }')) { $errors += 'MainWindow: ShowPage does not refresh the IP country on the CreateAccount page' }
+if (-not ($mw -match 'if \(name == "CreateAccount"\) \{[^}]*RefreshIpCountryDisplayAsync\(\)')) { $errors += 'MainWindow: ShowPage does not refresh the IP country on the CreateAccount page' }
 if (-not $mw.Contains('IpCountryService.DetectAsync(mode, proxyArg, proxyUser, proxyPass, freeCountry)')) { $errors += 'MainWindow: the form refresh does not call DetectAsync with the form IP mode' }
 
 # 6. Cache: per-session, cleared on toggle-ON.

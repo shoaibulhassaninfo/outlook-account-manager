@@ -9,6 +9,12 @@
 //      row per account, missing key = empty cell/line, flags off = the
 //      exact old layout.
 //   6. Key-store round-trip: Windows only (advapi32); SKIP on Linux.
+//   7. v0.44 (Item 10): save -> export seam after a taken rename —
+//      targets differ between the launch and the renamed email (so a
+//      save under the wrong one is invisible to the export); Windows
+//      only, the bug shape (saved under the launch email, read under
+//      the renamed email -> null) and the fixed shape (saved + read
+//      under the renamed email -> the exported file shows both).
 // Runs on plain .NET 8 (no WPF): links the REAL service files, with a
 // stub L that returns the key (the real L needs Application.Current).
 // Exit 0 only if every case passes.
@@ -173,6 +179,88 @@ internal static class Program
         else
         {
             Console.WriteLine("SKIP  Credential round-trip (advapi32 is Windows-only; PC run proves it)");
+        }
+
+        // --- 7. v0.44 (Item 10): save -> export seam after a taken rename ---
+        // A taken username retried with a free variant changes the real
+        // account: the account is saved + the export reads under the
+        // EFFECTIVE email, so the 2FA key / recovery code must be saved
+        // under that same email. The old CDP / built-in drivers kept
+        // reporting 2FA events under the LAUNCH (original) email, so the
+        // secrets landed under a target the export never reads and the
+        // "2FA Key" / "Recovery Code" columns came out empty even when
+        // the wizard HAD captured both. The fix (UpdateEmail on both
+        // drivers, called on FillUsernameAccepted + at 2FA wiring) makes
+        // the event email == the account email; this section proves the
+        // seam both ways. Synthetic test emails only — never a real
+        // account's address.
+        const string originalEmail = "taken-original@outlook.com";
+        const string effectiveEmail = "taken-variant482@outlook.com";
+        Check(CredentialService.TwoFactorTarget(originalEmail) != CredentialService.TwoFactorTarget(effectiveEmail),
+            "Item 10: the 2FA key target differs between the launch and the renamed email (a save under the wrong one is invisible to the export)");
+        Check(CredentialService.RecoveryCodeTarget(originalEmail) != CredentialService.RecoveryCodeTarget(effectiveEmail),
+            "Item 10: the recovery-code target differs between the launch and the renamed email");
+        Check(CredentialService.TwoFactorTarget(effectiveEmail) == CredentialService.TwoFactorTarget(effectiveEmail)
+            && CredentialService.RecoveryCodeTarget(effectiveEmail) == CredentialService.RecoveryCodeTarget(effectiveEmail),
+            "Item 10: save and export use the SAME target when the emails match (the seam condition the fix guarantees)");
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            try
+            {
+                // (a) Bug shape (the old driver): saved under the launch
+                // email, read under the renamed email — exactly what
+                // DoExport does with a.Email — returns nothing.
+                CredentialService.SaveTwoFactorKey(originalEmail, "JBSWY3DPEHPK3PXP");
+                CredentialService.SaveRecoveryCode(originalEmail, "ABCDE-FGHIJ-KLMNO");
+                Check(CredentialService.ReadTwoFactorKey(effectiveEmail) == null,
+                    "Item 10 bug shape: a key saved under the launch email is NOT found under the renamed email (empty export column)");
+                Check(CredentialService.ReadRecoveryCode(effectiveEmail) == null,
+                    "Item 10 bug shape: a recovery code saved under the launch email is NOT found under the renamed email");
+                // (b) Fixed shape (the re-keyed driver): saved under the
+                // renamed email, read back the way DoExport reads it,
+                // and the export file shows both values.
+                CredentialService.SaveTwoFactorKey(effectiveEmail, "JBSWY3DPEHPK3PXP");
+                CredentialService.SaveRecoveryCode(effectiveEmail, "ABCDE-FGHIJ-KLMNO");
+                var effKey = CredentialService.ReadTwoFactorKey(effectiveEmail);
+                var effRec = CredentialService.ReadRecoveryCode(effectiveEmail);
+                Check(effKey == "JBSWY3DPEHPK3PXP", "Item 10 fixed shape: the key saved under the renamed email reads back under it");
+                Check(effRec == "ABCDE-FGHIJ-KLMNO", "Item 10 fixed shape: the recovery code saved under the renamed email reads back under it");
+                var seamDir = Path.Combine(Path.GetTempPath(), "TwoFactorTest-Item10-" + Guid.NewGuid().ToString("N"));
+                var seamRows = new List<ExportService.ExportRow>
+                {
+                    new() { Account = new Account { AccountName = "Renamed", Email = effectiveEmail, ClientName = "Renamed", CreatedAt = new DateTime(2026, 12, 1), RecoveryEmail = "", Status = LoginStatus.Active, BrowserProfile = "Default", Notes = "" },
+                        Password = "pw9", TwoFactorKey = effKey, RecoveryCode = effRec },
+                };
+                var seamXlsx = ExportService.ExportXlsx(seamRows, seamDir, "seam", includePasswords: true, includeTwoFactor: true);
+                using (var wb = new XLWorkbook(seamXlsx))
+                {
+                    var ws = wb.Worksheet("Accounts");
+                    Check(ws.Cell(2, 4).GetString() == "JBSWY3DPEHPK3PXP" && ws.Cell(2, 5).GetString() == "ABCDE-FGHIJ-KLMNO",
+                        "Item 10 end-to-end: renamed account's exported Excel row shows the captured key + recovery code");
+                }
+                var seamTxt = ExportService.ExportTxt(seamRows, seamDir, "seam", includePasswords: true, includeTwoFactor: true);
+                var seamText = File.ReadAllText(seamTxt);
+                Check(seamText.Contains("2FA Key: JBSWY3DPEHPK3PXP\nRecovery Code: ABCDE-FGHIJ-KLMNO\n"),
+                    "Item 10 end-to-end: renamed account's exported TXT block shows the captured key + recovery code");
+                try { Directory.Delete(seamDir, true); } catch { }
+            }
+            catch (Exception ex)
+            {
+                Check(false, "Item 10 seam test threw: " + ex.Message);
+            }
+            finally
+            {
+                try { CredentialService.DeleteTwoFactorKey(originalEmail); } catch { }
+                try { CredentialService.DeleteRecoveryCode(originalEmail); } catch { }
+                try { CredentialService.DeleteTwoFactorKey(effectiveEmail); } catch { }
+                try { CredentialService.DeleteRecoveryCode(effectiveEmail); } catch { }
+                Check(CredentialService.ReadTwoFactorKey(effectiveEmail) == null && CredentialService.ReadRecoveryCode(effectiveEmail) == null,
+                    "Item 10 cleanup: test secrets deleted");
+            }
+        }
+        else
+        {
+            Console.WriteLine("SKIP  Item 10 seam round-trip (advapi32 is Windows-only; PC run proves it)");
         }
 
         Console.WriteLine(_failures == 0 ? "TwoFactorTest: ALL PASS" : $"TwoFactorTest: {_failures} FAILURE(S)");

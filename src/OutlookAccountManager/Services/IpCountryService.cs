@@ -33,7 +33,7 @@ namespace OutlookAccountManager.Services;
 //   Free IP         -> the proxy list's country for the chosen
 //                      proxy (already known — no lookup needed).
 // Fallback: detection fails (timeout / error / SOCKS / a country
-// the form does not offer) -> the manual/default country (USA) is
+// the form does not offer) -> the manual/default country (United States) is
 // used and the UI says so plainly. Creation is NEVER blocked on a
 // failed lookup. Detected countries are cached per session; a new
 // IP mode (new cache key) re-detects.
@@ -51,15 +51,15 @@ public static class IpCountryService
     // AND on the linked cancellation token below).
     public static readonly TimeSpan LookupTimeout = TimeSpan.FromSeconds(5);
 
-    public const string DefaultCountry = "USA";
+    public const string DefaultCountry = "United States";
 
     // The display names the Create/Bulk country combos offer. A
     // detected code outside this table (e.g. DE) cannot be the
-    // account's country — the fallback (USA) applies with a note.
+    // account's country — the fallback (United States) applies with a note.
     public static readonly IReadOnlyDictionary<string, string> CodeToDisplay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["US"] = "USA",
-        ["GB"] = "UK",
+        ["US"] = "United States",
+        ["GB"] = "United Kingdom",
         ["CA"] = "Canada",
         ["AU"] = "Australia",
         ["IE"] = "Ireland",

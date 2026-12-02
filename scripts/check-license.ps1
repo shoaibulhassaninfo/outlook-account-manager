@@ -49,9 +49,11 @@
 #     showed dots — the toggle itself was the confusion). A license
 #     key is not a password: there is NO PasswordBox and NO eye toggle
 #     anywhere in the activation window — one TextBox (KeyBox), always
-#     visible, with explicit brushes (Foreground #0B2A5B, Nunito pack URI (v0.43),
-#     SelectionBrush #0F6CBD, SelectionTextBrush White, CaretBrush
-#     #0B2A5B) and NO SelectAll anywhere (paste leaves the caret at
+#     visible, with explicit theme-aware brushes (Foreground TextBrush,
+#     Nunito pack URI (v0.43), SelectionBrush AmberBrush, SelectionTextBrush
+#     White, CaretBrush TextBrush — v0.44 item 5: the old hardcoded
+#     #0B2A5B / #0F6CBD were light-theme-only and invisible in dark mode)
+#     and NO SelectAll anywhere (paste leaves the caret at
 #     the end, no selection); ActivateAsync reads KeyBox.Text
 #     directly (no GetKey swap, no ToggleKeyVisibility).
 # 11. Proxy-aware client + real failure reasons (v0.21, Item 4 —
@@ -235,8 +237,9 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
   # an explicit local Style (minimal template = bare PART_ContentHost)
   # detaches it from App.xaml, every text property is an explicit
   # local value (FontSize 18, SemiBold, Height 48, Padding 12,10,
-  # Nunito pack URI (v0.43), Foreground #0B2A5B, SelectionBrush #0F6CBD,
-  # SelectionTextBrush White, CaretBrush #0B2A5B), the rounded border
+  # Nunito pack URI (v0.43), Foreground TextBrush, SelectionBrush AmberBrush,
+  # SelectionTextBrush White, CaretBrush TextBrush (v0.44 item 5: theme-aware,
+  # the old hardcoded #0B2A5B / #0F6CBD were light-theme-only), the rounded border
   # is an explicit wrapping Border, and there is NO hover tip (the old
   # one overlapped the Activate button). A license key is not a
   # password: NO PasswordBox and NO eye toggle anywhere in the
@@ -253,10 +256,10 @@ function Test-License([string]$svc, [string]$cred, [string]$models,
     if ($keyBlock -notmatch 'FontSize" Value="18"') { $errors += "ActivationWindow.xaml : KeyBox FontSize must be 18 (v0.24 rebuild — the field inherits nothing)" }
     if ($keyBlock -notmatch 'FontWeight" Value="SemiBold"') { $errors += "ActivationWindow.xaml : KeyBox FontWeight must be SemiBold (v0.24 rebuild)" }
     if ($keyBlock -notmatch 'FontFamily" Value="pack://application:,,,/Assets/Fonts/#Nunito"') { $errors += "ActivationWindow.xaml : KeyBox must pin FontFamily to the bundled Nunito pack URI (v0.43 — Segoe UI removed)" }
-    if ($keyBlock -notmatch 'Foreground" Value="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground #0B2A5B (readable text, no inherited default)" }
-    if ($keyBlock -notmatch 'SelectionBrush" Value="#0F6CBD"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush #0F6CBD (white-on-blue selection)" }
+    if ($keyBlock -notmatch 'Foreground" Value="{DynamicResource TextBrush}"') { $errors += "ActivationWindow.xaml : KeyBox must pin Foreground to TextBrush (v0.44 item 5: the old hardcoded #0B2A5B is light-theme-only and invisible in dark mode)" }
+    if ($keyBlock -notmatch 'SelectionBrush" Value="{DynamicResource AmberBrush}"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionBrush to AmberBrush (v0.44 item 5: the old hardcoded #0F6CBD is light-theme-only)" }
     if ($keyBlock -notmatch 'SelectionTextBrush" Value="White"') { $errors += "ActivationWindow.xaml : KeyBox must pin SelectionTextBrush White" }
-    if ($keyBlock -notmatch 'CaretBrush" Value="#0B2A5B"') { $errors += "ActivationWindow.xaml : KeyBox must pin CaretBrush #0B2A5B" }
+    if ($keyBlock -notmatch 'CaretBrush" Value="{DynamicResource TextBrush}"') { $errors += "ActivationWindow.xaml : KeyBox must pin CaretBrush to TextBrush (v0.44 item 5: the old hardcoded #0B2A5B is light-theme-only)" }
     if ($keyBlock -notmatch '<ControlTemplate TargetType="TextBox">') { $errors += "ActivationWindow.xaml : KeyBox must carry an explicit local template (v0.24 — detaches it from the App.xaml TextBox template)" }
     if ($keyBlock -notmatch 'PART_ContentHost') { $errors += "ActivationWindow.xaml : KeyBox template must host PART_ContentHost (the text surface)" }
   }

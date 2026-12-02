@@ -63,7 +63,7 @@
         <!-- No-guarantee note (second paragraph of the message key). -->
         <TextBlock x:Name="NoteText" FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" LineHeight="20" Margin="2,11,2,0"/>
         <!-- Edge recommendation row: blue "e" badge, brand bolded. -->
-        <Border CornerRadius="10" Background="#F5F9FE" BorderBrush="#E1EDF9" BorderThickness="1" Padding="14,11" Margin="0,12,0,0">
+        <Border CornerRadius="10" Background="{DynamicResource TintBgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Padding="14,11" Margin="0,12,0,0">
           <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource AmberBrush}" VerticalAlignment="Top" Margin="0,1,0,0">
@@ -77,8 +77,8 @@
         <Grid x:Name="ReasonRow" Margin="0,13,0,0" Visibility="Collapsed">
           <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <TextBlock x:Name="ReasonLabel" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-          <Border Grid.Column="1" CornerRadius="12" Background="#FEF3E2" BorderBrush="#F5D48B" BorderThickness="1" Padding="12,4" Margin="10,0,0,0" VerticalAlignment="Center">
-            <TextBlock x:Name="ReasonPill" FontSize="13" FontWeight="Bold" Foreground="#B45309" VerticalAlignment="Center"/>
+          <Border Grid.Column="1" CornerRadius="12" Background="{DynamicResource PillOrangeBgBrush}" BorderBrush="#F5D48B" BorderThickness="1" Padding="12,4" Margin="10,0,0,0" VerticalAlignment="Center">
+            <TextBlock x:Name="ReasonPill" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource PillOrangeFgBrush}" VerticalAlignment="Center"/>
           </Border>
         </Grid>
         <!-- Buttons: [Later] auto-width LEFT, gradient primary flex:1

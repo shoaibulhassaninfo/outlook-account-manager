@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TwoFactorTest</AssemblyName>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
-    <Description>Two-factor setup test (v0.16 Task 5). Links the REAL TotpService.cs + CredentialService.cs + VerificationService.cs + ExportService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on Linux: TOTP vectors, target names, pause states and the export writers are pure. The Credential Manager round-trip runs only on Windows (advapi32); on Linux it reports SKIP. The WPF entry points and the live Microsoft wizard stay PC-only and are covered by scripts/check-two-factor.ps1 instead.</Description>
+    <Description>Two-factor setup test (v0.16 Task 5). Links the REAL TotpService.cs + CredentialService.cs + VerificationService.cs + ExportService.cs + Models.cs — no copies — so a pass proves the shipped code, not a duplicate of it. Runs on Linux: TOTP vectors, target names, pause states and the export writers are pure. The Credential Manager round-trip runs only on Windows (advapi32); on Linux it reports SKIP. The WPF entry points and the live Microsoft wizard stay PC-only and are covered by scripts/check-two-factor.ps1 instead. v0.44 (Item 10) adds the save -&gt; export seam after a taken rename: the bug shape (saved under the launch email, read under the renamed email) and the fixed shape (saved + read under the renamed email, exported file shows both).</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.0" />

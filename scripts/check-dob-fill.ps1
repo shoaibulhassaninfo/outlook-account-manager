@@ -332,12 +332,27 @@ if (-not $engine.Contains('function pickCountryFromListbox(')) { $errors += 'fil
 if (-not $engine.Contains("fillCustomDropdown('country', want)")) { $errors += 'fill-engine: pickCountryFromListbox does not drive the country through the DOB listbox machinery (fillCustomDropdown)' }
 if (-not $engine.Contains('countryFailedReason')) { $errors += 'fill-engine: countryFailedReason missing (a specific option-not-found / dropdown-timeout reason is lost to the generic hand-pick guidance)' }
 if (-not $engine.Contains('countryShowsWant: countryShowsWant,')) { $errors += 'fill-engine: countryShowsWant not exported (the pick verification cannot be read)' }
+# v0.44 (Item 8, CORRECTED per Shoaib 2026-12-02): Microsoft's DOB
+# form shows the FULL country name — "United Kingdom", "United
+# States" — NEVER "UK" or "US". The first alias reading ("UK" ==
+# "United Kingdom") was WRONG and is REMOVED: no alias table may
+# exist, the pick must click the full-name option, the control must
+# show the full name, and the verify keeps failing on abbreviations.
+# countryDisplay() is the ONE direction that stays: a stored
+# code/abbreviation ("UK", "GB", "USA") expands to the full name
+# for the WANT — never the other way round.
+if ($engine.Contains('COUNTRY_ALIASES')) { $errors += 'fill-engine: COUNTRY_ALIASES still present (v0.44 Item 8 — the alias reading was WRONG; "UK" is not "United Kingdom")' }
+if ($engine.Contains('function countrySame(')) { $errors += 'fill-engine: countrySame still present (v0.44 Item 8 — no alias table may exist)' }
+if (-not $engine.Contains('function countryDisplay(')) { $errors += 'fill-engine: countryDisplay missing (v0.44 Item 8 — a stored code/abbreviation must expand to the full name for the WANT, one direction only)' }
+if (-not $engine.Contains('countryDisplay(data.country)')) { $errors += 'fill-engine: the fill does not expand the form country through countryDisplay (a stored "UK" never becomes "United Kingdom")' }
+if (-not $engine.Contains('"UK" is NOT "United Kingdom"')) { $errors += 'fill-engine: the strict country verify has no full-names-only pin (a shown "UK" must fail the verify)' }
+if (-not $engine.Contains("if (t === want || tN === wantN) { o.click(); noteWrite(); return true; }")) { $errors += 'fill-engine: pickOption has no exact-match click (v0.44 Item 8 — the pick must click the full-name option exactly, never an abbreviation)' }
 $v043CountryTest = Join-Path $Root 'scripts/test-v043-country-pick.js'
 if (-not (Test-Path $v043CountryTest)) { $errors += 'scripts/test-v043-country-pick.js missing' }
 else {
   $t14 = Get-Content -Raw $v043CountryTest
-  foreach ($marker in 'filter-input ComboBox also fills via the listbox pick', 'HARD BOUNDARY: the filter input was never typed into', 'option-not-found keeps the step unfilled', 'dead listbox keeps the step unfilled', 'non-sticking pick keeps the step unfilled') {
-    if (-not $t14.Contains($marker)) { $errors += "test-v043-country-pick.js does not cover '$marker' (v0.43 country-pick pin)" }
+  foreach ($marker in 'filter-input ComboBox also fills via the listbox pick', 'HARD BOUNDARY: the filter input was never typed into', 'option-not-found keeps the step unfilled', 'dead listbox keeps the step unfilled', 'non-sticking pick keeps the step unfilled', 'never picks the wrong country', '6a form country "UK" + full-name listbox', '6b listbox offers "USA" first', '6c no full-name UK in the listbox', '6d control already shows "UK"', '6d2 the pick refuses the "UK" option', '6e hidden code input + visible full-name input', '6e2 the verify passes on the visible full name', '6f native select (value GB, text "United Kingdom")', '6f2 trap select (value "United Kingdom", text "UK")', '6f3 trap select — the verify FAILS on the abbreviated display') {
+    if (-not $t14.Contains($marker)) { $errors += "test-v043-country-pick.js does not cover '$marker' (v0.43 country-pick pin / v0.44 full-name pin)" }
   }
 }
 
@@ -388,4 +403,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next (as amended by v0.43 Item 14: the wanted country is now picked from the listbox, not merely accepted) + placeholder still blocks with a named reason; v0.39 blank-native stall: country gate uses the shown country + countryShownText/countryShowsWant fall through to the custom control + placeholder still blocks + hand-pick clears the guard; v0.43 DOB-Next: retry cap 3 + pause + Loading wait-through (no reload) + dobnext wiring on all 3 paths + test-v043-dob-loading.js green; v0.43 country pick: listbox click + verify, filter input never typed + loud fallback + test-v043-country-pick.js green; v0.43: orphaned test-v041-live-issues.js + test-v042-edge-cdp.js run here too (Item 14 country-pick expectations).'
+Write-Host 'check-dob-fill OK (aria-label/bday selectors + custom-DOB Next gate + stale-pick re-verify + wrong-value correction + test-dob-fill.js + shared gate on all 3 drivers; native select + RandomDob18Plus untouched; v0.27 partial-year gate + year verify/retry/sync-typed-fallback + v0.34 DOB pause-on-failure; v0.35 screenshot loop: controlShownText + multi-listbox pick + close-after-pick/before-open/before-Year; v0.36 real-page loop: aria-labelledby + shared-row step 3 + close-ALL via owner + bounded retry + dobLog on all 3 drivers; year range 22-45; v0.37 DOB-Next (as amended by v0.43 Item 14: the wanted country is now picked from the listbox, not merely accepted) + placeholder still blocks with a named reason; v0.39 blank-native stall: country gate uses the shown country + countryShownText/countryShowsWant fall through to the custom control + placeholder still blocks + hand-pick clears the guard; v0.43 DOB-Next: retry cap 3 + pause + Loading wait-through (no reload) + dobnext wiring on all 3 paths + test-v043-dob-loading.js green; v0.43 country pick: listbox click + verify, filter input never typed + loud fallback + test-v043-country-pick.js green; v0.43: orphaned test-v041-live-issues.js + test-v042-edge-cdp.js run here too (Item 14 country-pick expectations); v0.44 full-name country (CORRECTED per Shoaib: NO alias table — COUNTRY_ALIASES + countrySame REMOVED; pick clicks the full-name option exactly, verify fails on "UK"/"USA", hidden code inputs ignored, native SELECT judged by displayed text; countryDisplay expands stored codes one direction only) + test-v043-country-pick.js case 6 green.'

@@ -20,7 +20,7 @@
       <Color x:Key="Panel">#FFFFFF</Color>
       <Color x:Key="Card">#FFFFFF</Color>
       <Color x:Key="CardBorder">#EDE4D3</Color>
-      <Color x:Key="InputBorder">#EDE4D3</Color>
+      <Color x:Key="InputBorder">#C9B78E</Color>
       <Color x:Key="Line">#F3EBDA</Color>
       <Color x:Key="Hover">#FFF7E8</Color>
       <Color x:Key="Amber">#C85A10</Color>
@@ -60,6 +60,24 @@
       <Color x:Key="MiniBtnBorderHover">#EAD9B8</Color>
       <Color x:Key="PillOffBg">#F1EBDD</Color>
       <Color x:Key="PillOffFg">#9A8874</Color>
+      <!-- v0.44: row hover / Open buttons / progress bar / input hover
+           border tokens (Amber values = HTML values; the other themes
+           carry their own in ThemeService.cs). BtnShadow is a FIXED
+           #000000 (not a palette key): the old shadow colour was
+           {DynamicResource Sidebar}, but Sidebar is an Amber-fixed
+           Color token (#3A2A1C in EVERY theme), so in Dark the warm
+           brown shadow on the dark card read as a faint glow, not a
+           shadow. Black at the same 0.14 opacity is visually identical
+           to the HTML rgba(58,42,28,.14) shadow in light themes and a
+           true shadow in Dark. -->
+      <Color x:Key="RowHover">#FFFBF2</Color>
+      <Color x:Key="OpenBtnBg">#FFF7E8</Color>
+      <Color x:Key="OpenBtnBorder">#F3D9AE</Color>
+      <Color x:Key="OpenBtnFg">#D97A16</Color>
+      <Color x:Key="OpenBtnHover">#FDF0D5</Color>
+      <Color x:Key="ProgressBar">#C85A10</Color>
+      <Color x:Key="HoverBorder">#8A7A52</Color>
+      <Color x:Key="BtnShadow">#000000</Color>
       <Color x:Key="TintBg">#FFF7E8</Color>
       <Color x:Key="NoteText">#6B5B4C</Color>
       <Color x:Key="SidebarPanel">#463322</Color>
@@ -235,6 +253,15 @@
            HTML #F1EBDD bg / #9A8874 text (the theme's faint tone). -->
       <SolidColorBrush x:Key="PillOffBgBrush" Color="{StaticResource PillOffBg}"/>
       <SolidColorBrush x:Key="PillOffFgBrush" Color="{StaticResource PillOffFg}"/>
+      <!-- v0.44 brushes for the tokens above (RowHover / OpenBtn* /
+           ProgressBar / HoverBorder — all four palettes carry them). -->
+      <SolidColorBrush x:Key="RowHoverBrush" Color="{StaticResource RowHover}"/>
+      <SolidColorBrush x:Key="OpenBtnBgBrush" Color="{StaticResource OpenBtnBg}"/>
+      <SolidColorBrush x:Key="OpenBtnBorderBrush" Color="{StaticResource OpenBtnBorder}"/>
+      <SolidColorBrush x:Key="OpenBtnFgBrush" Color="{StaticResource OpenBtnFg}"/>
+      <SolidColorBrush x:Key="OpenBtnHoverBrush" Color="{StaticResource OpenBtnHover}"/>
+      <SolidColorBrush x:Key="ProgressBarBrush" Color="{StaticResource ProgressBar}"/>
+      <SolidColorBrush x:Key="HoverBorderBrush" Color="{StaticResource HoverBorder}"/>
 
       <!-- ============ Icon geometry library (v0.16 Task 1) ============
            Every in-page icon is a drawn vector shape (24x24 viewBox
@@ -358,7 +385,7 @@
           <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10">
             <Border.Effect>
-              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource Sidebar}" Opacity="0.14"/>
+              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
             </Border.Effect>
           </Border>
           <Border Background="Transparent" CornerRadius="10" Padding="{TemplateBinding Padding}">
@@ -381,7 +408,7 @@
           <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                   BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
             <Border.Effect>
-              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource Sidebar}" Opacity="0.14"/>
+              <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
             </Border.Effect>
           </Border>
           <Border Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
@@ -522,15 +549,20 @@
       <!-- v0.43: HTML table .open-btn (FLAT — no gradient): bg #FFF7E8,
            1px #F3D9AE, text #D97A16, 12px/800, radius 8, padding 4px 12px,
            min-height 28, hover #FDF0D5. Used for the Open action in BOTH
-           the Dashboard grid and the Accounts Manager grid. -->
+           the Dashboard grid and the Accounts Manager grid.
+           v0.44: theme-aware via OpenBtn*Brush — the hardcoded HTML
+           values were a cream glare in Dark mode (and vanished into the
+           white hovered row). Light themes keep the exact HTML values;
+           Dark uses a dark amber tint (bg #3D2E12, border #8A6D1B,
+           text #F5B74B 7.36:1, hover #554522). -->
       <Style x:Key="TableOpenButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="MinHeight" Value="28"/>
         <Setter Property="Padding" Value="12,4"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
-        <Setter Property="Background" Value="#FFF7E8"/>
-        <Setter Property="BorderBrush" Value="#F3D9AE"/>
-        <Setter Property="Foreground" Value="#D97A16"/>
+        <Setter Property="Background" Value="{DynamicResource OpenBtnBgBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OpenBtnFgBrush}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
@@ -542,7 +574,7 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FDF0D5"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource OpenBtnHoverBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
@@ -551,7 +583,9 @@
            JOINS the chevron (no 4px gap, shared border). The mockup has NO
            chevron; the chevron stays because it opens a real ContextMenu
            (open this account in a different browser, v0.29 Item 1) —
-           deliberate live-superset divergence, documented in RETRY-PUSH.md. -->
+           deliberate live-superset divergence, documented in RETRY-PUSH.md.
+           v0.44: colours come from the base TableOpenButton (OpenBtn*Brush),
+           so the split halves stay theme-aware with it. -->
       <Style x:Key="TableOpenSplitButton" TargetType="Button" BasedOn="{StaticResource TableOpenButton}">
         <Setter Property="BorderThickness" Value="1,1,0,1"/>
         <Setter Property="Template">
@@ -567,7 +601,9 @@
       </Style>
       <!-- v0.43: RIGHT half (chevron) of the Dashboard Open split button —
            flat .open-btn, radius 8 on the right only, left border removed.
-           Glyph colour #D97A16 (the old live glyph was TextBrush #2B2118). -->
+           Glyph colour is OpenBtnFgBrush (HTML #D97A16 in light themes,
+           bright amber #F5B74B in Dark — the old live glyph was
+           TextBrush #2B2118). Colours inherit from TableOpenButton. -->
       <Style x:Key="TableOpenChevronButton" TargetType="Button" BasedOn="{StaticResource TableOpenButton}">
         <Setter Property="Width" Value="34"/>
         <Setter Property="Padding" Value="0"/>
@@ -833,7 +869,12 @@
         </Style.Triggers>
       </Style>
       <!-- New-tab (+) button in the tab strip (design .bnew):
-           30x30, drawn GeoPlus Path 17px #0B57D0, hover rgba(255,255,255,.75) (v0.16: MDL2 glyph removed). -->
+           30x30, drawn GeoPlus Path 17px #0B57D0, hover HoverBrush
+           (v0.44: the old hover was rgba(255,255,255,.75) #BFFFFFFF —
+           a near-white patch in Dark mode, and the '+' glyph
+           AmberHoverBrush #2B8FE8 on it was ~2.5:1 while hovering.
+           HoverBrush keeps the glyph >= 3:1 in every theme:
+           LB 5.65, Dark 3.06, Green 5.56, Amber 3.23). -->
       <Style x:Key="TabNewButton" TargetType="Button">
         <Setter Property="Width" Value="30"/>
         <Setter Property="Height" Value="30"/>
@@ -854,7 +895,7 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#BFFFFFFF"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
         </Style.Triggers>
       </Style>
       <!-- Quick Access tile on the Dashboard: white card, content centered.
@@ -898,6 +939,14 @@
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <!-- v0.44: caret + selection were unset (WPF defaults: black
+             caret — 1.42:1 on the Dark card, invisible; system blue
+             selection #0078D7 — white text on it is 4.49:1). Caret now
+             follows the text colour; selection is AmberPressedBrush
+             with white text (6.39–10.48:1 in every theme). -->
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource AmberPressedBrush}"/>
+        <Setter Property="SelectionTextBrush" Value="#FFFFFF"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="TextBox">
@@ -908,11 +957,16 @@
                   <!-- v0.32 (re-audit): watermark / placeholder — the Tag holds the
                        placeholder text (e.g. "Search accounts…"); it shows only
                        while the box is empty and never blocks typing or clicks. -->
-                  <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}" Foreground="{DynamicResource MutedBrush}" Opacity="0.55" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" Visibility="Collapsed"/>
+                  <!-- v0.44: watermark was MutedBrush at Opacity 0.55 —
+                       2.12–2.87:1 on the card, a faint smudge in every
+                       theme. Now TextBrush at 0.7 (5.80–6.93:1) — still
+                       visibly fainter than typed text (full opacity),
+                       but actually readable. -->
+                  <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextBrush}" Opacity="0.7" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" Visibility="Collapsed"/>
                 </Grid>
               </Border>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
                 <Trigger Property="Text" Value=""><Setter TargetName="Watermark" Property="Visibility" Value="Visible"/></Trigger>
@@ -955,6 +1009,11 @@
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <!-- v0.44: caret + selection (same gap as TextBox — black caret
+             invisible in Dark, system-blue selection marginal). -->
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource AmberPressedBrush}"/>
+        <Setter Property="SelectionTextBrush" Value="#FFFFFF"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="PasswordBox">
@@ -963,7 +1022,7 @@
                 <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
               </Border>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
               </ControlTemplate.Triggers>
@@ -1041,7 +1100,7 @@
                 </Popup>
               </Grid>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleButton" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="ToggleButton" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
               </ControlTemplate.Triggers>
@@ -1149,6 +1208,10 @@
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="8,0"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <!-- v0.44: caret + selection (same gap as TextBox). -->
+        <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource AmberPressedBrush}"/>
+        <Setter Property="SelectionTextBrush" Value="#FFFFFF"/>
       </Style>
       <!-- v0.29 (Item 5): the DatePicker is no longer on the WPF
            default template — square corners, grey border, ragged
@@ -1195,7 +1258,7 @@
                 </Grid>
               </Border>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
               </ControlTemplate.Triggers>
@@ -1206,8 +1269,11 @@
 
       <!-- ============ DataGrid ============ -->
       <!-- Design table (HTML): th 11px weight 800 uppercase, padding
-           8px 10px; td padding 11px 10px; row hover #FFFBF2, selected
-           #FFF7E8; no alternating rows. -->
+           8px 10px; td padding 11px 10px; row hover RowHoverBrush
+           (HTML #FFFBF2 in light themes, #34405A slate in Dark —
+           the old hardcoded #FFFBF2 turned the hovered row WHITE in
+           Dark mode and the light row text vanished), selected
+           TintBgBrush; no alternating rows. -->
       <Style x:Key="DarkGridHeader" TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{DynamicResource TintBgBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource LabelTextBrush}"/>
@@ -1222,7 +1288,7 @@
       <Style x:Key="DarkGridRow" TargetType="DataGridRow">
         <Setter Property="Background" Value="Transparent"/>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFBF2"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource RowHoverBrush}"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/></Trigger>
         </Style.Triggers>
       </Style>
@@ -1350,7 +1416,7 @@
                 <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
               </ControlTemplate.Triggers>
@@ -1373,7 +1439,7 @@
                 <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
               </StackPanel>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="Stroke" Value="#94A3B8"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="Stroke" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsChecked" Value="True"><Setter TargetName="Dot" Property="Visibility" Value="Visible"/><Setter TargetName="Outer" Property="Stroke" Value="{DynamicResource AmberBrush}"/></Trigger>
                 <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
               </ControlTemplate.Triggers>
@@ -1433,7 +1499,12 @@
       <!-- ============ ProgressBar ============ -->
       <Style TargetType="ProgressBar">
         <Setter Property="Background" Value="{DynamicResource LineBrush}"/>
-        <Setter Property="Foreground" Value="{DynamicResource AmberBrush}"/>
+        <!-- v0.44: bar is ProgressBarBrush, not AmberBrush — AmberBrush
+             on the LineBrush track is 2.9:1 in Dark (and a blanket
+             AmberHoverBrush swap would have failed Amber at 2.90:1).
+             Per-theme bar: LB #0B57D0 4.96, Dark #2B8FE8 3.32,
+             Green #0B6B5C 5.03, Amber #C85A10 3.59 — all >= 3:1. -->
+        <Setter Property="Foreground" Value="{DynamicResource ProgressBarBrush}"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Template">
           <Setter.Value>

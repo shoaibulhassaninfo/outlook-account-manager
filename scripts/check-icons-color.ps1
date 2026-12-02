@@ -39,10 +39,12 @@
 #      (v0.18 Item 3: tiles colourful — globe blue, monitor green,
 #      phone orange, background-play purple).
 #  5. Built-in Browser toolbar: Back/Forward/Refresh/Home Paths
-#     Fill AmberBrush; address icon GeoLock LabelTextBrush, CAPTCHA
-#     icon GeoShield PillOrangeFgBrush; Min/Max/Close Paths Fill
-#     #FFE9CF (HTML .win-controls colour, v0.43 — was White);
-#     NewTab GeoPlus AmberHoverBrush.
+#     Fill AmberHoverBrush (v0.44 — AmberBrush is 2.31:1 on the Dark
+#     CardBrush, AmberHoverBrush is 4.36:1; LightBlue/Green identical,
+#     Amber 3.44:1 — all >= 3:1 for icons); address icon GeoLock
+#     LabelTextBrush, CAPTCHA icon GeoShield PillOrangeFgBrush;
+#     Min/Max/Close Paths Fill #FFE9CF (HTML .win-controls colour,
+#     v0.43 — was White); NewTab GeoPlus AmberHoverBrush.
 #  6. Tab close Path (BrowserWindow.xaml.cs) is RedBrush; toast
 #     dismiss GeoClose is RedBrush, toast check GeoCheck is
 #     GreenLightBrush; UpdateWindow GeoRefresh is White.
@@ -73,7 +75,7 @@ if ($Negative) {
   # Old patterns: grey search, grey eye fill, grey nav fill.
   $mw = $mw -replace 'Data="\{StaticResource GeoSearch\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoSearch}" Fill="#64748B"'
   $mw = $mw -replace 'Data="\{StaticResource GeoEyeSlash\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoEyeSlash}" Fill="#64748B"'
-  $bw = $bw -replace 'Data="\{StaticResource GeoHome\}" Fill="\{DynamicResource AmberBrush\}"', 'Data="{StaticResource GeoHome}" Fill="#64748B"'
+  $bw = $bw -replace 'Data="\{StaticResource GeoHome\}" Fill="\{DynamicResource AmberHoverBrush\}"', 'Data="{StaticResource GeoHome}" Fill="#64748B"'
 }
 
 function Count-Fill([string]$text, [string]$geo, [string]$fill) {
@@ -123,7 +125,7 @@ foreach ($k in $expect.Keys) {
 if ((Count-Fill $mw 'GeoDesktop' '{DynamicResource GreenLightBrush}') -ne 1) { $errors += 'Quick Access tile GeoDesktop is not GreenLightBrush' }
 # 5. Browser toolbar colours.
 foreach ($geo in 'GeoArrowLeft', 'GeoArrowRight', 'GeoHome', 'GeoRefresh') {
-  if ((Count-Fill $bw $geo '{DynamicResource AmberBrush}') -ne 1) { $errors += "Browser nav icon $geo is not blue" }
+  if ((Count-Fill $bw $geo '{DynamicResource AmberHoverBrush}') -ne 1) { $errors += "Browser nav icon $geo is not AmberHoverBrush (v0.44 — AmberBrush is 2.31:1 in Dark)" }
 }
 if ((Count-Fill $bw 'GeoLock' '{DynamicResource LabelTextBrush}') -ne 1) { $errors += 'Address-bar icon is not GeoLock LabelTextBrush' }
 if ((Count-Fill $bw 'GeoShield' '{DynamicResource PillOrangeFgBrush}') -ne 1) { $errors += 'CAPTCHA icon is not GeoShield PillOrangeFgBrush' }
@@ -150,8 +152,13 @@ else {
 }
 
 if ($errors.Count -gt 0) {
+  if ($Negative) {
+    Write-Host "check-icons-color negative test OK (script correctly fails on the old patterns: $($errors.Count) error(s))."
+    exit 0
+  }
   Write-Host "check-icons-color: FAIL"
   foreach ($e in $errors) { Write-Host "  - $e" }
   exit 1
 }
+if ($Negative) { Write-Host 'check-icons-color NEGATIVE TEST FAILED: script passed on the old patterns'; exit 1 }
 Write-Host "check-icons-color: PASS"

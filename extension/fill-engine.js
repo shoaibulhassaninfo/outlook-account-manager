@@ -334,9 +334,26 @@
     USA: 'United States', US: 'United States',
     UK: 'United Kingdom', GB: 'United Kingdom',
     Canada: 'Canada', Australia: 'Australia',
-    Ireland: 'Ireland', 'New Zealand': 'New Zealand'
+    Ireland: 'Ireland', 'New Zealand': 'New Zealand',
+    Bangladesh: 'Bangladesh', India: 'India'
   };
 
+  // v0.44 (Item 8, CORRECTED per Shoaib 2026-12-02): Microsoft's DOB
+  // form shows the FULL country name — "United Kingdom", "United
+  // States" — NEVER "UK" or "US". An alias table ("UK" ==
+  // "United Kingdom") was written first and REMOVED the same day: it
+  // was wrong in both directions — it let the pick click an
+  // abbreviated option AND let the verify pass a control showing
+  // "UK". There is NO alias table any more: the pick must click the
+  // full-name option, the control must show the full name, and the
+  // verify keeps failing on abbreviations. countryDisplay() below is
+  // the ONE direction that stays: a stored code/abbreviation
+  // ("UK", "GB", "USA") expands to the full name for the WANT —
+  // never the other way round.
+
+  // Canonical key for a country string: the 2-letter code when the
+  // string is a known name/code/alias, else the lowercased string
+  // itself (unknown countries compare exactly, as before).
   function countryDisplay(v) {
     try {
       v = (v || '').trim();
@@ -1055,6 +1072,15 @@
     // span), else the first line of textContent as a last resort.
     try {
       if (!ctl) return '';
+      // v0.44 (Item 8c): a native SELECT's .value is the selected
+      // option's VALUE (often a code like "GB") — not what the user
+      // sees. The control shows the option TEXT, so return that.
+      if (ctl.tagName === 'SELECT') {
+        try {
+          var _idx = ctl.selectedIndex;
+          if (_idx >= 0 && ctl.options && ctl.options[_idx]) return String(ctl.options[_idx].text || '').trim();
+        } catch (e3) {}
+      }
       if (ctl.value !== undefined && ctl.value !== null && String(ctl.value).trim() !== '') return String(ctl.value).trim();
       // v0.42 (Edge live): a Fluent ComboBox shows its selected value
       // ONLY in its filter <input>'s .value — the container/button text
@@ -1067,6 +1093,17 @@
       try {
         var _ins = ctl.querySelectorAll ? ctl.querySelectorAll('input') : [];
         for (var _ii = 0; _ii < _ins.length; _ii++) {
+          // v0.44 (Item 8c): read ONLY a visible input's value. A
+          // hidden input (type=hidden, or display:none) can hold the
+          // selected option's CODE ("UK") while the visible filter
+          // input shows the full name ("United Kingdom") — reading the
+          // hidden one reports "UK" for a control that shows the full
+          // name (live v0.43 verify-failed). The visible filter input
+          // (v0.42) still reads exactly as before.
+          var _ty = '';
+          try { _ty = String(_ins[_ii].type || '').toLowerCase(); } catch (e2a) {}
+          if (_ty === 'hidden') continue;
+          if (!isVisible(_ins[_ii])) continue;
           var _iv = ((_ins[_ii].value || '') + '').trim();
           if (_iv) return _iv;
         }
@@ -1179,6 +1216,9 @@
         if (n >= 1 && n <= 12 && (t === monthNames[n - 1] || t === String(n))) return true;
       }
       if ((kind === 'day' || kind === 'year') && t === String(parseInt(want, 10))) return true;
+      // v0.44 (Item 8, corrected): NO alias acceptance — a shown
+      // "UK" is NOT "United Kingdom" (Shoaib: full names only).
+      // The exact match above is the only country acceptance here.
       return false;
     } catch (e) { return false; }
   }
@@ -1366,7 +1406,6 @@
   // after a failure.
   function countryShowsWant(want) {
     try {
-      var w = String(want).trim().toLowerCase();
       var cEl = findCountry();
       if (cEl) {
         if (cEl.tagName === 'SELECT') {
@@ -1374,8 +1413,12 @@
           var idx = cEl.selectedIndex;
           if (idx >= 0 && opts[idx]) {
             var t = String(opts[idx].text || '').trim().toLowerCase();
-            var v = String(opts[idx].value || '').trim().toLowerCase();
-            if (t === w || v === w) return true;
+            // v0.44 (Item 8, corrected): the control SHOWS the option
+            // text — the verify judges what the user sees. A value
+            // match alone must NOT pass: an option with value
+            // "United Kingdom" but text "UK" displays "UK", which is
+            // wrong (full names only, never UK/US).
+            if (t === String(want).trim().toLowerCase()) return true;
           }
           // v0.39: a blank native element must NOT veto the visible
           // custom dropdown — fall through and check it below (the
@@ -1383,7 +1426,7 @@
           // the custom control while a blank native element sat
           // beside it, and this early `false` hid it — a hand-picked
           // country then never cleared the failure guard).
-        } else if (cEl.value && String(cEl.value).trim().toLowerCase() === w) {
+        } else if (cEl.value && String(cEl.value).trim().toLowerCase() === String(want).trim().toLowerCase()) {
           return true;
         }
       }
@@ -2861,8 +2904,15 @@
       }
       // (c) a text input inside a container that says
       // 'Code generated by app' (label text, input nested below it).
-      // Never the secret-key field: its container says 'secret key',
-      // and a readonly key input is skipped outright.
+      // v0.44 (Item 9a): the OLD ancestor guard also required the
+      // container NOT to say 'secret key' — on the live combined
+      // page the whole form is one container, so EVERY ancestor
+      // within 4 levels mentions the secret key and the code input
+      // was never found (codeInputMissing, driver paused, the user
+      // typed the code himself). The guard is now input-level: an
+      // input whose OWN label/name/id mentions the secret key is
+      // skipped (the key is displayed as text, never in an editable
+      // input); a readonly key input is skipped outright, as before.
       var ins = document.querySelectorAll('input');
       for (var j = 0; j < ins.length; j++) {
         var inp = ins[j];
@@ -2875,11 +2925,14 @@
         if (ro) continue;
         var ty = (inp.type || '').toLowerCase();
         if (ty && ty !== 'text' && ty !== 'tel' && ty !== 'number' && ty !== 'password') continue;
+        var ownLabel = '';
+        try { ownLabel = ((inp.getAttribute ? (inp.getAttribute('aria-label') || '') : '') + ' ' + (inp.name || '') + ' ' + (inp.id || '')); } catch (e6) {}
+        if (/secret key/i.test(ownLabel)) continue;
         var node = inp.parentElement, depth = 0;
         while (node && depth < 4) {
           var nt = '';
           try { nt = (node.textContent || ''); } catch (e5) {}
-          if (/code generated by/i.test(nt) && !/secret key/i.test(nt)) return inp;
+          if (/code generated by/i.test(nt)) return inp;
           node = node.parentElement; depth++;
         }
       }

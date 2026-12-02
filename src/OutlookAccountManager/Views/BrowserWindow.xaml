@@ -87,7 +87,7 @@
     </Grid>
 
     <!-- Toolbar (HTML .btoolbar): back / forward / refresh / home, address pill, fill pill + pause -->
-    <Border Grid.Row="2" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+    <Border Grid.Row="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <Grid Margin="10,7">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
@@ -102,10 +102,10 @@
              four defaulted to column 0 and piled on top of each other
              (Home over Refresh over Forward over Back). Each button now
              has its own column; the address pill stays in column 4. -->
-        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
-        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
-        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
-        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{DynamicResource AmberBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="BackButton" Grid.Column="0" Style="{StaticResource CircleNavButton}" Click="BackButton_Click" ToolTip="Back"><Path Data="{StaticResource GeoArrowLeft}" Fill="{DynamicResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="ForwardButton" Grid.Column="1" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="ForwardButton_Click" ToolTip="Forward"><Path Data="{StaticResource GeoArrowRight}" Fill="{DynamicResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="RefreshButton" Grid.Column="2" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="RefreshButton_Click" ToolTip="Refresh"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
+        <Button x:Name="HomeButton" Grid.Column="3" Style="{StaticResource CircleNavButton}" Margin="6,0,0,0" Click="HomeButton_Click" ToolTip="Home"><Path Data="{StaticResource GeoHome}" Fill="{DynamicResource AmberHoverBrush}" Width="14" Height="14" Stretch="Uniform"/></Button>
         <!-- v0.19: address pill radius 5, not 17 — Shoaib's order:
              no fully-round capsule anywhere in the app (the header
              Ready pill + "Today: N entries" pill screenshots). -->
@@ -130,7 +130,7 @@
     </Border>
 
     <!-- Loading progress (indeterminate — WebView2 reports no percent) -->
-    <ProgressBar x:Name="LoadingBar" Grid.Row="3" Height="3" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" Foreground="{DynamicResource AmberBrush}" Background="{DynamicResource HoverBrush}" BorderThickness="0"/>
+    <ProgressBar x:Name="LoadingBar" Grid.Row="3" Height="3" Minimum="0" Maximum="100" IsIndeterminate="True" Visibility="Collapsed" Foreground="{DynamicResource ProgressBarBrush}" Background="{DynamicResource HoverBrush}" BorderThickness="0"/>
 
     <!-- CAPTCHA / verification pause banner (HTML .captcha-banner, full width) -->
     <Border x:Name="CaptchaBanner" Grid.Row="4" Margin="0" CornerRadius="0" Background="{DynamicResource NoteAmberBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="0,0,0,1" Padding="14,11" Visibility="Collapsed">

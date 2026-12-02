@@ -80,7 +80,7 @@ public static class ThemeService
         ["LightBlue"] = new()
         {
             ["BgBrush"] = "#EAF2FB", ["PanelBrush"] = "#FFFFFF", ["CardBrush"] = "#FFFFFF",
-            ["BorderBrush"] = "#E1EAF6", ["InputBorderBrush"] = "#C9D8EC", ["LineBrush"] = "#D8E4F2",
+            ["BorderBrush"] = "#E1EAF6", ["InputBorderBrush"] = "#9FB9DB", ["LineBrush"] = "#D8E4F2",
             ["HoverBrush"] = "#EAF2FB",
             ["AmberBrush"] = "#0F6CBD", ["AmberHoverBrush"] = "#0B57D0", ["AmberPressedBrush"] = "#083B8A",
             ["AmberTintBrush"] = "#DBEAFE",
@@ -119,14 +119,24 @@ public static class ThemeService
             ["BtnLightHoverBrush"] = "#F4F8FD", ["MiniBtnBgBrush"] = "#FFFFFF",
             ["MiniBtnBorderHoverBrush"] = "#C9D8EC",
             ["PillOffBgBrush"] = "#E1EAF6", ["PillOffFgBrush"] = "#5B6B84",
+            // v0.44: row hover (was hardcoded #FFFBF2 in DarkGridRow),
+            // table Open buttons (were hardcoded HTML #FFF7E8/#F3D9AE/
+            // #D97A16/#FDF0D5 — invisible-glare in Dark), progress bar
+            // (per-theme bar so bar-vs-track stays >=3:1 everywhere)
+            // and input hover border (old #94A3B8 goes lighter than the
+            // strengthened resting InputBorderBrush in light themes).
+            ["RowHoverBrush"] = "#EAF2FB",
+            ["OpenBtnBgBrush"] = "#FFF7E8", ["OpenBtnBorderBrush"] = "#F3D9AE",
+            ["OpenBtnFgBrush"] = "#D97A16", ["OpenBtnHoverBrush"] = "#FDF0D5",
+            ["ProgressBarBrush"] = "#0B57D0", ["HoverBorderBrush"] = "#6E8299",
             ["HeaderGradient:0"] = "#083B8A", ["HeaderGradient:1"] = "#0F6CBD", ["HeaderGradient:2"] = "#2B8FE8",
             ["BannerGradient:0"] = "#0B2A5B", ["BannerGradient:1"] = "#0F6CBD",
         },
         ["Dark"] = new()
         {
             ["BgBrush"] = "#1B1F27", ["PanelBrush"] = "#232833", ["CardBrush"] = "#232833",
-            ["BorderBrush"] = "#333B4A", ["InputBorderBrush"] = "#3A4356", ["LineBrush"] = "#333B4A",
-            ["HoverBrush"] = "#2C3444",
+            ["BorderBrush"] = "#333B4A", ["InputBorderBrush"] = "#4E5A70", ["LineBrush"] = "#333B4A",
+            ["HoverBrush"] = "#34405A",
             ["AmberBrush"] = "#0F6CBD", ["AmberHoverBrush"] = "#2B8FE8", ["AmberPressedBrush"] = "#0B57D0",
             ["AmberTintBrush"] = "#1B3A5C",
             ["TextBrush"] = "#E8EDF5", ["MutedBrush"] = "#9AA8C0", ["LabelTextBrush"] = "#C3CEDF",
@@ -161,16 +171,27 @@ public static class ThemeService
             // per theme from the muted/border tones, so the
             // not-detected rows read faded in every theme
             // while the logo IMAGES stay brand-coloured.
-            ["BtnLightHoverBrush"] = "#2C3444", ["MiniBtnBgBrush"] = "#2C3444",
+            ["BtnLightHoverBrush"] = "#34405A", ["MiniBtnBgBrush"] = "#2C3444",
             ["MiniBtnBorderHoverBrush"] = "#4A5568",
             ["PillOffBgBrush"] = "#333B4A", ["PillOffFgBrush"] = "#9AA8C0",
+            // v0.44: row hover / Open buttons / progress bar / input
+            // hover border (see LightBlue block for the why). Dark
+            // HoverBrush + BtnLightHoverBrush strengthened #2C3444 ->
+            // #34405A (hover/card 1.18 -> 1.42:1); #38445C was measured
+            // and rejected — it drops the TabNew '+' glyph to 2.88:1.
+            // Dark Open buttons stay amber-family: warm dark bg, muted
+            // amber border, bright amber text (7.36:1 on the bg).
+            ["RowHoverBrush"] = "#34405A",
+            ["OpenBtnBgBrush"] = "#3D2E12", ["OpenBtnBorderBrush"] = "#8A6D1B",
+            ["OpenBtnFgBrush"] = "#F5B74B", ["OpenBtnHoverBrush"] = "#554522",
+            ["ProgressBarBrush"] = "#2B8FE8", ["HoverBorderBrush"] = "#7C8DB0",
             ["HeaderGradient:0"] = "#0E1320", ["HeaderGradient:1"] = "#16406E", ["HeaderGradient:2"] = "#1D5C96",
             ["BannerGradient:0"] = "#0E1320", ["BannerGradient:1"] = "#16406E",
         },
         ["Green"] = new()
         {
             ["BgBrush"] = "#EAF6F3", ["PanelBrush"] = "#FFFFFF", ["CardBrush"] = "#FFFFFF",
-            ["BorderBrush"] = "#D5E8E2", ["InputBorderBrush"] = "#B8D8CF", ["LineBrush"] = "#D5E8E2",
+            ["BorderBrush"] = "#D5E8E2", ["InputBorderBrush"] = "#97BFAE", ["LineBrush"] = "#D5E8E2",
             ["HoverBrush"] = "#E3F2ED",
             ["AmberBrush"] = "#0E7C6B", ["AmberHoverBrush"] = "#0B6B5C", ["AmberPressedBrush"] = "#095C4F",
             ["AmberTintBrush"] = "#D9F2EC",
@@ -209,6 +230,12 @@ public static class ThemeService
             ["BtnLightHoverBrush"] = "#F2F8F5", ["MiniBtnBgBrush"] = "#FFFFFF",
             ["MiniBtnBorderHoverBrush"] = "#B8D8CF",
             ["PillOffBgBrush"] = "#D5E8E2", ["PillOffFgBrush"] = "#5B7A6E",
+            // v0.44: row hover / Open buttons / progress bar / input
+            // hover border (see LightBlue block for the why).
+            ["RowHoverBrush"] = "#E3F2ED",
+            ["OpenBtnBgBrush"] = "#FFF7E8", ["OpenBtnBorderBrush"] = "#F3D9AE",
+            ["OpenBtnFgBrush"] = "#D97A16", ["OpenBtnHoverBrush"] = "#FDF0D5",
+            ["ProgressBarBrush"] = "#0B6B5C", ["HoverBorderBrush"] = "#639383",
             ["HeaderGradient:0"] = "#095C4F", ["HeaderGradient:1"] = "#0E7C6B", ["HeaderGradient:2"] = "#14A085",
             ["BannerGradient:0"] = "#0B3D33", ["BannerGradient:1"] = "#0E7C6B",
         },
@@ -225,7 +252,7 @@ public static class ThemeService
             // the mockup (#FFF1DE/#B25E09/#F1EBDD/#128A3E), visually
             // identical; changing them would break the pill gate.
             ["BgBrush"] = "#F6F0E4", ["PanelBrush"] = "#FFFFFF", ["CardBrush"] = "#FFFFFF",
-            ["BorderBrush"] = "#EDE4D3", ["InputBorderBrush"] = "#EDE4D3", ["LineBrush"] = "#F3EBDA",
+            ["BorderBrush"] = "#EDE4D3", ["InputBorderBrush"] = "#C9B78E", ["LineBrush"] = "#F3EBDA",
             ["HoverBrush"] = "#FFF7E8",
             ["AmberBrush"] = "#C85A10", ["AmberHoverBrush"] = "#D96C1B", ["AmberPressedBrush"] = "#8A3D06",
             ["AmberTintBrush"] = "#FDF0D5",
@@ -264,6 +291,17 @@ public static class ThemeService
             ["BtnLightHoverBrush"] = "#FFFBF1", ["MiniBtnBgBrush"] = "#FFFDF8",
             ["MiniBtnBorderHoverBrush"] = "#EAD9B8",
             ["PillOffBgBrush"] = "#F1EBDD", ["PillOffFgBrush"] = "#9A8874",
+            // v0.44: row hover / Open buttons / progress bar / input
+            // hover border (see LightBlue block for the why). Amber
+            // values are the HTML values (RowHover #FFFBF2, OpenBtn
+            // #FFF7E8/#F3D9AE/#D97A16/#FDF0D5, ProgressBar #C85A10);
+            // InputBorderBrush strengthened #EDE4D3 -> #C9B78E
+            // (1.26 -> 1.97:1 on white) — the old value equalled the
+            // card BorderBrush and the field edge all but vanished.
+            ["RowHoverBrush"] = "#FFFBF2",
+            ["OpenBtnBgBrush"] = "#FFF7E8", ["OpenBtnBorderBrush"] = "#F3D9AE",
+            ["OpenBtnFgBrush"] = "#D97A16", ["OpenBtnHoverBrush"] = "#FDF0D5",
+            ["ProgressBarBrush"] = "#C85A10", ["HoverBorderBrush"] = "#8A7A52",
             ["HeaderGradient:0"] = "#C85A10", ["HeaderGradient:1"] = "#A64E0B", ["HeaderGradient:2"] = "#8A3D06",
             ["BannerGradient:0"] = "#5A3418", ["BannerGradient:1"] = "#3A2A1C",
         },

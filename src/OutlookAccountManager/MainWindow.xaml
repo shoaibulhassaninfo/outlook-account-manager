@@ -432,7 +432,7 @@
                               <DataTemplate>
                                 <StackPanel Orientation="Horizontal">
                                   <Button Content="{DynamicResource Dash_RowOpen}" Style="{StaticResource TableOpenSplitButton}" Click="DashRowOpenBtn_Click"/>
-                                  <Button Style="{StaticResource TableOpenChevronButton}" Click="DashRowMenuBtn_Click"><Path Data="{StaticResource GeoChevronDown}" Fill="#D97A16" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/></Button>
+                                  <Button Style="{StaticResource TableOpenChevronButton}" Click="DashRowMenuBtn_Click"><Path Data="{StaticResource GeoChevronDown}" Fill="{DynamicResource OpenBtnFgBrush}" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/></Button>
                                 </StackPanel>
                               </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -825,7 +825,7 @@
                   <StackPanel>
                     <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoPlus}" Fill="{DynamicResource GreenLightBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Cr_Personal}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
                     <TextBlock Text="{DynamicResource Cr_Country}" Style="{StaticResource FieldLabel}"/>
-                    <ComboBox x:Name="CrCountryCombo" Margin="0,0,0,4" SelectionChanged="CrCountryCombo_Changed"><ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/><ComboBoxItem Content="Bangladesh"/><ComboBoxItem Content="India"/></ComboBox>
+                    <ComboBox x:Name="CrCountryCombo" Margin="0,0,0,4" SelectionChanged="CrCountryCombo_Changed"><ComboBoxItem Content="United States" IsSelected="True"/><ComboBoxItem Content="United Kingdom"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/><ComboBoxItem Content="Bangladesh"/><ComboBoxItem Content="India"/></ComboBox>
                     <TextBlock x:Name="CrCountryHint" Text="{DynamicResource Hint_USA}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Margin="0,0,0,12"/>
                     <CheckBox x:Name="CrAutoDetectCountry" Content="{DynamicResource IpCountry_AutoDetect}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4" Checked="AutoDetectCountry_Checked" Unchecked="AutoDetectCountry_Checked"/>
                     <TextBlock x:Name="CrIpCountryText" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
@@ -918,7 +918,7 @@
                   <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,6,0">
-                      <TextBlock Text="{DynamicResource Bulk_Country}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkCountryCombo" Margin="0,0,0,4"><ComboBoxItem Content="USA" IsSelected="True"/><ComboBoxItem Content="UK"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/><ComboBoxItem Content="Bangladesh"/><ComboBoxItem Content="India"/></ComboBox>
+                      <TextBlock Text="{DynamicResource Bulk_Country}" Style="{StaticResource FieldLabel}"/><ComboBox x:Name="BulkCountryCombo" Margin="0,0,0,4"><ComboBoxItem Content="United States" IsSelected="True"/><ComboBoxItem Content="United Kingdom"/><ComboBoxItem Content="Canada"/><ComboBoxItem Content="Australia"/><ComboBoxItem Content="Ireland"/><ComboBoxItem Content="New Zealand"/><ComboBoxItem Content="Bangladesh"/><ComboBoxItem Content="India"/></ComboBox>
                       <CheckBox x:Name="BulkAutoDetectCountry" Content="{DynamicResource IpCountry_AutoDetect}" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4" Checked="AutoDetectCountry_Checked" Unchecked="AutoDetectCountry_Checked"/>
                       <TextBlock x:Name="BulkIpCountryText" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,12" Visibility="Collapsed"/>
                     </StackPanel>
@@ -2079,69 +2079,120 @@
                   </StackPanel>
                 </Grid>
                 <Grid x:Name="SettingsTabAbout" Visibility="Collapsed">
-                  <!-- v0.25: SINGLE-COLUMN rebuild — his 0.24 live test:
-                       the tool-info box was squeezed into half the tab
-                       and the features card sat beside it, short. Now
-                       the info box runs FULL WIDTH on top and the
-                       "What this tool does" box sits BELOW it (12px
-                       gap, same card style). All content unchanged:
-                       Version / License / Change key / Design /
-                       Purpose / Update / Updates section + the 4
-                       feature lines. The tab sizes to its content
-                       inside the MainScrollViewer, so no dead space
-                       is left inside either box. -->
+                  <!-- v0.44 (Items 3+4): About rebuilt same-to-same with the
+                       HTML mockup (dashboard-clean-redesign.html, sub-view
+                       "about"): two cards, 16px padding, 14px gap, radius 12.
+                       Card 1 — header row (42px .bo logo + title + subtitle)
+                       then single-column .rowline rows (Version / License /
+                       Device / Purpose / Update), 9px vertical padding,
+                       hairline LineBrush divider, last row no divider.
+                       The old 2-pair grid + Design row are gone (the mockup
+                       has neither). Change Key button + "Developed by"
+                       credit stay (standing keeps) under the rows. Card 2 —
+                       "What this tool does" with the mockup's 7px amber-dot
+                       feat list. Logo is the dashboard banner .bo (orange
+                       135deg #C85A10->#8A3D06, 42x42 here) — DELIBERATE
+                       deviation: the mockup About itself uses the
+                       multi-colour .logo-mark, but v0.44 orders one logo
+                       everywhere (brand consistency). -->
                   <StackPanel Margin="0,14,0,0">
-                    <Border CornerRadius="12" Background="{DynamicResource SubtleBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="14">
+                    <Border CornerRadius="12" Background="{DynamicResource SubtleBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="16">
                       <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                      <!-- v0.42: HTML About logo-mark is the 3D Orbit O app
-                           logo (the .ico carries its own charcoal tile —
-                           no wrapper Border, no flat blue square). -->
-                      <Image Source="pack://application:,,,/Assets/app.ico" Width="48" Height="48" Stretch="Uniform" VerticalAlignment="Center"/>
-                      <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold"/>
-                        <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
-                      </StackPanel>
-                    </StackPanel>
-                    <!-- v0.29 (Item 9): the info rows are TWO columns
-                         now — six single rows (label 120 + value *)
-                         left the card's right ~40% empty ("About page
-                         par right side itni khaali jagah"). Same six
-                         rows + Change Key button, paired side by side,
-                         so the full card width is used. Values wrap. -->
-                    <Grid Margin="0,0,0,12">
-                      <Grid.ColumnDefinitions><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                      <TextBlock Text="{DynamicResource Set_AboutVersion}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock x:Name="AboutVersionText" Grid.Column="1" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock Text="{DynamicResource Lic_StatusLabel}" Grid.Column="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="16,0,0,9"/>
-                      <TextBlock x:Name="LicenseStatusText" Grid.Column="3" FontWeight="SemiBold" Text="{DynamicResource Lic_StatusInactive}" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock Text="{DynamicResource Set_AboutDesign}" Grid.Row="1" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock Grid.Row="1" Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutDesignVal}" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock Text="{DynamicResource Set_AboutPurpose}" Grid.Row="1" Grid.Column="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="16,0,0,9"/>
-                      <TextBlock Grid.Row="1" Grid.Column="3" FontWeight="SemiBold" Text="{DynamicResource Set_AboutPurposeVal}" TextWrapping="Wrap" Margin="0,0,0,9"/>
-                      <TextBlock Text="{DynamicResource Set_AboutUpdate}" Grid.Row="2" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-                      <TextBlock Grid.Row="2" Grid.Column="1" FontWeight="SemiBold" Text="{DynamicResource Set_AboutUpdateVal}" TextWrapping="Wrap"/>
-                      <Button x:Name="LicenseChangeKeyBtn" Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="16,0,0,0"/>
-                    </Grid>
-                    <!-- v0.42: Updates section moved to the General subtab
-                         (HTML General tab). About keeps Version / License /
-                         Design / Purpose / Update + the credit line. -->
-                    <!-- v0.36: "Developed by Shoaib Azeez" credit — his order (11:51 EST).
-                         Only the NAME is a link (https://shoaibazeez.com), opens in the
-                         default browser; the "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->
-                    <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource MutedBrush}"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="{DynamicResource BlueBrush}"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
+                        <!-- Header row: logo 42 + title 15.5/800 + subtitle 12/600 muted, gap 13, margin-bottom 8. -->
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                          <Border Width="42" Height="42" CornerRadius="11" BorderBrush="#40FFFFFF" BorderThickness="1" VerticalAlignment="Center">
+                            <Border.Background>
+                              <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#C85A10" Offset="0"/>
+                                <GradientStop Color="#8A3D06" Offset="1"/>
+                              </LinearGradientBrush>
+                            </Border.Background>
+                            <TextBlock Text="O" FontSize="19" FontWeight="Black" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold"/>
+                            <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
+                          </StackPanel>
+                        </StackPanel>
+                        <!-- .rowline rows: label 12.5/700, value 12.5/700 muted right-aligned; License value green when active (code-behind). -->
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,9,0,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource Set_AboutVersion}" FontSize="12.5" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="AboutVersionText" Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,9,0,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource Lic_StatusLabel}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="LicenseStatusText" Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource SuccessDarkBrush}" Text="{DynamicResource Lic_StatusInactive}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,9,0,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource Mob_Device}" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="AboutDeviceText" Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,9,0,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource Set_AboutPurpose}" FontSize="12.5" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Text="{DynamicResource Set_AboutPurposeVal}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border Padding="0,9,0,9">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="{DynamicResource Set_AboutUpdate}" FontSize="12.5" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}" Text="{DynamicResource Set_AboutUpdateVal}" TextAlignment="Right" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <!-- Change Key stays (standing keep) — under the rows, left-aligned. -->
+                        <Button x:Name="LicenseChangeKeyBtn" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                        <!-- v0.36: "Developed by Shoaib Azeez" credit — his order (11:51 EST).
+                             Only the NAME is a link (https://shoaibazeez.com), opens in the
+                             default browser; the "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->
+                        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource MutedBrush}"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="{DynamicResource BlueBrush}"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
                       </StackPanel>
                     </Border>
-                    <!-- v0.25: features card moved BELOW the info box
-                         (was the right column since v0.06). -->
+                    <!-- Card 2 — "What this tool does": mockup .feat-list (7px amber dot, 12.5/600, hairline dividers). -->
                     <Border CornerRadius="12" Background="{DynamicResource SubtleBgBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="16" Margin="0,14,0,0">
                       <StackPanel>
-                        <TextBlock Text="{DynamicResource Set_AboutFeatures}" FontWeight="ExtraBold" FontSize="14" Margin="0,0,0,12"/>
-                        <Grid Margin="0,7,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource SuccessDarkBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock TextWrapping="Wrap" Text="{DynamicResource Set_AboutFeat1}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                        <Grid Margin="0,7,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource SuccessDarkBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock TextWrapping="Wrap" Text="{DynamicResource Set_AboutFeat2}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                        <Grid Margin="0,7,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource SuccessDarkBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock TextWrapping="Wrap" Text="{DynamicResource Set_AboutFeat3}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                        <Grid Margin="0,7,0,7"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoCheck}" Fill="{DynamicResource SuccessDarkBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock TextWrapping="Wrap" Text="{DynamicResource Set_AboutFeat4}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                          <Path Data="{StaticResource GeoInfo}" Fill="#D97A16" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                          <TextBlock Text="{DynamicResource Set_AboutFeatures}" FontWeight="ExtraBold" FontSize="14" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,7,0,7">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Ellipse Width="7" Height="7" Fill="#F5A623" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,6,0,0"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource Set_AboutFeat1}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,7,0,7">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Ellipse Width="7" Height="7" Fill="#F5A623" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,6,0,0"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource Set_AboutFeat2}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="0,7,0,7">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Ellipse Width="7" Height="7" Fill="#F5A623" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,6,0,0"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource Set_AboutFeat3}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
+                        <Border Padding="0,7,0,7">
+                          <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                            <Ellipse Width="7" Height="7" Fill="#F5A623" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,6,0,0"/>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource Set_AboutFeat4}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                          </Grid>
+                        </Border>
                       </StackPanel>
                     </Border>
                   </StackPanel>

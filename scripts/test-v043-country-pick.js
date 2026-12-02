@@ -259,6 +259,102 @@ var r5 = driveCountry(10);
 check('5a non-sticking pick keeps the step unfilled', r5 && r5.filled !== true, r5);
 check('5b the failure names verify-failed (bounded re-drive, then loud)', r5 && typeof r5.dobFailure === 'string' && r5.dobFailure.indexOf('verify-failed') !== -1, r5 && r5.dobFailure);
 
+// --- Case 6 (v0.44, Item 8 — CORRECTED per Shoaib 2026-12-02):
+// Microsoft's DOB form shows the FULL country name — "United
+// Kingdom", "United States" — NEVER "UK" or "US". The first alias
+// reading ("UK" == "United Kingdom") was WRONG and is removed: the
+// pick must click the full-name option, the control must show the
+// full name, and the verify must KEEP failing on abbreviations.
+// 6a: form country "UK" (the old combo value) -> want "United
+// Kingdom"; listbox offers FULL names -> pick + verify pass, the
+// control shows "United Kingdom".
+resetTest();
+makeEl('h1', 'Add some details');
+DATA.country = 'UK';
+var c6a = mkCountryCombo(['United States', 'United Kingdom', 'Canada'], 'Country/region');
+mkDobSelects();
+var r6a = driveCountry(8);
+check('6a form country "UK" + full-name listbox — pick + verify PASS, control shows "United Kingdom"', r6a && r6a.filled === true && c6a.title() === 'United Kingdom', { filled: r6a && r6a.filled, title: c6a.title() });
+check('6a2 the driver gate passes (Next may click)', E.allStepFieldsFilled('country', DATA) === true);
+DATA.country = 'USA';
+// 6b: listbox offers the abbreviation "USA" FIRST, then the full
+// name — the pick must skip the abbreviation and click
+// "United States" (never settle for an abbreviated option).
+resetTest();
+makeEl('h1', 'Add some details');
+var c6b = mkCountryCombo(['USA', 'United States', 'Canada'], 'Country/region');
+mkDobSelects();
+var r6b = driveCountry(8);
+check('6b listbox offers "USA" first — the pick clicks "United States", never the abbreviation', r6b && r6b.filled === true && c6b.title() === 'United States', { filled: r6b && r6b.filled, title: c6b.title() });
+// 6c: want "United Kingdom" but the listbox has NO full-name UK
+// option — the pick must NEVER click a wrong country; step stays
+// unfilled, loud.
+resetTest();
+makeEl('h1', 'Add some details');
+DATA.country = 'UK';
+var c6c = mkCountryCombo(['United States', 'USA', 'Canada'], 'Country/region');
+mkDobSelects();
+var r6c = driveCountry(8);
+check('6c no full-name UK in the listbox — the pick never picks the wrong country', c6c.title() === 'Country/region', c6c.title());
+check('6c2 the step stays unfilled with option-not-found (loud, not silent)', r6c && r6c.filled !== true && typeof r6c.dobFailure === 'string' && r6c.dobFailure.indexOf('option-not-found') !== -1, r6c && r6c.dobFailure);
+DATA.country = 'USA';
+// 6d: control already shows "UK", want "United Kingdom" — the strict
+// verify must FAIL (the abbreviation is wrong, never accepted).
+resetTest();
+makeEl('h1', 'Add some details');
+var c6d = mkCountryCombo(['United States', 'UK', 'Canada'], 'UK');
+mkDobSelects();
+check('6d control already shows "UK", want "United Kingdom" — verify FAILS on the abbreviation', E.countryShowsWant('United Kingdom') === false);
+// 6d2: same listbox, control EMPTY — the pick must refuse the "UK"
+// option (loud option-not-found) instead of clicking it.
+resetTest();
+makeEl('h1', 'Add some details');
+DATA.country = 'UK';
+var c6d2 = mkCountryCombo(['United States', 'UK', 'Canada'], 'Country/region');
+mkDobSelects();
+var r6d2 = driveCountry(8);
+check('6d2 the pick refuses the "UK" option — loud option-not-found, control untouched', r6d2 && r6d2.filled !== true && typeof r6d2.dobFailure === 'string' && r6d2.dobFailure.indexOf('option-not-found') !== -1 && c6d2.title() === 'Country/region', { filled: r6d2 && r6d2.filled, dobFailure: r6d2 && r6d2.dobFailure, title: c6d2.title() });
+DATA.country = 'USA';
+// 6e: (Item 8c) the control holds a HIDDEN input with the code "UK"
+// plus the VISIBLE filter input showing "United Kingdom" — the reader
+// must return what the user sees, never the hidden code. (In this
+// stub a type=hidden input still has layout size, so only the type
+// guard is exercised here; the isVisible guard covers display:none
+// inputs in the real browser.)
+resetTest();
+makeEl('h1', 'Add some details');
+var c6eCtl = makeEl('div', '', { role: 'combobox', 'aria-haspopup': 'listbox', 'aria-label': 'Country' });
+var c6eHidden = makeEl('input', '', { type: 'hidden' });
+c6eHidden.value = 'UK';
+var c6eVis = makeEl('input', '', { type: 'text', 'aria-label': 'Country' });
+c6eVis.value = 'United Kingdom';
+c6eCtl._children = [c6eHidden, c6eVis];
+mkDobSelects();
+check('6e hidden code input + visible full-name input — the reader returns the visible full name', E.controlShownText(c6eCtl) === 'United Kingdom', E.controlShownText(c6eCtl));
+check('6e2 the verify passes on the visible full name (not the hidden code)', E.countryShowsWant('United Kingdom') === true);
+// 6f: native SELECT — the control shows the option TEXT.
+// Good: value "GB", text "United Kingdom" -> pick + verify pass.
+// Trap: value "United Kingdom", text "UK" -> the display is "UK",
+// so the verify must FAIL even though the value matches.
+resetTest();
+makeEl('h1', 'Add some details');
+var s6f = makeEl('select', '', { name: 'BirthCountry' });
+s6f.options = [{ value: 'GB', text: 'United Kingdom' }, { value: 'US', text: 'United States' }];
+s6f.selectedIndex = -1;
+mkDobSelects();
+DATA.country = 'GB';
+var r6f = driveCountry(8);
+check('6f native select (value GB, text "United Kingdom") — pick + verify PASS', r6f && r6f.filled === true && s6f.selectedIndex === 0 && E.countryShowsWant('United Kingdom') === true && E.controlShownText(s6f) === 'United Kingdom', { filled: r6f && r6f.filled, idx: s6f.selectedIndex });
+DATA.country = 'USA';
+resetTest();
+makeEl('h1', 'Add some details');
+var s6fT = makeEl('select', '', { name: 'BirthCountry' });
+s6fT.options = [{ value: 'United Kingdom', text: 'UK' }, { value: 'United States', text: 'USA' }];
+s6fT.selectedIndex = 0;
+mkDobSelects();
+check('6f2 trap select (value "United Kingdom", text "UK") — the reader reports the display "UK"', E.controlShownText(s6fT) === 'UK', E.controlShownText(s6fT));
+check('6f3 trap select — the verify FAILS on the abbreviated display', E.countryShowsWant('United Kingdom') === false);
+
 Date.now = realNow;
 if (failures > 0) { console.log('test-v043-country-pick FAILED: ' + failures + ' failure(s)'); process.exit(1); }
-console.log('test-v043-country-pick OK (5 cases: button ComboBox pick + verify + Next gate, filter-input ComboBox pick with input never typed, option-not-found loud, dead listbox loud, non-sticking pick bounded verify-failed).');
+console.log('test-v043-country-pick OK (6 cases: button ComboBox pick + verify + Next gate, filter-input ComboBox pick with input never typed, option-not-found loud, dead listbox loud, non-sticking pick bounded verify-failed, v0.44 full-name country: form "UK" expands to "United Kingdom", abbreviation never picked, verify fails on "UK", hidden code input ignored, native select judged by its displayed text).');

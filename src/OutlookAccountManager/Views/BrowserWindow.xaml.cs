@@ -234,7 +234,7 @@ public partial class BrowserWindow : Window
 
     // Username taken-retry state (checklist item 4).
     private string _baseUsername;
-    private readonly string _originalEmail;
+    private string _originalEmail; // v0.44 (Item 10): NOT readonly any more — a taken retry renames the account mid-session, and UpdateEmail (below) must be able to re-key it, or the 2FA key / recovery code are saved under the launch email while the account + export use the effective one (empty export columns).
     private string _currentUsername;
     private int _takenAttempts;
     private bool _takenReported;
@@ -442,6 +442,19 @@ public partial class BrowserWindow : Window
     // redirected elsewhere or never opened the setup). Sign-in is NOT
     // a fallback trigger — the user signs in and the wizard continues.
     // Null = no further fallback (the recovery-code fallback restart).
+    // v0.44 (Item 10 — export 2FA Key / Recovery Code empty after a
+    // taken retry): same re-key as CdpBrowserService.UpdateEmail —
+    // _originalEmail is the launch email; a taken retry changes the
+    // real account, so every event after the rename (2FA key /
+    // recovery code / done) must carry the effective email, or the
+    // secrets are saved under a Credential Manager target the export
+    // never reads. Called from MainWindow on FillUsernameAccepted and
+    // when the 2FA wizard is wired (target email authoritative).
+    public void UpdateEmail(string email)
+    {
+        if (!string.IsNullOrWhiteSpace(email)) _originalEmail = email.Trim();
+    }
+
     public void BeginTwoFactorSetup(string url, string? fallbackUrl = null)
     {
         _twoFactorMode = true;

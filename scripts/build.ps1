@@ -25,7 +25,7 @@ foreach ($g in @(
   'check-cdp-attach-logging.ps1', 'check-icons-color.ps1',
   'check-fillmethod-mirror.ps1', 'check-ready-pill-header.ps1',
   'check-dob-fill.ps1', 'check-dob-autofill.ps1', 'check-ip-country.ps1', 'check-icons-path.ps1',
-  'check-fonts-nunito.ps1', 'check-buttons-html-parity.ps1',
+  'check-fonts-nunito.ps1', 'check-buttons-html-parity.ps1', 'check-dark-mode.ps1',
   'check-pills.ps1', 'check-paused-pill.ps1', 'check-export-password.ps1',
   'check-two-factor.ps1', 'check-bulk-retry.ps1',
   'check-external-tiling.ps1', 'check-builtin-blocking.ps1',

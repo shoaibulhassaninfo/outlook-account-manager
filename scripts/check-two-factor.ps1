@@ -65,6 +65,12 @@
 #    markers, host message types, background forwarding + wizard-tab
 #    close on done, content 2FA poll + no-fill guard, marker poll +
 #    120 s fallback, account hosts in the manifests.
+# 16. v0.44 (Item 10): after a taken rename the drivers' reporting
+#    email follows the effective email (UpdateEmail on both drivers,
+#    called on FillUsernameAccepted + at 2FA wiring) — the 2FA key /
+#    recovery code are saved under the email the account + export use,
+#    never under the launch email. The extension path re-reports its
+#    key / recovery code on the 'twoFactor' message (effective email).
 # Negative test: run with -Negative to verify the script FAILS on
 # the pre-Task-5 pattern (no HMACSHA1, no key save, no "different
 # authenticator" detection, no 2FA export column, a key column in
@@ -795,6 +801,70 @@ if (Test-Path $tfTest42) {
   }
 } else { $errors += 'scripts/test-v042-twofactor-combined.js missing' }
 
+# v0.44 (Item 10 — export 2FA Key / Recovery Code empty after a taken
+# rename, the 00:27 live report): the account is saved + the export
+# reads under the EFFECTIVE email, but both in-process drivers kept
+# reporting 2FA events under the LAUNCH email — the key / recovery
+# code were saved under a Credential Manager target the export never
+# reads, so the columns came out empty even when the wizard HAD
+# captured both secrets. The fix re-keys the driver's reporting
+# email the moment the rename is known (FillUsernameAccepted) and
+# again at 2FA wiring (the wizard target email is authoritative).
+# The extension path was already safe: content.js resets its reported
+# key / recovery code on the 'twoFactor' message, so they re-report
+# under the message's (effective) email — pinned here so it never
+# regresses. The export read side itself was verified, not changed
+# (DoExport reads the same targets; the writer is proven by
+# TwoFactorTest section 5 + the new section 7 seam test).
+foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'BrowserWindow'; Text = $bwcs })) {
+  if (-not $pair.Text.Contains('public void UpdateEmail(string email)')) { $errors += "$($pair.Name) : UpdateEmail missing (v0.44 Item 10: the driver must be re-keyable after a taken rename)" }
+  if (-not $pair.Text.Contains('_originalEmail = email.Trim()')) { $errors += "$($pair.Name) : UpdateEmail must re-key _originalEmail (v0.44 Item 10: 2FA events must carry the effective email)" }
+}
+if ($bwcs.Contains('private readonly string _originalEmail')) { $errors += 'BrowserWindow : _originalEmail must NOT be readonly (v0.44 Item 10: UpdateEmail has to re-key it)' }
+if (-not $mwcs.Contains('win.UpdateEmail(email);')) { $errors += 'MainWindow.xaml.cs : WireTwoFactorWindow must re-key the window to the wizard target email (v0.44 Item 10)' }
+if (-not $mwcs.Contains('cdp.UpdateEmail(email);')) { $errors += 'MainWindow.xaml.cs : WireTwoFactorCdp must re-key the session to the wizard target email (v0.44 Item 10)' }
+if (-not $mwcs.Contains('window.UpdateEmail(effectiveEmail);')) { $errors += 'MainWindow.xaml.cs : the built-in FillUsernameAccepted handler must re-key the window to the effective email (v0.44 Item 10)' }
+if (-not $mwcs.Contains('cdp.UpdateEmail(effectiveEmail);')) { $errors += 'MainWindow.xaml.cs : the CDP FillUsernameAccepted handler must re-key the session to the effective email (v0.44 Item 10)' }
+if (-not $content.Contains("twoFactorReportedKey = '';")) { $errors += 'extension/content.js : the twoFactor message must reset the reported key so it re-reports under the effective email (v0.44 Item 10: extension path)' }
+if (-not $content.Contains("twoFactorReportedRecovery = '';")) { $errors += 'extension/content.js : the twoFactor message must reset the reported recovery code so it re-reports under the effective email (v0.44 Item 10: extension path)' }
+
+# v0.44 (Item 9 — 2FA wizard stuck AGAIN on the live v0.43 run, the
+# 00:22 report): (a) the key->code chain never ran — the engine never
+# generated the TOTP from the secret key, the user typed the code
+# himself; (b) the "Two-step verification is turned on" recovery page
+# did nothing — no code read/save, no Next. Root cause of (a), proven
+# against faithful live-shape repros (test-v044-twofactor-live.js):
+# findTwoFactorCodeInput path (c) required the input's container NOT
+# to say 'secret key' — but on the live combined page the whole form
+# is one container, so EVERY ancestor within 4 levels mentions the
+# secret key and the code input was never found (codeInputMissing,
+# driver paused). The guard is now input-level only (an input whose
+# OWN aria-label/name/id mentions the secret key is skipped); the
+# readonly skip stays. (b) was proven NOT to be an engine break: the
+# live turned-on shape (5-group code, "Print code" link, Next)
+# detects as 'recovery', reads the code and clicks Next — it stalled
+# downstream of (a)'s pause. The 2FA JS tests were ORPHANED (marker
+# checks only, never executed — the same trap as v0.43's
+# test-v041-live-issues.js) — they RUN here now.
+if ($engine.Contains('!/secret key/i.test(nt)')) { $errors += 'fill-engine: findTwoFactorCodeInput still has the ancestor secret-key exclusion (v0.44 Item 9a — it rejects the code input on the live combined page where the whole form is one container)' }
+if (-not $engine.Contains('if (/secret key/i.test(ownLabel)) continue;')) { $errors += 'fill-engine: findTwoFactorCodeInput has no input-level secret-key guard (v0.44 Item 9a — the ancestor exclusion was replaced, not just deleted)' }
+$tfTest44 = Join-Path $Root 'scripts/test-v044-twofactor-live.js'
+if (Test-Path $tfTest44) {
+  $t44 = Get-Content -Raw $tfTest44
+  foreach ($marker in 'live combined page detects as step key', 'div-label code input is found', 'turned-on page detects as step recovery', 'long-container code is read', 'split-span code is read') {
+    if (-not $t44.Contains($marker)) { $errors += "test-v044-twofactor-live.js does not cover '$marker' (v0.44 Item 9 live-shape pin)" }
+  }
+} else { $errors += 'scripts/test-v044-twofactor-live.js missing' }
+if (-not $Negative) {
+  foreach ($t in 'test-two-factor-engine.js', 'test-v042-twofactor-combined.js', 'test-v044-twofactor-live.js') {
+    $tp = Join-Path $Root "scripts/$t"
+    if (-not (Test-Path $tp)) { $errors += "scripts/$t missing" }
+    else {
+      & node $tp
+      if ($LASTEXITCODE -ne 0) { $errors += "node scripts/$t FAILED (see output above)" }
+    }
+  }
+}
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-two-factor NEGATIVE TEST FAILED: script passed on the pre-Task-5 pattern'; exit 1 }
@@ -806,4 +876,4 @@ if ($errors.Count -gt 0) {
   Write-Host "check-two-factor FAILED:"; $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close], v0.41 F/G/H [finish-confirm dialog 15 s + one-at-a-time queue + ApplyTwoFactorCompletion, silent auto-close banned everywhere, effective profile dir + graceful close, post-Finish completion on both drivers + content.js], v0.42 combined page [firstValidKeyIn labelled-first, pageWantsCode, codeInputMissing on both drivers + content.js, verify-code key attach, export key/recovery chain])."
+Write-Host "check-two-factor OK (pure-C# TOTP, key + recovery code in Credential Manager only, no key/code in DB, code stored nowhere, Other/different-authenticator detection, no Authenticator path, Manager detail + copy + delete cleanup, 2FA export columns + flag, checkboxes default ON, single+bulk parity one-wizard queue, identity/sign-in/help pauses, 34 keys x 4 languages, v0.25 Item 10 engine pins [EnableTfa primary, /additional fallback, setup-app, qr-before-verify, key+needCode, recovery-next/finishing, recovery-generate, session-carrying queue, done-on-account-home, notice/passkey/staysignedin, country-fail, STEP_RULES], Item 11 pins [CreationOutcome + Outcome on both drivers, outcome-taking close, Active/Account-ready pills, IsBulkDone counts, retry Failed-only], Item 10 extension path pins [bridge + host + background + content + marker poll + 120 s fallback], v0.37 wizard tail [account.live.com host on all drivers, 2FA dispatch before host check, recovery-first on the turned-on page, app-password Next, Finish click, done -> auto-close], v0.41 F/G/H [finish-confirm dialog 15 s + one-at-a-time queue + ApplyTwoFactorCompletion, silent auto-close banned everywhere, effective profile dir + graceful close, post-Finish completion on both drivers + content.js], v0.42 combined page [firstValidKeyIn labelled-first, pageWantsCode, codeInputMissing on both drivers + content.js, verify-code key attach, export key/recovery chain], v0.44 Item 10 [UpdateEmail on both drivers + FillUsernameAccepted and 2FA-wiring re-key, extension re-report on the twoFactor message, save->export seam test], v0.44 Item 9 [findTwoFactorCodeInput ancestor secret-key exclusion REMOVED (input-level guard instead), live-shape repros test-v044-twofactor-live.js green (combined page live heading + key suffix, split-element key, div-label input, turned-on 5-group recovery code + Next, long-container + split-span fallbacks); 2FA JS tests now EXECUTED here, not just marker-checked])."

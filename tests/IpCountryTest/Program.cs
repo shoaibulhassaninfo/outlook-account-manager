@@ -18,8 +18,8 @@ var original = IpCountryService.LookupCountryCodeAsync;
 try
 {
     // 1. Code -> display-name table (the Create/Bulk country combos).
-    Check("1a US maps to USA", IpCountryService.DisplayNameForCode("US") == "USA");
-    Check("1b GB maps to UK", IpCountryService.DisplayNameForCode("GB") == "UK");
+    Check("1a US maps to United States", IpCountryService.DisplayNameForCode("US") == "United States");
+    Check("1b GB maps to United Kingdom", IpCountryService.DisplayNameForCode("GB") == "United Kingdom");
     Check("1c BD maps to Bangladesh", IpCountryService.DisplayNameForCode("BD") == "Bangladesh");
     Check("1d IN maps to India", IpCountryService.DisplayNameForCode("IN") == "India");
     Check("1e CA maps to Canada", IpCountryService.DisplayNameForCode("CA") == "Canada");
@@ -34,7 +34,7 @@ try
     IpCountryService.LookupCountryCodeAsync = (proxy, user, pass, ct) => { calls++; return Task.FromResult<string?>("GB"); };
     IpCountryService.ClearCache();
     var r2 = await IpCountryService.DetectAsync("System", null, null, null, null);
-    Check("2a lookup success returns the detected country", r2 != null && r2.DisplayName == "UK", r2?.DisplayName);
+    Check("2a lookup success returns the detected country", r2 != null && r2.DisplayName == "United Kingdom", r2?.DisplayName);
     Check("2b source is lookup", r2?.Source == "lookup", r2?.Source);
     Check("2c lookup was called once", calls == 1, calls);
 
@@ -73,11 +73,11 @@ try
     var r7 = await IpCountryService.DefaultLookupCountryCodeAsync("socks5://127.0.0.1:1080", null, null, CancellationToken.None);
     Check("7a SOCKS5 proxy returns null without a lookup", r7 == null);
 
-    // 8. Unsupported code (DE): fallback USA + a note naming the code.
+    // 8. Unsupported code (DE): fallback United States + a note naming the code.
     IpCountryService.LookupCountryCodeAsync = (proxy, user, pass, ct) => Task.FromResult<string?>("DE");
     IpCountryService.ClearCache();
     var r8 = await IpCountryService.DetectAsync("System", null, null, null, null);
-    Check("8a unsupported code falls back to USA", r8 != null && r8.DisplayName == "USA", r8?.DisplayName);
+    Check("8a unsupported code falls back to United States", r8 != null && r8.DisplayName == "United States", r8?.DisplayName);
     Check("8b note names the unsupported code", r8?.Note == "unsupported:DE", r8?.Note);
 
     // 9. Per-session cache: the same mode+proxy looks up once.
@@ -86,7 +86,7 @@ try
     IpCountryService.ClearCache();
     var r9a = await IpCountryService.DetectAsync("System", null, null, null, null);
     var r9b = await IpCountryService.DetectAsync("System", null, null, null, null);
-    Check("9a cached second call returns the same country", r9a?.DisplayName == "USA" && r9b?.DisplayName == "USA");
+    Check("9a cached second call returns the same country", r9a?.DisplayName == "United States" && r9b?.DisplayName == "United States");
     Check("9b lookup ran once for two identical detects", calls == 1, calls);
     IpCountryService.ClearCache();
     _ = await IpCountryService.DetectAsync("System", null, null, null, null);

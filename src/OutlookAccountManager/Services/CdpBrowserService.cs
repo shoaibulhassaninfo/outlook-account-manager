@@ -1052,6 +1052,26 @@ public sealed class CdpBrowserService
     // Firefox the caller (MainWindow.OpenAccountAsync) falls back to
     // the Extension method automatically instead of failing (v0.15,
     // Task 8).
+    // v0.44 (Item 10 — export 2FA Key / Recovery Code empty after a
+    // taken retry): _originalEmail is the email this session was
+    // LAUNCHED with, but a taken username retried with a free variant
+    // changes the real account — the account is saved, the 2FA wizard
+    // is queued and the export reads under the EFFECTIVE email, while
+    // every event this driver raised (TwoFactorKeyFound,
+    // TwoFactorRecoveryCodeFound, TwoFactorCompleted) still carried
+    // the ORIGINAL email. The key / recovery code were saved under a
+    // Credential Manager target no export ever reads, so the columns
+    // came out empty even when the wizard HAD captured both secrets.
+    // Call this the moment the rename is known (FillUsernameAccepted)
+    // and again when the 2FA wizard is wired (the target email there
+    // is authoritative) — after that, every event carries the email
+    // the account + export use. Empty / whitespace is ignored: the
+    // launch email is never blanked out by a bad call.
+    public void UpdateEmail(string email)
+    {
+        if (!string.IsNullOrWhiteSpace(email)) _originalEmail = email.Trim();
+    }
+
     public async Task LaunchAsync(string browserKind, string profileDir, string url,
         BrowserFillData fill, string originalEmail, string? proxyArg = null,
         string? proxyUser = null, string? proxyPass = null)

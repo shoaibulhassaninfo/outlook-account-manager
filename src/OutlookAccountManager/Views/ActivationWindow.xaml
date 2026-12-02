@@ -39,8 +39,8 @@
       <Border Margin="0,0,0,6">
         <Border.Style>
           <Style TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#C9D8EC"/>
+            <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="8"/>
             <Style.Triggers>
@@ -58,12 +58,12 @@
               <Setter Property="FontSize" Value="18"/>
               <Setter Property="FontWeight" Value="SemiBold"/>
               <Setter Property="FontFamily" Value="pack://application:,,,/Assets/Fonts/#Nunito"/>
-              <Setter Property="Foreground" Value="#0B2A5B"/>
+              <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
               <Setter Property="Background" Value="Transparent"/>
               <Setter Property="BorderThickness" Value="0"/>
-              <Setter Property="SelectionBrush" Value="#0F6CBD"/>
+              <Setter Property="SelectionBrush" Value="{DynamicResource AmberBrush}"/>
               <Setter Property="SelectionTextBrush" Value="White"/>
-              <Setter Property="CaretBrush" Value="#0B2A5B"/>
+              <Setter Property="CaretBrush" Value="{DynamicResource TextBrush}"/>
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="TextBox">
