@@ -274,6 +274,31 @@ public partial class MainWindow : Window
     {
         Loaded -= MainWindow_Loaded_License;
         await EnsureLicensedAsync();
+        LogInputRenderCheck();
+    }
+
+    // v0.45 (item 1 — invisible typed text, live v0.44): the palette/style
+    // chain is provably dark-on-white in every theme, yet his live screen
+    // showed no glyphs at all — and the v0.44 audit measured palette values
+    // only, so it passed while the screen failed. This logs the COMPUTED
+    // values of the Add Account inputs at startup, so the next live test
+    // produces proof: if the log says dark-on-white but the screen shows
+    // nothing, the cause is the renderer/font on that PC (or a stale exe),
+    // not the app's values. Diagnostic only — never breaks startup.
+    private void LogInputRenderCheck()
+    {
+        try
+        {
+            string BrushHex(System.Windows.Media.Brush? b)
+                => b is System.Windows.Media.SolidColorBrush s
+                    ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : (b?.ToString() ?? "?");
+            _logs.Log("InputRender",
+                $"theme={ThemeService.Current} " +
+                $"AddClientName fg={BrushHex(AddClientName.Foreground)} bg={BrushHex(AddClientName.Background)} font={AddClientName.FontFamily.Source} caret={BrushHex(AddClientName.CaretBrush)} | " +
+                $"AddEmail fg={BrushHex(AddEmail.Foreground)} bg={BrushHex(AddEmail.Background)} font={AddEmail.FontFamily.Source} | " +
+                $"AddPassword fg={BrushHex(AddPassword.Foreground)} bg={BrushHex(AddPassword.Background)} font={AddPassword.FontFamily.Source} caret={BrushHex(AddPassword.CaretBrush)}");
+        }
+        catch { /* diagnostic only */ }
     }
 
     private async Task<bool> EnsureLicensedAsync()

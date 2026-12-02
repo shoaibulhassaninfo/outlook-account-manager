@@ -19,10 +19,12 @@
 #     #FFF7E8/#F3D9AE/#D97A16/#FDF0D5, Dark uses the dark amber tint),
 #     template radius 8.
 #  5. TableOpenSplitButton: BasedOn TableOpenButton, template radius
-#     8,0,0,8, BorderThickness 1,1,0,1 (left half of the split).
-#  6. TableOpenChevronButton: BasedOn TableOpenButton, Width 34,
-#     Padding 0, BorderThickness 0,1,1,1, template radius 0,8,8,0
-#     (right half of the split).
+#     8, BorderThickness 1 — v0.45: the v0.43 JOINED split pill is
+#     undone; the Open half is the standalone HTML .open-btn again.
+#  6. TableOpenChevronButton: BasedOn TableOpenButton, Width 28,
+#     Padding 0, BorderThickness 1, template radius 8 — v0.45: a
+#     separate standalone button beside Open (6px gap), not a joined
+#     right half.
 #  7. .btn-sm styles: SmallPrimaryButton / SmallGreenButton /
 #     SmallSecondaryButton — MinHeight 34, Padding 13,7, FontSize 12.5;
 #     coloured ones use ActionButtonTemplateSm, the light one
@@ -31,8 +33,8 @@
 #     Status Failed/Blocked -> Visible (the ONLY inline-style button
 #     in the app now uses this shared style).
 #  9. Usages: Dashboard row Open uses TableOpenSplitButton + chevron
-#     TableOpenChevronButton (glyph #D97A16, joined — no gap between
-#     the two buttons); Manager row Open uses TableOpenButton.
+#     TableOpenChevronButton (glyph #D97A16, SEPARATE — 6px gap between
+#     the two buttons, v0.45 item 2); Manager row Open uses TableOpenButton.
 #     No row Open button uses PrimaryButton any more.
 # 10. EyeButton style is GONE from App.xaml and unused in MainWindow.
 # 11. SecondaryButton uses FlatButtonTemplate (no shadow — its own
@@ -113,24 +115,28 @@ else {
   }
 }
 
-# 5. Split left half.
+# 5. Split left half (v0.45: standalone .open-btn — the v0.43 joined
+#    pill is undone; see App.xaml TableOpenSplitButton comment).
 $split = Get-StyleBlock $app 'TableOpenSplitButton'
 if ($split -eq '') { $errors += 'Rule 5: TableOpenSplitButton style missing' }
 else {
   if ($split -notmatch 'BasedOn="\{StaticResource TableOpenButton\}"') { $errors += 'Rule 5: TableOpenSplitButton must be BasedOn TableOpenButton' }
-  if ($split -notmatch 'CornerRadius="8,0,0,8"') { $errors += 'Rule 5: TableOpenSplitButton template radius is not 8,0,0,8 (left half)' }
-  if ($split -notmatch 'BorderThickness" Value="1,1,0,1"') { $errors += 'Rule 5: TableOpenSplitButton BorderThickness is not 1,1,0,1 (shared middle border)' }
+  if ($split -notmatch 'CornerRadius="8"') { $errors += 'Rule 5: TableOpenSplitButton template radius is not 8 (standalone .open-btn, v0.45)' }
+  if ($split -match 'CornerRadius="8,0,0,8"') { $errors += 'Rule 5: TableOpenSplitButton still has the v0.43 joined radius 8,0,0,8 (v0.45: standalone)' }
+  if ($split -notmatch 'BorderThickness" Value="1"') { $errors += 'Rule 5: TableOpenSplitButton BorderThickness is not 1 (standalone .open-btn, v0.45)' }
+  if ($split -match 'BorderThickness" Value="1,1,0,1"') { $errors += 'Rule 5: TableOpenSplitButton still has the v0.43 shared middle border 1,1,0,1 (v0.45: standalone)' }
 }
 
-# 6. Split right half (chevron).
+# 6. Split right half (chevron) — v0.45: standalone 28px button.
 $chev = Get-StyleBlock $app 'TableOpenChevronButton'
 if ($chev -eq '') { $errors += 'Rule 6: TableOpenChevronButton style missing' }
 else {
   if ($chev -notmatch 'BasedOn="\{StaticResource TableOpenButton\}"') { $errors += 'Rule 6: TableOpenChevronButton must be BasedOn TableOpenButton' }
-  if ($chev -notmatch 'Width" Value="34"') { $errors += 'Rule 6: TableOpenChevronButton Width is not 34' }
+  if ($chev -notmatch 'Width" Value="28"') { $errors += 'Rule 6: TableOpenChevronButton Width is not 28 (standalone, v0.45)' }
   if ($chev -notmatch 'Padding" Value="0"') { $errors += 'Rule 6: TableOpenChevronButton Padding is not 0' }
-  if ($chev -notmatch 'BorderThickness" Value="0,1,1,1"') { $errors += 'Rule 6: TableOpenChevronButton BorderThickness is not 0,1,1,1 (left border removed)' }
-  if ($chev -notmatch 'CornerRadius="0,8,8,0"') { $errors += 'Rule 6: TableOpenChevronButton template radius is not 0,8,8,0 (right half)' }
+  if ($chev -notmatch 'BorderThickness" Value="1"') { $errors += 'Rule 6: TableOpenChevronButton BorderThickness is not 1 (standalone, v0.45)' }
+  if ($chev -notmatch 'CornerRadius="8"') { $errors += 'Rule 6: TableOpenChevronButton template radius is not 8 (standalone, v0.45)' }
+  if ($chev -match 'CornerRadius="0,8,8,0"') { $errors += 'Rule 6: TableOpenChevronButton still has the v0.43 joined radius 0,8,8,0 (v0.45: standalone)' }
 }
 
 # 7. .btn-sm styles.
@@ -161,9 +167,9 @@ if ($mw -notmatch 'Click="DashRowOpenBtn_Click"[^>]*Style="\{StaticResource Tabl
 if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="DashRowMenuBtn_Click"') {
   $errors += 'Rule 9: Dashboard chevron must use TableOpenChevronButton'
 }
-$chevLine = ([regex]::Match($mw, '<Button Style="\{StaticResource TableOpenChevronButton\}"[^>]*>.*?</Button>')).Value
+$chevLine = ([regex]::Match($mw, '<Button[^>]*Style="\{StaticResource TableOpenChevronButton\}"[^>]*>.*?</Button>')).Value
 if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="\{DynamicResource OpenBtnFgBrush\}"') { $errors += 'Rule 9: Dashboard chevron glyph must be {DynamicResource OpenBtnFgBrush} (HTML #D97A16 in light themes, #F5B74B in Dark)' }
-if ($chevLine -match 'Margin="4,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be JOINED to Open (no 4px gap — shared border)' }
+if ($chevLine -notmatch 'Margin="6,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be separated from Open by a 6px gap (v0.45 item 2 — the v0.43 joined pill is undone)' }
 if ($mw -notmatch 'Style="\{StaticResource TableOpenButton\}" Click="MgrRowOpenBtn_Click"') {
   $errors += 'Rule 9: Manager row Open must use TableOpenButton (flat .open-btn)'
 }
@@ -190,5 +196,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + .open-btn theme-aware OpenBtn*Brush (HTML #FFF7E8/#F3D9AE/#D97A16 in light themes) + split 8,0,0,8/0,8,8,0 + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
+Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + .open-btn theme-aware OpenBtn*Brush (HTML #FFF7E8/#F3D9AE/#D97A16 in light themes) + split standalone (radius 8 + 28px chevron, 6px gap, v0.45) + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
 exit 0
