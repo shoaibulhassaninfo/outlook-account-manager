@@ -760,3 +760,5 @@
 
 - Release trigger: CI green (run 46846976658), release job via [release] commit.
 - Release trigger: CI green (run 46859180104), release job via [release] commit.
+
+Release trigger: v0.48 code push 2729fb33, release job via [release] commit.
