@@ -430,7 +430,7 @@
                           <DataGridTextColumn Header="{DynamicResource Col_Client}" Binding="{Binding ClientName}" Width="*" MinWidth="150"/>
                           <DataGridTextColumn Header="{DynamicResource Col_Email}" Binding="{Binding Email}" Width="1.6*" MinWidth="220"/>
                           <DataGridTemplateColumn Header="{DynamicResource Col_Status}" Width="120" CellTemplate="{StaticResource StatusPillTemplate}"/>
-                          <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*" MinWidth="140"/>
+                          <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*" MinWidth="165"/>
                           <DataGridTemplateColumn Header="{DynamicResource Dash_ColAction}" Width="120">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
@@ -688,7 +688,7 @@
                         <DataGridTemplateColumn Header="{DynamicResource Col_Status}" Width="120" CellTemplate="{StaticResource StatusPillTemplate}" IsReadOnly="True"/>
                         <!-- v0.16 (Task 5): 2FA mark — "2FA" when two-step verification is on. -->
                         <DataGridTextColumn Header="{DynamicResource Col_TwoFactor}" Binding="{Binding TwoFactorDisplay}" Width="50" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*" MinWidth="140" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="{DynamicResource Col_Login}" Binding="{Binding LastAccessed}" Width="*" MinWidth="165" IsReadOnly="True"/>
                         <!-- v0.42: per-row Open button (HTML Action column) —
                              the dashboard grid already had one; the manager
                              grid only had the bulk Open button below. -->

@@ -19,6 +19,7 @@ if ($csproj -notmatch "<FileVersion>$([regex]::Escape($v4))</FileVersion>") { th
 
 $appVersion = Get-Content (Join-Path $root 'src\OutlookAccountManager\AppVersion.cs') -Raw
 if ($appVersion -notmatch "Current = `"$([regex]::Escape($version))`"") { throw "AppVersion.Current does not match VERSION ($version)" }
+if ($appVersion -notmatch "Display = `"v$([regex]::Escape($version))`"") { throw "AppVersion.Display does not match VERSION ($version) (expected `"v$version`")" }
 
 $iss = Get-Content (Join-Path $root 'installer\OutlookAccountManager.iss') -Raw
 if ($iss -notmatch "#define MyAppVersion `"$([regex]::Escape($version))`"") { throw "Installer AppVersion does not match VERSION ($version)" }

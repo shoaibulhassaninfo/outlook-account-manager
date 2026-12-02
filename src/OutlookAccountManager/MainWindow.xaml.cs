@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -294,9 +294,28 @@ public partial class MainWindow : Window
                     ? $"#{s.Color.R:X2}{s.Color.G:X2}{s.Color.B:X2}" : (b?.ToString() ?? "?");
             _logs.Log("InputRender",
                 $"theme={ThemeService.Current} " +
-                $"AddClientName fg={BrushHex(AddClientName.Foreground)} bg={BrushHex(AddClientName.Background)} font={AddClientName.FontFamily.Source} caret={BrushHex(AddClientName.CaretBrush)} | " +
-                $"AddEmail fg={BrushHex(AddEmail.Foreground)} bg={BrushHex(AddEmail.Background)} font={AddEmail.FontFamily.Source} | " +
-                $"AddPassword fg={BrushHex(AddPassword.Foreground)} bg={BrushHex(AddPassword.Background)} font={AddPassword.FontFamily.Source} caret={BrushHex(AddPassword.CaretBrush)}");
+                $"AddClientName fg={BrushHex(AddClientName.Foreground)} bg={BrushHex(AddClientName.Background)} font={AddClientName.FontFamily.Source} fontSize={AddClientName.FontSize} caret={BrushHex(AddClientName.CaretBrush)} | " +
+                $"AddEmail fg={BrushHex(AddEmail.Foreground)} bg={BrushHex(AddEmail.Background)} font={AddEmail.FontFamily.Source} fontSize={AddEmail.FontSize} | " +
+                $"AddPassword fg={BrushHex(AddPassword.Foreground)} bg={BrushHex(AddPassword.Background)} font={AddPassword.FontFamily.Source} fontSize={AddPassword.FontSize} caret={BrushHex(AddPassword.CaretBrush)} | " +
+                $"CrUsername fontSize={CrUsername.FontSize} | DashCrUsername fontSize={DashCrUsername.FontSize}");
+        }
+        catch { /* diagnostic only */ }
+    }
+
+    // v0.46 (item 1): runtime GEOMETRY proof. The v0.45 log carried colours
+    // + FontFamily only, so a live failure could not say whether the host
+    // was laid out tiny (template/layout) or the glyphs failed (rendering).
+    // Called (via Dispatcher, Loaded priority) when the Dashboard and the
+    // CreateAccount page are shown, so layout has run: hostH 18-20 means
+    // the host is laid out fine and the glyphs are the problem; hostH ~2
+    // means the host itself is laid out tiny. Diagnostic only.
+    private void LogFieldGeometry(string page, System.Windows.Controls.TextBox box, string label)
+    {
+        try
+        {
+            var host = box.Template.FindName("PART_ContentHost", box) as System.Windows.Controls.ScrollViewer;
+            _logs.Log("InputRender",
+                $"{page} {label} fontSize={box.FontSize} hostH={(host == null ? -1 : host.ActualHeight):0.#} hostW={(host == null ? -1 : host.ActualWidth):0.#} boxH={box.ActualHeight:0.#}");
         }
         catch { /* diagnostic only */ }
     }
@@ -547,11 +566,11 @@ public partial class MainWindow : Window
         if (name == "BrowserOptions") { LoadBrowserOptions(); UpdateExtensionStatus(); }
         if (name == "Export") { RefreshExportPreview(); RefreshRecentExports(); }
         if (name == "AccountManager") UpdateManagerBadge();
-        if (name == "Dashboard") { RefillEmptyRecoveryBoxes(); RefreshDashboard(); }
+        if (name == "Dashboard") { RefillEmptyRecoveryBoxes(); RefreshDashboard(); Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => LogFieldGeometry("Dashboard", DashCrUsername, "DashCrUsername"))); }
         // v0.43 (Item 15): the CreateAccount page holds both the
         // Create and the Bulk forms — detect the IP country when it
         // is shown (cached per mode+proxy, so repeat visits are free).
-        if (name == "CreateAccount") { RefillEmptyRecoveryBoxes(); _ = RefreshIpCountryDisplayAsync(); }
+        if (name == "CreateAccount") { RefillEmptyRecoveryBoxes(); _ = RefreshIpCountryDisplayAsync(); Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => LogFieldGeometry("CreateAccount", CrUsername, "CrUsername"))); }
     }
     // v0.19 (Item 2): ONE amber nav item, all 11 buttons. NavBuiltin
     // included — it opens a window, not a page, but the sidebar must

@@ -569,10 +569,27 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
+              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
+                   .open-btn chip (mockup-exact colours/border/radius)
+                   reads as an inset hole on the live white/tinted rows —
+                   no shadow lifts it off the surface. The mockup's own
+                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
+                   here, on the background Border only (text stays out
+                   of the effect, v0.43 pattern), so the button reads
+                   raised, not pressed-in. Deliberate deviation from
+                   the flat .open-btn CSS — his live verdict overrules
+                   the mockup here. -->
+              <Grid>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                  <Border.Effect>
+                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
+                  </Border.Effect>
+                </Border>
+                <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </Grid>
             </ControlTemplate>
           </Setter.Value>
         </Setter>
@@ -594,10 +611,27 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
+              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
+                   .open-btn chip (mockup-exact colours/border/radius)
+                   reads as an inset hole on the live white/tinted rows —
+                   no shadow lifts it off the surface. The mockup's own
+                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
+                   here, on the background Border only (text stays out
+                   of the effect, v0.43 pattern), so the button reads
+                   raised, not pressed-in. Deliberate deviation from
+                   the flat .open-btn CSS — his live verdict overrules
+                   the mockup here. -->
+              <Grid>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                  <Border.Effect>
+                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
+                  </Border.Effect>
+                </Border>
+                <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </Grid>
             </ControlTemplate>
           </Setter.Value>
         </Setter>
@@ -612,10 +646,27 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
-                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-              </Border>
+              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
+                   .open-btn chip (mockup-exact colours/border/radius)
+                   reads as an inset hole on the live white/tinted rows —
+                   no shadow lifts it off the surface. The mockup's own
+                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
+                   here, on the background Border only (text stays out
+                   of the effect, v0.43 pattern), so the button reads
+                   raised, not pressed-in. Deliberate deviation from
+                   the flat .open-btn CSS — his live verdict overrules
+                   the mockup here. -->
+              <Grid>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                  <Border.Effect>
+                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
+                  </Border.Effect>
+                </Border>
+                <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                  <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+              </Grid>
             </ControlTemplate>
           </Setter.Value>
         </Setter>
@@ -952,37 +1003,43 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="TextBox">
-              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
-                <Grid>
-                  <!-- v0.45 (item 1 — invisible typed text, live v0.44):
-                       the watermark now paints UNDER the content host
-                       (declared first) so it can never cover typed text,
-                       and the content host carries its own explicit
-                       Foreground/FontFamily/FontSize instead of relying
-                       on inheritance through the Grid. Why a rebuild, not
-                       a palette tweak: the v0.44 audit measured palette
-                       values only (14:1, "0 failures") while the live
-                       screen showed no glyphs at all — and the
-                       PasswordBox (already this minimal shape, no
-                       overlay) was invisible too, so the overlay was
-                       never the cause. The computed values are also
-                       logged at startup now (MainWindow, "InputRender"),
-                       so the next live test produces proof, not a guess. -->
-                  <!-- v0.32 (re-audit): watermark / placeholder — the Tag holds the
-                       placeholder text (e.g. "Search accounts…"); it shows only
-                       while the box is empty and never blocks typing or clicks. -->
-                  <!-- v0.44: watermark was MutedBrush at Opacity 0.55 —
-                       2.12–2.87:1 on the card, a faint smudge in every
-                       theme. Now TextBrush at 0.7 (5.80–6.93:1) — still
-                       visibly fainter than typed text (full opacity),
-                       but actually readable. -->
-                  <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextBrush}" Opacity="0.7" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" Visibility="Collapsed"/>
-                  <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
-                                FontSize="{TemplateBinding FontSize}"/>
-                </Grid>
-              </Border>
+              <!-- v0.46 (item 1 — invisible typed text, live v0.45, version
+                   CONFIRMED 0.45 by Shoaib 04:44 EST, stale exe ruled out):
+                   pixel-measured from his screenshot — typed text renders
+                   as a 2px-tall band at full text width, vertically
+                   centred in a 34px field interior (band rows 44-45 of
+                   the 572x86 crop, x 37-109 = the full "Shiaiiiaikalsd"
+                   width at 13px). Glyphs are laid out at full size and
+                   clipped to a ~2px slice: the content host viewport is
+                   ~2px tall. Colours are provably 14:1, FontSize resolves
+                   to 13, the bundled Nunito TTFs have normal vertical
+                   metrics (hhea 1011/-353, upm 1000, measured with
+                   fontTools) — no palette/font value explains it. A/B
+                   proof on his PC: the Activation KeyBox (v0.24 — bare
+                   PART_ContentHost as the template ROOT, no Border
+                   ancestor, explicit literal values) renders fine,
+                   while BOTH global templates (TextBox: Border > Grid
+                   > host; PasswordBox: Border > host) fail — the only
+                   structural difference left standing is the Border as
+                   the host ancestor. This template copies the KeyBox
+                   shape as closely as a global style allows: the root
+                   is a Grid, the Border is a PAINTING SIBLING (no
+                   Padding, no child) and the ScrollViewer is a direct
+                   child of the root with Margin = Padding. The
+                   watermark stays (10 fields use Tag as placeholder)
+                   as a sibling UNDER the host. If v0.46 still fails
+                   live, the InputRender log now carries FontSize +
+                   host ActualHeight (startup + page-show), which
+                   decides layout vs glyphs. -->
+              <Grid>
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
+                <TextBlock x:Name="Watermark" Text="{TemplateBinding Tag}" Foreground="{DynamicResource TextBrush}" Opacity="0.7" Margin="11,0,11,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False" Visibility="Collapsed"/>
+                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
+                              FontSize="{TemplateBinding FontSize}" Focusable="False"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
@@ -1035,18 +1092,21 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="PasswordBox">
-              <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
-                <!-- v0.45 (item 1): the content host carries its own explicit
-                     Foreground/FontFamily/FontSize (same rebuild as the
-                     TextBox — this template never had an overlay, yet the
-                     password dots were invisible live too, so the fix is
-                     the explicit host bindings + the startup render log,
-                     not another palette value). -->
-                <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+              <!-- v0.46 (item 1): same KeyBox-shape rebuild as the TextBox.
+                   The password dots were invisible live too, and this
+                   template was Border > host (the broken shape) with no
+                   overlay at all — so the overlay was never the cause.
+                   Root is a Grid; the Border is a painting sibling; the
+                   ScrollViewer is a direct child of the root with
+                   Margin = Padding. -->
+              <Grid>
+                <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9"/>
+                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                               Foreground="{TemplateBinding Foreground}" FontFamily="{TemplateBinding FontFamily}"
-                              FontSize="{TemplateBinding FontSize}"/>
-              </Border>
+                              FontSize="{TemplateBinding FontSize}" Focusable="False"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/>
+              </Grid>
               <ControlTemplate.Triggers>
                 <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource HoverBorderBrush}"/></Trigger>
                 <Trigger Property="IsFocused" Value="True"><Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AmberBrush}"/></Trigger>
