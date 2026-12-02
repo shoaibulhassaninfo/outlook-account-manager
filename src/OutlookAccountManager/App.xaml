@@ -557,35 +557,29 @@
            values were a cream glare in Dark mode (and vanished into the
            white hovered row). Light themes keep the exact HTML values;
            Dark uses a dark amber tint (bg #3D2E12, border #8A6D1B,
-           text #F5B74B 7.36:1, hover #554522). -->
+           text #F5B74B 7.36:1, hover #554522).
+           v0.49 (item 1 — his 08:43 EST order, FINAL): the v0.47 orange gradient is
+           GONE — Open buttons are the mockup flat pills again, exactly per .open-btn
+           CSS, via the same OpenBtn*Brush tokens (theme-aware as in v0.44). -->
       <Style x:Key="TableOpenButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="MinHeight" Value="28"/>
         <Setter Property="Padding" Value="12,4"/>
         <Setter Property="FontSize" Value="12"/>
         <Setter Property="FontWeight" Value="ExtraBold"/>
-        <Setter Property="Background" Value="{StaticResource PrimaryGradientBrush}"/>
-        <Setter Property="BorderBrush" Value="#B34F0C"/>
-        <Setter Property="Foreground" Value="#FFFFFF"/>
+        <Setter Property="Background" Value="{DynamicResource OpenBtnBgBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OpenBtnFgBrush}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
-                   .open-btn chip (mockup-exact colours/border/radius)
-                   reads as an inset hole on the live white/tinted rows —
-                   no shadow lifts it off the surface. The mockup's own
-                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
-                   here, on the background Border only (text stays out
-                   of the effect, v0.43 pattern), so the button reads
-                   raised, not pressed-in. Deliberate deviation from
-                   the flat .open-btn CSS — his live verdict overrules
-                   the mockup here. -->
+              <!-- v0.49 (item 1 — his 08:43 EST order, FINAL): NO shadow — the
+                   mockup's .open-btn is flat, and the v0.46 shadow + v0.47
+                   gradient are both gone. The background Border paints the
+                   flat OpenBtn*Brush pill; the text sits in the separate
+                   transparent Border (v0.43 pattern). -->
               <Grid>
                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                  <Border.Effect>
-                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
-                  </Border.Effect>
-                </Border>
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
                 <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
                   <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -594,7 +588,7 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource PrimaryHoverGradientBrush}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource OpenBtnHoverBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
       </Style>
@@ -611,23 +605,14 @@
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
-                   .open-btn chip (mockup-exact colours/border/radius)
-                   reads as an inset hole on the live white/tinted rows —
-                   no shadow lifts it off the surface. The mockup's own
-                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
-                   here, on the background Border only (text stays out
-                   of the effect, v0.43 pattern), so the button reads
-                   raised, not pressed-in. Deliberate deviation from
-                   the flat .open-btn CSS — his live verdict overrules
-                   the mockup here. -->
+              <!-- v0.49 (item 1 — his 08:43 EST order, FINAL): NO shadow — the
+                   mockup's .open-btn is flat, and the v0.46 shadow + v0.47
+                   gradient are both gone. The background Border paints the
+                   flat OpenBtn*Brush pill; the text sits in the separate
+                   transparent Border (v0.43 pattern). -->
               <Grid>
                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                  <Border.Effect>
-                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
-                  </Border.Effect>
-                </Border>
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
                 <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
                   <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -643,32 +628,24 @@
         <Setter Property="Width" Value="28"/>
         <Setter Property="Padding" Value="0"/>
         <Setter Property="BorderThickness" Value="1"/>
-        <!-- v0.47 (item 2): white button, amber border, dark-orange glyph —
-             reads as a real button on white AND dark rows (the pale
-             #FFF7E8/#F3D9AE/#D97A16 flat pill washed out live on 0.46). -->
-        <Setter Property="Background" Value="#FFFFFF"/>
-        <Setter Property="BorderBrush" Value="#D97A16"/>
-        <Setter Property="Foreground" Value="#D97A16"/>
+        <!-- v0.49 (item 1 — his 08:43 EST order, FINAL): the chevron is the
+             SAME flat pill as the Open button (cream bg, #F3D9AE border,
+             #D97A16 glyph, #FDF0D5 hover) — it reads as part of the same
+             pill, not a separate white button (v0.47 white chevron gone). -->
+        <Setter Property="Background" Value="{DynamicResource OpenBtnBgBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OpenBtnFgBrush}"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="Button">
-              <!-- v0.46 (item 2 — Open buttons look sunken live): the flat
-                   .open-btn chip (mockup-exact colours/border/radius)
-                   reads as an inset hole on the live white/tinted rows —
-                   no shadow lifts it off the surface. The mockup's own
-                   .btn shadow (0 2px 6px rgba(58,42,28,.14)) is added
-                   here, on the background Border only (text stays out
-                   of the effect, v0.43 pattern), so the button reads
-                   raised, not pressed-in. Deliberate deviation from
-                   the flat .open-btn CSS — his live verdict overrules
-                   the mockup here. -->
+              <!-- v0.49 (item 1 — his 08:43 EST order, FINAL): NO shadow — the
+                   mockup's .open-btn is flat, and the v0.46 shadow + v0.47
+                   gradient are both gone. The background Border paints the
+                   flat OpenBtn*Brush pill; the text sits in the separate
+                   transparent Border (v0.43 pattern). -->
               <Grid>
                 <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
-                  <Border.Effect>
-                    <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
-                  </Border.Effect>
-                </Border>
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8"/>
                 <Border Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
                   <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
@@ -677,9 +654,69 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#FFFBF1"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource OpenBtnHoverBrush}"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.55"/></Trigger>
         </Style.Triggers>
+      </Style>
+      <!-- v0.49 (item 2 — chevron browser menu = clean design): the row menu
+           is a code-built ContextMenu (DashRowMenuBtn_Click,
+           MainWindow.xaml.cs) with plain MenuItems — the WPF default popup
+           (white, sharp corners, unstyled text) did not match the tool.
+           Implicit styles, so the menu picks them up with no code change
+           (the ONLY ContextMenu in the app is this row menu): card bg /
+           border, radius 12 like the mockup's cards, Nunito 13px items,
+           amber-tint hover (OpenBtnHoverBrush), the mockup .btn shadow. -->
+      <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource CardBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Padding" Value="6"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="ContextMenu">
+              <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12">
+                <Border.Effect>
+                  <DropShadowEffect ShadowDepth="2" BlurRadius="6" Direction="270" Color="{DynamicResource BtnShadow}" Opacity="0.14"/>
+                </Border.Effect>
+                <ItemsPresenter Margin="{TemplateBinding Padding}"/>
+              </Border>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style TargetType="MenuItem">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="MinHeight" Value="36"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="MenuItem">
+              <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                <DockPanel>
+                  <ContentPresenter x:Name="IconHost" ContentSource="Icon" DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                  <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                </DockPanel>
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsHighlighted" Value="True">
+                  <Setter TargetName="Bd" Property="Background" Value="{DynamicResource OpenBtnHoverBrush}"/>
+                </Trigger>
+                <Trigger Property="Icon" Value="{x:Null}">
+                  <Setter TargetName="IconHost" Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.55"/>
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
       </Style>
       <!-- v0.43: HTML .btn-sm (7px 13px, min-height 34, 12.5px, radius 9)
            for the coloured buttons — same gradients/shadow as the full

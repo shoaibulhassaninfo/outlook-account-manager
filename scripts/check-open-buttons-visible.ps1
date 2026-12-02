@@ -15,9 +15,10 @@
 # side; mockup row pitch ~51). Action column 120 -> 128 on BOTH grids
 # (Urdu split "Kholein" 43.7px + 28px chevron + 6px gap + 20px cell pad =
 # 103.7 x1.04 + 20 = ~127.8). The Manager grid had NO chevron at all —
-# it gets the Dashboard split. Orange gradient + white text STAYS (his
-# live direction — the flat mockup pill was rejected live as "label, not
-# button"); the HTML mockup is updated to the gradient (live-superset).
+# it gets the Dashboard split. FLAT PILL (v0.49 item 1 — his 08:43 EST
+# order, FINAL: the v0.47 orange gradient is GONE; Open buttons are the
+# mockup flat pills again, exactly per .open-btn CSS, via the theme-aware
+# OpenBtn*Brush tokens); the HTML mockup is reverted to the flat pill too.
 #
 # The measured JS test runs here (not in -Negative mode: it reads the
 # files, and the Negative reversions below are in-memory only).
@@ -48,8 +49,20 @@ if ($Negative) {
   $mw = $mw.Replace('Header="{DynamicResource Col_Status}" Width="118"', 'Header="{DynamicResource Col_Status}" Width="108"')
   # (d) Manager chevron gone (lone button again).
   $mw = $mw.Replace('<Button Margin="6,0,0,0" Style="{StaticResource TableOpenChevronButton}" Click="MgrRowMenuBtn_Click">', '<Button Margin="6,0,0,0" Style="{StaticResource TableOpenChevronButton}" Click="MgrRowMenuBtn_Click" Visibility="Collapsed">')
-  # (e) Pale flat Open buttons back.
-  $app = $app.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="{DynamicResource OpenBtnBgBrush}"')
+  # (e) Orange gradient back (the v0.48 pattern his 08:43 EST order reverted).
+  # Inject the v0.48 orange gradient into the Open styles (the old
+  # pattern his 08:43 EST order reverted) — targeted at the style
+  # blocks, not the whole file (PrimaryButton legitimately uses it).
+  foreach ($key in 'TableOpenButton', 'TableOpenChevronButton') {
+    $oStart = $app.IndexOf("x:Key=`"$key`"")
+    $oEnd = $app.IndexOf('</Style>', $oStart)
+    $oBlock = $app.Substring($oStart, $oEnd - $oStart)
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background" Value="{StaticResource PrimaryGradientBrush}"')
+    $oBlock = $oBlock.Replace('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush" Value="#B34F0C"')
+    $oBlock = $oBlock.Replace('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground" Value="#FFFFFF"')
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'Background" Value="{StaticResource PrimaryHoverGradientBrush}"')
+    $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  }
   # (f) Chevron 28 -> 34 (joined shape again).
   $app = $app.Replace('<Setter Property="Width" Value="28"/>', '<Setter Property="Width" Value="34"/>')
 }
@@ -78,9 +91,10 @@ else {
   $open = $app.Substring($openStart, $openEnd - $openStart)
   if (-not $open.Contains('Property="MinHeight" Value="28"')) { $errors += 'TableOpenButton MinHeight must be 28 (v0.48 item 2)' }
   if (-not $open.Contains('Property="Padding" Value="12,4"')) { $errors += 'TableOpenButton Padding must be 12,4 (v0.48 item 2)' }
-  if (-not $open.Contains('Background" Value="{StaticResource PrimaryGradientBrush}"')) { $errors += 'TableOpenButton must keep the orange gradient (live direction — the flat pill was rejected) (v0.48 item 2)' }
-  if (-not $open.Contains('Foreground" Value="#FFFFFF"')) { $errors += 'TableOpenButton text must stay white (v0.48 item 2)' }
-  if (-not $open.Contains('BorderBrush" Value="#B34F0C"')) { $errors += 'TableOpenButton border must stay #B34F0C (v0.48 item 2)' }
+  if (-not $open.Contains('Background" Value="{DynamicResource OpenBtnBgBrush}"')) { $errors += 'TableOpenButton Background must be OpenBtnBgBrush (flat pill, v0.49 item 1)' }
+  if (-not $open.Contains('Foreground" Value="{DynamicResource OpenBtnFgBrush}"')) { $errors += 'TableOpenButton text must be OpenBtnFgBrush (flat pill, v0.49 item 1)' }
+  if (-not $open.Contains('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"')) { $errors += 'TableOpenButton border must be OpenBtnBorderBrush (flat pill, v0.49 item 1)' }
+  if (-not $open.Contains('Background" Value="{DynamicResource OpenBtnHoverBrush}"')) { $errors += 'TableOpenButton hover must be OpenBtnHoverBrush (flat pill, v0.49 item 1)' }
 }
 $splitStart = $app.IndexOf('x:Key="TableOpenSplitButton"')
 if ($splitStart -lt 0) { $errors += 'TableOpenSplitButton missing (v0.48 item 2)' }
@@ -91,9 +105,9 @@ else {
   $chevEnd = $app.IndexOf('</Style>', $chevStart)
   $chev = $app.Substring($chevStart, $chevEnd - $chevStart)
   if (-not $chev.Contains('Property="Width" Value="28"')) { $errors += 'TableOpenChevronButton Width must be 28 (v0.48 item 2)' }
-  if (-not $chev.Contains('Background" Value="#FFFFFF"')) { $errors += 'TableOpenChevronButton background must stay white (v0.48 item 2)' }
-  if (-not $chev.Contains('BorderBrush" Value="#D97A16"')) { $errors += 'TableOpenChevronButton border must stay #D97A16 (v0.48 item 2)' }
-  if (-not $chev.Contains('Foreground" Value="#D97A16"')) { $errors += 'TableOpenChevronButton glyph must stay #D97A16 (v0.48 item 2)' }
+  if (-not $chev.Contains('Background" Value="{DynamicResource OpenBtnBgBrush}"')) { $errors += 'TableOpenChevronButton background must be OpenBtnBgBrush (same flat pill as Open, v0.49 item 1)' }
+  if (-not $chev.Contains('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"')) { $errors += 'TableOpenChevronButton border must be OpenBtnBorderBrush (v0.49 item 1)' }
+  if (-not $chev.Contains('Foreground" Value="{DynamicResource OpenBtnFgBrush}"')) { $errors += 'TableOpenChevronButton glyph must be OpenBtnFgBrush (v0.49 item 1)' }
 }
 
 # 3. Both grids: Action 128 + split + chevron + 6px gap.
@@ -130,4 +144,4 @@ if ($Negative) {
   exit 0
 }
 if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host "FAIL: $_" }; exit 1 }
-Write-Host 'check-open-buttons-visible OK (RowHeight 52, slot 30 >= 28, Action 128 on both grids, split + chevron + 6px gap, orange gradient kept, columns 765 <= 767 / 973 <= 1019).'
+Write-Host 'check-open-buttons-visible OK (RowHeight 52, slot 30 >= 28, Action 128 on both grids, split + chevron + 6px gap, FLAT-PILL Open (v0.49 item 1), columns 765 <= 767 / 973 <= 1019).'

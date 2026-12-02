@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// v0.48 — Open buttons fully visible (row fits the button) + no horizontal scrollbar.
+// v0.49 — Open buttons = mockup flat pills (his 08:43 EST order, FINAL) + row fits the button.
 // Usage: node scripts/test-v048-open-buttons.js [App.xaml] [MainWindow.xaml]
 //        [mockup.html] [VERSION] [AppVersion.cs]
 // Defaults to the repo files. Exit 1 on any failure.
@@ -20,9 +20,14 @@
 //   (Urdu split "Kholein" 43.7px at 12px ExtraBold + 28px chevron + 6px gap
 //   + 20px cell padding = 103.7 x1.04 + 20 = ~127.8). The Manager grid had
 //   NO chevron at all (single button) — it gets the Dashboard split.
-// - The orange gradient + white text STAYS (his live direction — the flat
-//   mockup pill was rejected live as "label, not button"). The HTML mockup
-//   is updated to the gradient so it stays in sync (live-superset deviation).
+// - v0.49 REVERT (his 08:43 EST order, FINAL — screenshot image-0ffeb5df.png):
+//   the orange gradient is WRONG ("tune button ko color wala bana diya hai,
+//   usko sahi kar") — the v0.47 gradient was an overcorrection of the v0.46
+//   "pale" complaint. Open buttons are the mockup flat pills again, exactly
+//   per .open-btn CSS (#FFF7E8 / #F3D9AE / #D97A16, radius 8, hover #FDF0D5),
+//   via the theme-aware OpenBtn*Brush tokens. The mockup is reverted too.
+//   Honest note: light #D97A16 on #FFF7E8 = 2.92:1 (the mockup's own value,
+//   ordered) — the v0.47/v0.48 >= 3:1 pins must NOT be re-imposed here.
 const fs = require('fs');
 const path = require('path');
 
@@ -120,18 +125,24 @@ check('chevron has a 6px gap from the Open button (Margin 6,0,0,0)',
   (mw.match(/Margin="6,0,0,0" Style="\{StaticResource TableOpenChevronButton\}"/g) || []).length === 2,
   'the 6px gap is part of the measured 128px Action column — on BOTH grids');
 
-// --- Item 2c: orange gradient + white text KEPT (live direction, not flat pill). ---
-check('Open buttons keep the orange gradient + white text (NOT the flat mockup pill)',
-  openStyle.includes('Background" Value="{StaticResource PrimaryGradientBrush}"') &&
-  openStyle.includes('Foreground" Value="#FFFFFF"') &&
-  openStyle.includes('BorderBrush" Value="#B34F0C"') &&
+// --- Item 2c: flat pill (v0.49 — his 08:43 EST order, FINAL). The v0.47
+// orange gradient was an overcorrection of the v0.46 "pale" complaint;
+// the mockup flat pill is the order now, exactly per .open-btn CSS.
+check('Open buttons are the mockup flat pill (OpenBtn*Brush, NOT the gradient)',
+  openStyle.includes('Background" Value="{DynamicResource OpenBtnBgBrush}"') &&
+  openStyle.includes('Foreground" Value="{DynamicResource OpenBtnFgBrush}"') &&
+  openStyle.includes('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"') &&
+  openStyle.includes('Background" Value="{DynamicResource OpenBtnHoverBrush}"') &&
   splitStyle.includes('BasedOn="{StaticResource TableOpenButton}"'),
-  'the flat #FFF7E8 pill was rejected live as "label, not button" — do not revert');
-check('chevron keeps white bg + #D97A16 border + #D97A16 glyph (0.47 live direction)',
-  setter(chevStyle, 'Background') === '#FFFFFF' &&
-  setter(chevStyle, 'BorderBrush') === '#D97A16' &&
-  setter(chevStyle, 'Foreground') === '#D97A16',
-  'chevron colours are the 0.47 live direction (gate check-buttons-html-parity pins the same)');
+  'the orange gradient was reverted per his 08:43 EST order — do not reintroduce it');
+check('Open templates carry NO DropShadowEffect (the mockup .open-btn is flat)',
+  !openStyle.includes('DropShadowEffect') && !splitStyle.includes('DropShadowEffect') && !chevStyle.includes('DropShadowEffect'),
+  'v0.46 shadow removed with the gradient');
+check('chevron is the SAME flat pill (cream bg, #F3D9AE border, #D97A16 glyph)',
+  setter(chevStyle, 'Background') === '{DynamicResource OpenBtnBgBrush}' &&
+  setter(chevStyle, 'BorderBrush') === '{DynamicResource OpenBtnBorderBrush}' &&
+  setter(chevStyle, 'Foreground') === '{DynamicResource OpenBtnFgBrush}',
+  'chevron colours are the flat pill (gate check-buttons-html-parity pins the same)');
 check('chevron glyph is static Fill #D97A16 (not a theme brush that washes out in Dark)',
   mw.includes('GeoChevronDown}" Fill="#D97A16"'),
   'the #F5B74B theme brush washed out on the white chevron in Dark (v0.47 gate Rule 9)');
@@ -174,25 +185,24 @@ check('Status 118 fits the "Login Required" pill (96.9px content x1.04 + 20 pad 
   dashCols.Status === 118,
   'v0.47 Status 108 clipped the pill — the 118 restores it');
 
-// --- Item 2f: mockup in sync (orange gradient Open buttons). ---
+// --- Item 2f: mockup in sync (flat pill again, v0.49). ---
 // SKIPPED (not failed) when the mockup file is absent — it lives outside
 // the repo, so CI never has it; the in-repo checks above are the gate.
 if (mk === null) {
-  console.log('SKIP mockup .open-btn is the orange gradient (live-superset deviation, documented) — mockup file absent');
-  console.log('SKIP mockup .open-btn hover is the hover gradient — mockup file absent');
+  console.log('SKIP mockup .open-btn is the flat pill — mockup file absent');
+  console.log('SKIP mockup .open-btn hover is #FDF0D5 — mockup file absent');
 } else {
-  check('mockup .open-btn is the orange gradient (live-superset deviation, documented)',
-    mk.includes('background:linear-gradient(180deg,#D96C1B,#C85A10)') &&
-    mk.includes('border:1px solid #B34F0C') && mk.includes('color:#FFFFFF'),
-    'the mockup must show what the live tool shows — the flat pill is gone');
-  check('mockup .open-btn hover is the hover gradient',
-    mk.includes('background:linear-gradient(180deg,#E07A28,#B34F0C)'),
-    'hover must match the live PrimaryHoverGradientBrush');
+  check('mockup .open-btn is the flat pill (cream bg, #F3D9AE border, #D97A16 text)',
+    mk.includes('border:1px solid #F3D9AE') && mk.includes('background:#FFF7E8') && mk.includes('color:#D97A16'),
+    'the mockup must show what the live tool shows — the gradient is gone');
+  check('mockup .open-btn hover is #FDF0D5',
+    mk.includes('.open-btn:hover{ background:#FDF0D5; }'),
+    'hover must match the live OpenBtnHoverBrush (light)');
 }
 
 // --- Version. ---
-check('VERSION is 0.48', ver === '0.48', `got ${ver}`);
-check('AppVersion Display is v0.48', av.includes('Display = "v0.48"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.49', ver === '0.49', `got ${ver}`);
+check('AppVersion Display is v0.49', av.includes('Display = "v0.49"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

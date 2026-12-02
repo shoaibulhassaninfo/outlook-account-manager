@@ -8,6 +8,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -1027,6 +1028,9 @@ public partial class MainWindow : Window
         if (s is not System.Windows.Controls.Button btn) return;
         if (btn.DataContext is not Account a) return;
         var menu = new ContextMenu();
+        // v0.49 (item 2): the menu opens below its chevron button (WPF
+        // flips/shifts it to stay on-screen when the row is near an edge).
+        menu.Placement = PlacementMode.Bottom;
         // v0.29 (Item 1): the row menu offers the same detected
         // browsers as the pickers (BuiltIn first) — never a fixed
         // list that offers a browser that is not installed.
@@ -1041,6 +1045,12 @@ public partial class MainWindow : Window
         foreach (var (code, label) in menuBrowsers)
         {
             var item = new MenuItem { Header = label, Tag = code };
+            // v0.49 (item 2): each browser shows its real logo
+            // (BrowserLogoService — the same assets as the Browser Options
+            // page); kinds with no logo asset keep a text-only row.
+            var logo = BrowserLogoService.GetLogo(code);
+            if (logo != null)
+                item.Icon = new Image { Source = logo, Width = 18, Height = 18, Stretch = Stretch.Uniform };
             item.Click += async (_, _) =>
             {
                 var copy = new Account

@@ -12,20 +12,21 @@
 #     text Border — the ContentPresenter is never inside the effect.
 #  3. FlatButtonTemplate (radius 10) + FlatButtonTemplateSm (radius 9):
 #     NO DropShadowEffect anywhere (HTML .btn-light has no shadow).
-#  4. TableOpenButton (v0.47 REDESIGN — live v0.46 FAILED: the flat
-#     mockup-exact pill #FFF7E8/#F3D9AE/#D97A16 washed out on white/
-#     tinted rows, a label not a button. His live verdict overrules the
-#     mockup here): MinHeight 28, Padding 12,4, FontSize 12, ExtraBold,
-#     Background PrimaryGradientBrush, BorderBrush #B34F0C, Foreground
-#     #FFFFFF, hover PrimaryHoverGradientBrush, template radius 8.
+#  4. TableOpenButton (v0.49 — his 08:43 EST order, FINAL: the v0.47
+#     orange gradient is GONE; Open buttons are the mockup flat pills
+#     again, exactly per .open-btn CSS, via the theme-aware OpenBtn*Brush
+#     tokens (v0.44): MinHeight 28, Padding 12,4, FontSize 12, ExtraBold,
+#     Background OpenBtnBgBrush, BorderBrush OpenBtnBorderBrush, Foreground
+#     OpenBtnFgBrush, hover OpenBtnHoverBrush, template radius 8, NO shadow.
 #  5. TableOpenSplitButton: BasedOn TableOpenButton, template radius
 #     8, BorderThickness 1 — v0.45: the v0.43 JOINED split pill is
 #     undone; the Open half is the standalone HTML .open-btn again.
-#  6. TableOpenChevronButton (v0.47 REDESIGN): BasedOn TableOpenButton,
-#     Width 28, Padding 0, BorderThickness 1, template radius 8 —
-#     Background #FFFFFF, BorderBrush #D97A16, Foreground #D97A16,
-#     hover #FFFBF1 — v0.45: a separate standalone button beside Open
-#     (6px gap), not a joined right half.
+#  6. TableOpenChevronButton (v0.49): BasedOn TableOpenButton, Width 28,
+#     Padding 0, BorderThickness 1, template radius 8 — the SAME flat
+#     pill as Open (Background OpenBtnBgBrush, BorderBrush
+#     OpenBtnBorderBrush, Foreground OpenBtnFgBrush, hover
+#     OpenBtnHoverBrush) — v0.45: a separate standalone button beside
+#     Open (6px gap), not a joined right half.
 #  7. .btn-sm styles: SmallPrimaryButton / SmallGreenButton /
 #     SmallSecondaryButton — MinHeight 34, Padding 13,7, FontSize 12.5;
 #     coloured ones use ActionButtonTemplateSm, the light one
@@ -59,14 +60,19 @@ $app = Get-Content -Raw (Join-Path $src 'App.xaml')
 $mw = Get-Content -Raw (Join-Path $src 'MainWindow.xaml')
 
 if ($Negative) {
-  # Flatten ONLY the TableOpenButton style back to the pale #FFF7E8 pill
-  # (the v0.46 look that washed out live) — targeted at the style block,
-  # not the whole file (PrimaryButton legitimately uses the same gradient).
-  $oStart = $app.IndexOf('x:Key="TableOpenButton"')
-  $oEnd = $app.IndexOf('</Style>', $oStart)
-  $oBlock = $app.Substring($oStart, $oEnd - $oStart)
-  $oBlock = $oBlock.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="#FFF7E8"')
-  $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  # Inject the v0.48 orange gradient into the Open styles (the old
+  # pattern his 08:43 EST order reverted) — targeted at the style
+  # blocks, not the whole file (PrimaryButton legitimately uses it).
+  foreach ($key in 'TableOpenButton', 'TableOpenChevronButton') {
+    $oStart = $app.IndexOf("x:Key=`"$key`"")
+    $oEnd = $app.IndexOf('</Style>', $oStart)
+    $oBlock = $app.Substring($oStart, $oEnd - $oStart)
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background" Value="{StaticResource PrimaryGradientBrush}"')
+    $oBlock = $oBlock.Replace('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush" Value="#B34F0C"')
+    $oBlock = $oBlock.Replace('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground" Value="#FFFFFF"')
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'Background" Value="{StaticResource PrimaryHoverGradientBrush}"')
+    $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  }
   # ActionButtonTemplate radius 10 -> 5 (only the FIRST CornerRadius="10"
   # after the template key — the Bd Border — so rule 2 must catch it).
   $app = $app -replace '(?s)(<ControlTemplate x:Key="ActionButtonTemplate".*?)CornerRadius="10"', '${1}CornerRadius="5"'
@@ -110,20 +116,21 @@ foreach ($key in 'FlatButtonTemplate', 'FlatButtonTemplateSm') {
   elseif ($tpl -match 'DropShadowEffect') { $errors += "Rule 3: $key must have NO DropShadowEffect (HTML .btn-light has no shadow)" }
 }
 
-# 4. TableOpenButton (v0.47 redesign — orange gradient, live verdict over the flat mockup).
+# 4. TableOpenButton (v0.49 — mockup flat pill, his 08:43 EST order, FINAL).
 $open = Get-StyleBlock $app 'TableOpenButton'
 if ($open -eq '') { $errors += 'Rule 4: TableOpenButton style missing' }
 else {
   foreach ($pin in @(
     @('MinHeight" Value="28"', 'MinHeight 28'), @('Padding" Value="12,4"', 'Padding 12,4'),
     @('FontSize" Value="12"', 'FontSize 12'), @('FontWeight" Value="ExtraBold"', 'ExtraBold 800'),
-    @('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background PrimaryGradientBrush (orange gradient, v0.47)'), @('BorderBrush" Value="#B34F0C"', 'BorderBrush #B34F0C'),
-    @('Foreground" Value="#FFFFFF"', 'Foreground #FFFFFF (white text, v0.47)'), @('CornerRadius="8"', 'template radius 8'),
-    @('Background" Value="{StaticResource PrimaryHoverGradientBrush}"', 'hover Background PrimaryHoverGradientBrush')
+    @('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background OpenBtnBgBrush (flat pill, v0.49)'), @('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush OpenBtnBorderBrush (flat pill, v0.49)'),
+    @('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground OpenBtnFgBrush (flat pill text, v0.49)'), @('CornerRadius="8"', 'template radius 8'),
+    @('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'hover Background OpenBtnHoverBrush (flat pill, v0.49)')
   )) {
-    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 4: TableOpenButton $($pin[1]) missing (v0.47 orange-gradient redesign — the flat .open-btn washed out live on 0.46)" }
+    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 4: TableOpenButton $($pin[1]) missing (v0.49 flat pill — the v0.47 orange gradient was reverted per his 08:43 EST order)" }
   }
-  if ($open -match 'OpenBtnBgBrush|OpenBtnBorderBrush|OpenBtnFgBrush|OpenBtnHoverBrush') { $errors += 'Rule 4: TableOpenButton must not reference the pale OpenBtn*Brush palette (v0.47 item 2)' }
+  if ($open -match 'PrimaryGradientBrush|PrimaryHoverGradientBrush') { $errors += 'Rule 4: TableOpenButton must not use the v0.48 orange gradient (reverted per his 08:43 EST order)' }
+  if ($open -match 'DropShadowEffect') { $errors += 'Rule 4: TableOpenButton template must have NO DropShadowEffect (mockup .open-btn is flat, v0.49)' }
 }
 
 # 5. Split left half (v0.45: standalone .open-btn — the v0.43 joined
@@ -148,10 +155,10 @@ else {
   if ($chev -notmatch 'BorderThickness" Value="1"') { $errors += 'Rule 6: TableOpenChevronButton BorderThickness is not 1 (standalone, v0.45)' }
   if ($chev -notmatch 'CornerRadius="8"') { $errors += 'Rule 6: TableOpenChevronButton template radius is not 8 (standalone, v0.45)' }
   if ($chev -match 'CornerRadius="0,8,8,0"') { $errors += 'Rule 6: TableOpenChevronButton still has the v0.43 joined radius 0,8,8,0 (v0.45: standalone)' }
-  if ($chev -notmatch 'Background" Value="#FFFFFF"') { $errors += 'Rule 6: TableOpenChevronButton Background is not #FFFFFF (white button, v0.47)' }
-  if ($chev -notmatch 'BorderBrush" Value="#D97A16"') { $errors += 'Rule 6: TableOpenChevronButton BorderBrush is not #D97A16 (amber border 3.11:1 on white, v0.47)' }
-  if ($chev -notmatch 'Foreground" Value="#D97A16"') { $errors += 'Rule 6: TableOpenChevronButton Foreground is not #D97A16 (dark-orange glyph, v0.47)' }
-  if ($chev -notmatch 'Background" Value="#FFFBF1"') { $errors += 'Rule 6: TableOpenChevronButton hover is not #FFFBF1 (light tint, v0.47)' }
+  if ($chev -notmatch 'Background" Value="\{DynamicResource OpenBtnBgBrush\}"') { $errors += 'Rule 6: TableOpenChevronButton Background is not OpenBtnBgBrush (same flat pill as Open, v0.49)' }
+  if ($chev -notmatch 'BorderBrush" Value="\{DynamicResource OpenBtnBorderBrush\}"') { $errors += 'Rule 6: TableOpenChevronButton BorderBrush is not OpenBtnBorderBrush (v0.49)' }
+  if ($chev -notmatch 'Foreground" Value="\{DynamicResource OpenBtnFgBrush\}"') { $errors += 'Rule 6: TableOpenChevronButton Foreground is not OpenBtnFgBrush (v0.49)' }
+  if ($chev -notmatch 'Background" Value="\{DynamicResource OpenBtnHoverBrush\}"') { $errors += 'Rule 6: TableOpenChevronButton hover is not OpenBtnHoverBrush (v0.49)' }
 }
 
 # 7. .btn-sm styles.
@@ -177,7 +184,7 @@ else {
 
 # 9. Row Open usages.
 if ($mw -notmatch 'Click="DashRowOpenBtn_Click"[^>]*Style="\{StaticResource TableOpenSplitButton\}"' -and $mw -notmatch 'Style="\{StaticResource TableOpenSplitButton\}" Click="DashRowOpenBtn_Click"') {
-  $errors += 'Rule 9: Dashboard row Open must use TableOpenSplitButton (orange gradient Open, not the PrimaryButton style)'
+  $errors += 'Rule 9: Dashboard row Open must use TableOpenSplitButton (flat pill Open, not the PrimaryButton style)'
 }
 if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="DashRowMenuBtn_Click"') {
   $errors += 'Rule 9: Dashboard chevron must use TableOpenChevronButton'
@@ -186,7 +193,7 @@ $chevLine = ([regex]::Match($mw, '<Button[^>]*Style="\{StaticResource TableOpenC
 if ($chevLine -eq '' -or $chevLine -notmatch 'Fill="#D97A16"') { $errors += 'Rule 9: Dashboard chevron glyph must be Fill="#D97A16" (static dark orange — the theme brush #F5B74B washes out on the white chevron in Dark, v0.47)' }
 if ($chevLine -notmatch 'Margin="6,0,0,0"') { $errors += 'Rule 9: Dashboard chevron must be separated from Open by a 6px gap (v0.45 item 2 — the v0.43 joined pill is undone)' }
 if ($mw -notmatch 'Style="\{StaticResource TableOpenSplitButton\}" Click="MgrRowOpenBtn_Click"') {
-  $errors += 'Rule 9: Manager row Open must use TableOpenSplitButton (orange gradient Open — v0.48 item 2: the Manager grid now has the same split + chevron as Dashboard; the lone TableOpenButton is gone)'
+  $errors += 'Rule 9: Manager row Open must use TableOpenSplitButton (flat pill Open — v0.49 item 1: the Manager grid keeps the same split + chevron as Dashboard)'
 }
 if ($mw -notmatch 'Style="\{StaticResource TableOpenChevronButton\}" Click="MgrRowMenuBtn_Click"') {
   $errors += 'Rule 9: Manager chevron must use TableOpenChevronButton (v0.48 item 2)'
@@ -214,5 +221,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + ORANGE-GRADIENT Open buttons (PrimaryGradientBrush + white text + #B34F0C, hover PrimaryHoverGradientBrush, v0.47 — live verdict over the flat mockup) + white chevron (#FFFFFF/#D97A16/#D97A16, hover #FFFBF1) + split standalone (radius 8 + 28px chevron, 6px gap, v0.45) + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
+Write-Host 'check-buttons-html-parity OK (base .btn 42/14,11/800 + shadow-on-background-only + flat templates + FLAT-PILL Open buttons (OpenBtn*Brush #FFF7E8/#F3D9AE/#D97A16, hover #FDF0D5, v0.49 — mockup-exact, gradient reverted per his 08:43 EST order) + flat chevron (same pill) + split standalone (radius 8 + 28px chevron, 6px gap, v0.45) + .btn-sm 34/13,7/12.5 + QueueRetryButton triggers + row Open usages + EyeButton gone + SecondaryButton flat)'
 exit 0

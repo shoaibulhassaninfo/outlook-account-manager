@@ -32,8 +32,20 @@ if ($Negative) {
   # Simulate the pre-v0.47 pattern (in-memory only; the tree is untouched).
   # (a) v0.46 Grid template shape back: host gets Margin=Padding instead of Stretch.
   $app = $app.Replace('VerticalAlignment="Stretch"', 'Margin="{TemplateBinding Padding}"')
-  # (b) Pale flat Open buttons back.
-  $app = $app.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="{DynamicResource OpenBtnBgBrush}"')
+  # (b) Orange gradient back (the v0.48 pattern his 08:43 EST order reverted).
+  # Inject the v0.48 orange gradient into the Open styles (the old
+  # pattern his 08:43 EST order reverted) — targeted at the style
+  # blocks, not the whole file (PrimaryButton legitimately uses it).
+  foreach ($key in 'TableOpenButton', 'TableOpenChevronButton') {
+    $oStart = $app.IndexOf("x:Key=`"$key`"")
+    $oEnd = $app.IndexOf('</Style>', $oStart)
+    $oBlock = $app.Substring($oStart, $oEnd - $oStart)
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background" Value="{StaticResource PrimaryGradientBrush}"')
+    $oBlock = $oBlock.Replace('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush" Value="#B34F0C"')
+    $oBlock = $oBlock.Replace('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground" Value="#FFFFFF"')
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'Background" Value="{StaticResource PrimaryHoverGradientBrush}"')
+    $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  }
   # (c) Dashboard columns back to the v0.47 widths (min total 762 — the
   # v0.47 math was wrong anyway: it never measured the row-height slot).
   $mw = $mw.Replace('Binding="{Binding Id}" Width="32"', 'Binding="{Binding Id}" Width="36"')
@@ -109,42 +121,45 @@ $act = Get-Content -Raw (Join-Path $src 'Views/ActivationWindow.xaml')
 if (-not $act.Contains('<ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>')) {
   $errors += 'ActivationWindow KeyBox must keep its bare-host template (the v0.47 experiment control, item 1)'
 }
-# 8. Open buttons are proper raised orange-gradient buttons (not pale flat pills).
+# 8. Open buttons are the mockup flat pills (v0.49 item 1 — his 08:43 EST
+# order, FINAL: the v0.47 orange gradient is GONE).
 $openStart = $app.IndexOf('x:Key="TableOpenButton"')
 $openEnd = $app.IndexOf('</Style>', $openStart)
 $open = $app.Substring($openStart, $openEnd - $openStart)
-if (-not $open.Contains('Background" Value="{StaticResource PrimaryGradientBrush}"')) {
-  $errors += 'TableOpenButton Background must be PrimaryGradientBrush (orange gradient, v0.47 item 2 — the pale flat pill washed out live)'
+if (-not $open.Contains('Background" Value="{DynamicResource OpenBtnBgBrush}"')) {
+  $errors += 'TableOpenButton Background must be OpenBtnBgBrush (flat pill, v0.49 item 1)'
 }
-if (-not $open.Contains('Foreground" Value="#FFFFFF"')) {
-  $errors += 'TableOpenButton Foreground must be #FFFFFF (white text on the orange gradient, v0.47 item 2)'
+if (-not $open.Contains('Foreground" Value="{DynamicResource OpenBtnFgBrush}"')) {
+  $errors += 'TableOpenButton Foreground must be OpenBtnFgBrush (flat pill text, v0.49 item 1)'
 }
-if (-not $open.Contains('BorderBrush" Value="#B34F0C"')) {
-  $errors += 'TableOpenButton BorderBrush must be #B34F0C (v0.47 item 2)'
+if (-not $open.Contains('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"')) {
+  $errors += 'TableOpenButton BorderBrush must be OpenBtnBorderBrush (flat pill, v0.49 item 1)'
 }
-if (-not $open.Contains('Background" Value="{StaticResource PrimaryHoverGradientBrush}"')) {
-  $errors += 'TableOpenButton hover must be PrimaryHoverGradientBrush (v0.47 item 2)'
+if (-not $open.Contains('Background" Value="{DynamicResource OpenBtnHoverBrush}"')) {
+  $errors += 'TableOpenButton hover must be OpenBtnHoverBrush (flat pill, v0.49 item 1)'
 }
-if ($open.Contains('OpenBtnBgBrush') -or $open.Contains('OpenBtnFgBrush')) {
-  $errors += 'TableOpenButton must not reference the pale OpenBtn*Brush palette (v0.47 item 2)'
+if ($open.Contains('PrimaryGradientBrush') -or $open.Contains('PrimaryHoverGradientBrush')) {
+  $errors += 'TableOpenButton must not use the v0.48 orange gradient (reverted per his 08:43 EST order)'
 }
-# 9. Open buttons are raised: the mockup .btn shadow on the background Border.
-$shadowCount = ([regex]::Matches($app, 'ShadowDepth="2" BlurRadius="6" Direction="270"')).Count
-if ($shadowCount -lt 3) {
-  $errors += "Open button templates must carry the raised shadow (found $shadowCount, need 3 — one per Open style, v0.47 item 2)"
+# 9. Open buttons are FLAT: NO shadow in the three Open templates
+# (the mockup .open-btn has no shadow; the v0.46 shadow is gone, v0.49 item 1).
+foreach ($key in 'TableOpenButton', 'TableOpenSplitButton', 'TableOpenChevronButton') {
+  $st = ([regex]::Match($app, "<Style x:Key=`"$key`"[\s\S]*?</Style>")).Value
+  if ($st -eq '') { $errors += "Open style $key missing (v0.49 item 1)" }
+  elseif ($st -match 'DropShadowEffect') { $errors += "$key template must have NO DropShadowEffect (flat mockup pill, v0.49 item 1)" }
 }
-# 10. Chevron is a white button with amber border + dark-orange glyph, separate 28px, 6px gap.
+# 10. Chevron is the SAME flat pill as Open (cream bg, #F3D9AE border, #D97A16 glyph), separate 28px, 6px gap.
 $chevStart = $app.IndexOf('x:Key="TableOpenChevronButton"')
 $chevEnd = $app.IndexOf('</Style>', $chevStart)
 $chev = $app.Substring($chevStart, $chevEnd - $chevStart)
-if (-not $chev.Contains('<Setter Property="Background" Value="#FFFFFF"/>')) {
-  $errors += 'TableOpenChevronButton Background must be #FFFFFF (v0.47 item 2)'
+if (-not $chev.Contains('<Setter Property="Background" Value="{DynamicResource OpenBtnBgBrush}"/>')) {
+  $errors += 'TableOpenChevronButton Background must be OpenBtnBgBrush (same flat pill as Open, v0.49 item 1)'
 }
-if (-not $chev.Contains('<Setter Property="BorderBrush" Value="#D97A16"/>')) {
-  $errors += 'TableOpenChevronButton BorderBrush must be #D97A16 (v0.47 item 2)'
+if (-not $chev.Contains('<Setter Property="BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"/>')) {
+  $errors += 'TableOpenChevronButton BorderBrush must be OpenBtnBorderBrush (v0.49 item 1)'
 }
-if (-not $chev.Contains('Background" Value="#FFFBF1"')) {
-  $errors += 'TableOpenChevronButton hover must be #FFFBF1 (v0.47 item 2)'
+if (-not $chev.Contains('Background" Value="{DynamicResource OpenBtnHoverBrush}"')) {
+  $errors += 'TableOpenChevronButton hover must be OpenBtnHoverBrush (v0.49 item 1)'
 }
 if (-not $app.Contains('<Setter Property="Width" Value="28"/>')) {
   $errors += 'TableOpenChevronButton must be Width 28 (v0.45 item 2)'
@@ -220,4 +235,4 @@ if ($Negative) {
   exit 0
 }
 if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Host "FAIL: $_" }; exit 1 }
-Write-Host 'check-text-visible OK (bare-host KeyBox templates + orange Open buttons + white chevron + Dashboard columns 32/115/207/118/165/128 + Last Login 165 + geometry proof).'
+Write-Host 'check-text-visible OK (bare-host KeyBox templates + FLAT-PILL Open buttons + flat chevron (v0.49 item 1) + Dashboard columns 32/115/207/118/165/128 + Last Login 165 + geometry proof).'

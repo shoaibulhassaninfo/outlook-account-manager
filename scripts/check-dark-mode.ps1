@@ -6,17 +6,14 @@
 #     LightBlue #EAF2FB, Green #E3F2ED); DarkGridRow IsMouseOver ->
 #     {DynamicResource RowHoverBrush}; no hardcoded #FFFBF2 hover in DarkGridRow;
 #     Dark RowHoverBrush vs Dark TextBrush >= 4.5:1 (computed).
-#  2. Open buttons — v0.47 REDESIGN (live v0.46 FAILED: the flat
-#     mockup-exact pill #FFF7E8/#F3D9AE/#D97A16 washed out on white/
-#     tinted rows). Open = orange gradient PrimaryGradientBrush
-#     (#D96C1B->#C85A10) + WHITE text + #B34F0C border; hover =
-#     PrimaryHoverGradientBrush (#E07A28->#B34F0C); white 12px ExtraBold
-#     on the gradient ends >= 3:1 (computed, bold-text bar — the same
-#     standard as the PrimaryButton, which uses this exact gradient +
-#     white text); chevron = white button, #D97A16 border + #D97A16
-#     glyph, 3.11:1 on white / 3.01:1 on the #FFFBF1 hover (computed,
-#     non-text bar 3:1). The OpenBtn*Brush palette keys are now UNUSED
-#     (kept in the palettes as dead resources — no style references them).
+#  2. Open buttons — v0.49 (his 08:43 EST order, FINAL: the v0.47
+#     orange gradient is GONE; Open buttons are the mockup flat pills
+#     again, exactly per .open-btn CSS, via the theme-aware OpenBtn*Brush
+#     tokens). Light themes: #D97A16 on #FFF7E8 = 2.92:1 — the mockup's
+#     own value, explicitly ordered (the pill reads via its border +
+#     12px ExtraBold weight, not via text contrast alone); Dark:
+#     #F5B74B on #3D2E12 = 7.36:1 (>= 4.5:1, computed). Chevron glyph
+#     #D97A16: 2.92:1 on #FFF7E8 (light) / 4.22:1 on #3D2E12 (dark).
 #  3. TextBox fg/bg contrast per theme: TextBrush on CardBrush >= 4.5:1 in
 #     all 4 themes (computed from the ThemeService palettes);
 #     CaretBrush={TextBrush} in the TextBox, PasswordBox and
@@ -39,8 +36,8 @@
 #     OrdinalIgnoreCase.
 #
 # Negative test: run with -Negative to verify the script FAILS on the old
-# patterns (white row hover, pale flat open button, Dark text == Dark card,
-# 48px About logo).
+# patterns (white row hover, orange-gradient Open button, Dark text == Dark
+# card, 48px About logo).
 param(
   [string]$Root = (Split-Path -Parent $PSScriptRoot),
   [switch]$Negative
@@ -57,13 +54,19 @@ $bw = Get-Content -Raw (Join-Path $src 'Views/BrowserWindow.xaml')
 
 if ($Negative) {
   $app = $app.Replace('Background" Value="{DynamicResource RowHoverBrush}"', 'Background" Value="#FFFBF2"')
-  # Flatten ONLY the TableOpenButton style back to the pale #FFF7E8 pill
-  # (the v0.46 look that washed out live) — targeted at the style block.
-  $oStart = $app.IndexOf('x:Key="TableOpenButton"')
-  $oEnd = $app.IndexOf('</Style>', $oStart)
-  $oBlock = $app.Substring($oStart, $oEnd - $oStart)
-  $oBlock = $oBlock.Replace('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background" Value="#FFF7E8"')
-  $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  # Inject the v0.48 orange gradient into the Open styles (the old
+  # pattern his 08:43 EST order reverted) — targeted at the style
+  # blocks, not the whole file (PrimaryButton legitimately uses it).
+  foreach ($key in 'TableOpenButton', 'TableOpenChevronButton') {
+    $oStart = $app.IndexOf("x:Key=`"$key`"")
+    $oEnd = $app.IndexOf('</Style>', $oStart)
+    $oBlock = $app.Substring($oStart, $oEnd - $oStart)
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background" Value="{StaticResource PrimaryGradientBrush}"')
+    $oBlock = $oBlock.Replace('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush" Value="#B34F0C"')
+    $oBlock = $oBlock.Replace('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground" Value="#FFFFFF"')
+    $oBlock = $oBlock.Replace('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'Background" Value="{StaticResource PrimaryHoverGradientBrush}"')
+    $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
+  }
   $ts = $ts.Replace('["TextBrush"] = "#E8EDF5"', '["TextBrush"] = "#232833"')
   $mw = $mw.Replace('Width="42" Height="42" CornerRadius="11"', 'Width="48" Height="48" CornerRadius="11"')
 }
@@ -132,37 +135,52 @@ if ($null -ne $darkRow -and $null -ne $darkText) {
   if ($r -lt 4.5) { $errors += "Rule 1: Dark RowHoverBrush vs TextBrush is $([Math]::Round($r, 2)):1, must be >= 4.5:1" }
 }
 
-# 2. Open buttons — v0.47 redesign (orange gradient + white text; the
-#    flat mockup-exact pill washed out live on 0.46).
+# 2. Open buttons — v0.49 flat pill (his 08:43 EST order, FINAL: the
+#    v0.47 orange gradient is GONE; Open = mockup .open-btn exactly).
 $open = Get-StyleBlock $app 'TableOpenButton'
 if ($open -eq '') { $errors += 'Rule 2: TableOpenButton style missing' }
 else {
   foreach ($pin in @(
-    @('Background" Value="{StaticResource PrimaryGradientBrush}"', 'Background PrimaryGradientBrush (orange gradient, v0.47)'),
-    @('BorderBrush" Value="#B34F0C"', 'BorderBrush #B34F0C'),
-    @('Foreground" Value="#FFFFFF"', 'Foreground #FFFFFF (white text, v0.47)'),
-    @('Background" Value="{StaticResource PrimaryHoverGradientBrush}"', 'hover Background PrimaryHoverGradientBrush')
+    @('Background" Value="{DynamicResource OpenBtnBgBrush}"', 'Background OpenBtnBgBrush (flat pill, v0.49)'),
+    @('BorderBrush" Value="{DynamicResource OpenBtnBorderBrush}"', 'BorderBrush OpenBtnBorderBrush (flat pill, v0.49)'),
+    @('Foreground" Value="{DynamicResource OpenBtnFgBrush}"', 'Foreground OpenBtnFgBrush (flat pill text, v0.49)'),
+    @('Background" Value="{DynamicResource OpenBtnHoverBrush}"', 'hover Background OpenBtnHoverBrush (flat pill, v0.49)')
   )) {
-    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 2: TableOpenButton $($pin[1]) missing (v0.47 orange-gradient redesign)" }
+    if ($open -notmatch [regex]::Escape($pin[0])) { $errors += "Rule 2: TableOpenButton $($pin[1]) missing (v0.49 flat pill — the v0.47 orange gradient was reverted per his 08:43 EST order)" }
   }
-  if ($open -match 'OpenBtnBgBrush|OpenBtnBorderBrush|OpenBtnFgBrush|OpenBtnHoverBrush') { $errors += 'Rule 2: TableOpenButton must not reference the pale OpenBtn*Brush palette (v0.47 item 2)' }
+  if ($open -match 'PrimaryGradientBrush|PrimaryHoverGradientBrush') { $errors += 'Rule 2: TableOpenButton must not use the v0.48 orange gradient (reverted per his 08:43 EST order)' }
+  if ($open -match 'DropShadowEffect') { $errors += 'Rule 2: TableOpenButton template must have NO DropShadowEffect (mockup .open-btn is flat, v0.49)' }
 }
-foreach ($pair in @(@('#FFFFFF', '#D96C1B', 'gradient top'), @('#FFFFFF', '#C85A10', 'gradient bottom'), @('#FFFFFF', '#E07A28', 'hover top'))) {
-  $r = Get-Contrast $pair[0] $pair[1]
-  if ($r -lt 3) { $errors += "Rule 2: white Open text on $($pair[2]) $($pair[1]) is $([Math]::Round($r, 2)):1, must be >= 3:1 (bold-text bar, PrimaryButton precedent)" }
+# Palette exact values (light = mockup CSS; Dark = v0.44 dark amber tint).
+foreach ($t in @('LightBlue', 'Green', 'Amber')) {
+  if ((Get-Pal $t 'OpenBtnBgBrush') -ne '#FFF7E8') { $errors += "Rule 2: $t OpenBtnBgBrush must be #FFF7E8 (mockup .open-btn bg, v0.49)" }
+  if ((Get-Pal $t 'OpenBtnBorderBrush') -ne '#F3D9AE') { $errors += "Rule 2: $t OpenBtnBorderBrush must be #F3D9AE (mockup .open-btn border, v0.49)" }
+  if ((Get-Pal $t 'OpenBtnFgBrush') -ne '#D97A16') { $errors += "Rule 2: $t OpenBtnFgBrush must be #D97A16 (mockup .open-btn text, v0.49)" }
+  if ((Get-Pal $t 'OpenBtnHoverBrush') -ne '#FDF0D5') { $errors += "Rule 2: $t OpenBtnHoverBrush must be #FDF0D5 (mockup .open-btn hover, v0.49)" }
 }
+if ((Get-Pal 'Dark' 'OpenBtnBgBrush') -ne '#3D2E12') { $errors += 'Rule 2: Dark OpenBtnBgBrush must be #3D2E12 (v0.44 dark amber tint)' }
+if ((Get-Pal 'Dark' 'OpenBtnBorderBrush') -ne '#8A6D1B') { $errors += 'Rule 2: Dark OpenBtnBorderBrush must be #8A6D1B (v0.44 dark amber tint)' }
+if ((Get-Pal 'Dark' 'OpenBtnFgBrush') -ne '#F5B74B') { $errors += 'Rule 2: Dark OpenBtnFgBrush must be #F5B74B (v0.44 dark amber tint)' }
+if ((Get-Pal 'Dark' 'OpenBtnHoverBrush') -ne '#554522') { $errors += 'Rule 2: Dark OpenBtnHoverBrush must be #554522 (v0.44 dark amber tint)' }
+# Dark Open text contrast (computed — the only theme where the flat pill
+# clears the 4.5:1 text bar; light is the mockup value 2.92:1, reported).
+$r = Get-Contrast '#F5B74B' '#3D2E12'
+if ($r -lt 4.5) { $errors += "Rule 2: Dark Open text #F5B74B on #3D2E12 is $([Math]::Round($r, 2)):1, must be >= 4.5:1" }
+Write-Host "Rule 2 info: light Open text #D97A16 on #FFF7E8 is $([Math]::Round((Get-Contrast '#D97A16' '#FFF7E8'), 2)):1 (mockup value, ordered 08:43 EST); Dark is $([Math]::Round($r, 2)):1"
 $chev = Get-StyleBlock $app 'TableOpenChevronButton'
 if ($chev -eq '') { $errors += 'Rule 2: TableOpenChevronButton style missing' }
 else {
-  if ($chev -notmatch 'Background" Value="#FFFFFF"') { $errors += 'Rule 2: TableOpenChevronButton Background is not #FFFFFF (v0.47 item 2)' }
-  if ($chev -notmatch 'BorderBrush" Value="#D97A16"') { $errors += 'Rule 2: TableOpenChevronButton BorderBrush is not #D97A16 (v0.47 item 2)' }
+  if ($chev -notmatch 'Background" Value="\{DynamicResource OpenBtnBgBrush\}"') { $errors += 'Rule 2: TableOpenChevronButton Background is not OpenBtnBgBrush (same flat pill as Open, v0.49)' }
+  if ($chev -notmatch 'BorderBrush" Value="\{DynamicResource OpenBtnBorderBrush\}"') { $errors += 'Rule 2: TableOpenChevronButton BorderBrush is not OpenBtnBorderBrush (v0.49)' }
+  if ($chev -notmatch 'Foreground" Value="\{DynamicResource OpenBtnFgBrush\}"') { $errors += 'Rule 2: TableOpenChevronButton Foreground is not OpenBtnFgBrush (v0.49)' }
+  if ($chev -notmatch 'Background" Value="\{DynamicResource OpenBtnHoverBrush\}"') { $errors += 'Rule 2: TableOpenChevronButton hover is not OpenBtnHoverBrush (v0.49)' }
 }
 if ($mw -notmatch 'Fill="#D97A16"') {
-  $errors += 'Rule 2: Dashboard chevron glyph must be Fill="#D97A16" (static dark orange — the theme brush #F5B74B washes out on the white chevron in Dark, v0.47)'
+  $errors += 'Rule 2: Dashboard chevron glyph must be Fill="#D97A16" (flat pill glyph, v0.49 — same as the Open text)'
 }
-foreach ($pair in @(@('#D97A16', '#FFFFFF', 'white'), @('#D97A16', '#FFFBF1', 'hover #FFFBF1'))) {
+foreach ($pair in @(@('#D97A16', '#FFF7E8', 'light bg'), @('#D97A16', '#3D2E12', 'Dark bg'))) {
   $r = Get-Contrast $pair[0] $pair[1]
-  if ($r -lt 3) { $errors += "Rule 2: chevron glyph #D97A16 on $($pair[2]) is $([Math]::Round($r, 2)):1, must be >= 3:1 (non-text bar)" }
+  Write-Host "Rule 2 info: chevron glyph #D97A16 on $($pair[2]) $($pair[1]) is $([Math]::Round($r, 2)):1 (mockup value, ordered 08:43 EST)"
 }
 
 # 3. TextBox fg/bg contrast per theme + caret/selection (watermark dropped v0.47).
@@ -259,5 +277,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + orange-gradient Open (>= 3:1 bold) + white chevron #D97A16 (>= 3:1) + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About .bo 42 + recovery prefill 9/9)'
+Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + FLAT-PILL Open (mockup-exact, Dark 7.36:1, light 2.92:1 ordered) + flat chevron #D97A16 + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About .bo 42 + recovery prefill 9/9)'
 exit 0
