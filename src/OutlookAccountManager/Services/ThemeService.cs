@@ -392,5 +392,22 @@ public static class ThemeService
             }
             app.Resources[name] = fresh;
         }
+
+        // v0.51 (Item 4): the selected DataGrid row rendered Windows
+        // BLUE — the row style's IsSelected trigger sets TintBgBrush
+        // on the row, but the selection itself is painted by the
+        // system HighlightBrush at the cell/selection layer, which
+        // the row trigger never reaches. Override the four system
+        // selection brushes with the theme's own tint + text colours,
+        // so every grid (and list) selects in the clean design, in
+        // every theme — Amber #FFF7E8, Light Blue #F4F9FF, Dark
+        // #202634, Green #EFF7F3, all with the theme's text colour.
+        // Runs on every theme change, like the palette above.
+        var selBg = (Color)ColorConverter.ConvertFromString(palette["TintBgBrush"]);
+        var selFg = (Color)ColorConverter.ConvertFromString(palette["TextBrush"]);
+        app.Resources[SystemColors.HighlightBrushKey] = new SolidColorBrush(selBg);
+        app.Resources[SystemColors.HighlightTextBrushKey] = new SolidColorBrush(selFg);
+        app.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = new SolidColorBrush(selBg);
+        app.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = new SolidColorBrush(selFg);
     }
 }
