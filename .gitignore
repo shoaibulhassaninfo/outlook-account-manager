@@ -9,3 +9,7 @@ installer/windowsdesktop-runtime-*.exe
 # App icon binary: only the base64 form (app.ico.b64) is committed; CI
 # decodes it back to app.ico before the build.
 src/OutlookAccountManager/Assets/app.ico
+# v0.51 (Item 5): the classic in-app logo — same rule: only the
+# base64 form (logo-classic.ico.b64) is committed; CI decodes it
+# back to logo-classic.ico before the build.
+src/OutlookAccountManager/Assets/logo-classic.ico
