@@ -26,6 +26,12 @@
 #  5. .iss SetupIconFile stays app.ico (installer exe icon = new).
 #  6. Mockup: .app-logo data URI decodes to the classic PNG inside
 #     the old .ico (sha256 match) and NOT to the new logo's PNG.
+#     CI SKIP (v0.51 CI fix, run #142): the mockup lives OUTSIDE the
+#     repo (../your_files/), so CI can never see it — when the file is
+#     absent, rule 6 is SKIPPED loudly (exit 0) and rules 1-5 stay
+#     enforced. Same lesson as v0.48 (test-v048-open-buttons.js):
+#     a gate invoked by build.ps1 must never FAIL on a file that
+#     only exists on the dev machine.
 # Negative test: run with -Negative to verify the script FAILS on the
 # pre-v0.51 pattern (in-app Images pointed back at app.ico).
 param(
@@ -60,8 +66,9 @@ $csproj = Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/OutlookAc
 $buildYml = Get-Content -Raw (Join-Path $Root '.github/workflows/build.yml')
 $iss = Get-Content -Raw (Join-Path $Root 'installer/OutlookAccountManager.iss')
 $mockupPath = Join-Path $Root '..' 'your_files' 'dashboard-clean-redesign' 'dashboard-clean-redesign.html'
-$mockup = if (Test-Path $mockupPath) { Get-Content -Raw $mockupPath } else { '' }
-if ($mockup -eq '') { $errors += 'Mockup not found at ../your_files/dashboard-clean-redesign/dashboard-clean-redesign.html (v0.51 Item 5 — mockup must stay equal to the live tool)' }
+$mockupMissing = -not (Test-Path $mockupPath)
+$mockup = if ($mockupMissing) { '' } else { Get-Content -Raw $mockupPath }
+if ($mockupMissing) { Write-Host 'check-logo-classic SKIP: mockup not found at ../your_files/dashboard-clean-redesign/dashboard-clean-redesign.html — it lives outside the repo so CI cannot see it; mockup rules skipped, repo rules still enforced (v0.51 Item 5).' }
 $gitignore = Get-Content -Raw (Join-Path $Root '.gitignore')
 
 if ($Negative) {
@@ -99,19 +106,21 @@ if (-not $buildYml.Contains('Restore classic in-app logo')) { $errors += 'build.
 # 5. Installer exe icon stays the new logo.
 if (-not $iss.Contains('SetupIconFile=..\src\OutlookAccountManager\Assets\app.ico')) { $errors += '.iss: SetupIconFile is not app.ico (v0.51 Item 5 — the installer exe icon must stay the NEW bold logo)' }
 
-# 6. Mockup: .app-logo is the classic PNG, not the new one.
-$m = [regex]::Match($mockup, '\.app-logo\{\s*flex:none; background-image:url\("data:image/png;base64,([^"]+)"\)')
-if (-not $m.Success) { $errors += 'Mockup: .app-logo data URI not found (v0.51 Item 5)' }
-else {
-  $mockPng = [Convert]::FromBase64String($m.Groups[1].Value)
-  $sha = [System.Security.Cryptography.SHA256]::Create()
-  $mockSha = ([BitConverter]::ToString($sha.ComputeHash($mockPng)) -replace '-', '').ToLower()
-  if ($null -ne $script:classicPngSha -and $mockSha -ne $script:classicPngSha) { $errors += 'Mockup: .app-logo PNG is not the classic PNG inside the old .ico (v0.51 Item 5 — mockup must stay equal to the live tool)' }
-  $newIco = [Convert]::FromBase64String((Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Assets/app.ico.b64')).Trim())
-  $newPngSha = Get-LargestPngSha256 $newIco
-  if ($null -ne $newPngSha -and $mockSha -eq $newPngSha) { $errors += 'Mockup: .app-logo is still the NEW bold logo (v0.51 Item 5 — the in-app logo must be the OLD one)' }
+# 6. Mockup: .app-logo is the classic PNG, not the new one (skipped on CI — see header).
+if (-not $mockupMissing) {
+  $m = [regex]::Match($mockup, '\.app-logo\{\s*flex:none; background-image:url\("data:image/png;base64,([^"]+)"\)')
+  if (-not $m.Success) { $errors += 'Mockup: .app-logo data URI not found (v0.51 Item 5)' }
+  else {
+    $mockPng = [Convert]::FromBase64String($m.Groups[1].Value)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $mockSha = ([BitConverter]::ToString($sha.ComputeHash($mockPng)) -replace '-', '').ToLower()
+    if ($null -ne $script:classicPngSha -and $mockSha -ne $script:classicPngSha) { $errors += 'Mockup: .app-logo PNG is not the classic PNG inside the old .ico (v0.51 Item 5 — mockup must stay equal to the live tool)' }
+    $newIco = [Convert]::FromBase64String((Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Assets/app.ico.b64')).Trim())
+    $newPngSha = Get-LargestPngSha256 $newIco
+    if ($null -ne $newPngSha -and $mockSha -eq $newPngSha) { $errors += 'Mockup: .app-logo is still the NEW bold logo (v0.51 Item 5 — the in-app logo must be the OLD one)' }
+  }
+  if (-not $mockup.Contains('v0.51 item 5')) { $errors += 'Mockup: .app-logo comment does not record the v0.51 revert (v0.51 Item 5)' }
 }
-if (-not $mockup.Contains('v0.51 item 5')) { $errors += 'Mockup: .app-logo comment does not record the v0.51 revert (v0.51 Item 5)' }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-logo-classic NEGATIVE TEST FAILED: script passed on the pre-v0.51 pattern'; exit 1 }
@@ -123,4 +132,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images use it, exe/installer icons stay the NEW bold app.ico, CI restores it, mockup .app-logo is the classic PNG).'
+if ($mockupMissing) { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images use it, exe/installer icons stay the NEW bold app.ico, CI restores it; mockup rules SKIPPED — mockup absent on this machine).' }
+else { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images use it, exe/installer icons stay the NEW bold app.ico, CI restores it, mockup .app-logo is the classic PNG).' }
