@@ -529,6 +529,8 @@ Phir bhi continue karein?</system:String>
 
 Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft ne built-in browser mein is creation ko block kar diya: {0}. Ab installed Edge mein dobara try ho raha hai — wahan creation behtar chalti hai. Built-in window band ho jayegi.</system:String>
+  <system:String x:Key="Log_WaitingForFmt">{0} ke liye {1} chahiye — browser window mein poora karein, engine khud resume karega.</system:String>
+  <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">Ye Microsoft ki taraf se block hai — aksar ek hi IP se thode waqt mein zyada accounts ki wajah se. Edge par bhi block aaye to thoda ruk kar dobara try karein ya IP badlein.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} Account Manager mein auto-save ho gaya.</system:String>
   <system:String x:Key="Msg_SelectAccount">Pehle account select karein.</system:String>
   <system:String x:Key="Msg_OpenNoSavedLogin">Is account ke browser profile mein koi saved sign-in nahi mila, is liye ye Microsoft sign-in page par khulega. Ek dafa sign in kar lein — us ke baad login save ho jayega.</system:String>

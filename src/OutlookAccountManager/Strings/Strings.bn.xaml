@@ -529,6 +529,8 @@ Encrypted credentials: {0}</system:String>
 
 এটি শুধু একটি পরামর্শ, VPN-এ ব্লক থেমে যাবে এমন কোনো প্রতিশ্রুতি নয়।</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft বিল্ট-ইন ব্রাউজারে এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}। ইনস্টল করা Edge-এ আবার চেষ্টা করা হচ্ছে — সেখানে তৈরি ভালোভাবে হয়। বিল্ট-ইন উইন্ডোটি বন্ধ হয়ে যাবে।</system:String>
+  <system:String x:Key="Log_WaitingForFmt">{0}-এর জন্য {1} দরকার — ব্রাউজার উইন্ডোতে এটি শেষ করুন; ইঞ্জিন নিজে থেকে আবার শুরু করবে।</system:String>
+  <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">এটি Microsoft-এর দিক থেকে ব্লক — সাধারণত একটি IP থেকে অল্প সময়ে অনেক অ্যাকাউন্ট খোলার কারণে। Edge-এও ব্লক আসলে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন অথবা IP বদলান।</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">অ্যাকাউন্ট {0} Account Manager-এ স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে।</system:String>
   <system:String x:Key="Msg_SelectAccount">প্রথমে একটি অ্যাকাউন্ট নির্বাচন করুন।</system:String>
   <system:String x:Key="Msg_OpenNoSavedLogin">এই অ্যাকাউন্টের ব্রাউজার প্রোফাইলে কোনো সংরক্ষিত সাইন-ইন পাওয়া যায়নি, তাই এটি Microsoft সাইন-ইন পৃষ্ঠায় খুলবে। একবার সাইন ইন করুন — এরপর লগইন সংরক্ষিত থাকবে।</system:String>

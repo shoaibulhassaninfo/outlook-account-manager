@@ -529,6 +529,8 @@ Esto NO elimina la cuenta real de Microsoft.</system:String>
 
 Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft bloqueó esta creación en el navegador integrado: {0}. Se intentará de nuevo en Edge instalado, donde la creación funciona mejor. La ventana integrada se cerrará.</system:String>
+  <system:String x:Key="Log_WaitingForFmt">En pausa: se necesita {1} para {0}. Complétalo en la ventana del navegador; el motor se reanuda solo.</system:String>
+  <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">Es un bloqueo de Microsoft, normalmente por demasiadas cuentas desde una misma IP en poco tiempo. Si Edge también se bloquea, espera un rato o cambia de IP antes de reintentarlo.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Cuenta {0} guardada automáticamente en el Administrador de cuentas.</system:String>
   <system:String x:Key="Msg_SelectAccount">Seleccione primero una cuenta.</system:String>
   <system:String x:Key="Msg_OpenNoSavedLogin">No se encontró ningún inicio de sesión guardado en el perfil del navegador de esta cuenta, así que se abrirá la página de inicio de sesión de Microsoft. Inicia sesión una vez y el inicio de sesión quedará guardado para la próxima vez.</system:String>
