@@ -494,6 +494,18 @@
         }
         return;
       }
+      // v0.52 (Item 3): the recovery / finishing page shows but its
+      // Next/Finish button cannot be found — same loud help banner
+      // as a missing code input, never a silent stall.
+      if (res.noAdvanceButton) {
+        if (twoFactorBannerStep !== 'help') {
+          twoFactorBannerStep = 'help';
+          reportStatus('twofactor-help', '');
+          showBanner(t('twoFactorHelpTitle'), true);
+        }
+        log('two-factor no Next/Finish button on step ' + (res.step || ''));
+        return;
+      }
       // Past the pauses — drop any pause banner.
       if (twoFactorBannerStep) { twoFactorBannerStep = ''; hideBanner(); }
       if (res.needCode) {
