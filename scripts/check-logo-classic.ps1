@@ -18,6 +18,12 @@
 #  1. logo-classic.ico.b64 exists, decodes to a valid .ico, sha256 is
 #     the recovered old logo; the decoded .ico is ignored by git
 #     (local-only, like app.ico).
+#  7 (v0.52 Item 5, H2 hole): the DECODED logo-classic.ico ON DISK —
+#     the file the build actually embeds — must hash to the classic
+#     bytes and NOT to the bold app.ico hash. The v0.51 gate only
+#     verified the .b64 FILE; a stale/wrong .ico sitting on disk (e.g.
+#     a CI runner reusing a workspace, or a local copy swapped by
+#     hand) would have sailed through and embedded the bold logo.
 #  2. MainWindow.xaml: all 4 in-app <Image> controls use
 #     logo-classic.ico; NO in-app <Image> uses app.ico.
 #  3. csproj: logo-classic.ico is a Resource; ApplicationIcon and
@@ -88,6 +94,20 @@ else {
   if ($null -eq $script:classicPngSha) { $errors += 'logo-classic.ico.b64 does not decode to a valid .ico with a PNG entry (v0.51 Item 5)' }
 }
 if (-not $gitignore.Contains('logo-classic.ico')) { $errors += '.gitignore does not ignore the decoded logo-classic.ico (v0.51 Item 5 — binaries never go through push-files)' }
+
+# 7 (v0.52 Item 5). The decoded .ico ON DISK is what the build
+# embeds — verify its bytes, not just the .b64 source.
+$icoPath = Join-Path $Root 'src/OutlookAccountManager/Assets/logo-classic.ico'
+if (Test-Path $icoPath) {
+  $diskBytes = [System.IO.File]::ReadAllBytes($icoPath)
+  $shaDisk = [System.Security.Cryptography.SHA256]::Create()
+  $diskHash = ([BitConverter]::ToString($shaDisk.ComputeHash($diskBytes)) -replace '-', '').ToLower()
+  if ($diskHash -eq 'f7e9a18bf0b82a6efaa2bdd1f7a90179dab2fbe503122a159317f2a1152ac289') { $errors += 'Decoded logo-classic.ico on disk IS the bold app.ico (sha256 f7e9a18b…) (v0.52 Item 5 — the in-app logo would render bold)' }
+  elseif ($diskHash -ne 'e9a767a94d5c8896205382ed287218f479398a4edd27133f65a3e804c508e6f5') { $errors += "Decoded logo-classic.ico on disk sha256 $diskHash is not the classic logo e9a767a9… (v0.52 Item 5 — the build embeds the on-disk .ico, not the .b64)" }
+  if ($diskBytes.Length -ne 35473) { $errors += "Decoded logo-classic.ico on disk is $($diskBytes.Length) bytes, expected 35473 (v0.52 Item 5)" }
+} else {
+  Write-Host 'check-logo-classic: logo-classic.ico not present on disk — CI decodes it from the .b64 (rule 1 above); the on-disk rule runs when the file exists.'
+}
 
 # 2. The 4 in-app <Image> controls use the classic logo, never app.ico.
 $classicRefs = ([regex]::Matches($xaml, 'Source="pack://application:,,,/Assets/logo-classic\.ico"')).Count

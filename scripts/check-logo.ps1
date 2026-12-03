@@ -162,7 +162,10 @@ foreach ($s in @(16, 32, 48, 128)) {
   }
 }
 $manifest = Get-Content -Raw (Join-Path $Root 'extension/manifest.json')
-if ($manifest -notmatch '"version": "0.51.0"') { $errors += 'Rule 5: extension manifest version is not 0.51.0 (v0.51 — the manifest tracks VERSION)' }
+# v0.52: the manifest version tracks VERSION — derive it (the old
+# hard-coded 0.51.0 pin broke on every version bump).
+$ver = (Get-Content -Raw (Join-Path $Root 'VERSION')).Trim()
+if ($manifest -notmatch [regex]::Escape('"version": "' + $ver + '.0"')) { $errors += "Rule 5: extension manifest version is not $ver.0 (v0.51 — the manifest tracks VERSION)" }
 
 # 6. The measured JS test.
 if (-not $Negative) {

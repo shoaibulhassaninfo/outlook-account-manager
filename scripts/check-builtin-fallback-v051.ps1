@@ -73,7 +73,7 @@ else {
 # Guidance key in all four language files.
 foreach ($lang in @('en', 'ur', 'bn', 'es')) {
   $strings = Get-Content -Raw (Join-Path $Root "src/OutlookAccountManager/Strings/Strings.$lang.xaml")
-  if (-not $strings.Contains('x:Key="Msg_BuiltinBlockFallbackGuidance"')) { $errors += "Strings.$lang.xaml: Msg_BuiltinBlockFallbackGuidance missing (v0.51 Item 6 — i18n must stay 811x4)" }
+  if (-not $strings.Contains('x:Key="Msg_BuiltinBlockFallbackGuidance"')) { $errors += "Strings.$lang.xaml: Msg_BuiltinBlockFallbackGuidance missing (v0.51 Item 6 — i18n must stay 814x4)" }
 }
 
 if ($Negative) {
