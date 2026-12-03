@@ -788,3 +788,4 @@
 Release trigger: v0.48 CI-fix push 98d53308, release job via [release] commit (2nd attempt).
 
 Release trigger: v0.49 code push 65497975, release job via [release] commit.
+Release trigger: v0.50 CI-fix push cf6c359, release job via [release] commit.
