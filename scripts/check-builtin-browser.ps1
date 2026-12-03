@@ -2,6 +2,8 @@
 # screenshot image-0e178600.png: he clicked the Built-in Browser tile
 # with an Edge account selected and the tool opened Edge, not its own
 # window).
+# CRLF RULE (see .gitattributes): extraction patterns must end '\n    }',
+# NEVER '\n    }\n' — v0.50 CI run #139 failed 9 checks on CRLF checkouts.
 #
 # Root cause (parent-verified in code): OpenBuiltinBrowser() passed the
 # SELECTED account straight to OpenAccountAsync(a, OutlookLoginUrl),
@@ -53,7 +55,7 @@ if ($Negative) {
 }
 
 # 1. OpenBuiltinBrowser() — the copy pattern.
-$obb = ([regex]::Match($cs, 'private async void OpenBuiltinBrowser\(\)[\s\S]*?\n    \}\n')).Value
+$obb = ([regex]::Match($cs, 'private async void OpenBuiltinBrowser\(\)[\s\S]*?\n    \}')).Value
 if ($obb -eq '') { $errors += 'Rule 1: OpenBuiltinBrowser() not found in MainWindow.xaml.cs' }
 else {
   if ($obb -notmatch 'var openAs = new Account[\s\S]*?Browser = "BuiltIn"') { $errors += 'Rule 1: OpenBuiltinBrowser() must open a one-off COPY with Browser="BuiltIn" (v0.50 item 6 — the copy forces the in-tool window regardless of the saved browser)' }
@@ -69,7 +71,7 @@ else {
 
 # 2. The Dashboard Quick Access tile.
 if ($cs -notmatch 'TileBuiltInBtn_Click\(object s, RoutedEventArgs e\) => LaunchSelectedWindows\("BuiltIn"\)') { $errors += 'Rule 2: TileBuiltInBtn_Click must route through LaunchSelectedWindows("BuiltIn") (the tile must not have its own open path)' }
-$lsw = ([regex]::Match($cs, 'private async void LaunchSelectedWindows\(string\? browserOverride = null\)[\s\S]*?\n    \}\n')).Value
+$lsw = ([regex]::Match($cs, 'private async void LaunchSelectedWindows\(string\? browserOverride = null\)[\s\S]*?\n    \}')).Value
 if ($lsw -eq '') { $errors += 'Rule 2: LaunchSelectedWindows() not found in MainWindow.xaml.cs' }
 else {
   if ($lsw -notmatch 'var copy = new Account \{[\s\S]*?Browser = browser') { $errors += 'Rule 2: LaunchSelectedWindows() must build a copy with Browser = browser (the "BuiltIn" override from the tile)' }

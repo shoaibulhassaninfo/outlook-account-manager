@@ -24,6 +24,8 @@
 // window ran on. BOTH entry points are pinned: the sidebar/nav
 // OpenBuiltinBrowser() AND the Dashboard Quick Access tile
 // (TileBuiltInBtn_Click -> LaunchSelectedWindows("BuiltIn")).
+// CRLF RULE (see .gitattributes): extraction patterns must end '\n    }',
+// NEVER '\n    }\n' — v0.50 CI run #139 failed 9 checks on CRLF checkouts.
 const fs = require('fs');
 const path = require('path');
 
@@ -50,7 +52,7 @@ function method(name, re) {
 }
 
 // --- Entry point 1: OpenBuiltinBrowser(). ---
-const obb = method('OpenBuiltinBrowser', /private async void OpenBuiltinBrowser\(\)[\s\S]*?\n    \}\n/);
+const obb = method('OpenBuiltinBrowser', /private async void OpenBuiltinBrowser\(\)[\s\S]*?\n    \}/);
 check('OpenBuiltinBrowser() exists', obb.length > 0, 'the sidebar/nav entry point');
 check('selected account is read via the safe helper',
   obb.includes('SelectedAccounts().FirstOrDefault()'),
@@ -81,7 +83,7 @@ check('no-selection path opens a blank BrowserWindow directly',
 check('TileBuiltInBtn_Click routes through LaunchSelectedWindows("BuiltIn")',
   cs.includes('TileBuiltInBtn_Click(object s, RoutedEventArgs e) => LaunchSelectedWindows("BuiltIn")'),
   'the tile does not have its own open path');
-const lsw = method('LaunchSelectedWindows', /private async void LaunchSelectedWindows\(string\? browserOverride = null\)[\s\S]*?\n    \}\n/);
+const lsw = method('LaunchSelectedWindows', /private async void LaunchSelectedWindows\(string\? browserOverride = null\)[\s\S]*?\n    \}/);
 check('LaunchSelectedWindows() exists', lsw.length > 0, 'the multi-window / tile launcher');
 check('LaunchSelectedWindows builds a copy with Browser = browser (the override)',
   /var copy = new Account \{[\s\S]*?Browser = browser/.test(lsw),

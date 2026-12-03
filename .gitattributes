@@ -1,7 +1,10 @@
-# Line endings: PowerShell gate scripts must check out with LF on every
-# platform (Windows CI runners check out CRLF by default). LF-only
-# IndexOf("`n ...") patterns in gate scripts break on CRLF checkouts
-# (v0.16 CI run 46187671282: check-paused-pill.ps1:159 Substring(0, -1)).
-# Gate scripts must also never rely on a trailing "`n" after a closing
-# brace — match "`n    }" / "`n}" instead.
-*.ps1 text eol=lf
+# Line endings: this repo is LF on every platform. Windows CI runners
+# check out CRLF by default, which breaks LF-only patterns.
+# (v0.16 CI run 46187671282: check-paused-pill.ps1:159 Substring(0, -1)
+# on a CRLF checkout.)
+# (v0.50 CI run #139: check-builtin-browser + test-v050-builtin-browser
+# failed 9 checks — method-extraction regexes ending '\n    }\n' can
+# never match CRLF text, since a '}' at line end is followed by \r\n.)
+# RULE: gate/test patterns must never rely on a trailing newline after a
+# closing brace — match '\n    }' / '\n}' instead.
+* text=auto eol=lf
