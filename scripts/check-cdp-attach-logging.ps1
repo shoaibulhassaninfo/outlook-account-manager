@@ -73,6 +73,14 @@
 #     BidiSession stage at the deadline with what was actually
 #     seen. A definitive handshake rejection (HTTP 404/403) fails
 #     fast instead of re-probing until the deadline.
+# 13. v0.51 (Items 1/2/3): every event-arg type the linked
+#     CdpBrowserService.cs uses must have a mirror class in
+#     tests/CdpAttachStage/Stubs.cs — the test project links the
+#     service but NOT the WPF BrowserWindow file where the real
+#     types live, so a new event-arg type without a mirror fails
+#     the test project's compile (CS0246) and stops build.ps1.
+#     Checked dynamically: every EventHandler<*EventArgs> named
+#     in the service must appear as a class in Stubs.cs.
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern - no TCP port wait, no /json tolerance, no stage on the
 # exception, no once-per-session guard, no staged dialog text.
@@ -226,6 +234,18 @@ if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-cdp-attach-logging NEGATIVE TEST FAILED: script passed on the old (generic-failure) pattern'; exit 1 }
   Write-Host "check-cdp-attach-logging negative test OK (script correctly fails on the old pattern: $($errors.Count) error(s))."
   exit 0
+}
+if ($errors.Count -gt 0) {
+  Write-Host 'check-cdp-attach-logging FAILED:'
+  $errors | ForEach-Object { Write-Host "  - $_" }
+  exit 1
+}
+
+# 13. Stubs.cs mirrors every event-arg type the service uses.
+$stubs = Get-Content -Raw (Join-Path $Root 'tests/CdpAttachStage/Stubs.cs')
+$usedTypes = ([regex]::Matches($cdp, 'EventHandler<([A-Za-z]+EventArgs)>') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+foreach ($t in $usedTypes) {
+  if ($stubs -notmatch [regex]::Escape("class $t ")) { $errors += "tests/CdpAttachStage/Stubs.cs: no mirror class for $t (v0.51 Item 1/2/3 — the linked CdpBrowserService.cs uses it, the test project cannot link BrowserWindow.xaml.cs, so the compile fails CS0246)" }
 }
 if ($errors.Count -gt 0) {
   Write-Host 'check-cdp-attach-logging FAILED:'

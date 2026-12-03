@@ -25,11 +25,12 @@
 #     >= 3.0:1 in all 4 themes (computed); InputBorderBrush vs CardBrush
 #     >= 1.9:1 in all 4 themes (computed); TabNewButton hover uses
 #     HoverBrush (no #BFFFFFFF anywhere); Dark HoverBrush is #34405A.
-#  5. About parity: new-logo Image 42x42 in About (v0.50 item 8 — the
-#     drawn .bo Border is gone); rowlines Version/License/Device/Purpose/
+#  5. About parity: CLASSIC-logo Image 42x42 in About (v0.51 item 5 —
+#     the in-app logo reverted to the OLD thin-ring Orbit O; the drawn
+#     .bo Border is gone); rowlines Version/License/Device/Purpose/
 #     Update present; Design row absent from MainWindow; Change Key +
 #     "Developed by" credit present; AboutDeviceText present; About
-#     references app.ico exactly once (the logo Image).
+#     references logo-classic.ico exactly once (the logo Image).
 #  6. Recovery prefill: node scripts/test-v044-recovery-prefill.js exits 0
 #     with RESULT: PASS; RefillEmptyRecoveryBoxes called from ShowPage
 #     Dashboard + CreateAccount; SyncRecoveryBoxesFromSetting trims +
@@ -79,7 +80,7 @@ if ($Negative) {
     $app = $app.Substring(0, $oStart) + $oBlock + $app.Substring($oEnd)
   }
   $ts = $ts.Replace('["TextBrush"] = "#E8EDF5"', '["TextBrush"] = "#232833"')
-  $mw = $mw.Replace('Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42"', 'Source="pack://application:,,,/Assets/app.ico" Width="48" Height="48"')
+  $mw = $mw.Replace('Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42"', 'Source="pack://application:,,,/Assets/logo-classic.ico" Width="48" Height="48"')
   # v0.49 tree: no CalendarItemStyle wiring (the popup falls back to the
   # WPF default CalendarItem template — dark titles, dark arrows, light
   # Button chrome on the dark card).
@@ -259,12 +260,14 @@ $aboutIdx = $mw.IndexOf('SettingsTabAbout')
 if ($aboutIdx -lt 0) { $errors += 'Rule 5: SettingsTabAbout not found in MainWindow.xaml' }
 else {
   $about = $mw.Substring($aboutIdx)
-  # v0.50 item 8: About logo is the new-logo app.ico Image 42x42 (the
-  # drawn .bo Border — gradient + "O" — is gone).
-  if ($about -notmatch 'Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42"') { $errors += 'Rule 5: About logo must be the new-logo app.ico Image 42x42 (v0.50 item 8 — V1 Orbit O bold)' }
+  # v0.51 item 5: About logo is the CLASSIC-logo logo-classic.ico
+  # Image 42x42 (the drawn .bo Border — gradient + "O" — is gone;
+  # the in-app logo reverted to the OLD thin-ring Orbit O — only the
+  # desktop/taskbar icon stays the new bold V1 Orbit O).
+  if ($about -notmatch 'Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42"') { $errors += 'Rule 5: About logo must be the classic-logo logo-classic.ico Image 42x42 (v0.51 item 5 — OLD thin-ring Orbit O)' }
   if ($about -match 'Width="42" Height="42" CornerRadius="11"') { $errors += 'Rule 5: About .bo Border still present (replaced by the logo Image in v0.50 item 8)' }
   if ($about -match 'Text="O" FontSize="19"') { $errors += 'Rule 5: About drawn "O" logo TextBlock still present (replaced by the logo Image in v0.50 item 8)' }
-  if (([regex]::Matches($about, 'Assets/app.ico')).Count -ne 1) { $errors += 'Rule 5: About must reference app.ico exactly once (the logo Image)' }
+  if (([regex]::Matches($about, 'Assets/logo-classic.ico')).Count -ne 1) { $errors += 'Rule 5: About must reference logo-classic.ico exactly once (the logo Image)' }
   foreach ($k in @('Set_AboutVersion', 'Lic_StatusLabel', 'Mob_Device', 'Set_AboutPurpose', 'Set_AboutUpdate')) {
     if ($about -notmatch [regex]::Escape($k)) { $errors += "Rule 5: About rowline $k missing (mockup rowlines are Version/License/Device/Purpose/Update)" }
   }
@@ -410,5 +413,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + FLAT-PILL Open (mockup-exact, Dark 7.36:1, light 2.92:1 ordered) + flat chevron #D97A16 + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About logo 42 (new V1 Orbit O bold) + recovery prefill 9/9 + DOB calendar popup themed (DarkCalendarItem, day titles MutedBrush, TextBrush arrows/header) + item 4: ThemeCardButton/TileButton Foreground TextBrush, 4 theme names + 4 QA titles inherit, audit sweep exactly 4 deliberate dark foregrounds)'
+Write-Host 'check-dark-mode OK (RowHoverBrush theme-aware + Dark 8.81:1 + FLAT-PILL Open (mockup-exact, Dark 7.36:1, light 2.92:1 ordered) + flat chevron #D97A16 + TextBox contrast >= 4.5:1 all themes + caret/selection, no Watermark + ProgressBar/InputBorder + About logo 42 (classic thin-ring Orbit O, v0.51 item 5) + recovery prefill 9/9 + DOB calendar popup themed (DarkCalendarItem, day titles MutedBrush, TextBrush arrows/header) + item 4: ThemeCardButton/TileButton Foreground TextBrush, 4 theme names + 4 QA titles inherit, audit sweep exactly 4 deliberate dark foregrounds)'
 exit 0
