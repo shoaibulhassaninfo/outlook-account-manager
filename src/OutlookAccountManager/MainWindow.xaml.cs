@@ -3182,7 +3182,11 @@ public partial class MainWindow : Window
                 // button could not be found — the pill shows the
                 // guidance via Verify_Notice; the diag is logged by
                 // the NoticeNoButton handler below.
-                if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
+                else if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
+                // v0.51 (Item 3): every OTHER pause kind gets a log
+                // line too — a silent OTP / phone / captcha pause used
+                // to leave the Logs dead for minutes (v0.50 live).
+                else _logs.Log("Account Creation Paused", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
@@ -3224,6 +3228,12 @@ public partial class MainWindow : Window
             // could not be found — log what the engine saw (loud) so
             // the next live report names the exact page shape.
             window.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
+            // v0.51 (Item 1): the notice was seen and its button clicked —
+            // log it, so a working click is visible in the Logs at last.
+            window.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain.");
+            // v0.51 (Item 3): still paused on one kind after 90 s — a
+            // reminder, not an error.
+            window.FillStillWaiting += (_, ev) => _logs.Log("Account Creation Paused", $"Abhi bhi '{ev.Kind}' ka intezaar hai ({ev.Email}, page: {ev.Step}) — browser window mein poora karein, engine khud resume karega.");
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
             // reason (NOT terminal: the user types the field on the
@@ -3337,7 +3347,11 @@ public partial class MainWindow : Window
                 // button could not be found — the pill shows the
                 // guidance via Verify_Notice; the diag is logged by
                 // the NoticeNoButton handler below.
-                if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
+                else if (ev.Kind == "notice") _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — notice ka OK khud click karein.");
+                // v0.51 (Item 3): every OTHER pause kind gets a log
+                // line too — a silent OTP / phone / captcha pause used
+                // to leave the Logs dead for minutes (v0.50 live).
+                else _logs.Log("Account Creation Paused", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
             };
             cdp.FillUsernameAccepted += (_, ev) =>
             {
@@ -3369,6 +3383,12 @@ public partial class MainWindow : Window
             // could not be found — log what the engine saw (loud) so
             // the next live report names the exact page shape.
             cdp.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
+            // v0.51 (Item 1): the notice was seen and its button clicked —
+            // log it, so a working click is visible in the Logs at last.
+            cdp.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain.");
+            // v0.51 (Item 3): still paused on one kind after 90 s — a
+            // reminder, not an error.
+            cdp.FillStillWaiting += (_, ev) => _logs.Log("Account Creation Paused", $"Abhi bhi '{ev.Kind}' ka intezaar hai ({ev.Email}, page: {ev.Step}) — browser window mein poora karein, engine khud resume karega.");
             // v0.29 (Item 7): a main text field would not fill in 3
             // verify+retry attempts — log the engine's writeFailure
             // reason (NOT terminal: the user types the field on the
@@ -3493,7 +3513,19 @@ public partial class MainWindow : Window
             }
             _logs.Log("Account Creation Blocked", "Built-in browser blocked " + ev.Email + " (" + ev.Text + ") — falling back to installed Edge.");
             CreateStatusText.Text = L.T("Msg_BuiltinBlockFallbackFmt", ev.Text);
-            DialogService.Show(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+            // v0.51 (Item 6): NON-MODAL — the old modal dialog gated the
+            // fallback on the user clicking OK, so "falling back" waited
+            // indefinitely when he was away. A toast + the log + the
+            // status text carry the block and the remedy (this is
+            // Microsoft-side, usually IP velocity after several accounts
+            // from one IP — pacing / a different IP is the remedy, not
+            // code); the Edge attempt starts at once, same fill data
+            // (the blocked session's partial progress is discarded — a
+            // new browser means a new session — but the username,
+            // password, name, DOB, country and recovery mail are all
+            // reused, so nothing the user entered is lost).
+            DialogService.Toast(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"));
+            _logs.Log("Account Creation Blocked", L.T("Msg_BuiltinBlockFallbackGuidance"));
             await StartSignupAsync(fill, displayName, "Edge", ipModeOverride, resolvedProxy, proxyResolved, warnOnFreeFailure);
             try { blockedWindow.Close(); } catch { }
         }
@@ -3662,6 +3694,11 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(target.Email)) return;
         if (_twoFactorQueue.Any(t => string.Equals(t.Email, target.Email, StringComparison.OrdinalIgnoreCase))) return;
         _twoFactorQueue.Enqueue(target);
+        // v0.51 (Item 2): the queue is a single slot — say so when a
+        // target waits behind a running wizard, or the wait is silent
+        // (v0.50 live: 66 never started, no log said it was queued).
+        if (_twoFactorRunning)
+            _logs.Log("2FA Setup", "2FA queue: " + target.Email + " " + _twoFactorRunningEmail + " ke wizard ka intezaar kar raha hai — pehla wizard khatm hote hi shuru hoga.");
         PumpTwoFactorQueue();
     }
 
@@ -3769,6 +3806,9 @@ public partial class MainWindow : Window
         win.FillChallenge += (_, ev) =>
         {
             RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+            // v0.51 (Item 3): log the 2FA pause too — a silent
+            // twofactor pause used to leave the Logs dead.
+            _logs.Log("2FA Setup", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
         };
         win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         win.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
@@ -3778,6 +3818,16 @@ public partial class MainWindow : Window
         // v0.50 (Item 11): key page shows but the secret key cannot be
         // read — log the reason (loud) instead of stalling silently.
         win.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
+        // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
+        win.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
+        // v0.51 (Item 2): the TOTP code put outcome, per attempt.
+        win.TwoFactorCodePut += (_, ev) =>
+        {
+            if (ev.Ok) _logs.Log("2FA Setup", $"TOTP code dala gaya ({ev.Email}) — attempt {ev.Attempt}.");
+            else _logs.Log("Error Occurred", $"TOTP code box mein code NAHI dala gaya ({ev.Email}) — attempt {ev.Attempt} fail.");
+        };
+        // v0.51 (Item 2): the wizard sat on an unknown page for 90 s.
+        win.TwoFactorStalled += (_, ev) => _logs.Log("Error Occurred", $"2FA wizard atka hua hai ({ev.Email}) — 90s se page samajh nahi aa rahi: {ev.Url}");
         win.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         win.Closed += (_, _) =>
         {
@@ -3805,6 +3855,9 @@ public partial class MainWindow : Window
         cdp.FillChallenge += (_, ev) =>
         {
             RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
+            // v0.51 (Item 3): log the 2FA pause too — a silent
+            // twofactor pause used to leave the Logs dead.
+            _logs.Log("2FA Setup", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
         };
         cdp.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         cdp.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
@@ -3814,6 +3867,16 @@ public partial class MainWindow : Window
         // v0.50 (Item 11): key page shows but the secret key cannot be
         // read — log the reason (loud) instead of stalling silently.
         cdp.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
+        // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
+        cdp.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
+        // v0.51 (Item 2): the TOTP code put outcome, per attempt.
+        cdp.TwoFactorCodePut += (_, ev) =>
+        {
+            if (ev.Ok) _logs.Log("2FA Setup", $"TOTP code dala gaya ({ev.Email}) — attempt {ev.Attempt}.");
+            else _logs.Log("Error Occurred", $"TOTP code box mein code NAHI dala gaya ({ev.Email}) — attempt {ev.Attempt} fail.");
+        };
+        // v0.51 (Item 2): the wizard sat on an unknown page for 90 s.
+        cdp.TwoFactorStalled += (_, ev) => _logs.Log("Error Occurred", $"2FA wizard atka hua hai ({ev.Email}) — 90s se page samajh nahi aa rahi: {ev.Url}");
         cdp.TwoFactorCompleted += (_, ev) => OnTwoFactorCompleted(ev.Email, ev.RecoveryCode);
         cdp.Exited += (_, _) =>
         {
@@ -3865,6 +3928,9 @@ public partial class MainWindow : Window
         if (!string.Equals(_twoFactorRunningEmail, email, StringComparison.OrdinalIgnoreCase)) return;
         _twoFactorRunning = false;
         _twoFactorRunningEmail = "";
+        // v0.51 (Item 2): say the slot freed, so the next wizard's
+        // start line has a cause in the Logs.
+        _logs.Log("2FA Setup", "2FA slot khula (" + email + " khatm) — agla queued wizard shuru hoga.");
         PumpTwoFactorQueue();
     }
 
@@ -3881,6 +3947,17 @@ public partial class MainWindow : Window
         try
         {
             CredentialService.SaveTwoFactorKey(email, key);
+            // v0.51 (Item 2): read the value back — a save the export
+            // cannot read (wrong target / store failure) must be loud
+            // NOW, not an empty column later (v0.50 live: 75's
+            // recovery code was "saved" but the export read empty).
+            try
+            {
+                var back = CredentialService.ReadTwoFactorKey(email);
+                if (!string.Equals(back, key, StringComparison.Ordinal))
+                    _logs.Log("Error Occurred", "2FA key save verification FAILED for " + email + " — dobara parha gaya value match nahi karta, export mein khaali dikhega.");
+            }
+            catch (Exception ex) { _logs.Log("Error Occurred", "2FA key save verification failed for " + email + ": " + ex.Message); }
             _logs.Log("2FA Setup", "2FA authenticator key saved for " + email + " (Windows Credential Manager).");
             RefreshAddTwoFactor(email);
         }
@@ -3902,6 +3979,15 @@ public partial class MainWindow : Window
         try
         {
             CredentialService.SaveRecoveryCode(email, recoveryCode);
+            // v0.51 (Item 2): read the value back (same reason as the
+            // key above — an empty export column must be caught here).
+            try
+            {
+                var back = CredentialService.ReadRecoveryCode(email);
+                if (!string.Equals(back, recoveryCode, StringComparison.Ordinal))
+                    _logs.Log("Error Occurred", "Recovery code save verification FAILED for " + email + " — dobara parha gaya value match nahi karta, export mein khaali dikhega.");
+            }
+            catch (Exception ex) { _logs.Log("Error Occurred", "Recovery code save verification failed for " + email + ": " + ex.Message); }
             _twoFactorRecoverySavedEmails.Add(email);
             _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
         }
@@ -3922,6 +4008,16 @@ public partial class MainWindow : Window
             try
             {
                 CredentialService.SaveRecoveryCode(email, recoveryCode);
+                // v0.51 (Item 2): read the value back (same reason as
+                // OnTwoFactorRecoveryCodeFound — an empty export column
+                // must be caught here).
+                try
+                {
+                    var back = CredentialService.ReadRecoveryCode(email);
+                    if (!string.Equals(back, recoveryCode, StringComparison.Ordinal))
+                        _logs.Log("Error Occurred", "Recovery code save verification FAILED for " + email + " — dobara parha gaya value match nahi karta, export mein khaali dikhega.");
+                }
+                catch (Exception ex) { _logs.Log("Error Occurred", "Recovery code save verification failed for " + email + ": " + ex.Message); }
                 _twoFactorRecoverySavedEmails.Add(email);
                 _logs.Log("2FA Setup", "Recovery code saved for " + email + " (Windows Credential Manager).");
             }
@@ -5400,7 +5496,14 @@ public partial class MainWindow : Window
                 {
                     _logs.Log("Account Creation Blocked", "Built-in browser blocked " + entry.Email + " (" + ev.Text + ") — falling back to installed Edge.");
                     BulkStatusText.Text = L.T("Bulk_BlockedEdgeFallbackFmt", entry.Email);
-                    DialogService.Show(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    // v0.51 (Item 6): NON-MODAL — same reason as the
+                    // single-create fallback above: the old modal gated
+                    // the Edge retry on an OK click. Toast + log +
+                    // status carry the block and the remedy; the retry
+                    // starts at once with the same queue entry (same
+                    // username — a taken rename stays renamed).
+                    DialogService.Toast(L.T("Msg_BuiltinBlockFallbackFmt", ev.Text), L.T("Title_BuiltinBlockFallback"));
+                    _logs.Log("Account Creation Blocked", L.T("Msg_BuiltinBlockFallbackGuidance"));
                     entry.Browser = "Edge";
                     _bulkFallbackClosing.Add(window);
                     ClearVerificationFor(entry.Email);
