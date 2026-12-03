@@ -530,6 +530,9 @@ Encrypted credentials: {0}</system:String>
 এটি শুধু একটি পরামর্শ, VPN-এ ব্লক থেমে যাবে এমন কোনো প্রতিশ্রুতি নয়।</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft বিল্ট-ইন ব্রাউজারে এই অ্যাকাউন্ট তৈরি বন্ধ করে দিয়েছে: {0}। ইনস্টল করা Edge-এ আবার চেষ্টা করা হচ্ছে — সেখানে তৈরি ভালোভাবে হয়। বিল্ট-ইন উইন্ডোটি বন্ধ হয়ে যাবে।</system:String>
   <system:String x:Key="Log_WaitingForFmt">{0}-এর জন্য {1} দরকার — ব্রাউজার উইন্ডোতে এটি শেষ করুন; ইঞ্জিন নিজে থেকে আবার শুরু করবে।</system:String>
+  <system:String x:Key="Log_StartedFmt">Outlook Account Manager {0} চালু হয়েছে — {1}</system:String>
+  <system:String x:Key="Log_TwoFactorNoButtonFmt">2FA উইজার্ডের '{0}' পৃষ্ঠায় Next/Finish বোতাম পাওয়া যায়নি ({1}) — নিজে ক্লিক করুন; উইজার্ড এগিয়ে যাবে।</system:String>
+  <system:String x:Key="Log_TwoFactorDiagFmt">2FA উইজার্ড — {0}</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">এটি Microsoft-এর দিক থেকে ব্লক — সাধারণত একটি IP থেকে অল্প সময়ে অনেক অ্যাকাউন্ট খোলার কারণে। Edge-এও ব্লক আসলে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন অথবা IP বদলান।</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">অ্যাকাউন্ট {0} Account Manager-এ স্বয়ংক্রিয়ভাবে সংরক্ষিত হয়েছে।</system:String>
   <system:String x:Key="Msg_SelectAccount">প্রথমে একটি অ্যাকাউন্ট নির্বাচন করুন।</system:String>

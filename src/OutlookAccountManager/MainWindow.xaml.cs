@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -228,7 +228,12 @@ public partial class MainWindow : Window
         // constructor): the activation dialog needs a visible owner.
         Loaded += MainWindow_Loaded_License;
         SafeStartupStep("RefreshResources", RefreshResources);
-        SafeStartupStep("StartupLog", () => _logs.Log("Application Started", "Outlook Account Manager started."));
+        // v0.52 (Item 5): the running version AND the exe path, on
+        // every launch — the v0.51 live report could not tell whether
+        // the user was even running v0.51 (no version anywhere in the
+        // Logs; the 1-hour update throttle can hide a fresh release).
+        // The next screenshot proves the build AND the location.
+        SafeStartupStep("StartupLog", () => _logs.Log("Application Started", L.T("Log_StartedFmt", AppVersion.Display, Environment.ProcessPath ?? AppContext.BaseDirectory)));
         SafeStartupStep("PruneLogs", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
         SafeStartupStep("ShowPage", () =>
         {
@@ -3186,7 +3191,7 @@ public partial class MainWindow : Window
                 // v0.51 (Item 3): every OTHER pause kind gets a log
                 // line too — a silent OTP / phone / captcha pause used
                 // to leave the Logs dead for minutes (v0.50 live).
-                else _logs.Log("Account Creation Paused", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
+                else LogPauseOnce("Account Creation Paused", ev.Email, ev.Kind);
             };
             // A taken username was retried with a free variant: update the
             // record / queue entry / form from the accepted variant.
@@ -3351,7 +3356,7 @@ public partial class MainWindow : Window
                 // v0.51 (Item 3): every OTHER pause kind gets a log
                 // line too — a silent OTP / phone / captcha pause used
                 // to leave the Logs dead for minutes (v0.50 live).
-                else _logs.Log("Account Creation Paused", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
+                else LogPauseOnce("Account Creation Paused", ev.Email, ev.Kind);
             };
             cdp.FillUsernameAccepted += (_, ev) =>
             {
@@ -3792,6 +3797,25 @@ public partial class MainWindow : Window
     // Hooks a built-in window's 2FA events (key / recovery code /
     // done + challenge pause + close). Shared by the session-reuse
     // path and the fresh-window fallback.
+    // v0.52 (Item 4): the same FillChallenge event can reach the Logs
+    // twice — the bulk creation wiring AND the 2FA wiring both
+    // subscribe to one session, so one pause logged two identical
+    // lines at the same second (live 2026-12-03). Log a (category,
+    // email, kind) pause at most once per 2 s; the driver's own
+    // once-per-episode dedupe (PauseForChallenge) is the first line
+    // of defence, this is the second.
+    private string _lastPauseLogKey = "";
+    private DateTime _lastPauseLogUtc = DateTime.MinValue;
+    private void LogPauseOnce(string category, string email, string kind)
+    {
+        var key = category + "|" + email + "|" + kind;
+        var now = DateTime.UtcNow;
+        if (key == _lastPauseLogKey && (now - _lastPauseLogUtc).TotalSeconds < 2) return;
+        _lastPauseLogKey = key;
+        _lastPauseLogUtc = now;
+        _logs.Log(category, L.T("Log_WaitingForFmt", email, kind));
+    }
+
     private void WireTwoFactorWindow(BrowserWindow win, string email)
     {
         // v0.44 (Item 10): the wizard's target email is authoritative
@@ -3808,7 +3832,7 @@ public partial class MainWindow : Window
             RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
             // v0.51 (Item 3): log the 2FA pause too — a silent
             // twofactor pause used to leave the Logs dead.
-            _logs.Log("2FA Setup", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
+            LogPauseOnce("2FA Setup", ev.Email, ev.Kind);
         };
         win.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         win.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
@@ -3818,6 +3842,10 @@ public partial class MainWindow : Window
         // v0.50 (Item 11): key page shows but the secret key cannot be
         // read — log the reason (loud) instead of stalling silently.
         win.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
+        // v0.52 (Items 3-4): no Next/Finish button on a recovery /
+        // finishing page + the stuck-tick diagnosis — both loud.
+        win.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
+        win.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
         win.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.
@@ -3857,7 +3885,7 @@ public partial class MainWindow : Window
             RequireVerification(VerificationService.StateForKind(ev.Kind), ev.Email);
             // v0.51 (Item 3): log the 2FA pause too — a silent
             // twofactor pause used to leave the Logs dead.
-            _logs.Log("2FA Setup", L.T("Log_WaitingForFmt", ev.Email, ev.Kind));
+            LogPauseOnce("2FA Setup", ev.Email, ev.Kind);
         };
         cdp.TwoFactorKeyFound += (_, ev) => OnTwoFactorKeyFound(ev.Email, ev.Key);
         cdp.TwoFactorRecoveryCodeFound += (_, ev) => OnTwoFactorRecoveryCodeFound(ev.Email, ev.RecoveryCode);
@@ -3867,6 +3895,10 @@ public partial class MainWindow : Window
         // v0.50 (Item 11): key page shows but the secret key cannot be
         // read — log the reason (loud) instead of stalling silently.
         cdp.TwoFactorKeyUnreadable += (_, ev) => _logs.Log("2FA Setup", "2FA key parhi nahi ja rahi (" + email + ") — wajah: " + ev.Diag + " — key khud copy karke save kar lein, phir code generate karein.");
+        // v0.52 (Items 3-4): no Next/Finish button on a recovery /
+        // finishing page + the stuck-tick diagnosis — both loud.
+        cdp.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
+        cdp.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
         cdp.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.

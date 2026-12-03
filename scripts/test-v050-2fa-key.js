@@ -223,7 +223,10 @@ makeEl('p', 'Enter the following key into your authenticator app');
 var o5 = E.twoFactorStep();
 check('5a unreadable key reports keyUnreadable', o5 && o5.keyUnreadable === true, o5);
 check('5b unreadable key reports a non-empty diag', o5 && typeof o5.keyDiag === 'string' && o5.keyDiag.length > 0, o5 && o5.keyDiag);
-check('5c diag names the body-fallback failure', o5 && o5.keyDiag === 'body-fallback-no-match', o5 && o5.keyDiag);
+// v0.52 (Item 4): the diag now appends the frame summary
+// (msFrameInfo) so a stuck read says WHERE it looked — the old
+// exact match is replaced by a prefix match + a frames check.
+check('5c diag names the body-fallback failure', o5 && o5.keyDiag.indexOf('body-fallback-no-match') === 0 && o5.keyDiag.indexOf('frames=') !== -1, o5 && o5.keyDiag);
 
 // 6. A LOWERCASE key is uppercased (the live key is lowercase).
 reset2faDom('Enter the following key into your authenticator app. Keep this key safe.');

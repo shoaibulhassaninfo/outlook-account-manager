@@ -1602,20 +1602,28 @@
   // headings; the body text counts only for the notice's exact title
   // phrase (a bare "passkey" / "stay signed in" in body text is a
   // settings link, not a modal — headings only for those two).
-  function postCreationOverlay() {
+  // v0.52 (Item 1): per-document overlay check — postCreationOverlay()
+  // runs it on the top document and every same-origin frame, so a
+  // notice rendered inside a frame is seen and OK-clicked instead of
+  // sitting there while the driver reports 'unknown' (live 2026-12-03).
+  function postCreationOverlayIn(doc) {
     try {
       var heads = '';
-      var hs = document.querySelectorAll('h1, h2, [role="heading"]');
+      var hs = doc.querySelectorAll('h1, h2, [role="heading"]');
       for (var i = 0; i < hs.length; i++) { var ht = (hs[i].innerText || '').trim(); if (ht) heads += ' ' + ht; }
       if (/a quick note/i.test(heads)) return 'notice';
       if (/stay signed in/i.test(heads)) return 'staysignedin';
       if (/create a passkey|set up a passkey|passkey/i.test(heads)) return 'passkey';
       try {
-        var b = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+        var b = docBodyText(doc);
         if (/a quick note about your microsoft account/i.test(String(b))) return 'notice';
       } catch (e2) {}
     } catch (e) {}
     return '';
+  }
+
+  function postCreationOverlay() {
+    return forEachDoc(function (d) { return postCreationOverlayIn(d); });
   }
 
   // v0.50 (Item 9): what the engine saw on a notice page whose OK
@@ -1623,16 +1631,16 @@
   // whether a Microsoft-host iframe exists (the notice may be framed).
   // Truncated; the notice page carries no secret, so nothing here can
   // leak one.
-  function noticeDiagText() {
+  function noticeDiagTextIn(doc) {
     try {
       var heads = [];
-      var hs = document.querySelectorAll('h1, h2, [role="heading"]');
+      var hs = doc.querySelectorAll('h1, h2, [role="heading"]');
       for (var i = 0; i < hs.length && heads.length < 5; i++) {
         var ht = (hs[i].innerText || '').trim();
         if (ht) heads.push(ht);
       }
       var btns = [];
-      var bs = document.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
+      var bs = doc.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
       for (var j = 0; j < bs.length && btns.length < 8; j++) {
         var b = bs[j];
         if (!isVisible(b)) continue;
@@ -1641,7 +1649,7 @@
       }
       var framed = '';
       try {
-        var frs = document.querySelectorAll('iframe');
+        var frs = doc.querySelectorAll('iframe');
         for (var k = 0; k < frs.length; k++) {
           var fs = (frs[k].getAttribute && (frs[k].getAttribute('src') || '')) || '';
           if (/live\.com|microsoft\.com|microsoftonline\.com/i.test(fs)) { framed = 'ms-iframe:' + fs.substring(0, 80); break; }
@@ -1649,6 +1657,14 @@
       } catch (e2) {}
       return 'headings=[' + heads.join(' | ') + '] buttons=[' + btns.join(' | ') + ']' + (framed ? ' ' + framed : '');
     } catch (e) { return ''; }
+  }
+
+  // v0.52 (Item 1): the diag reads the document that actually shows
+  // the notice (top or frame) — a top-only diag on a framed notice
+  // used to report empty headings and no buttons.
+  function noticeDiagText() {
+    var d = forEachDoc(function (x) { var t = noticeDiagTextIn(x); return (t && t !== 'headings=[] buttons=[]') ? t : ''; });
+    return d || noticeDiagTextIn(document);
   }
 
   // v0.43 (Item 10): the Microsoft Loading interstitial — a black
@@ -2062,9 +2078,12 @@
   // post-creation steps — each branch only runs on its own
   // heading-gated step, so a bare "OK" / "No" / "Cancel" can never
   // fire on the wrong page.
-  function findButtonByText(re) {
+  // v0.52 (Item 1): per-document button finder — findButtonByText()
+  // runs it on the top document and every same-origin frame, so a
+  // notice OK inside a frame is clicked, not missed.
+  function findButtonByTextIn(doc, re) {
     try {
-      var els = document.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
+      var els = doc.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
         if (!isVisible(el) || el.disabled) continue;
@@ -2078,6 +2097,11 @@
       }
     } catch (e) {}
     return null;
+  }
+
+  function findButtonByText(re) {
+    var b = forEachDoc(function (d) { return findButtonByTextIn(d, re); });
+    return b || null;
   }
 
   function fillStep(step, data) {
@@ -2640,17 +2664,35 @@
   // v0.25 (Item 10, Update 6 step 3): the wizard's advance button
   // after the recovery code (Next) and on the final screen (Finish /
   // Done). Exact labels only — never a guessed button.
-  function findWizardAdvanceButton() {
+  // v0.52 (Item 3): per-document finder — findWizardAdvanceButton()
+  // runs it on the top document and every same-origin frame. Widened:
+  // input[type="button"] joins the selector (the live recovery page's
+  // Next is one — the v0.51 selector only knew submit), and a second
+  // CONTAINS pass catches a Next whose label carries an extra word
+  // or arrow ("Next →", "Next step") — the exact match failed it and
+  // the wizard sat on the recovery page forever (live 2026-12-03).
+  function findWizardAdvanceButtonIn(doc) {
     try {
-      var els = document.querySelectorAll('button, [role="button"], a, input[type="submit"]');
+      var els = doc.querySelectorAll('button, [role="button"], a, input[type="submit"], input[type="button"]');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
         if (!isVisible(el) || el.disabled) continue;
         var t = (el.tagName === 'INPUT' ? (el.value || '') : (el.textContent || '')).trim().replace(/\s+/g, ' ');
         if (/^(next|continue|finish|done)$/i.test(t)) return el;
       }
+      for (var j = 0; j < els.length; j++) {
+        var el2 = els[j];
+        if (!isVisible(el2) || el2.disabled) continue;
+        var t2 = (el2.tagName === 'INPUT' ? (el2.value || '') : (el2.textContent || '')).trim().replace(/\s+/g, ' ');
+        if (/\b(next|continue|finish|done)\b/i.test(t2)) return el2;
+      }
     } catch (e) {}
     return null;
+  }
+
+  function findWizardAdvanceButton() {
+    var b = forEachDoc(function (d) { return findWizardAdvanceButtonIn(d); });
+    return b || null;
   }
 
   // The "Other" / "different authenticator app" choice on the
@@ -2678,9 +2720,11 @@
   // The link under the QR that reveals the manual secret key.
   // All wording variants Microsoft has used (see two-factor-plan.md
   // §J) — the option is clicked, the KEY text is read after.
-  function findTwoFactorCantScan() {
+  // v0.52 (Item 2): per-document finder — findTwoFactorCantScan()
+  // runs it on the top document and every same-origin frame.
+  function findTwoFactorCantScanIn(doc) {
     try {
-      var els = document.querySelectorAll('a, button, [role="button"], [role="link"]');
+      var els = doc.querySelectorAll('a, button, [role="button"], [role="link"]');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
         if (!isVisible(el)) continue;
@@ -2692,31 +2736,44 @@
     return null;
   }
 
+  function findTwoFactorCantScan() {
+    var c = forEachDoc(function (d) { return findTwoFactorCantScanIn(d); });
+    return c || null;
+  }
+
   // The 6-digit authenticator-code input on the verify step.
-  function findTwoFactorCodeInput() {
+  // v0.52 (Item 2): per-document finder — findTwoFactorCodeInput()
+  // runs it on the top document and every same-origin frame, so a
+  // code input inside a frame is found and the TOTP lands in it.
+  function findTwoFactorCodeInputIn(doc) {
     try {
-      var found = firstVisible([
+      var sels = [
         'input[name*="verification" i]', 'input[name*="otp" i]',
         'input[name*="code" i]', 'input[inputmode="numeric"]',
         'input[autocomplete="one-time-code"]', 'input[maxlength="6"]',
         'input[aria-label*="code generated" i]',
         'input[aria-label*="authenticator code" i]',
         'input[aria-label*="verification code" i]'
-      ]);
-      if (found) return found;
+      ];
+      for (var s = 0; s < sels.length; s++) {
+        var selsEls = doc.querySelectorAll(sels[s]);
+        for (var sj = 0; sj < selsEls.length; sj++) {
+          if (isVisible(selsEls[sj])) return selsEls[sj];
+        }
+      }
       // v0.42 (2FA combined page): the input can be a bare <input>
       // with NO identifying attributes — only its LABEL names it
       // ('Code generated by app'). The label is the stable marker;
       // the real page's input attributes are unknown.
       // (a) <label for="...">Code generated by app</label>
-      var labels = document.querySelectorAll('label');
+      var labels = doc.querySelectorAll('label');
       for (var i = 0; i < labels.length; i++) {
         var lb = labels[i];
         if (!isVisible(lb)) continue;
         if (!/code generated by/i.test(twoFactorOptionText(lb))) continue;
         var f = lb.getAttribute ? lb.getAttribute('for') : '';
         if (f) {
-          var byId = document.querySelector('#' + f);
+          var byId = doc.querySelector('#' + f);
           if (byId && byId.tagName === 'INPUT' && isVisible(byId)) return byId;
         }
         // (b) the input wrapped inside the label itself
@@ -2738,7 +2795,7 @@
       // input whose OWN label/name/id mentions the secret key is
       // skipped (the key is displayed as text, never in an editable
       // input); a readonly key input is skipped outright, as before.
-      var ins = document.querySelectorAll('input');
+      var ins = doc.querySelectorAll('input');
       for (var j = 0; j < ins.length; j++) {
         var inp = ins[j];
         if (!isVisible(inp)) continue;
@@ -2763,6 +2820,11 @@
       }
     } catch (e) { return null; }
     return null;
+  }
+
+  function findTwoFactorCodeInput() {
+    var f = forEachDoc(function (d) { return findTwoFactorCodeInputIn(d); });
+    return f || null;
   }
 
   // v0.41 (Item D): is this regex hit the secret key, or ordinary
@@ -2836,6 +2898,107 @@
   // v0.50 (Item 11): WHY a key was not read, for the loud diagnostic
   // (keyDiagText) — the old code returned '' silently and the wizard
   // stalled on 'verify-code' with generic help.
+  // v0.52 (Items 1-2): the live pages the reader could not SEE.
+  // Microsoft renders wizard / notice content inside an <iframe>
+  // on some flows — a top-frame-only scan then sees nothing, and
+  // the v0.51 logs proved it: key visible on screen, reader empty,
+  // no diagnostic. collectDocs returns the top document plus every
+  // SAME-ORIGIN iframe document (cross-origin frames throw on
+  // access and are skipped — the diag names them instead).
+  // forEachDoc runs a reader on each document and returns the first
+  // truthy result. Readers below take a doc and are wrapped by it.
+  function collectDocs() {
+    var docs = [];
+    try { docs.push(document); } catch (e) { return docs; }
+    try {
+      var frs = document.querySelectorAll('iframe');
+      for (var i = 0; i < frs.length && docs.length < 6; i++) {
+        try {
+          var fd = frs[i].contentDocument;
+          if (fd && docs.indexOf(fd) === -1) docs.push(fd);
+        } catch (e2) {}
+      }
+    } catch (e3) {}
+    return docs;
+  }
+  function forEachDoc(fn) {
+    var docs = collectDocs();
+    for (var i = 0; i < docs.length; i++) {
+      try { var r = fn(docs[i]); if (r) return r; } catch (e) {}
+    }
+    return '';
+  }
+  function docBodyText(doc) {
+    try { return (doc.body ? (doc.body.innerText || doc.body.textContent || '') : ''); } catch (e) { return ''; }
+  }
+  function anyDocBodyMatches(re) {
+    var docs = collectDocs();
+    for (var i = 0; i < docs.length; i++) { try { if (re.test(docBodyText(docs[i]))) return true; } catch (e) {} }
+    return false;
+  }
+  function anyDocHeadingMatches(re) {
+    var docs = collectDocs();
+    for (var i = 0; i < docs.length; i++) {
+      try {
+        var hs = docs[i].querySelectorAll('h1, h2, [role="heading"]');
+        for (var j = 0; j < hs.length; j++) { if (re.test((hs[j].innerText || '') + ' ' + (hs[j].textContent || ''))) return true; }
+      } catch (e) {}
+    }
+    return false;
+  }
+  // v0.52 (Item 4): what frames the page carries — the one-line
+  // answer to "is the content framed?" on the next live report.
+  // Counts all iframes; names a Microsoft-host one (src, truncated).
+  function msFrameInfo() {
+    try {
+      var frs = document.querySelectorAll('iframe');
+      if (!frs || frs.length === 0) return 'frames=0';
+      var ms = '';
+      for (var k = 0; k < frs.length; k++) {
+        var fs = (frs[k].getAttribute && (frs[k].getAttribute('src') || '')) || '';
+        if (/live\.com|microsoft\.com|microsoftonline\.com/i.test(fs)) { ms = ' ms-iframe:' + fs.substring(0, 80); break; }
+      }
+      return 'frames=' + frs.length + ms;
+    } catch (e) { return 'frames=?'; }
+  }
+
+  // v0.52 (Item 2): "Secret key:"-anchored read. The live key page
+  // shows the key as "Secret key: XXXX XXXX XXXX XXXX" — find the
+  // element carrying the label and take the Base32 token that
+  // follows it in the same element, or in a following sibling
+  // element (label and key can sit in adjacent divs). Runs before
+  // the generic element scan — the label is the strongest signal
+  // on the page, and it beats any earlier prose match.
+  function twoFactorReadKeyLabeled(doc) {
+    try {
+      var els = doc.querySelectorAll('div, span, p, td, li, strong, b, label');
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVisible(el)) continue;
+        var t = (el.textContent || '');
+        var li = t.search(/secret key:/i);
+        if (li < 0) continue;
+        var after = t.slice(li + 11);
+        var k = firstValidKeyIn(after, false);
+        if (k) return k;
+        // Key in a following sibling (same parent): join the next
+        // few visible siblings' text and read from the join (up to
+        // 5 — a 4-group key split across 4 sibling elements plus a
+        // trailing note must all fit).
+        try {
+          var sib = el.nextElementSibling, joined = '', n = 0;
+          while (sib && n < 5) {
+            if (isVisible(sib)) joined += ' ' + (sib.textContent || '');
+            sib = sib.nextElementSibling; n++;
+          }
+          var k2 = firstValidKeyIn(joined, false);
+          if (k2) return k2;
+        } catch (e2) {}
+      }
+    } catch (e) {}
+    return '';
+  }
+
   var lastKeyDiag = '';
   function keyDiagText() { try { return lastKeyDiag || ''; } catch (e) { return ''; } }
 
@@ -2847,15 +3010,21 @@
   // for the secret, and the account USERNAME is never taken for the
   // key (firstValidKeyIn skips email local parts / 'Microsoft:'-led
   // tokens). Returns '' when the key is not visible (yet).
-  function twoFactorReadKey() {
+  // v0.52 (Item 2): per-document reader — twoFactorReadKey() runs it
+  // on the top document and every same-origin frame (forEachDoc).
+  // The "Secret key:"-anchored read runs FIRST: it is the strongest
+  // signal on the live key page and beats any earlier prose match.
+  function twoFactorReadKeyIn(doc) {
     try {
-      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      var lk = twoFactorReadKeyLabeled(doc);
+      if (lk) return lk;
+      var bodyText = docBodyText(doc);
       // v0.40 (Item 5, link 1): the old gate demanded "secret" /
       // "manual setup" / "enter the code" — the live page says
       // "Enter the following key into your authenticator app",
       // which matches NONE of those, so the key was never read at
       // all and no code was ever generated.
-      if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) { lastKeyDiag = 'no-key-phrasing'; return ''; }
+      if (!/secret|manual setup|enter (the )?code|enter (the )?key|setup key|manual key|authenticator app/i.test(bodyText)) { if (!lastKeyDiag) lastKeyDiag = 'no-key-phrasing'; return ''; }
       // v0.42 (2FA combined page): TWO PASSES over the elements.
       // Pass 1 takes only a match labelled 'secret'/'key' in its own
       // element — the real key beats the account username (which sits
@@ -2868,7 +3037,7 @@
       // authenticator app" + the key is ~60 chars by itself).
       // keyMatchValid still guards every match (label / only-key /
       // space+digit).
-      var els = document.querySelectorAll('div, span, p, td, code, strong, b, li');
+      var els = doc.querySelectorAll('div, span, p, td, code, strong, b, li, label');
       for (var pass = 0; pass < 2; pass++) {
         for (var i = 0; i < els.length; i++) {
           var el = els[i];
@@ -2881,7 +3050,7 @@
       }
       // v0.40: the key can sit in a readonly INPUT (a value, not
       // text) — the element scan above never sees it.
-      var ins = document.querySelectorAll('input, textarea');
+      var ins = doc.querySelectorAll('input, textarea');
       for (var j = 0; j < ins.length; j++) {
         var inv = ins[j];
         if (!isVisible(inv)) continue;
@@ -2893,7 +3062,7 @@
       // inside a LONG container (the 400-char scan above skips it) —
       // join adjacent single-group children of the same parent and
       // validate the joined key.
-      var gk = twoFactorReadKeyGroups();
+      var gk = twoFactorReadKeyGroupsIn(doc);
       if (gk) return gk;
       // v0.40: the key can be split across per-group spans (no
       // single element holds the full key) — fall back to the body
@@ -2910,12 +3079,24 @@
       if (/secret key|enter the following key|enter (the )?key|manual key|setup key/i.test(bodyText)) {
         var bk = firstValidKeyIn(bodyText, false);
         if (bk) return bk;
-        lastKeyDiag = 'body-fallback-no-match';
+        lastKeyDiag = 'body-fallback-no-match ' + msFrameInfo();
       } else {
-        lastKeyDiag = 'fallback-gate-no-match';
+        lastKeyDiag = 'fallback-gate-no-match ' + msFrameInfo();
       }
     } catch (e) { lastKeyDiag = 'read-error'; }
     return '';
+  }
+
+  // v0.52 (Item 2): the key read runs on the top document AND every
+  // same-origin frame — the v0.51 live key page was readable on
+  // screen and empty to a top-frame-only scan. The diagnostic is
+  // reset per read so a stale reason never survives into the next
+  // tick; the most specific reason across documents wins (a frame's
+  // fallback diag beats the top document's gate diag).
+  function twoFactorReadKey() {
+    lastKeyDiag = '';
+    var k = forEachDoc(function (d) { return twoFactorReadKeyIn(d); });
+    return k || '';
   }
 
   // v0.50 (Item 11): per-group span assembly — join adjacent visible
@@ -2924,9 +3105,9 @@
   // blank) does not break the run. The joined key counts when its
   // parent mentions secret/key or the key holds a digit (the same two
   // guards as keyMatchValid's label / space+digit rules).
-  function twoFactorReadKeyGroups() {
+  function twoFactorReadKeyGroupsIn(doc) {
     try {
-      var parents = document.querySelectorAll('div, span, p, td, li');
+      var parents = doc.querySelectorAll('div, span, p, td, li');
       for (var i = 0; i < parents.length; i++) {
         var p = parents[i];
         if (!isVisible(p)) continue;
@@ -2955,15 +3136,17 @@
 
   // Reads the wizard's recovery code from the final screen (a
   // dash-grouped code, e.g. XXXXX-XXXXX-XXXXX). '' when not shown.
-  function twoFactorReadRecoveryCode() {
+  // v0.52 (Item 3): per-document reader — twoFactorReadRecoveryCode()
+  // runs it on the top document and every same-origin frame.
+  function twoFactorReadRecoveryCodeIn(doc) {
     try {
-      var bodyText = (document.body ? (document.body.innerText || '') : '');
+      var bodyText = docBodyText(doc);
       // v0.37 (Item 4): the wizard's "Two-step verification is turned
       // on" page shows the code as "Your new code is XXXXX-XXXXX-XXXXX"
       // and never says the words "recovery code" — accept that page
       // shape too, or the code is never saved and Next clicks past it.
       if (!/recovery code/i.test(bodyText) && !(/your new code is/i.test(bodyText) || /print code/i.test(bodyText))) return '';
-      var els = document.querySelectorAll('div, span, p, td, code, strong, b');
+      var els = doc.querySelectorAll('div, span, p, td, code, strong, b');
       for (var i = 0; i < els.length; i++) {
         var el = els[i];
         if (!isVisible(el)) continue;
@@ -2995,6 +3178,10 @@
       if (bm && /\d/.test(bm[0])) return bm[0];
     } catch (e) {}
     return '';
+  }
+
+  function twoFactorReadRecoveryCode() {
+    return forEachDoc(function (d) { return twoFactorReadRecoveryCodeIn(d); });
   }
 
   // Enters the C#-generated 6-digit code and clicks Next / Verify.
@@ -3076,6 +3263,11 @@
       // (clicking Generate twice would invalidate the first code).
       if (/\/proofs\/manage\/additional/.test(path) && findTwoFactorGenerateRecovery() && !twoFactorReadRecoveryCode()) return 'recovery-generate';
       if (/recovery code/i.test(h) || (/recovery code/i.test(bodyText) && /save|write (it |this )down|print/i.test(bodyText))) return 'recovery';
+      // v0.52 (Item 2): the recovery code can sit in a frame while
+      // the top document shows no recovery heading at all — a
+      // readable code in ANY document IS the recovery step (the
+      // code must be saved before Next clicks past it).
+      if (twoFactorReadRecoveryCode() && (anyDocHeadingMatches(/recovery code|two-step verification is turned on/i) || anyDocBodyMatches(/recovery code|your new code is|print code/i))) return 'recovery';
       // v0.37 (Item 4): the "turned on" page shows the recovery code
       // as "Your new code is …" — it IS the recovery step (save the
       // code first), not 'finishing' (which would click Next and lose
@@ -3085,14 +3277,17 @@
       // says verification is on AND shows Finish/Done — one click
       // still owed; only a button-less "is on" page counts as done.
       var doneHeading = /two-step verification (is on|turned on|is turned on|enabled)|your account is more secure/i.test(h)
-        || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText);
+        || /two-step verification (is on|turned on|is turned on|enabled)/i.test(bodyText)
+        // v0.52 (Item 2): the "is on" heading can sit in a frame.
+        || anyDocHeadingMatches(/two-step verification (is on|turned on|is turned on|enabled)|your account is more secure/i)
+        || anyDocBodyMatches(/two-step verification (is on|turned on|is turned on|enabled)/i);
       if (doneHeading && findWizardAdvanceButton()) return 'finishing';
       if (doneHeading) return 'done';
       // v0.37 (Item 4): the wizard tail — the app-password page and
       // the final Finish page have no other marker; without these the
       // step is 'unknown' and the wizard stalls on its last screens.
-      if (/set up your (smart )?phone with an app password/i.test(h) && findWizardAdvanceButton()) return 'app-password';
-      if (/some other apps and devices need an app password/i.test(h) && findWizardAdvanceButton()) return 'finishing';
+      if ((/set up your (smart )?phone with an app password/i.test(h) || anyDocHeadingMatches(/set up your (smart )?phone with an app password/i)) && findWizardAdvanceButton()) return 'app-password';
+      if ((/some other apps and devices need an app password/i.test(h) || anyDocHeadingMatches(/some other apps and devices need an app password/i)) && findWizardAdvanceButton()) return 'finishing';
       if (twoFactorReadKey()) return 'key';
       // v0.25 (Item 10, Update 5): the QR page ALSO shows the
       // "Code generated by app" input — the 'qr' (Can't scan) check
@@ -3101,7 +3296,7 @@
       // code with no key yet (the old order did exactly that).
       if (findTwoFactorCantScan()) return 'qr';
       var codeInput = findTwoFactorCodeInput();
-      if (codeInput && /authenticator|verification code|enter (the )?code|six-digit/i.test(h + ' ' + bodyText)) return 'verify-code';
+      if (codeInput && (/authenticator|verification code|enter (the )?code|six-digit/i.test(h + ' ' + bodyText) || anyDocBodyMatches(/authenticator|verification code|enter (the )?code|six-digit/i))) return 'verify-code';
       // v0.25 (Item 10, Update 4): the "Set it up" button after the
       // "different authenticator app" link.
       if (findTwoFactorSetupButton()) return 'setup-app';
@@ -3159,8 +3354,12 @@
   //     wizard's recovery code (save it). When a Next button is
   //     present the engine clicks it so the wizard finishes
   //     (Next, Next, Finish) instead of sitting on the code page.
+  //     noAdvanceButton: the code is saved but NO Next/Finish button
+  //     could be found — the drivers log it loudly (v0.52 Item 3).
   //   {step, done:true} — two-step verification is ON.
   //   {step:'unknown'} — mid-transition or unfamiliar layout: wait.
+  //     diag: one-line diagnosis (step + URL + keyDiag + frames) on
+  //     unknown / qr / verify-code steps with no key (v0.52 Item 4).
   // v0.25 (Item 10): the full sequence is EnableTfa -> identity
   // (if asked) -> "An app" -> "set up a different Authenticator
   // app" link -> "Set it up" button (if shown) -> QR page ->
@@ -3201,7 +3400,10 @@
         // assumed "button gone = wizard is done"). Wait for the next
         // tick: the button renders, or the page lands on a real done
         // page and detect returns 'done' there.
-        if (!finBtn) { out.waiting = true; return out; }
+        // v0.52 (Item 3): waiting silently forever is the same stall
+        // with a nicer comment — name the missing button so the
+        // drivers log it loudly instead.
+        if (!finBtn) { out.noAdvanceButton = true; out.waiting = true; return out; }
         finBtn.click();
         out.action = 'clickedFinish'; out.waiting = true; return out;
       }
@@ -3227,6 +3429,12 @@
           if (!/\/proofs\/manage\/additional/.test(window.location.pathname || '')) {
             var nextBtn = findWizardAdvanceButton();
             if (nextBtn) { nextBtn.click(); out.action = 'clickedRecoveryNext'; out.waiting = true; }
+            // v0.52 (Item 3): the code is saved but there is no Next
+            // to click — the old code returned silently and the
+            // wizard sat on the code page forever (live 2026-12-03:
+            // code visible, Next unclicked, no log). Name it so the
+            // drivers log it loudly.
+            else { out.noAdvanceButton = true; }
           }
           return out;
         }
@@ -3307,8 +3515,25 @@
         out.action = 'clickedOther'; out.waiting = true; return out;
       }
       if (out.step === 'qr') {
+        // v0.52 (Item 2): NEVER click "Can't scan" while the key is
+        // already visible — the click HIDES the key (shows the QR)
+        // and the wizard then has no key to read at all (live
+        // 2026-12-03: key on screen, engine paused for help).
+        // Report the unreadable key loudly instead, with its reason.
+        if (anyDocBodyMatches(/secret key/i)) {
+          out.keyUnreadable = true;
+          out.keyDiag = keyDiagText() || 'key-visible-no-read';
+          return out;
+        }
         var cant = findTwoFactorCantScan();
-        if (!cant) { out.needOther = true; return out; }
+        if (!cant) {
+          // v0.52: a 'qr' step with no CantScan link used to stall
+          // silently on needOther — the key read already failed by
+          // now, so say that loudly instead of pausing generically.
+          out.keyUnreadable = true;
+          out.keyDiag = keyDiagText() || 'qr-no-cantscan';
+          out.needOther = true; return out;
+        }
         if (Date.now() - lastCantScanClickAt < 10000) { out.waiting = true; return out; }
         lastCantScanClickAt = Date.now();
         cant.click();
@@ -3320,6 +3545,13 @@
     // 'unknown' tick. (keyDiagText is fresh here: detectTwoFactorStep
     // ran the key check on every path that reaches 'unknown'.)
     if (out.step === 'unknown' && keyDiagText() !== '' && keyDiagText() !== 'no-key-phrasing') { out.keyUnreadable = true; out.keyDiag = keyDiagText(); }
+    // v0.52 (Item 4): one-line diagnosis for the Logs when the wizard
+    // is stuck on a page the engine cannot drive — step + URL + key
+    // reason + frame census. The drivers log each NEW diag once, so
+    // the next live report names the page instead of guessing.
+    if ((out.step === 'unknown' || out.step === 'qr' || out.step === 'verify-code') && !out.key) {
+      try { out.diag = 'step=' + out.step + ' url=' + (window.location.href || '') + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo(); } catch (e2) {}
+    }
     return out;
   }
 

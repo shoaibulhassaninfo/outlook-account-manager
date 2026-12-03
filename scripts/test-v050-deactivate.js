@@ -151,13 +151,13 @@ for (const lang of ['en', 'ur', 'bn', 'es']) {
   check(`i18n ${lang}: all 7 Lic_Deactivate* keys present`,
     missing.length === 0, missing.length === 0 ? 'all 7 present' : `missing: ${missing.join(', ')}`);
   const count = (dict.match(/x:Key="/g) || []).length;
-  check(`i18n ${lang}: 811 keys (800 + 7 deactivate + 2 notice + 2 v0.51)`,
-    count === 811, `got ${count}`);
+  check(`i18n ${lang}: 814 keys (811 + 3 v0.52: Log_StartedFmt + Log_TwoFactorNoButtonFmt + Log_TwoFactorDiagFmt)`,
+    count === 814, `got ${count}`);
 }
 
 // --- Version. ---
-check('VERSION is 0.51', ver === '0.51', `got ${ver}`);
-check('AppVersion Display is v0.51', av.includes('Display = "v0.51"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.52', ver === '0.52', `got ${ver}`);
+check('AppVersion Display is v0.52', av.includes('Display = "v0.52"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

@@ -48,9 +48,17 @@ foreach ($g in @(
   'check-search-placeholder.ps1', 'check-logo.ps1',
   'check-notice-v051.ps1', 'check-two-factor-v051.ps1',
   'check-bulk-stall-v051.ps1', 'check-selection-color.ps1',
-  'check-logo-classic.ps1', 'check-builtin-fallback-v051.ps1'
+  'check-logo-classic.ps1', 'check-builtin-fallback-v051.ps1',
+  'check-v052.ps1'
 )) { Invoke-Gate $g }
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -p:EnableWindowsTargeting=true -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
+# v0.52 (Item 5, H2 hole): the published DLL must embed the classic
+# in-app logo bytes verbatim — the .b64 source alone is not proof.
+# Runs here, right after publish, while the DLL is fresh — and BEFORE
+# the exe check below, so the gate also runs on Linux (the exe check
+# is a known Linux environment limit; the DLL is the proof here).
+& (Join-Path $PSScriptRoot 'check-published-logo.ps1')
+if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Gate failed: check-published-logo.ps1 (exit $LASTEXITCODE)" }
 $exe = 'src\OutlookAccountManager\bin\Release\net8.0-windows\publish\OutlookAccountManager.exe'
 if (-not (Test-Path $exe)) { throw "Build failed: exe not found at $exe" }
 $info = (Get-Item $exe).VersionInfo

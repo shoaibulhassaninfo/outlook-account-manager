@@ -992,6 +992,10 @@ public sealed class CdpBrowserService
     // logged once after 90 s of 'unknown' with progress seen.
     private DateTime _twoFactorLastProgressUtc = DateTime.MinValue;
     private bool _twoFactorStalledLogged;
+    // v0.52 (Items 3-4): the recovery/finishing no-button episode and
+    // the last stuck-tick diag reported (a new diag logs once).
+    private bool _twoFactorNoAdvanceButtonLogged;
+    private string _twoFactorLastDiag = "";
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -1033,6 +1037,14 @@ public sealed class CdpBrowserService
     /// page with no progress for 90 s. Fired once per stall; the main
     /// window logs it loud with the URL.</summary>
     public event EventHandler<TwoFactorStalledEventArgs>? TwoFactorStalled;
+    /// <summary>v0.52 (Item 3): the 2FA wizard's recovery / finishing
+    /// page shows but its Next/Finish button cannot be found. Fired
+    /// once per episode; the main window logs it loud.</summary>
+    public event EventHandler<TwoFactorNoAdvanceButtonEventArgs>? TwoFactorNoAdvanceButton;
+    /// <summary>v0.52 (Item 4): one-line diagnosis from a stuck 2FA
+    /// tick (step + URL + key reason + frames). Fired once per
+    /// distinct diag; the main window logs it.</summary>
+    public event EventHandler<TwoFactorDiagEventArgs>? TwoFactorDiag;
     /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
     /// showing — the drivers wait patiently. Fired once per loading
     /// episode; the main window logs the wait.</summary>
@@ -1111,6 +1123,16 @@ public sealed class CdpBrowserService
     private void RaiseTwoFactorStalled(string url)
     {
         Raise(() => TwoFactorStalled?.Invoke(this, new TwoFactorStalledEventArgs(_originalEmail, url)));
+    }
+
+    private void RaiseTwoFactorNoAdvanceButton(string step)
+    {
+        Raise(() => TwoFactorNoAdvanceButton?.Invoke(this, new TwoFactorNoAdvanceButtonEventArgs(_originalEmail, step)));
+    }
+
+    private void RaiseTwoFactorDiag(string diag)
+    {
+        Raise(() => TwoFactorDiag?.Invoke(this, new TwoFactorDiagEventArgs(_originalEmail, diag)));
     }
 
     private void Raise(Action action)
@@ -2776,11 +2798,24 @@ public sealed class CdpBrowserService
         string Text(string n) => root.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
         var step = Step();
         // Watch mode: paused for the user, but the wizard moved on —
-        // resume by itself. 'unknown' is a mid-transition page: stay
-        // paused, do not resume into nothing.
+        // resume by itself.
+        // v0.52 (Item 4): the old rule resumed on ANY non-identity /
+        // signin / unknown step — including 'verify-code' with NO key,
+        // the very challenge that paused it. The next tick re-paused
+        // and re-logged, so "Paused: twofactor-help" flapped every
+        // ~4-5 s (live 2026-12-03). Resume ONLY on genuine progress:
+        // a step the engine can drive (key / recovery / finishing /
+        // done / intro / choose-app / setup-app / app-password /
+        // post-creation), a clicked action this tick, or a verify-code
+        // page WITH a key now available. Anything else stays paused
+        // (the 90 s still-waiting reminder is the only repeat log).
         if (_challengePaused)
         {
             if (step is "identity" or "signin" or "unknown") return;
+            var progressStep = step is "key" or "recovery" or "recovery-generate" or "finishing" or "done" or "intro" or "choose-app" or "setup-app" or "app-password" or "notice" or "passkey" or "staysignedin";
+            var clickedSomething = !string.IsNullOrEmpty(Text("action"));
+            var codeReady = step == "verify-code" && (!string.IsNullOrEmpty(Text("key")) || !string.IsNullOrEmpty(_twoFactorKey));
+            if (!progressStep && !clickedSomething && !codeReady) return;
             ResumeAutoFill();
             return;
         }
@@ -2850,6 +2885,25 @@ public sealed class CdpBrowserService
         {
             _twoFactorKeyUnreadableLogged = true;
             Raise(() => TwoFactorKeyUnreadable?.Invoke(this, new TwoFactorKeyUnreadableEventArgs(Text("keyDiag"))));
+        }
+        // v0.52 (Item 3): the recovery / finishing page shows but its
+        // Next/Finish button cannot be found — raise it ONCE (loud in
+        // the Logs) instead of sitting on the page silently (live
+        // 2026-12-03: code visible, Next unclicked, no log).
+        if (Flag("noAdvanceButton") && !_twoFactorNoAdvanceButtonLogged)
+        {
+            _twoFactorNoAdvanceButtonLogged = true;
+            RaiseTwoFactorNoAdvanceButton(step);
+        }
+        else if (!Flag("noAdvanceButton")) _twoFactorNoAdvanceButtonLogged = false;
+        // v0.52 (Item 4): one-line stuck-tick diagnosis (step + URL +
+        // key reason + frames) — log each NEW diag once, so the next
+        // live report names the exact page instead of guessing.
+        var diag = Text("diag");
+        if (!string.IsNullOrEmpty(diag) && diag != _twoFactorLastDiag)
+        {
+            _twoFactorLastDiag = diag;
+            RaiseTwoFactorDiag(diag);
         }
         // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
         // (redirected elsewhere) — after 30 s with no wizard step at
@@ -2980,6 +3034,8 @@ public sealed class CdpBrowserService
         _twoFactorKeyReported = false;
         _twoFactorRecoveryUnreadableLogged = false;
         _twoFactorKeyUnreadableLogged = false;
+        _twoFactorNoAdvanceButtonLogged = false;
+        _twoFactorLastDiag = "";
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
@@ -3033,6 +3089,14 @@ public sealed class CdpBrowserService
 
     private void PauseForChallenge(string kind)
     {
+        // v0.52 (Item 4): a pause logs ONCE per episode. The 2FA tick
+        // used to call this on EVERY tick while the challenge
+        // persisted (and its watch-mode block resumed blindly on the
+        // next tick), so "Paused: twofactor-help" re-logged every
+        // ~4-5 s (live 2026-12-03). An already-paused same-kind call
+        // is now a no-op — the 90 s still-waiting reminder is the
+        // only repeat log, by design (v0.51 Item 3).
+        if (_challengePaused && _pausedKind == kind) return;
         _challengePaused = true;
         _pausedKind = kind;
         // v0.51 (Item 3): the still-waiting clock starts at the pause.
@@ -3230,7 +3294,7 @@ return JSON.stringify(R);
     // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
     // driver, whichever window runs it.
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
 // v0.51 (Item 1): the post-creation notice / passkey /
 // stay-signed-in interstitial can sit between creation-finish and
@@ -3241,7 +3305,7 @@ if(!E)return JSON.stringify(R);
 // 'unknown' from detectStep and falls through untouched.
 var _ps=E.detectStep();
 if(_ps==='notice'||_ps==='passkey'||_ps==='staysignedin'){try{E.fillStep(_ps,{});}catch(e){}R.step=_ps;R.waiting=true;R.action='postcreation';return JSON.stringify(R);}
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.noAdvanceButton=!!o.noAdvanceButton;R.diag=o.diag||'';R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }

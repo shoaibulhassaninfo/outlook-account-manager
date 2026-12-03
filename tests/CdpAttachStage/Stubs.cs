@@ -195,6 +195,25 @@ namespace OutlookAccountManager.Views
         public string Url { get; }
         public TwoFactorStalledEventArgs(string email, string url) { Email = email; Url = url; }
     }
+
+    // v0.52 (Items 3-4): mirrors of the REAL arg classes in
+    // BrowserWindow.xaml.cs — the test project links
+    // CdpBrowserService.cs (which raises both events) but cannot link
+    // BrowserWindow.xaml.cs, so the mirrors keep the test compile
+    // green (same reason as TwoFactorStalledEventArgs above).
+    public sealed class TwoFactorNoAdvanceButtonEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Step { get; }
+        public TwoFactorNoAdvanceButtonEventArgs(string email, string step) { Email = email; Step = step; }
+    }
+
+    public sealed class TwoFactorDiagEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Diag { get; }
+        public TwoFactorDiagEventArgs(string email, string diag) { Email = email; Diag = diag; }
+    }
 }
 
 namespace OutlookAccountManager.Services

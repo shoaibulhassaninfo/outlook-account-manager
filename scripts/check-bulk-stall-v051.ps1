@@ -39,6 +39,7 @@ if ($Negative) {
   $cdp = $cdp.Replace("TotalMinutes >= 1.5", "TotalMinutes >= 9999")
   $bwcs = $bwcs.Replace("TotalMinutes >= 1.5", "TotalMinutes >= 9999")
   $main = $main.Replace('L.T("Log_WaitingForFmt"', 'L.T("Log_WaitingForFmtX"')
+  $main = $main.Replace('LogPauseOnce("', 'LogPauseOnceX("')
 }
 
 # 1. Both drivers: still-waiting reminder.
@@ -52,13 +53,18 @@ foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'Bro
 }
 
 # 2. MainWindow: every pause kind logged + still-waiting subscribed.
-$waitingUses = ([regex]::Matches($main, 'L\.T\("Log_WaitingForFmt"')).Count
-if ($waitingUses -lt 4) { $errors += "MainWindow: Log_WaitingForFmt used at only $waitingUses site(s), expected 4 (creation built-in + CDP, 2FA built-in + CDP) (v0.51 Item 3 — a silent pause kind leaves the Logs dead)" }
+# v0.52 (Item 4): the 4 handlers log through the LogPauseOnce dedupe
+# wrapper (2 s window — the double-subscription log spam), so count
+# the wrapper's call sites; the wrapper itself must still use
+# Log_WaitingForFmt, so the pause text is unchanged.
+$waitingUses = ([regex]::Matches($main, 'LogPauseOnce\("')).Count
+if ($waitingUses -lt 4) { $errors += "MainWindow: LogPauseOnce used at only $waitingUses site(s), expected 4 (creation built-in + CDP, 2FA built-in + CDP) (v0.51 Item 3 — a silent pause kind leaves the Logs dead; v0.52 Item 4 — the dedupe wrapper)" }
+if (-not $main.Contains('L.T("Log_WaitingForFmt", email, kind)')) { $errors += 'MainWindow: LogPauseOnce does not log via Log_WaitingForFmt (v0.52 Item 4 — the pause text must stay the same)' }
 if (-not $main.Contains("Abhi bhi '")) { $errors += 'MainWindow: no still-waiting reminder log (v0.51 Item 3)' }
 if (-not $main.Contains("FillStillWaiting +=")) { $errors += 'MainWindow: FillStillWaiting is never subscribed (v0.51 Item 3)' }
 foreach ($lang in @('en', 'ur', 'bn', 'es')) {
   $strings = Get-Content -Raw (Join-Path $Root "src/OutlookAccountManager/Strings/Strings.$lang.xaml")
-  if (-not $strings.Contains('x:Key="Log_WaitingForFmt"')) { $errors += "Strings.$lang.xaml: Log_WaitingForFmt missing (v0.51 Item 3 — i18n must stay 811x4)" }
+  if (-not $strings.Contains('x:Key="Log_WaitingForFmt"')) { $errors += "Strings.$lang.xaml: Log_WaitingForFmt missing (v0.51 Item 3 — i18n must stay 814x4)" }
 }
 
 if ($Negative) {

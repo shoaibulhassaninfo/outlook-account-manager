@@ -115,8 +115,8 @@ check('Mgr chevron delegates to the Dash chevron handler (one menu, both grids)'
   'v0.48 handler delegation kept — the menu is shared, not duplicated');
 
 // --- Version. ---
-check('VERSION is 0.51', ver === '0.51', `got ${ver}`);
-check('AppVersion Display is v0.51', av.includes('Display = "v0.51"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.52', ver === '0.52', `got ${ver}`);
+check('AppVersion Display is v0.52', av.includes('Display = "v0.52"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);
