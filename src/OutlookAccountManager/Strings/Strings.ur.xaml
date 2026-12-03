@@ -530,6 +530,9 @@ Phir bhi continue karein?</system:String>
 Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft ne built-in browser mein is creation ko block kar diya: {0}. Ab installed Edge mein dobara try ho raha hai — wahan creation behtar chalti hai. Built-in window band ho jayegi.</system:String>
   <system:String x:Key="Log_WaitingForFmt">{0} ke liye {1} chahiye — browser window mein poora karein, engine khud resume karega.</system:String>
+  <system:String x:Key="Log_StartedFmt">Outlook Account Manager {0} shuru hua — {1}</system:String>
+  <system:String x:Key="Log_TwoFactorNoButtonFmt">2FA wizard '{0}' page par Next/Finish button nahi mila ({1}) — button khud click karein, wizard aage badhega.</system:String>
+  <system:String x:Key="Log_TwoFactorDiagFmt">2FA wizard — {0}</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">Ye Microsoft ki taraf se block hai — aksar ek hi IP se thode waqt mein zyada accounts ki wajah se. Edge par bhi block aaye to thoda ruk kar dobara try karein ya IP badlein.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} Account Manager mein auto-save ho gaya.</system:String>
   <system:String x:Key="Msg_SelectAccount">Pehle account select karein.</system:String>
