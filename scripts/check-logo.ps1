@@ -3,6 +3,13 @@
 # rounded-square tile, glossy 3D amber O ring bigger + thicker, 3 larger
 # orbiting dots).
 #
+# v0.51 item 5 SUPERSEDES the in-app part of Rule 4: Shoaib never asked
+# for the IN-APP logo to change — only the desktop icon + taskbar icon.
+# The in-app logo is the OLD thin-ring Orbit O again
+# (Assets/logo-classic.ico — see check-logo-classic.ps1). The NEW bold
+# V1 Orbit O stays ONLY as the exe icon (app.ico: ApplicationIcon /
+# Win32Icon / installer icon) and the extension icons.
+#
 # Rules enforced (any hit = ERROR, exit 1):
 #  1. app.ico.b64 is the NEW asset (125,140 chars); it decodes to 93,854
 #     bytes whose SHA256 is the delivered new app.ico (not the old Orbit O);
@@ -11,11 +18,12 @@
 #     byte-identical to the decoded .b64.
 #  3. csproj still wires Assets\app.ico as ApplicationIcon + Win32Icon +
 #     Resource; the CI decode step (build.yml "Restore app icon") is intact.
-#  4. Header (34) + dashboard banner (44) + About (42) show the new logo
-#     as <Image Source="pack://application:,,,/Assets/app.ico" .../> in the
-#     same slots; the Mobile phone frame (40) is unchanged; no drawn "O"
-#     logo TextBlock (FontSize 19/16) and no .bo Border (44x44 / 42x42,
-#     CornerRadius 11) remain; About references app.ico exactly once.
+#  4. Header (34) + dashboard banner (44) + About (42) show the CLASSIC
+#     logo as <Image Source="pack://application:,,,/Assets/logo-classic.ico"
+#     .../> in the same slots; the Mobile phone frame (40) is unchanged;
+#     no drawn "O" logo TextBlock (FontSize 19/16) and no .bo Border
+#     (44x44 / 42x42, CornerRadius 11) remain; About references
+#     logo-classic.ico exactly once.
 #  5. Extension icons icon16/32/48/128.png are RGBA PNGs of the right size
 #     whose SHA256 is the regenerated-from-512 set (not the old logo).
 #  6. The measured JS test (scripts/test-v050-new-logo.js) exits 0.
@@ -61,7 +69,7 @@ $workflow = Get-Content -Raw (Join-Path $Root '.github/workflows/build.yml')
 if ($Negative) {
   # v0.49 tree: a truncated .b64 (wrong bytes) + no About logo Image.
   $b64 = $b64.Substring(0, 100)
-  $mw = $mw.Replace('<Image Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>', '')
+  $mw = $mw.Replace('<Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>', '')
 }
 
 # 1. The .b64 is the new asset and decodes to the new 7-size .ico.
@@ -109,7 +117,7 @@ if ($csproj -notmatch [regex]::Escape('<Win32Icon>Assets\app.ico</Win32Icon>')) 
 if ($csproj -notmatch [regex]::Escape('<Resource Include="Assets\app.ico" />')) { $errors += 'Rule 3: csproj no longer includes Assets\app.ico as a Resource' }
 if ($workflow -notmatch 'app.ico.b64' -or $workflow -notmatch 'FromBase64String') { $errors += 'Rule 3: CI decode step ("Restore app icon", app.ico.b64 -> FromBase64String) missing from build.yml' }
 
-# 4. Banner + About + header show the new logo image; no drawn "O" left.
+# 4. Banner + About + header show the CLASSIC logo image; no drawn "O" left.
 foreach ($pin in @(
   @('34', 'top header logo'),
   @('44', 'dashboard banner logo'),
@@ -117,8 +125,8 @@ foreach ($pin in @(
   @('40', 'Mobile phone-frame logo')
 )) {
   $size = $pin[0]
-  if ($mw -notmatch [regex]::Escape("Source=`"pack://application:,,,/Assets/app.ico`" Width=`"$size`" Height=`"$size`"")) {
-    $errors += "Rule 4: $($pin[1]) is not an app.ico Image ${size}x${size} (v0.50 item 8 — the new V1 Orbit O bold logo)"
+  if ($mw -notmatch [regex]::Escape("Source=`"pack://application:,,,/Assets/logo-classic.ico`" Width=`"$size`" Height=`"$size`"")) {
+    $errors += "Rule 4: $($pin[1]) is not a logo-classic.ico Image ${size}x${size} (v0.51 item 5 — the in-app logo is the OLD thin-ring Orbit O)"
   }
 }
 if ($mw -match 'Text="O" FontSize="19"') { $errors += 'Rule 4: drawn "O" logo TextBlock (FontSize 19, banner/About .bo) still present' }
@@ -129,8 +137,8 @@ $aboutIdx = $mw.IndexOf('SettingsTabAbout')
 if ($aboutIdx -lt 0) { $errors += 'Rule 4: SettingsTabAbout not found in MainWindow.xaml' }
 else {
   $about = $mw.Substring($aboutIdx)
-  $refs = ([regex]::Matches($about, 'Assets/app.ico')).Count
-  if ($refs -ne 1) { $errors += "Rule 4: About references app.ico $refs time(s), expected exactly 1 (the logo Image)" }
+  $refs = ([regex]::Matches($about, 'Assets/logo-classic.ico')).Count
+  if ($refs -ne 1) { $errors += "Rule 4: About references logo-classic.ico $refs time(s), expected exactly 1 (the logo Image)" }
 }
 
 # 5. Extension icons regenerated from the 512 PNG.
@@ -154,7 +162,7 @@ foreach ($s in @(16, 32, 48, 128)) {
   }
 }
 $manifest = Get-Content -Raw (Join-Path $Root 'extension/manifest.json')
-if ($manifest -notmatch '"version": "0.50.0"') { $errors += 'Rule 5: extension manifest version is not 0.50.0 (icons only — no version bump in item 8)' }
+if ($manifest -notmatch '"version": "0.51.0"') { $errors += 'Rule 5: extension manifest version is not 0.51.0 (v0.51 — the manifest tracks VERSION)' }
 
 # 6. The measured JS test.
 if (-not $Negative) {
@@ -177,5 +185,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-logo OK (new V1 Orbit O bold: .b64 decodes to the 7-size .ico 93854 bytes + local .ico identical + header 34 / banner 44 / About 42 / Mobile 40 all app.ico Images + 4 extension icons regenerated from the 512 PNG).'
+Write-Host 'check-logo OK (new V1 Orbit O bold exe icon: .b64 decodes to the 7-size .ico 93854 bytes + local .ico identical + header 34 / banner 44 / About 42 / Mobile 40 all CLASSIC logo-classic.ico Images (v0.51 item 5) + 4 extension icons regenerated from the 512 PNG).'
 exit 0

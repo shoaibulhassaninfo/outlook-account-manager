@@ -88,8 +88,8 @@ for (const name of ['AccountsGrid', 'DashboardGrid', 'ExportPreviewGrid']) {
 }
 
 // --- Version. ---
-check('VERSION is 0.50', ver === '0.50', `got ${ver}`);
-check('AppVersion Display is v0.50', av.includes('Display = "v0.50"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.51', ver === '0.51', `got ${ver}`);
+check('AppVersion Display is v0.51', av.includes('Display = "v0.51"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

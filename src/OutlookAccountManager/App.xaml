@@ -1621,6 +1621,13 @@
           </Setter.Value>
         </Setter>
         <Style.Triggers>
+          <!-- v0.51 (Item 4): the CELL itself takes the theme tint on
+               selection, not just the row — the row-level trigger
+               alone never reached the cell's own selection paint, so
+               selected rows rendered Windows blue. TintBgBrush is the
+               theme tint (Amber #FFF7E8); the system HighlightBrush
+               override in ThemeService.Apply covers the rest. -->
+          <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/></Trigger>
           <Trigger Property="IsSelected" Value="True"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Trigger>
         </Style.Triggers>
       </Style>

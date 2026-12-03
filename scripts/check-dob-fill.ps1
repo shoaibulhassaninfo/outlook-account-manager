@@ -333,7 +333,7 @@ if (([regex]::Matches($mw, 'FillLoading \+=')).Count -ne 2) { $errors += 'MainWi
 if (-not $mw.Contains('Log_LoadingWaitFmt')) { $errors += 'MainWindow: no Log_LoadingWaitFmt log line (the Loading wait is never logged)' }
 if (-not $mw.Contains('Log_DobNextFmt')) { $errors += 'MainWindow: no Log_DobNextFmt log line (the DOB-Next pause is never logged)' }
 foreach ($key in 'Bw_DobNextBanner', 'Verify_DobNext', 'Log_LoadingWaitFmt', 'Log_DobNextFmt') {
-  if (-not $en.Contains("x:Key=`"$key`"")) { $errors += "Strings.en: item-10 key $key missing (i18n count must be 809, not 807)" }
+  if (-not $en.Contains("x:Key=`"$key`"")) { $errors += "Strings.en: item-10 key $key missing (i18n count must be 811, not 809)" }
 }
 $v043LoadTest = Join-Path $Root 'scripts/test-v043-dob-loading.js'
 if (-not (Test-Path $v043LoadTest)) { $errors += 'scripts/test-v043-dob-loading.js missing' }

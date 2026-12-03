@@ -90,9 +90,11 @@ function Test-Logos([string]$svcT, [string]$csprojT, [string]$mwT, [string]$mode
     if (-not (Test-Path (Join-Path $src 'Assets/app.ico.b64'))) { $errs += 'Assets/app.ico.b64 missing — the pushable text form CI decodes (the .ico itself cannot be pushed via the connector)' }
   }
 
-  # 3. app.ico as a Resource (About / Mobile / Dashboard Image sources).
+  # 3. app.ico as a Resource (the exe icon + the BuiltIn browser logo —
+  # v0.51 item 5: the in-app About/Mobile/Dashboard Images use
+  # logo-classic.ico now; app.ico stays the Resource for the exe icon).
   if ($csprojT -notmatch [regex]::Escape('<Resource Include="Assets\app.ico" />')) {
-    $errs += 'csproj: <Resource Include="Assets\app.ico" /> missing — the About/Mobile/Dashboard app.ico Images cannot resolve'
+    $errs += 'csproj: <Resource Include="Assets\app.ico" /> missing — the exe icon / BuiltIn logo cannot resolve'
   }
 
   # 4. LogoKinds: exactly the 7, canonical order.

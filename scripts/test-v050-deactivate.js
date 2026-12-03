@@ -30,7 +30,7 @@
 //     handler: confirm dialog first, loud error on failure, app
 //     unlicensed again on success (activation window re-opens, FORAN
 //     LOCK). Disabled while no key is active.
-//  4. i18n: 7 new Lic_Deactivate* keys in all 4 languages (807 x 4 at v0.50 items 1-8; 809 x 4 since items 9-11 added Bw_NoticeBanner + Verify_Notice).
+//  4. i18n: 7 new Lic_Deactivate* keys in all 4 languages (807 x 4 at v0.50 items 1-8; 809 x 4 since items 9-11 added Bw_NoticeBanner + Verify_Notice; 811 x 4 since v0.51 added Log_WaitingForFmt + Msg_BuiltinBlockFallbackGuidance).
 const fs = require('fs');
 const path = require('path');
 
@@ -151,13 +151,13 @@ for (const lang of ['en', 'ur', 'bn', 'es']) {
   check(`i18n ${lang}: all 7 Lic_Deactivate* keys present`,
     missing.length === 0, missing.length === 0 ? 'all 7 present' : `missing: ${missing.join(', ')}`);
   const count = (dict.match(/x:Key="/g) || []).length;
-  check(`i18n ${lang}: 809 keys (800 + 7 deactivate + 2 notice)`,
-    count === 809, `got ${count}`);
+  check(`i18n ${lang}: 811 keys (800 + 7 deactivate + 2 notice + 2 v0.51)`,
+    count === 811, `got ${count}`);
 }
 
 // --- Version. ---
-check('VERSION is 0.50', ver === '0.50', `got ${ver}`);
-check('AppVersion Display is v0.50', av.includes('Display = "v0.50"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.51', ver === '0.51', `got ${ver}`);
+check('AppVersion Display is v0.51', av.includes('Display = "v0.51"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

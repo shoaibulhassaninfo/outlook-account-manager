@@ -159,6 +159,42 @@ namespace OutlookAccountManager.Views
         public string? RecoveryCode { get; }
         public TwoFactorCompletedEventArgs(string email, string? recoveryCode) { Email = email; RecoveryCode = recoveryCode; }
     }
+
+    // v0.51 (Items 1/2/3): the four new driver events. Mirrors of
+    // the real types in BrowserWindow.xaml.cs (same shapes) — the
+    // linked CdpBrowserService.cs raises them, and this project
+    // cannot link the WPF BrowserWindow file. A new event-arg type
+    // on the CDP driver MUST get a mirror here, or this test project
+    // fails to compile (CS0246) and the whole build.ps1 stops.
+    public sealed class NoticeClickedEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Step { get; }
+        public NoticeClickedEventArgs(string email, string step) { Email = email; Step = step; }
+    }
+
+    public sealed class FillStillWaitingEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Kind { get; }
+        public string Step { get; }
+        public FillStillWaitingEventArgs(string email, string kind, string step) { Email = email; Kind = kind; Step = step; }
+    }
+
+    public sealed class TwoFactorCodePutEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public bool Ok { get; }
+        public int Attempt { get; }
+        public TwoFactorCodePutEventArgs(string email, bool ok, int attempt) { Email = email; Ok = ok; Attempt = attempt; }
+    }
+
+    public sealed class TwoFactorStalledEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Url { get; }
+        public TwoFactorStalledEventArgs(string email, string url) { Email = email; Url = url; }
+    }
 }
 
 namespace OutlookAccountManager.Services

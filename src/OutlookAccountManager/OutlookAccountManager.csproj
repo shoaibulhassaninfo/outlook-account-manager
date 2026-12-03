@@ -6,9 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.50</Version>
-    <AssemblyVersion>0.50.0.0</AssemblyVersion>
-    <FileVersion>0.50.0.0</FileVersion>
+    <Version>0.51</Version>
+    <AssemblyVersion>0.51.0.0</AssemblyVersion>
+    <FileVersion>0.51.0.0</FileVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Win32Icon>Assets\app.ico</Win32Icon>
     <Company>Shoaib Azeez</Company>
@@ -33,15 +33,19 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
   <!-- v0.42: brand logos as WPF resources — the 7 real official
-       browser logos + the 3D Orbit O app icon (used by the Browsers
-       list, the About page, the Mobile phone frame and the Dashboard
-       banner). Plain image assets: no theme brush ever touches them.
-       NOTE: app.ico + the PNGs are BINARY files — the GitHub connector
-       cannot push them; app.ico.b64 (text) is the pushable form and CI
-       decodes it before the build. The PNGs must go via the GitHub
+       browser logos + the 3D Orbit O app icon (the exe / desktop /
+       taskbar icon) + the CLASSIC thin-ring Orbit O (logo-classic.ico
+       — the in-app logo: Browsers list, About page, Mobile phone
+       frame, Dashboard banner, top header). Plain image assets: no
+       theme brush ever touches them.
+       NOTE: app.ico + logo-classic.ico + the PNGs are BINARY files —
+       the GitHub connector cannot push them; app.ico.b64 and
+       logo-classic.ico.b64 (text) are the pushable forms and CI
+       decodes them before the build. The PNGs must go via the GitHub
        web UI upload (see v0.42-push/RETRY-PUSH.md). -->
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\logo-classic.ico" />
     <Resource Include="Assets\BrowserLogos\chrome.png" />
     <Resource Include="Assets\BrowserLogos\firefox.png" />
     <Resource Include="Assets\BrowserLogos\edge.png" />

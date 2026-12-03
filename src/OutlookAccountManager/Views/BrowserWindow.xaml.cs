@@ -78,6 +78,57 @@ public sealed class NoticeNoButtonEventArgs : EventArgs
     public NoticeNoButtonEventArgs(string email, string diag) { Email = email; Diag = diag; }
 }
 
+/// <summary>v0.51 (Item 1): the notice / passkey / stay-signed-in
+/// step was seen and its button clicked by the engine. Step names
+/// which one ('notice', 'passkey', 'staysignedin') — the main window
+/// logs it, so a working notice click is visible in the Logs at last
+/// (v0.50 live: the click was silent, so nobody could tell whether
+/// the driver had even seen the notice).</summary>
+public sealed class NoticeClickedEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Step { get; }
+    public NoticeClickedEventArgs(string email, string step) { Email = email; Step = step; }
+}
+
+/// <summary>v0.51 (Item 3): the driver is still paused on the same
+/// challenge kind after 90 s — waiting, not stuck. Kind is the pause
+/// kind ('otp', 'dobnext', ...), Step the current page step. Fired at
+/// most once per 90 s per pause; the main window logs the reminder so
+/// a minutes-long silent wait is visible.</summary>
+public sealed class FillStillWaitingEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Kind { get; }
+    public string Step { get; }
+    public FillStillWaitingEventArgs(string email, string kind, string step) { Email = email; Kind = kind; Step = step; }
+}
+
+/// <summary>v0.51 (Item 2): a TOTP code was put into the wizard's
+/// code box. Ok=true means the put succeeded, Ok=false that the code
+/// input could not be filled; Attempt is the attempt number (max 2).
+/// Fired per attempt; the main window logs the outcome, so a silent
+/// code-put failure is visible (v0.50 live: the key was saved but no
+/// code was ever generated/put, with no log at all).</summary>
+public sealed class TwoFactorCodePutEventArgs : EventArgs
+{
+    public string Email { get; }
+    public bool Ok { get; }
+    public int Attempt { get; }
+    public TwoFactorCodePutEventArgs(string email, bool ok, int attempt) { Email = email; Ok = ok; Attempt = attempt; }
+}
+
+/// <summary>v0.51 (Item 2): the 2FA wizard sat on an 'unknown' page
+/// with progress already seen but no completion for 90 s. Url is the
+/// page it is stuck on. Fired once per stall; the main window logs it
+/// loud (v0.50 live: 3+ min with nothing logged).</summary>
+public sealed class TwoFactorStalledEventArgs : EventArgs
+{
+    public string Email { get; }
+    public string Url { get; }
+    public TwoFactorStalledEventArgs(string email, string url) { Email = email; Url = url; }
+}
+
 /// <summary>v0.50 (Item 11): the 2FA wizard's key page shows but the
 /// secret key cannot be read. Diag names the reason (no key phrasing /
 /// gate no match / no readable key) — the main window logs it (loud)
@@ -299,6 +350,17 @@ public partial class BrowserWindow : Window
     // NoticeNoButton event once per notice episode (item 9).
     private string _dobTypedReported = "";
     private bool _noticeNoButtonReported;
+    // v0.51 (Item 1): notice-click reporting — once per notice
+    // episode (reset when the step leaves notice/passkey/staysignedin).
+    private bool _noticeClickedReported;
+    // v0.51 (Item 1): done-confirmation — the first 'done' tick only
+    // arms the finish; the loop finishes on the SECOND consecutive
+    // 'done' tick, so a notice that renders a tick late is still seen.
+    private int _doneConfirmTicks;
+    // v0.51 (Item 3): still-waiting reminder — the clock for the 90 s
+    // reminder while paused on one challenge kind (set in
+    // PauseForChallenge, refreshed on each reminder).
+    private DateTime _lastStillWaitingUtc = DateTime.MinValue;
     private bool _loadingReported;
     // v0.29 (Item 7): write-failure streak — mirror the dobFailure
     // one above (content.js writeFailStreak): 3 straight failure
@@ -349,6 +411,14 @@ public partial class BrowserWindow : Window
     // seen, and the page after it shows no wizard step at all.
     private bool _twoFactorFinishClicked;
     private int _twoFactorUnknownTicks;
+    // v0.51 (Item 1): the 2FA driver already logged a notice click
+    // for this episode (reset when a wizard step is seen again).
+    private bool _twoFactorNoticeLogged;
+    // v0.51 (Item 2): unknown-stall watchdog — the last tick on which
+    // the wizard showed a real (non-'unknown') step; a stall is
+    // logged once after 90 s of 'unknown' with progress seen.
+    private DateTime _twoFactorLastProgressUtc = DateTime.MinValue;
+    private bool _twoFactorStalledLogged;
 
     private sealed class TabView
     {
@@ -381,6 +451,24 @@ public partial class BrowserWindow : Window
     /// button could not be found. Fired once per notice episode; the
     /// main window logs what the engine saw (loud).</summary>
     public event EventHandler<NoticeNoButtonEventArgs>? NoticeNoButton;
+    /// <summary>v0.51 (Item 1): the notice / passkey / stay-signed-in
+    /// step was seen and its button clicked. Fired once per episode
+    /// (creation driver AND 2FA driver); the main window logs it, so a
+    /// working notice click is visible in the Logs at last.</summary>
+    public event EventHandler<NoticeClickedEventArgs>? FillNoticeClicked;
+    /// <summary>v0.51 (Item 3): still paused on the same challenge
+    /// kind after 90 s — waiting, not stuck. Fired at most once per
+    /// 90 s per pause; the main window logs the reminder.</summary>
+    public event EventHandler<FillStillWaitingEventArgs>? FillStillWaiting;
+    /// <summary>v0.51 (Item 2): a TOTP code was put into the wizard's
+    /// code box (Ok) or the put failed (Ok=false). Fired per attempt;
+    /// the main window logs the outcome, so a silent code-put failure
+    /// is visible.</summary>
+    public event EventHandler<TwoFactorCodePutEventArgs>? TwoFactorCodePut;
+    /// <summary>v0.51 (Item 2): the 2FA wizard sat on an 'unknown'
+    /// page with no progress for 90 s. Fired once per stall; the main
+    /// window logs it loud with the URL.</summary>
+    public event EventHandler<TwoFactorStalledEventArgs>? TwoFactorStalled;
     /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
     /// showing — the drivers wait patiently. Fired once per loading
     /// episode; the main window logs the wait.</summary>
@@ -1145,6 +1233,26 @@ public partial class BrowserWindow : Window
         try { NoticeNoButton?.Invoke(this, new NoticeNoButtonEventArgs(_originalEmail, diag)); } catch { }
     }
 
+    private void RaiseNoticeClicked(string step)
+    {
+        try { FillNoticeClicked?.Invoke(this, new NoticeClickedEventArgs(_originalEmail, step)); } catch { }
+    }
+
+    private void RaiseStillWaiting(string kind, string step)
+    {
+        try { FillStillWaiting?.Invoke(this, new FillStillWaitingEventArgs(_originalEmail, kind, step)); } catch { }
+    }
+
+    private void RaiseCodePut(bool ok, int attempt)
+    {
+        try { TwoFactorCodePut?.Invoke(this, new TwoFactorCodePutEventArgs(_originalEmail, ok, attempt)); } catch { }
+    }
+
+    private void RaiseTwoFactorStalled(string url)
+    {
+        try { TwoFactorStalled?.Invoke(this, new TwoFactorStalledEventArgs(_originalEmail, url)); } catch { }
+    }
+
     public void ResumeAutoFill()
     {
         if (_manualTakenPause) _adoptManualUsername = true;
@@ -1207,6 +1315,8 @@ public partial class BrowserWindow : Window
         // "CAPTCHA" on later pages like the DOB page.)
         _challengePaused = true;
         _pausedKind = kind;
+        // v0.51 (Item 3): the still-waiting clock starts at the pause.
+        _lastStillWaitingUtc = DateTime.UtcNow;
         UpdateChallengeBanner(kind);
         SetFillState();
         try { FillChallenge?.Invoke(this, new FillChallengeEventArgs(kind, _originalEmail)); } catch { }
@@ -1342,6 +1452,21 @@ public partial class BrowserWindow : Window
             ResumeAutoFill();
             return;
         }
+        // v0.51 (Item 1): the post-creation notice / passkey /
+        // stay-signed-in interstitial can sit between creation-finish
+        // and the wizard — the driver script clicks it (see
+        // TwoFactorDriverScript); log the click and keep ticking.
+        // Without this the wizard sat on 'unknown' with no log at all
+        // (v0.50 live: the 3-minute silent gap).
+        if (step is "notice" or "passkey" or "staysignedin")
+        {
+            if (!_twoFactorNoticeLogged)
+            {
+                _twoFactorNoticeLogged = true;
+                RaiseNoticeClicked(step);
+            }
+            return;
+        }
         if (Flag("done")) { CompleteTwoFactor(null); return; }
         // v0.41 (Item H): post-Finish completion — after the Finish
         // click the wizard lands on the account home page, where the
@@ -1401,7 +1526,10 @@ public partial class BrowserWindow : Window
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
         if (step is "identity" or "intro" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
+        {
             _twoFactorProgressSeen = true;
+            _twoFactorNoticeLogged = false;
+        }
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
             && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 30)
@@ -1409,6 +1537,25 @@ public partial class BrowserWindow : Window
             _twoFactorFallbackTried = true;
             Navigate(_twoFactorFallbackUrl);
             return;
+        }
+        // v0.51 (Item 2): the wizard sat on an 'unknown' page with
+        // progress already seen but no completion for 90 s — log it
+        // loud with the URL instead of ticking silently. The 30 s
+        // no-progress fallback above already ran; this catches a
+        // stall AFTER progress (v0.50 live: 3 min, nothing logged).
+        if (step == "unknown" && _twoFactorProgressSeen && !_twoFactorFinishClicked)
+        {
+            if (_twoFactorLastProgressUtc == DateTime.MinValue) _twoFactorLastProgressUtc = DateTime.UtcNow;
+            if (!_twoFactorStalledLogged && (DateTime.UtcNow - _twoFactorLastProgressUtc).TotalSeconds >= 90)
+            {
+                _twoFactorStalledLogged = true;
+                try { RaiseTwoFactorStalled(wv.Source.ToString()); } catch { }
+            }
+        }
+        else
+        {
+            _twoFactorLastProgressUtc = DateTime.UtcNow;
+            _twoFactorStalledLogged = false;
         }
         var key = Text("key");
         if (!string.IsNullOrEmpty(key) && !_twoFactorKeyReported)
@@ -1445,6 +1592,9 @@ public partial class BrowserWindow : Window
                 _twoFactorCodeAttempts++;
                 _twoFactorCodeAt = DateTime.UtcNow;
                 SetStatus(L.T("Bw_TwoFactorCodeEntered"));
+                // v0.51 (Item 2): log the put — a generated code that
+                // never lands in the box used to be invisible.
+                RaiseCodePut(true, _twoFactorCodeAttempts);
             }
             else
             {
@@ -1453,6 +1603,7 @@ public partial class BrowserWindow : Window
                 // fresh code each tick, silently. Count it; the
                 // attempts>=2 guard above pauses on the next tick.
                 _twoFactorCodeAttempts++;
+                RaiseCodePut(false, _twoFactorCodeAttempts);
             }
             return;
         }
@@ -1559,7 +1710,29 @@ public partial class BrowserWindow : Window
             if (!string.IsNullOrEmpty(step)) _lastFillStep = step;
             if (!string.IsNullOrEmpty(blocked)) _blockedReason = blocked;
 
-            if (done) { FinishFill(); return; }
+            // v0.51 (Item 1): the notice was seen and its button clicked —
+            // report it even while paused (the driver script clicks OK
+            // before the watch return, so this flag is the only record of
+            // the click; without it a working click is invisible in the
+            // Logs, exactly like the v0.50 live test).
+            if (step != "notice" && step != "passkey" && step != "staysignedin") _noticeClickedReported = false;
+            else if (Flag("noticeClicked") && !_noticeClickedReported)
+            {
+                _noticeClickedReported = true;
+                RaiseNoticeClicked(step);
+            }
+
+            // v0.51 (Item 1): done needs TWO consecutive ticks — the first
+            // 'done' only arms the finish. A notice that renders a tick
+            // late (v0.50 live: the loop had already exited, so the notice
+            // sat unclicked) is seen on the second tick instead of being
+            // missed forever.
+            if (done)
+            {
+                if (_doneConfirmTicks < 1) { _doneConfirmTicks++; return; }
+                FinishFill(); return;
+            }
+            _doneConfirmTicks = 0;
             // v0.21 (Item 2): browser startup-setup screen — same as
             // the CDP driver: report once (status + event), keep
             // ticking so the signup page fills when it appears.
@@ -1603,6 +1776,15 @@ public partial class BrowserWindow : Window
             // manual fallback, never required.
             if (_challengePaused)
             {
+                // v0.51 (Item 3): still waiting — the engine is paused on
+                // one kind, not stuck. Remind the Logs at most once per
+                // 90 s so a minutes-long silent wait is visible instead
+                // of a dead log (v0.50 live: 3+ min with nothing logged).
+                if ((DateTime.UtcNow - _lastStillWaitingUtc).TotalMinutes >= 1.5)
+                {
+                    _lastStillWaitingUtc = DateTime.UtcNow;
+                    RaiseStillWaiting(_pausedKind, step);
+                }
                 if (!string.IsNullOrEmpty(challenge))
                 {
                     // v0.16 (Task 3, F4): a kind change mid-pause is a
@@ -2007,7 +2189,7 @@ public partial class BrowserWindow : Window
     // old embedded script returned, so the C# state machine below is
     // unchanged (taken-retry, challenge pause, status text).
     private const string FillDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,needDob:false,dobTyped:'',noticeNoButton:false,noticeDiag:''};
+var E=window.OAMFillEngine;var R={filled:[],clickedNext:false,step:'unknown',challenge:'',pageError:'',takenError:false,blocked:'',done:false,currentEmailValue:'',newEmailClicked:false,waiting:false,needRecoveryEmail:false,recoveryClicked:false,recoverySkipped:false,needRecoverySkipManual:false,waitingRecoverySkip:false,recoveryTyped:false,dobFailure:'',dobLog:'',writeFailure:'',setupClicked:false,setupStuck:false,needDob:false,dobTyped:'',noticeNoButton:false,noticeDiag:'',noticeClicked:false};
 if(!E)return JSON.stringify(R);
 var d=__FILL_JSON__;
 var host=location.host.toLowerCase();
@@ -2028,6 +2210,15 @@ if(host==='outlook.live.com'&&(location.pathname.indexOf('/mail')===0||location.
 // flow below (its branch clicks OK/Cancel/No); only a plain home
 // page (any other step) is done.
 if(host==='account.microsoft.com'&&location.pathname==='/'){var _ps=E.detectStep();if(_ps!=='notice'&&_ps!=='passkey'&&_ps!=='staysignedin'){R.done=true;return JSON.stringify(R);}}
+// v0.51 (Item 1): the post-creation step FIRST — before the
+// challenge check below (a challenge marker must never shadow the
+// notice) and before the watch-mode return (a paused driver must
+// still click OK — v0.50 live: the notice sat unclicked while the
+// driver was paused, with no log at all). fillStep clicks the
+// button and reports waiting=true; no button => noticeNoButton +
+// noticeDiag, same as the old path below.
+var _pc=E.detectStep();
+if(_pc==='notice'||_pc==='passkey'||_pc==='staysignedin'){var _nr=E.fillStep(_pc,d);R.step=_pc;R.noticeClicked=!!_nr.waiting;R.waiting=!!_nr.waiting;R.noticeNoButton=!!_nr.noticeNoButton;R.noticeDiag=_nr.noticeDiag||'';return JSON.stringify(R);}
 var ch=E.challengePresent();if(ch){R.challenge=ch;return JSON.stringify(R);}
 // v0.08: Microsoft refused the signup — report it and stop filling.
 var bl=E.findBlockError();if(bl){R.blocked=bl;return JSON.stringify(R);}
@@ -2070,6 +2261,15 @@ return JSON.stringify(R);
     private const string TwoFactorDriverScript = @"(function(){try{
 var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
+// v0.51 (Item 1): the post-creation notice / passkey /
+// stay-signed-in interstitial can sit between creation-finish and
+// the wizard — click it here (the creation driver is already
+// finished), else the wizard stalls on 'unknown' with no log at all
+// (v0.50 live: the 3-minute silent gap). Only the three
+// post-creation steps are intercepted; a wizard page reports
+// 'unknown' from detectStep and falls through untouched.
+var _ps=E.detectStep();
+if(_ps==='notice'||_ps==='passkey'||_ps==='staysignedin'){try{E.fillStep(_ps,{});}catch(e){}R.step=_ps;R.waiting=true;R.action='postcreation';return JSON.stringify(R);}
 var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
 }catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";

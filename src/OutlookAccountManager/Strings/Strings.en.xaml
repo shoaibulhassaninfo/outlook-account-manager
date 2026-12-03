@@ -529,6 +529,8 @@ Continue anyway?</system:String>
 
 This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Msg_BuiltinBlockFallbackFmt">Microsoft blocked this creation in the built-in browser: {0}. Trying again in installed Edge, where creation works better. The built-in window will close.</system:String>
+  <system:String x:Key="Log_WaitingForFmt">Paused: {1} needed for {0} — complete it in the browser window; the engine resumes by itself.</system:String>
+  <system:String x:Key="Msg_BuiltinBlockFallbackGuidance">This is Microsoft-side — usually too many accounts from one IP in a short time. If Edge is blocked too, wait a while or change IP before trying again.</system:String>
   <system:String x:Key="Cr_AutoSavedFmt">Account {0} auto-saved to Account Manager.</system:String>
   <system:String x:Key="Msg_SelectAccount">Select an account first.</system:String>
   <system:String x:Key="Msg_OpenNoSavedLogin">No saved sign-in was found in this account's browser profile, so it will open on the Microsoft sign-in page. Sign in once — the login is then saved for next time.</system:String>

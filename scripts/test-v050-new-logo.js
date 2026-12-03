@@ -25,12 +25,18 @@
 // through the push-files pipeline; the .ico already IS the new logo as a
 // compiled Resource, exactly like the Mobile phone frame :1642 already
 // renders it). Both .bo Borders are replaced by
-// <Image Source="pack://application:,,,/Assets/app.ico" .../> in the SAME
-// slots (banner 44, About 42, logo image only). The top-header 34x34 drawn
-// "O" chip is swapped the same way (one logo everywhere, v0.44 order).
-// The Mobile frame 40x40 app.ico Image is unchanged and now shows the new
-// logo automatically. The taskbar/window icon comes from the .ico via
-// ApplicationIcon/Win32Icon (csproj, unchanged).
+// <Image Source="pack://application:,,,/Assets/logo-classic.ico" .../> in
+// the SAME slots (banner 44, About 42, logo image only). The top-header
+// 34x34 drawn "O" chip is swapped the same way (one logo everywhere,
+// v0.44 order). The Mobile frame 40x40 logo-classic.ico Image is
+// unchanged and now shows the classic logo automatically. The taskbar/
+// window icon comes from the .ico via ApplicationIcon/Win32Icon (csproj,
+// unchanged).
+// v0.51 item 5: the in-app Images were app.ico in v0.50 (the NEW bold
+// V1 Orbit O) and are logo-classic.ico from v0.51 (the OLD thin-ring
+// Orbit O — Shoaib only ever asked for the desktop + taskbar icon to
+// change). app.ico itself is untouched — still the new bold logo, still
+// the exe icon.
 // (c) EXTENSION ICONS: icon16/32/48/128.png regenerated from
 // logo-v1-orbit-bold-512.png (PIL LANCZOS, RGBA, transparent corners).
 // Extension version stays 0.50.0 (manifest + firefox-update.json already
@@ -103,19 +109,19 @@ check('CI decode step still present (build.yml restores app.ico from app.ico.b64
   workflow.includes('app.ico.b64') && workflow.includes('FromBase64String'),
   '"Restore app icon" step intact');
 
-// --- (b) banner + About + header show the new logo image. ---
+// --- (b) banner + About + header show the CLASSIC logo image (v0.51 item 5). ---
 const mw = fs.readFileSync(mainXaml, 'utf8');
 const about = mw.slice(mw.indexOf('SettingsTabAbout'));
 function imagePin(name, size, extra) {
-  const re = new RegExp(`<Image[^>]*Source="pack://application:,,,/Assets/app\\.ico"[^>]*Width="${size}" Height="${size}"[^>]*>`);
+  const re = new RegExp(`<Image[^>]*Source="pack://application:,,,/Assets/logo-classic\\.ico"[^>]*Width="${size}" Height="${size}"[^>]*>`);
   const m = mw.match(re);
-  check(`${name} shows the new logo (app.ico Image ${size}x${size})`,
+  check(`${name} shows the classic logo (logo-classic.ico Image ${size}x${size})`,
     !!m && (!extra || m[0].includes(extra)), m ? 'found' : 'MISSING');
 }
 imagePin('top header logo', '34');
 imagePin('dashboard banner logo', '44', 'Grid.Column="1"');
 imagePin('About logo', '42');
-imagePin('Mobile phone-frame logo (unchanged, now new automatically)', '40');
+imagePin('Mobile phone-frame logo (unchanged, now classic automatically)', '40');
 check('no drawn "O" logo TextBlock remains (FontSize 19 — banner/About .bo)',
   !mw.includes('Text="O" FontSize="19"'), 'both .bo Borders are gone');
 check('no drawn "O" logo TextBlock remains (FontSize 16 — header chip)',
@@ -123,8 +129,8 @@ check('no drawn "O" logo TextBlock remains (FontSize 16 — header chip)',
 check('no .bo Border remains (44x44 banner / 42x42 About, CornerRadius 11)',
   !mw.includes('Width="44" Height="44" CornerRadius="11"') && !mw.includes('Width="42" Height="42" CornerRadius="11"'),
   'the gradient + "O" logo Borders are replaced by the logo image');
-check('About references app.ico exactly once (the logo Image — no stale .bo, no second icon)',
-  (about.match(/Assets\/app\.ico/g) || []).length === 1, `got ${(about.match(/Assets\/app\.ico/g) || []).length} reference(s) in the About section`);
+check('About references logo-classic.ico exactly once (the logo Image — no stale .bo, no second icon)',
+  (about.match(/Assets\/logo-classic\.ico/g) || []).length === 1, `got ${(about.match(/Assets\/logo-classic\.ico/g) || []).length} reference(s) in the About section`);
 check('the only remaining Text="O" is the Mobile keyboard letter key (10.5px, not a logo)',
   (mw.match(/Text="O"/g) || []).length === 1 && mw.includes('Text="O" FontSize="10.5"'),
   'keyboard QWERTY row "O" key untouched');
@@ -165,14 +171,14 @@ for (const s of [16, 32, 48, 128]) {
     sha256(buf) === OLD_ICON_SHA256[s] ? 'STILL THE OLD ICON — not regenerated' : 'differs from the old icon');
 }
 const manifest = fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8');
-check('extension manifest version stays 0.50.0 (icons only, no version bump)',
-  manifest.includes('"version": "0.50.0"'), 'version untouched');
+check('extension manifest version is 0.51.0 (v0.51 — the manifest tracks VERSION)',
+  manifest.includes('"version": "0.51.0"'), 'version untouched');
 
 // --- Version. ---
 const ver = fs.readFileSync(versionFile, 'utf8').trim();
 const av = fs.readFileSync(appVersionCs, 'utf8');
-check('VERSION is 0.50', ver === '0.50', `got ${ver}`);
-check('AppVersion Display is v0.50', av.includes('Display = "v0.50"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.51', ver === '0.51', `got ${ver}`);
+check('AppVersion Display is v0.51', av.includes('Display = "v0.51"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

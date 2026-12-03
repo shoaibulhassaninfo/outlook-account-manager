@@ -17,7 +17,7 @@
           <!-- v0.50 item 8: final logo (V1 Orbit O bold, his 12:12 EST pick) —
                the header mark is now the new app.ico image, replacing the
                drawn "O" chip. One logo everywhere (v0.44 order). -->
-          <Image Source="pack://application:,,,/Assets/app.ico" Width="34" Height="34" Stretch="Uniform" VerticalAlignment="Center"/>
+          <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="34" Height="34" Stretch="Uniform" VerticalAlignment="Center"/>
           <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold" Foreground="#FFFFFF"/>
             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" Margin="0,1,0,0"/>
@@ -386,7 +386,7 @@
                          pick) — the banner mark is now the new app.ico image,
                          replacing the mockup .bo Border (gradient + "O").
                          Same 44x44 slot, logo image only. -->
-                    <Image Grid.Column="1" Source="pack://application:,,,/Assets/app.ico" Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"/>
+                    <Image Grid.Column="1" Source="pack://application:,,,/Assets/logo-classic.ico" Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"/>
                   </Grid>
                 </Border>
               </Grid>
@@ -1639,7 +1639,7 @@
                            the Outlook subtitle, email + password fields and
                            a "Sign in" button (was: blue "Outlook" text,
                            email only, "Next" button, "Create account"). -->
-                      <Image Source="pack://application:,,,/Assets/app.ico" Width="40" Height="40" Stretch="Uniform" HorizontalAlignment="Center"/>
+                      <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="40" Height="40" Stretch="Uniform" HorizontalAlignment="Center"/>
                       <TextBlock Text="Sign in" FontSize="15" FontWeight="ExtraBold" HorizontalAlignment="Center" Margin="0,16,0,4"/>
                       <TextBlock Text="Outlook — use your Microsoft account." FontSize="12.5" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,16"/>
                       <Border CornerRadius="5" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Background="{DynamicResource CardBrush}" Padding="12,10">
@@ -2238,7 +2238,7 @@
                         <!-- Header row: logo 42 + title 15.5/800 + subtitle 12/600 muted, gap 13, margin-bottom 8. -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <!-- v0.50 item 8: final logo image (was the drawn .bo Border). -->
-                          <Image Source="pack://application:,,,/Assets/app.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>
+                          <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>
                           <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold"/>
                             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>

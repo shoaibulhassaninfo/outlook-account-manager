@@ -30,6 +30,17 @@ jobs:
             $b64 = Get-Content 'src\OutlookAccountManager\Assets\app.ico.b64' -Raw
             [IO.File]::WriteAllBytes($ico, [Convert]::FromBase64String($b64))
           }
+      # v0.51 (Item 5): the classic in-app logo — same rule as app.ico:
+      # only the base64 form (logo-classic.ico.b64) is committed; the
+      # .ico is decoded here so the XAML pack URI resolves at build.
+      - name: Restore classic in-app logo (logo-classic.ico.b64)
+        shell: pwsh
+        run: |
+          $ico = 'src\OutlookAccountManager\Assets\logo-classic.ico'
+          if (-not (Test-Path $ico)) {
+            $b64 = Get-Content 'src\OutlookAccountManager\Assets\logo-classic.ico.b64' -Raw
+            [IO.File]::WriteAllBytes($ico, [Convert]::FromBase64String($b64))
+          }
       - name: Version check (single source of truth)
         shell: pwsh
         run: .\scripts\check-version.ps1
