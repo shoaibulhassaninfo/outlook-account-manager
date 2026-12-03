@@ -124,6 +124,10 @@
   var polling = false;
   var pollTimer = null;
   var lastStep = '';
+  // v0.51 (Item 1): done-confirmation — the first 'done' poll only
+  // arms the finish; the flow ends on the SECOND consecutive 'done'
+  // poll, so a notice that renders a poll late is still seen.
+  var doneStreak = 0;
   var usernameAttempts = 0;
   var usernameBase = '';
   var waitingForTakenCheck = false; // just clicked Next on the email step; next poll checks for "taken"
@@ -390,6 +394,19 @@
   function twoFactorTick() {
     var E = engine();
     if (!E) return;
+    // v0.51 (Item 1): the post-creation notice / passkey /
+    // stay-signed-in interstitial can sit between creation-finish
+    // and the wizard — click it here (the creation fill is already
+    // finished), else the wizard stalls on 'unknown' with no log
+    // (v0.50 live: the 3-minute silent gap). Only the three
+    // post-creation steps are intercepted; a wizard page reports
+    // 'unknown' from detectStep and falls through untouched.
+    var _ps = E.detectStep();
+    if (_ps === 'notice' || _ps === 'passkey' || _ps === 'staysignedin') {
+      try { E.fillStep(_ps, {}); } catch (e) {}
+      log('post-creation step in 2FA wizard: ' + _ps + ' — button clicked');
+      return;
+    }
     try {
       var res = E.twoFactorStep();
       if (!res) return;
@@ -534,12 +551,19 @@
       var step = E.detectStep();
 
       if (step === 'done') {
+        // v0.51 (Item 1): done needs TWO consecutive polls (see
+        // doneStreak above) — a notice that renders a poll late is
+        // seen on the second poll instead of the flow ending with
+        // the notice unclicked (v0.50 live, CDP + built-in same fix).
+        doneStreak++;
+        if (doneStreak < 2) return;
         log('flow done');
         reportStatus('done', '');
         stopPolling();
         try { chrome.runtime.sendMessage({ type: 'fillDone', originalEmail: fillData.originalEmail || fillData.email || '' }); } catch (e) {}
         return;
       }
+      doneStreak = 0;
 
       if (step === 'unknown') {
         // Page is mid-transition or an unfamiliar layout — wait for the
@@ -597,6 +621,19 @@
       // stopPolling() on a challenge, so nothing ever resumed and the
       // banner kept saying "CAPTCHA" on later pages like the DOB page.)
       if (pausedForChallenge || pausedForRecovery || pausedForRecoverySkip || pausedForDob || pausedForNotice || pausedForWrite) {
+        // v0.51 (Item 1): the notice / passkey / stay-signed-in step
+        // is clicked even while paused — a paused driver must still
+        // click OK (v0.50 live: the notice sat unclicked while the
+        // driver was paused). Skipped while pausedForNotice: that
+        // pause means the OK button was NOT found, and re-running
+        // fillStep would just re-scan (no click) every poll.
+        if ((step === 'notice' || step === 'passkey' || step === 'staysignedin') && !pausedForNotice) {
+          var _nr = null;
+          try { _nr = E.fillStep(step, fillData); } catch (e) {}
+          if (_nr && _nr.waiting) { hideBanner(); log('post-creation step while paused: ' + step + ' — button clicked'); }
+          else if (_nr && _nr.noticeNoButton) { pausedForNotice = true; setStatus(t('pausedStatus')); reportChallenge('notice'); showBanner(t('noticeNoButtonTitle'), true); log('notice OK not found: ' + (_nr.noticeDiag || '')); }
+          return;
+        }
         var chNow = E.challengePresent();
         if (pausedForWrite) {
           // v0.29 (Item 7): resume by itself once the step's fields
