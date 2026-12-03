@@ -21,6 +21,12 @@
 #     from the theme's TintBgBrush / TextBrush.
 #  2. App.xaml DarkGridCell tints its own background on IsSelected.
 #  3. The mockup keeps the cream selected row (rule + a selected row).
+#     CI SKIP (v0.51 CI fix, run #142): the mockup lives OUTSIDE the
+#     repo (../your_files/), so CI can never see it — when the file is
+#     absent, rule 3 is SKIPPED loudly (exit 0) and rules 1-2 stay
+#     enforced. Same lesson as v0.48 (test-v048-open-buttons.js):
+#     a gate invoked by build.ps1 must never FAIL on a file that
+#     only exists on the dev machine.
 # Negative test: run with -Negative to verify the script FAILS on the
 # pre-v0.51 pattern (system-brush override neutered).
 param(
@@ -33,8 +39,9 @@ $errors = @()
 $theme = Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Services/ThemeService.cs')
 $appx = Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/App.xaml')
 $mockupPath = Join-Path $Root '..' 'your_files' 'dashboard-clean-redesign' 'dashboard-clean-redesign.html'
-$mockup = if (Test-Path $mockupPath) { Get-Content -Raw $mockupPath } else { '' }
-if ($mockup -eq '') { $errors += 'Mockup not found at ../your_files/dashboard-clean-redesign/dashboard-clean-redesign.html (v0.51 Item 4 — mockup must stay equal to the live tool)' }
+$mockupMissing = -not (Test-Path $mockupPath)
+$mockup = if ($mockupMissing) { '' } else { Get-Content -Raw $mockupPath }
+if ($mockupMissing) { Write-Host 'check-selection-color SKIP: mockup not found at ../your_files/dashboard-clean-redesign/dashboard-clean-redesign.html — it lives outside the repo so CI cannot see it; mockup rules skipped, repo rules still enforced (v0.51 Item 4).' }
 
 if ($Negative) {
   $theme = $theme.Replace("SystemColors.HighlightBrushKey", "SystemColors.HighlightBrushKeyX")
@@ -55,9 +62,11 @@ else {
   if ($cellBlock.IndexOf('<Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource TintBgBrush}"/>') -lt 0) { $errors += 'App.xaml: DarkGridCell has no IsSelected Background trigger (v0.51 Item 4 — the cell paints its own blue)' }
 }
 
-# 3. The mockup keeps the cream selected row.
-if (-not $mockup.Contains('tbody tr.selected td{ background:#FFF7E8; }')) { $errors += 'Mockup: selected-row rule is not the cream #FFF7E8 (v0.51 Item 4 — mockup must stay equal to the live tool)' }
-if (-not $mockup.Contains('<tr class="selected"')) { $errors += 'Mockup: no selected row to show the rule on (v0.51 Item 4)' }
+# 3. The mockup keeps the cream selected row (skipped on CI — see header).
+if (-not $mockupMissing) {
+  if (-not $mockup.Contains('tbody tr.selected td{ background:#FFF7E8; }')) { $errors += 'Mockup: selected-row rule is not the cream #FFF7E8 (v0.51 Item 4 — mockup must stay equal to the live tool)' }
+  if (-not $mockup.Contains('<tr class="selected"')) { $errors += 'Mockup: no selected row to show the rule on (v0.51 Item 4)' }
+}
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-selection-color NEGATIVE TEST FAILED: script passed on the pre-v0.51 pattern'; exit 1 }
@@ -69,4 +78,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-selection-color OK (system selection brushes overridden theme-aware in ThemeService.Apply, DarkGridCell tints on IsSelected, mockup selected row cream #FFF7E8).'
+if ($mockupMissing) { Write-Host 'check-selection-color OK (system selection brushes overridden theme-aware in ThemeService.Apply, DarkGridCell tints on IsSelected; mockup rules SKIPPED — mockup absent on this machine).' }
+else { Write-Host 'check-selection-color OK (system selection brushes overridden theme-aware in ThemeService.Apply, DarkGridCell tints on IsSelected, mockup selected row cream #FFF7E8).' }
