@@ -3235,7 +3235,7 @@ public partial class MainWindow : Window
             window.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
             // v0.51 (Item 1): the notice was seen and its button clicked —
             // log it, so a working click is visible in the Logs at last.
-            window.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain.");
+            window.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
             // v0.51 (Item 3): still paused on one kind after 90 s — a
             // reminder, not an error.
             window.FillStillWaiting += (_, ev) => _logs.Log("Account Creation Paused", $"Abhi bhi '{ev.Kind}' ka intezaar hai ({ev.Email}, page: {ev.Step}) — browser window mein poora karein, engine khud resume karega.");
@@ -3390,7 +3390,7 @@ public partial class MainWindow : Window
             cdp.NoticeNoButton += (_, ev) => _logs.Log("Error Occurred", $"Notice par OK button nahi mila ({ev.Email}) — engine ne ye dekha: {ev.Diag}");
             // v0.51 (Item 1): the notice was seen and its button clicked —
             // log it, so a working click is visible in the Logs at last.
-            cdp.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain.");
+            cdp.FillNoticeClicked += (_, ev) => _logs.Log("Account Creation", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, aage barh rahe hain." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
             // v0.51 (Item 3): still paused on one kind after 90 s — a
             // reminder, not an error.
             cdp.FillStillWaiting += (_, ev) => _logs.Log("Account Creation Paused", $"Abhi bhi '{ev.Kind}' ka intezaar hai ({ev.Email}, page: {ev.Step}) — browser window mein poora karein, engine khud resume karega.");
@@ -3808,7 +3808,16 @@ public partial class MainWindow : Window
     private DateTime _lastPauseLogUtc = DateTime.MinValue;
     private void LogPauseOnce(string category, string email, string kind)
     {
-        var key = category + "|" + email + "|" + kind;
+        // v0.53 (Item 5): the key used to include the category — and
+        // the creation wiring ("Account Creation Paused") AND the 2FA
+        // wiring ("2FA Setup") both subscribe to the SAME session's
+        // FillChallenge event, so one PauseForChallenge logged TWICE
+        // with two different keys (live 2026-12-04: 15:02:28 x2).
+        // The key is email + kind only now: the first handler wins
+        // the category (creation wiring subscribed first, so a 2FA
+        // pause still logs under "Account Creation Paused" — cosmetic,
+        // invisible in the screenshots).
+        var key = email + "|" + kind;
         var now = DateTime.UtcNow;
         if (key == _lastPauseLogKey && (now - _lastPauseLogUtc).TotalSeconds < 2) return;
         _lastPauseLogKey = key;
@@ -3847,7 +3856,7 @@ public partial class MainWindow : Window
         win.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
         win.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
-        win.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
+        win.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.
         win.TwoFactorCodePut += (_, ev) =>
         {
@@ -3900,7 +3909,7 @@ public partial class MainWindow : Window
         cdp.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
         cdp.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
-        cdp.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega.");
+        cdp.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.
         cdp.TwoFactorCodePut += (_, ev) =>
         {
