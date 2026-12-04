@@ -1622,8 +1622,51 @@
     return '';
   }
 
+  // v0.53 (Item 3): the notice wording is a variant the overlay
+  // patterns miss. The SOLE visible advance control on the whole
+  // page (all docs) is a button whose text is exactly "OK" — that
+  // IS the notice's OK. Links never count (a "Learn more" link must
+  // not block the fallback); any second button (Cancel / Next / ...)
+  // vetoes it, and so does a second OK button. Our own banner's
+  // buttons never count. Returns the button or null.
+  function findGenericOkButton() {
+    try {
+      var docs = collectDocs();
+      var okBtn = null;
+      var others = 0;
+      for (var i = 0; i < docs.length; i++) {
+        var bs = docs[i].querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
+        for (var j = 0; j < bs.length; j++) {
+          var b = bs[j];
+          if (!isVisible(b) || b.disabled) continue;
+          try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e2) {}
+          var txt = ((b.tagName === 'INPUT' ? (b.value || '') : (b.textContent || '')) + '').trim().replace(/\s+/g, ' ');
+          var al = ((b.getAttribute && (b.getAttribute('aria-label') || '')) + '').trim().replace(/\s+/g, ' ');
+          if (!txt && !al) continue;
+          if (/^ok$/i.test(txt) || /^ok$/i.test(al)) { if (okBtn) return null; okBtn = b; }
+          else others++;
+        }
+      }
+      if (okBtn && others === 0) return okBtn;
+    } catch (e) {}
+    return null;
+  }
+
   function postCreationOverlay() {
-    return forEachDoc(function (d) { return postCreationOverlayIn(d); });
+    var r = forEachDoc(function (d) { return postCreationOverlayIn(d); });
+    if (r) return r;
+    // v0.53 (Item 3): unclassified post-creation interstitial — the
+    // notice wording is a variant the overlay patterns miss (live
+    // 2026-12-04: notice not accepted, nothing in the log). A sole
+    // "OK" button IS the notice's OK (fillStep clicks it); anything
+    // else stays unclassified so a real wizard page is never
+    // mis-clicked. GUARD (v0.50 case 7): a sole OK button on a page
+    // the engine already knows is done ("Welcome back", "Account
+    // created", "You're all set") is NOT a notice — the same
+    // first-heading rule detectStep uses for 'done'.
+    var _h = pageHeading();
+    if (!/welcome|account created|you.?re all set/i.test(_h) && findGenericOkButton()) return 'notice';
+    return '';
   }
 
   // v0.50 (Item 9): what the engine saw on a notice page whose OK
@@ -1655,7 +1698,13 @@
           if (/live\.com|microsoft\.com|microsoftonline\.com/i.test(fs)) { framed = 'ms-iframe:' + fs.substring(0, 80); break; }
         }
       } catch (e2) {}
-      return 'headings=[' + heads.join(' | ') + '] buttons=[' + btns.join(' | ') + ']' + (framed ? ' ' + framed : '');
+      // v0.53 (Item 3): the page's actual words, too — the redacted
+      // capture (same capture as the 2FA diag), so an unclassified
+      // notice is identified by what it says, not guessed. The
+      // notice page carries no secret, but the capture redacts one
+      // anyway — the same code path must never leak a secret.
+      var cap = capturePageTextIn(doc);
+      return 'headings=[' + heads.join(' | ') + '] buttons=[' + btns.join(' | ') + ']' + (framed ? ' ' + framed : '') + (cap.snippet ? ' text="' + cap.snippet + '"' : '') + ' hash=' + cap.hash;
     } catch (e) { return ''; }
   }
 
@@ -2330,7 +2379,15 @@
         // engine saw (headings, buttons, iframe hint), so the next
         // live report names the exact page shape.
         var okBtn = findButtonByText(/^(ok|okay|got it)$/i);
-        if (okBtn) { okBtn.click(); res.waiting = true; return res; }
+        if (okBtn) {
+          okBtn.click();
+          // v0.53 (Item 3): the click is logged with what the page
+          // actually said (capture) — a clicked notice must leave
+          // the same evidence as an unclickable one.
+          res.noticeDiag = noticeDiagText();
+          res.waiting = true;
+          return res;
+        }
         res.noticeNoButton = true;
         res.noticeDiag = noticeDiagText();
         return res;
@@ -2962,6 +3019,115 @@
     } catch (e) { return 'frames=?'; }
   }
 
+  // v0.53 (Item 1): live-page capture — the page's ACTUAL words, so
+  // the next fix is exact instead of guessed. Heading + first ~300
+  // chars of visible body text, REDACTED before anything leaves the
+  // page: a label-validated Base32 key becomes "[key]", a
+  // dash-grouped code carrying a digit becomes "[code]". Prose that
+  // merely looks key-shaped ("code with your auth") is NOT redacted
+  // — keyMatchValid is the same guard the reader uses, so the
+  // evidence survives. Emails are left alone: the Logs already
+  // carry the account email by design.
+  function redactSecretsInText(text) {
+    try {
+      var t = String(text || '');
+      // Recovery codes first (dash-grouped, must carry a digit).
+      var recRe = new RegExp(TWOFACTOR_RECOVERY_RE.source, 'g');
+      t = t.replace(recRe, function (m) { return /\d/.test(m) ? '[code]' : m; });
+      // Base32 keys: only label-validated matches count.
+      var keyRe = new RegExp(TWOFACTOR_KEY_RE.source, 'gi');
+      var out = '';
+      var last = 0;
+      var m;
+      while ((m = keyRe.exec(t)) !== null) {
+        var afterMatch = t.slice(m.index + m[0].length, m.index + m[0].length + 1);
+        if (afterMatch === '@') continue;
+        var beforeShort = t.slice(Math.max(0, m.index - 10), m.index);
+        if (/microsoft:$/i.test(beforeShort)) continue;
+        if (keyMatchValid(t, m)) {
+          out += t.slice(last, m.index) + '[key]';
+          last = m.index + m[0].length;
+        }
+        if (m[0].length === 0) keyRe.lastIndex++;
+      }
+      out += t.slice(last);
+      return out;
+    } catch (e) { return ''; }
+  }
+  // Short content hash (FNV-1a, 8 hex chars) — a change marker, not
+  // a secret. A content change makes the diag value distinct, so
+  // the drivers log it even when the URL + step + keyDiag are the same.
+  function shortHash(s) {
+    try {
+      var h = 0x811c9dc5;
+      var t = String(s || '');
+      for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = (h * 0x01000193) >>> 0; }
+      return ('0000000' + h.toString(16)).slice(-8);
+    } catch (e) { return '--------'; }
+  }
+  function capturePageTextIn(doc) {
+    try {
+      var heads = [];
+      var hs = doc.querySelectorAll('h1, h2, [role="heading"]');
+      for (var i = 0; i < hs.length && heads.length < 3; i++) {
+        var ht = (hs[i].innerText || '').trim().replace(/\s+/g, ' ');
+        if (ht) heads.push(ht);
+      }
+      var collapsed = String(docBodyText(doc) || '').replace(/\s+/g, ' ').trim();
+      var redacted = redactSecretsInText(collapsed);
+      return { heading: heads.join(' | '), snippet: redacted.substring(0, 300), hash: shortHash(redacted) };
+    } catch (e) { return { heading: '', snippet: '', hash: '' }; }
+  }
+  // Longest snippet across docs wins (top doc preferred on ties);
+  // the notice / key content can sit in a frame.
+  function capturePageText() {
+    var best = { heading: '', snippet: '', hash: '' };
+    var docs = collectDocs();
+    for (var i = 0; i < docs.length; i++) {
+      var c = capturePageTextIn(docs[i]);
+      if (c.snippet.length > best.snippet.length) best = c;
+    }
+    return best;
+  }
+  // The diag's URL carries no query string: EnableTfa URLs embed a
+  // uaid (a session token) and the hard rule is never to log one.
+  // The path alone names the page; the capture names its words.
+  function diagUrl() {
+    try {
+      var u = window.location;
+      return (u.protocol || 'https:') + '//' + (u.host || u.hostname || '') + (u.pathname || '');
+    } catch (e) { return ''; }
+  }
+  function captureDiagSuffix() {
+    try {
+      var cap = capturePageText();
+      return 'hash=' + cap.hash + ' text="' + (cap.heading ? cap.heading + ' | ' : '') + cap.snippet + '"';
+    } catch (e) { return 'hash=-------- text=""'; }
+  }
+
+  // v0.53 (Item 2): the 2FA settling window. The wizard-host page is
+  // still loading for the first minute after setup starts — a pause
+  // fired at 18 s (live 2026-12-04) can be a mid-redirect page, not
+  // a real challenge. The clock starts when the driver notifies the
+  // session start (C# first 2FA tick / content.js first 2FA tick /
+  // tests call it directly). Unset (0) means no settling — the
+  // v0.52 behaviour — so a path that never notifies changes nothing.
+  var _twoFactorSessionStartAt = 0;
+  function twoFactorSessionStart(ts) {
+    try {
+      // ts === 0 clears the clock (tests; production never calls it
+      // with 0 — the engine module resets on navigation anyway).
+      if (ts === 0) { _twoFactorSessionStartAt = 0; return; }
+      _twoFactorSessionStartAt = (typeof ts === 'number' && ts > 0) ? ts : Date.now();
+    } catch (e) {}
+  }
+  function twoFactorSettling() {
+    try {
+      if (!_twoFactorSessionStartAt) return false;
+      return (Date.now() - _twoFactorSessionStartAt) < 60000;
+    } catch (e) { return false; }
+  }
+
   // v0.52 (Item 2): "Secret key:"-anchored read. The live key page
   // shows the key as "Secret key: XXXX XXXX XXXX XXXX" — find the
   // element carrying the label and take the Base32 token that
@@ -3369,6 +3535,15 @@
   // page's "Generate a new code" is the fallback (step
   // 'recovery-generate'). No step is skipped; identity re-verify
   // or a backup email/phone confirm mid-wizard pauses (needIdentity).
+  // v0.53 (Item 1): the stuck-step diag builder — step + URL (no
+  // query: uaid is a session token) + key reason + frame census +
+  // live-page capture + content hash. Shared by the early-return
+  // branches (identity / signin) and the end of twoFactorStep, so a
+  // paused step always leaves its evidence in the Logs.
+  function setTwoFactorDiag(out) {
+    try { out.diag = 'step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix(); } catch (e2) {}
+  }
+
   var lastCantScanClickAt = 0; // re-click guard: the link can linger
   // one tick after the click while the key loads — do not click it
   // twice within 10 s.
@@ -3380,9 +3555,25 @@
     var out = { step: 'unknown' };
     try {
       out.step = detectTwoFactorStep();
-      if (out.step === 'identity') { out.needIdentity = true; return out; }
-      if (out.step === 'signin') { out.needSignIn = true; return out; }
+      if (out.step === 'identity') { out.needIdentity = true; setTwoFactorDiag(out); return out; }
+      if (out.step === 'signin') { out.needSignIn = true; setTwoFactorDiag(out); return out; }
       if (out.step === 'done') { out.done = true; return out; }
+      // v0.53 (Item 2): the wizard-host page is still settling in
+      // the first 60 s after setup starts — a pause fired at 18 s
+      // (live 2026-12-04) can be a mid-redirect page, not a real
+      // challenge. While settling, a stuck page with no key reports
+      // a waiting diag and NO pause flag — the drivers keep ticking.
+      // Progress is never suppressed: a visible key, finishing /
+      // intro, the setup-app / Other / CantScan clicks below, and
+      // 'identity' / 'signin' (the user must act) all run as normal.
+      var settlingStuck = out.step === 'unknown'
+        || (out.step === 'choose-app' && !findTwoFactorOtherOption())
+        || (out.step === 'qr' && !findTwoFactorCantScan());
+      if (twoFactorSettling() && settlingStuck && !twoFactorReadKey()) {
+        out.settling = true;
+        try { out.diag = 'waiting for wizard to load | step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix(); } catch (e2) {}
+        return out;
+      }
       if (out.step === 'intro') {
         // v0.41 (Item C): the wizard intro page — one Next owed to
         // reach the app-choice step. Never Cancel (that abandons the
@@ -3504,13 +3695,13 @@
       }
       if (out.step === 'setup-app') {
         var setupBtn = findTwoFactorSetupButton();
-        if (!setupBtn) { out.needOther = true; return out; }
+        if (!setupBtn) { out.needOther = true; setTwoFactorDiag(out); return out; }
         setupBtn.click();
         out.action = 'clickedSetupApp'; out.waiting = true; return out;
       }
       if (out.step === 'choose-app') {
         var other = findTwoFactorOtherOption();
-        if (!other) { out.needOther = true; return out; }
+        if (!other) { out.needOther = true; setTwoFactorDiag(out); return out; }
         other.click();
         out.action = 'clickedOther'; out.waiting = true; return out;
       }
@@ -3523,6 +3714,7 @@
         if (anyDocBodyMatches(/secret key/i)) {
           out.keyUnreadable = true;
           out.keyDiag = keyDiagText() || 'key-visible-no-read';
+          setTwoFactorDiag(out);
           return out;
         }
         var cant = findTwoFactorCantScan();
@@ -3532,7 +3724,9 @@
           // now, so say that loudly instead of pausing generically.
           out.keyUnreadable = true;
           out.keyDiag = keyDiagText() || 'qr-no-cantscan';
-          out.needOther = true; return out;
+          out.needOther = true;
+          setTwoFactorDiag(out);
+          return out;
         }
         if (Date.now() - lastCantScanClickAt < 10000) { out.waiting = true; return out; }
         lastCantScanClickAt = Date.now();
@@ -3549,8 +3743,15 @@
     // is stuck on a page the engine cannot drive — step + URL + key
     // reason + frame census. The drivers log each NEW diag once, so
     // the next live report names the page instead of guessing.
-    if ((out.step === 'unknown' || out.step === 'qr' || out.step === 'verify-code') && !out.key) {
-      try { out.diag = 'step=' + out.step + ' url=' + (window.location.href || '') + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo(); } catch (e2) {}
+    // v0.53 (Items 1 + 4): the diag covers EVERY stuck step — the
+    // pause branches above set it before returning (choose-app /
+    // setup-app / qr all return early, so the end of this function
+    // only ever sees 'unknown'). The diag carries the live-page
+    // capture + a content hash, so a page change counts as a new
+    // diag even when the URL + step + keyDiag are the same. The URL
+    // carries no query string (uaid is a session token).
+    if (out.step === 'unknown' && !out.key) {
+      setTwoFactorDiag(out);
     }
     return out;
   }
@@ -3653,6 +3854,15 @@
     // readable on this page ('', 'no-key-phrasing',
     // 'fallback-gate-no-match', 'body-fallback-no-match', 'read-error').
     keyDiagText: keyDiagText,
+    // v0.53 (Items 1-3): live-page capture + settling clock + notice
+    // diag + generic-OK finder, exported for the drivers and the
+    // node tests.
+    capturePageText: capturePageText,
+    redactSecretsInText: redactSecretsInText,
+    noticeDiagText: noticeDiagText,
+    twoFactorSessionStart: twoFactorSessionStart,
+    twoFactorSettling: twoFactorSettling,
+    findGenericOkButton: findGenericOkButton,
     twoFactorReadRecoveryCode: twoFactorReadRecoveryCode,
     twoFactorEnterCode: twoFactorEnterCode,
     // v0.42 (2FA combined page): the code-input finder, exported so
