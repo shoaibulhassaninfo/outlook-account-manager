@@ -89,7 +89,7 @@ foreach ($pair in @(@{ Name = 'CdpBrowserService'; Text = $cdp }, @{ Name = 'Bro
   if (-not $t.Contains("_doneConfirmTicks")) { $errors += "$($pair.Name): no _doneConfirmTicks field (v0.51 Item 1c — the first 'done' tick finishes the loop before a late notice renders)" }
   if (-not $t.Contains("if (_doneConfirmTicks < 1) { _doneConfirmTicks++; return; }")) { $errors += "$($pair.Name): no two-tick done confirmation (v0.51 Item 1c)" }
   if (-not $t.Contains("FillNoticeClicked")) { $errors += "$($pair.Name): no FillNoticeClicked event (v0.51 Item 1e — a working click is invisible in the Logs)" }
-  if (-not $t.Contains("RaiseNoticeClicked(step)")) { $errors += "$($pair.Name): the notice click is never raised (v0.51 Item 1e)" }
+  if (-not $t.Contains("RaiseNoticeClicked(step, Text(`"noticeDiag`"))")) { $errors += "$($pair.Name): the notice click is never raised (v0.51 Item 1e) — v0.53: the click carries the page capture (noticeDiag)" }
 }
 
 # 4. MainWindow logs the notice click (creation + 2FA wirings).

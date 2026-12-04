@@ -229,7 +229,7 @@ if ($engine -notmatch 'function findTwoFactorOtherOption\(\)') {
 if ($engine -notmatch 'twoFactorStep: twoFactorStep,') {
   $errors += "extension/fill-engine.js : twoFactorStep must be exported on the engine API"
 }
-if ($engine -notmatch "if \(!other\) \{ out\.needOther = true; return out; \}") {
+if ($engine -notmatch "if \(!other\) \{ out\.needOther = true; setTwoFactorDiag\(out\); return out; \}") {
   $errors += "extension/fill-engine.js : a missing 'Other' option must report needOther (pause) — never guess another path"
 }
 
@@ -383,10 +383,10 @@ if ($bwcs -notmatch '"twofactor-identity" => L\.T\("Bw_TwoFactorIdentityBanner"\
 if ($bwcs -notmatch '"twofactor-help" => L\.T\("Bw_TwoFactorHelpBanner"\)') {
   $errors += "Views/BrowserWindow.xaml.cs : twofactor-help banner missing (sign-in / missing-'Other' guidance)"
 }
-if ($engine -notmatch "if \(out\.step === 'identity'\) \{ out\.needIdentity = true; return out; \}") {
+if ($engine -notmatch "if \(out\.step === 'identity'\) \{ out\.needIdentity = true; setTwoFactorDiag\(out\); return out; \}") {
   $errors += "extension/fill-engine.js : twoFactorStep must report needIdentity on the identity-verify screen"
 }
-if ($engine -notmatch "if \(out\.step === 'signin'\) \{ out\.needSignIn = true; return out; \}") {
+if ($engine -notmatch "if \(out\.step === 'signin'\) \{ out\.needSignIn = true; setTwoFactorDiag\(out\); return out; \}") {
   $errors += "extension/fill-engine.js : twoFactorStep must report needSignIn on the sign-in screen"
 }
 
