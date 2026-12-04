@@ -996,6 +996,9 @@ public sealed class CdpBrowserService
     // the last stuck-tick diag reported (a new diag logs once).
     private bool _twoFactorNoAdvanceButtonLogged;
     private string _twoFactorLastDiag = "";
+    // v0.53 (Item 2): the engine's 60 s settling clock was started
+    // on the first 2FA tick (the engine is guaranteed injected then).
+    private bool _twoFactorSessionStartNotified;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -1105,9 +1108,13 @@ public sealed class CdpBrowserService
         Raise(() => NoticeNoButton?.Invoke(this, new NoticeNoButtonEventArgs(_originalEmail, diag)));
     }
 
-    private void RaiseNoticeClicked(string step)
+    // v0.53 (Item 3): the notice click carries the page's actual
+    // words (capture) — the v0.52 log had no notice line at all.
+    // diag is "" for the fill loop's notice (the driver script does
+    // not report one there) and the capture for the 2FA path.
+    private void RaiseNoticeClicked(string step, string diag = "")
     {
-        Raise(() => FillNoticeClicked?.Invoke(this, new NoticeClickedEventArgs(_originalEmail, step)));
+        Raise(() => FillNoticeClicked?.Invoke(this, new NoticeClickedEventArgs(_originalEmail, step, diag)));
     }
 
     private void RaiseStillWaiting(string kind, string step)
@@ -2515,7 +2522,10 @@ public sealed class CdpBrowserService
         else if (Flag("noticeClicked") && !_noticeClickedReported)
         {
             _noticeClickedReported = true;
-            RaiseNoticeClicked(step);
+            // v0.53 (Item 3): the fill driver script copies the
+            // notice capture into noticeDiag — same evidence as the
+            // 2FA path.
+            RaiseNoticeClicked(step, Text("noticeDiag"));
         }
 
         // v0.51 (Item 1): done needs TWO consecutive ticks — the first
@@ -2789,6 +2799,15 @@ public sealed class CdpBrowserService
     {
         if (_twoFactorCompleted) return;
         if (!await EnsureFillEngineAsync()) return;
+        // v0.53 (Item 2): start the engine's 60 s settling clock on the
+        // first tick (the engine is guaranteed injected here —
+        // BeginTwoFactorSetupAsync cannot call it: the page may still
+        // be loading when the loop starts).
+        if (!_twoFactorSessionStartNotified)
+        {
+            _twoFactorSessionStartNotified = true;
+            try { await EvaluateAsync("try{var E=window.OAMFillEngine;if(E&&E.twoFactorSessionStart)E.twoFactorSessionStart();}catch(e){}"); } catch { }
+        }
         var raw = await EvaluateAsync(TwoFactorDriverScript);
         if (raw == null) return;
         using var doc = JsonDocument.Parse(raw);
@@ -2811,6 +2830,26 @@ public sealed class CdpBrowserService
         // (the 90 s still-waiting reminder is the only repeat log).
         if (_challengePaused)
         {
+            // v0.53 (Item 4): the tick used to return here with NO diag
+            // at all — the Logs went silent for the whole
+            // manual-completion window (live 2026-12-04: 71 s, no
+            // diag). Emit the diag even while paused: on a change,
+            // and on the 90 s still-waiting cadence (the fill loop's
+            // reminder, which the 2FA path never reached), so a stall
+            // always leaves its evidence. The raise below shares
+            // _twoFactorLastDiag, so a diag is never logged twice.
+            var pausedDiag = Text("diag");
+            if (!string.IsNullOrEmpty(pausedDiag) && pausedDiag != _twoFactorLastDiag)
+            {
+                _twoFactorLastDiag = pausedDiag;
+                RaiseTwoFactorDiag(pausedDiag);
+            }
+            else if (!string.IsNullOrEmpty(pausedDiag) && DateTime.UtcNow - _lastStillWaitingUtc >= TimeSpan.FromSeconds(90))
+            {
+                _lastStillWaitingUtc = DateTime.UtcNow;
+                RaiseStillWaiting(_pausedKind, step);
+                RaiseTwoFactorDiag(pausedDiag);
+            }
             if (step is "identity" or "signin" or "unknown") return;
             var progressStep = step is "key" or "recovery" or "recovery-generate" or "finishing" or "done" or "intro" or "choose-app" or "setup-app" or "app-password" or "notice" or "passkey" or "staysignedin";
             var clickedSomething = !string.IsNullOrEmpty(Text("action"));
@@ -2830,14 +2869,17 @@ public sealed class CdpBrowserService
             if (!_twoFactorNoticeLogged)
             {
                 _twoFactorNoticeLogged = true;
-                RaiseNoticeClicked(step);
+                // v0.53 (Item 3): the click is logged with what the
+                // page actually said (capture) — the v0.52 log had no
+                // notice line at all (live 2026-12-04).
+                RaiseNoticeClicked(step, Text("noticeDiag"));
             }
             return;
         }
         if (Flag("done")) { CompleteTwoFactor(); return; }
         // v0.41 (Item H): post-Finish completion — after the Finish
         // click the wizard lands on the account home page, where the
-        // engine sees 'unknown' (no wizard markers) and the 30 s
+        // engine sees 'unknown' (no wizard markers) and the 60 s
         // fallback above never fires (progress WAS seen). Two
         // consecutive 'unknown' ticks after a Finish click mean the
         // wizard is over — complete it.
@@ -2906,9 +2948,13 @@ public sealed class CdpBrowserService
             RaiseTwoFactorDiag(diag);
         }
         // v0.25 (Item 10, Update 2): EnableTfa never opened the wizard
-        // (redirected elsewhere) — after 30 s with no wizard step at
+        // (redirected elsewhere) — after 60 s with no wizard step at
         // all, go to the Additional security manage page ONCE. Sign-in
         // is NOT a trigger: the user signs in and the wizard continues.
+        // v0.53 (Item 2): 30 s -> 60 s, and never while the engine
+        // still reports settling — the 18 s pause (live 2026-12-04)
+        // was possibly a mid-redirect page, and the fallback must not
+        // fire on a page that is still loading either.
         if (step is "identity" or "intro" or "choose-app" or "setup-app" or "qr" or "key" or "verify-code" or "recovery" or "recovery-generate" or "finishing" or "done" or "app-password")
         {
             _twoFactorProgressSeen = true;
@@ -2916,7 +2962,8 @@ public sealed class CdpBrowserService
         }
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
-            && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 30)
+            && !Flag("settling")
+            && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 60)
         {
             _twoFactorFallbackTried = true;
             await NavigateAsync(_twoFactorFallbackUrl);
@@ -2924,7 +2971,7 @@ public sealed class CdpBrowserService
         }
         // v0.51 (Item 2): the wizard sat on an 'unknown' page with
         // progress already seen but no completion for 90 s — log it
-        // loud with the URL instead of ticking silently. The 30 s
+        // loud with the URL instead of ticking silently. The 60 s
         // no-progress fallback above already ran; this catches a
         // stall AFTER progress (v0.50 live: 3 min, nothing logged).
         if (step == "unknown" && _twoFactorProgressSeen && !_twoFactorFinishClicked)
@@ -3036,6 +3083,7 @@ public sealed class CdpBrowserService
         _twoFactorKeyUnreadableLogged = false;
         _twoFactorNoAdvanceButtonLogged = false;
         _twoFactorLastDiag = "";
+        _twoFactorSessionStartNotified = false;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
@@ -3294,7 +3342,7 @@ return JSON.stringify(R);
     // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
     // driver, whichever window runs it.
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',noticeDiag:'',settling:false,done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
 // v0.51 (Item 1): the post-creation notice / passkey /
 // stay-signed-in interstitial can sit between creation-finish and
@@ -3304,8 +3352,8 @@ if(!E)return JSON.stringify(R);
 // post-creation steps are intercepted; a wizard page reports
 // 'unknown' from detectStep and falls through untouched.
 var _ps=E.detectStep();
-if(_ps==='notice'||_ps==='passkey'||_ps==='staysignedin'){try{E.fillStep(_ps,{});}catch(e){}R.step=_ps;R.waiting=true;R.action='postcreation';return JSON.stringify(R);}
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.noAdvanceButton=!!o.noAdvanceButton;R.diag=o.diag||'';R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+if(_ps==='notice'||_ps==='passkey'||_ps==='staysignedin'){try{E.fillStep(_ps,{});}catch(e){}R.step=_ps;R.waiting=true;R.action='postcreation';try{R.noticeDiag=E.noticeDiagText?E.noticeDiagText():'';}catch(e2){}return JSON.stringify(R);}
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.noAdvanceButton=!!o.noAdvanceButton;R.diag=o.diag||'';R.settling=!!o.settling;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',noticeDiag:'',settling:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }
