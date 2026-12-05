@@ -171,14 +171,14 @@ for (const s of [16, 32, 48, 128]) {
     sha256(buf) === OLD_ICON_SHA256[s] ? 'STILL THE OLD ICON — not regenerated' : 'differs from the old icon');
 }
 const manifest = fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8');
-check('extension manifest version is 0.51.0 (v0.51 — the manifest tracks VERSION)',
-  manifest.includes('"version": "0.52.0"'), 'version untouched');
+check('extension manifest version is 0.53.0 (v0.53 — the manifest tracks VERSION)',
+  manifest.includes('"version": "0.53.0"'), 'version untouched');
 
 // --- Version. ---
 const ver = fs.readFileSync(versionFile, 'utf8').trim();
 const av = fs.readFileSync(appVersionCs, 'utf8');
-check('VERSION is 0.52', ver === '0.52', `got ${ver}`);
-check('AppVersion Display is v0.52', av.includes('Display = "v0.52"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.53', ver === '0.53', `got ${ver}`);
+check('AppVersion Display is v0.53', av.includes('Display = "v0.53"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

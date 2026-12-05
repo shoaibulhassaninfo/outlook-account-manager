@@ -50,6 +50,7 @@ foreach ($g in @(
   'check-bulk-stall-v051.ps1', 'check-selection-color.ps1',
   'check-logo-classic.ps1', 'check-builtin-fallback-v051.ps1',
   'check-v052.ps1'
+  'check-v053.ps1'
 )) { Invoke-Gate $g }
 dotnet publish src\OutlookAccountManager\OutlookAccountManager.csproj -c Release -p:EnableWindowsTargeting=true -o src\OutlookAccountManager\bin\Release\net8.0-windows\publish --self-contained false
 # v0.52 (Item 5, H2 hole): the published DLL must embed the classic

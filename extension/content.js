@@ -188,6 +188,13 @@
   var twoFactorReportedRecovery = '';
   var twoFactorDoneReported = false;
   var twoFactorBannerStep = '';
+  // v0.53 (Item 2): the 60 s settling clock — started once on the
+  // first 2FA tick of this page (the content script re-runs per
+  // navigation, so the clock is per-page by construction).
+  var twoFactorSessionStarted = false;
+  // v0.53 (Item 1): the last diag logged to the extension console
+  // (deduped — a steady page logs once, a changed page logs again).
+  var twoFactorLastDiag = '';
   // v0.41 (Item H): post-Finish completion — the Finish click was
   // seen, and the page after it shows no wizard step at all.
   var twoFactorFinishClicked = false;
@@ -394,6 +401,12 @@
   function twoFactorTick() {
     var E = engine();
     if (!E) return;
+    // v0.53 (Item 2): start the engine's 60 s settling clock once on
+    // the first 2FA tick of this page.
+    if (!twoFactorSessionStarted && E.twoFactorSessionStart) {
+      twoFactorSessionStarted = true;
+      try { E.twoFactorSessionStart(); } catch (e) {}
+    }
     // v0.51 (Item 1): the post-creation notice / passkey /
     // stay-signed-in interstitial can sit between creation-finish
     // and the wizard — click it here (the creation fill is already
@@ -404,12 +417,22 @@
     var _ps = E.detectStep();
     if (_ps === 'notice' || _ps === 'passkey' || _ps === 'staysignedin') {
       try { E.fillStep(_ps, {}); } catch (e) {}
-      log('post-creation step in 2FA wizard: ' + _ps + ' — button clicked');
+      // v0.53 (Item 3): log what the page actually said (capture)
+      // with the click, so the extension console carries the same
+      // evidence as the app Logs.
+      var _nd = '';
+      try { _nd = (E.noticeDiagText ? E.noticeDiagText() : '') || ''; } catch (e2) {}
+      log('post-creation step in 2FA wizard: ' + _ps + ' — button clicked' + (_nd ? ' — ' + _nd : ''));
       return;
     }
     try {
       var res = E.twoFactorStep();
       if (!res) return;
+      // v0.53 (Item 1): the diag (step + URL + capture + hash) in the
+      // extension console too, deduped — a steady page logs once, a
+      // changed page logs again. The C# drivers log the same diag in
+      // the app Logs; the extension path has no C# tick.
+      if (res.diag && res.diag !== twoFactorLastDiag) { twoFactorLastDiag = res.diag; log('2FA diag: ' + res.diag); }
       // v0.37 (Item 4): the wizard can start without the app's 2FA
       // request (creation finished but FillFinished never fired) —
       // fall back to the stored signup fill's email so the key /

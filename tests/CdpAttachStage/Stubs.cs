@@ -170,7 +170,10 @@ namespace OutlookAccountManager.Views
     {
         public string Email { get; }
         public string Step { get; }
-        public NoticeClickedEventArgs(string email, string step) { Email = email; Step = step; }
+        // v0.53 (Item 3): mirror of the Diag property in
+        // BrowserWindow.xaml.cs — the page's actual words (capture).
+        public string Diag { get; }
+        public NoticeClickedEventArgs(string email, string step, string diag = "") { Email = email; Step = step; Diag = diag; }
     }
 
     public sealed class FillStillWaitingEventArgs : EventArgs
