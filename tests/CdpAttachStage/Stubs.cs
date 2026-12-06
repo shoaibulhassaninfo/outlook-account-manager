@@ -217,6 +217,17 @@ namespace OutlookAccountManager.Views
         public string Diag { get; }
         public TwoFactorDiagEventArgs(string email, string diag) { Email = email; Diag = diag; }
     }
+
+    // v0.54 (Item 1): mirror of BrowserWindow.xaml.cs's
+    // TwoFactorReauthEventArgs — CdpBrowserService.cs raises the
+    // re-auth event, and this test project links that file without
+    // BrowserWindow.xaml.cs.
+    public sealed class TwoFactorReauthEventArgs : EventArgs
+    {
+        public string Email { get; }
+        public string Action { get; }
+        public TwoFactorReauthEventArgs(string email, string action) { Email = email; Action = action; }
+    }
 }
 
 namespace OutlookAccountManager.Services

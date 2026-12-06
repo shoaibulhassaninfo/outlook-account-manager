@@ -5,10 +5,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>CdpAttachStage</AssemblyName>
-    <Description>CDP attach-stage test (v0.17 Task 3). Links the REAL Services/CdpBrowserService.cs — no copies — so a pass proves the shipped discovery + stage reporting, not a duplicate of it. Runs on Linux: drives the discovery against stub /json/list endpoints (TcpListener, no browser, no WPF) plus the pure /json classifier and the WebSocket-stage path. Also links the real Services/TotpService.cs (v0.25 Item 10 — the CDP 2FA tick generates TOTP codes through it; pure C#, no copy).</Description>
+    <Description>CDP attach-stage test (v0.17 Task 3). Links the REAL Services/CdpBrowserService.cs — no copies — so a pass proves the shipped discovery + stage reporting, not a duplicate of it. Runs on Linux: drives the discovery against stub /json/list endpoints (TcpListener, no browser, no WPF) plus the pure /json classifier and the WebSocket-stage path. Also links the real Services/TotpService.cs (v0.25 Item 10 — the CDP 2FA tick generates TOTP codes through it; pure C#, no copy) and the real Services/CredentialService.cs (v0.54 Item 1 — the CDP 2FA re-auth reads the account's own password from it; pure C# + P/Invoke declarations, never called on Linux, no copy).</Description>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\OutlookAccountManager\Services\CdpBrowserService.cs" Link="CdpBrowserService.cs" />
     <Compile Include="..\..\src\OutlookAccountManager\Services\TotpService.cs" Link="TotpService.cs" />
+    <Compile Include="..\..\src\OutlookAccountManager\Services\CredentialService.cs" Link="CredentialService.cs" />
   </ItemGroup>
 </Project>
