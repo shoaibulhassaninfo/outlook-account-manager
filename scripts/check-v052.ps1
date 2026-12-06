@@ -82,7 +82,10 @@ if (-not $engine.Contains("function findWizardAdvanceButtonIn(doc)")) { $errors 
 if (-not $engine.Contains("function twoFactorReadKeyLabeled(doc)")) { $errors += 'fill-engine.js: no "Secret key:"-anchored read (v0.52 Item 2 — the live page shows the label + key)' }
 if (-not $engine.Contains("input[type=`"button`"]")) { $errors += 'fill-engine.js: wizard-advance finder does not cover input[type="button"] (v0.52 Item 3 — the live recovery Next)' }
 if (-not $engine.Contains("noAdvanceButton = true")) { $errors += 'fill-engine.js: no noAdvanceButton flag on recovery/finishing pages (v0.52 Item 3 — a missing Next must be loud)' }
-if (-not $engine.Contains("out.diag = 'step='")) { $errors += 'fill-engine.js: no diag on stuck 2FA steps (v0.52 Item 4 — "logs mein kuch nahi aata")' }
+if (-not $engine.Contains("setDiagOnce(out, 'step='")) { $errors += 'fill-engine.js: no diag on stuck 2FA steps (v0.52 Item 4 — "logs mein kuch nahi aata")' }
+# v0.54 (Item 5): the pin used to be "out.diag = 'step='" — the diag is
+# still built with the 'step=' prefix, now routed through setDiagOnce
+# so an identical consecutive diag logs once instead of every tick.
 # qr guard: key visible => keyUnreadable + keyDiag, never click CantScan.
 if (-not $engine.Contains("if (anyDocBodyMatches(/secret key/i))")) { $errors += 'fill-engine.js: no qr-path guard for visible key text (v0.52 Item 2 — the engine clicked CantScan and hid the key)' }
 if (-not $engine.Contains("keyUnreadable = true;")) { $errors += 'fill-engine.js: qr path never reports keyUnreadable (v0.52 Item 2)' }

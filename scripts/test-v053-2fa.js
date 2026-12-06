@@ -1,4 +1,4 @@
-// v0.53 repro: the live 2026-12-04 pages that v0.52 failed on
+// v0.54 repro: the live 2026-12-04 pages that v0.52 failed on
 // (installed Edge, account jack.clarke35@outlook.com, confirmed
 // v0.52 running): the engine never copied the key, never pasted a
 // TOTP; the notice was again not accepted, nothing in the log.
@@ -24,7 +24,7 @@
 //       changes when the body text changes (same URL + step)
 //   D3  diag URL carries no query string (no uaid session token)
 //
-// Every case must FAIL on the v0.52 tree and PASS on v0.53 (N4b is
+// Every case must FAIL on the v0.52 tree and PASS on v0.54 (N4b is
 // the deliberate exception: a guard, it passes on both).
 // Secrets in this file are FAKE (test.user123, QK7M ZX2P LM4N 9RTV,
 // ABCD1-EFGH2-IJKL3-MNOP4-QRST5) — never a real key/code.
