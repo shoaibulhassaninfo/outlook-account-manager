@@ -3637,6 +3637,11 @@ public partial class MainWindow : Window
     // can restart the SAME session on the Additional security page
     // when the wizard ends with no recovery code (Update 6 step 4).
     private readonly Queue<TwoFactorTarget> _twoFactorQueue = new();
+    // v0.54 (Item 2): sessions already wired for 2FA, keyed by
+    // session identity + email — wiring the same session twice for
+    // the same email would log every 2FA event twice (the v0.53
+    // pause-dedupe fix covered the pause path only).
+    private readonly HashSet<string> _twoFactorWiredSessions = new(StringComparer.Ordinal);
     private bool _twoFactorRunning;
     // Which email's wizard owns the running slot — a window closing
     // must only free the slot when IT is the running one (an already
@@ -3698,6 +3703,9 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(target.Email)) return;
         if (_twoFactorQueue.Any(t => string.Equals(t.Email, target.Email, StringComparison.OrdinalIgnoreCase))) return;
+        // v0.54 (Item 2): never queue an email whose wizard is already
+        // running — the queue dedupe above only covers queued targets.
+        if (string.Equals(target.Email, _twoFactorRunningEmail, StringComparison.OrdinalIgnoreCase)) return;
         _twoFactorQueue.Enqueue(target);
         // v0.51 (Item 2): the queue is a single slot — say so when a
         // target waits behind a running wizard, or the wait is silent
@@ -3825,8 +3833,28 @@ public partial class MainWindow : Window
         _logs.Log(category, L.T("Log_WaitingForFmt", email, kind));
     }
 
+    // v0.54 (Item 5): identical consecutive diag lines still reached
+    // the Logs twice (live 2026-12-06: 13:54:31 + 13:54:33, same
+    // hash) — the engine now sends a diag once, but this handler is
+    // the last line of defence: the same diag value within 10 s logs
+    // once, whatever path raised it (the window + CDP wirings share
+    // this helper, so a win/CDP double raise is caught too).
+    private string _lastDiagLogValue = "";
+    private DateTime _lastDiagLogUtc = DateTime.MinValue;
+    private void LogTwoFactorDiagOnce(string diag)
+    {
+        var now = DateTime.UtcNow;
+        if (diag == _lastDiagLogValue && (now - _lastDiagLogUtc).TotalSeconds < 10) return;
+        _lastDiagLogValue = diag;
+        _lastDiagLogUtc = now;
+        _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", diag));
+    }
+
     private void WireTwoFactorWindow(BrowserWindow win, string email)
     {
+        // v0.54 (Item 2): never wire the same session twice for the
+        // same email (see _twoFactorWiredSessions).
+        if (!_twoFactorWiredSessions.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(win) + "|" + email)) return;
         // v0.44 (Item 10): the wizard's target email is authoritative
         // — re-key the window's reporting email to it before any 2FA
         // event fires, so the key / recovery code are saved under the
@@ -3854,7 +3882,10 @@ public partial class MainWindow : Window
         // v0.52 (Items 3-4): no Next/Finish button on a recovery /
         // finishing page + the stuck-tick diagnosis — both loud.
         win.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
-        win.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
+        win.TwoFactorDiag += (_, ev) => LogTwoFactorDiagOnce(ev.Diag);
+        // v0.54 (Item 1): the wizard hit Microsoft's sign-in page and
+        // the driver signed back in with the account's own password.
+        win.TwoFactorReauth += (_, ev) => _logs.Log("2FA Setup", "Sign-in page par dobara sign-in kar rahe hain (" + ev.Email + ") taake 2FA setup aage badhe — account ka apna password use ho raha hai.");
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
         win.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.
@@ -3885,6 +3916,9 @@ public partial class MainWindow : Window
     // built-in window, so the same completion path runs.
     private void WireTwoFactorCdp(CdpBrowserService cdp, string email)
     {
+        // v0.54 (Item 2): never wire the same session twice for the
+        // same email (see _twoFactorWiredSessions).
+        if (!_twoFactorWiredSessions.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cdp) + "|" + email)) return;
         // v0.44 (Item 10): same re-key as WireTwoFactorWindow — the
         // wizard's target email is authoritative; the key / recovery
         // code must be saved under it, never under the launch email.
@@ -3907,7 +3941,10 @@ public partial class MainWindow : Window
         // v0.52 (Items 3-4): no Next/Finish button on a recovery /
         // finishing page + the stuck-tick diagnosis — both loud.
         cdp.TwoFactorNoAdvanceButton += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorNoButtonFmt", ev.Step, ev.Email));
-        cdp.TwoFactorDiag += (_, ev) => _logs.Log("2FA Setup", L.T("Log_TwoFactorDiagFmt", ev.Diag));
+        cdp.TwoFactorDiag += (_, ev) => LogTwoFactorDiagOnce(ev.Diag);
+        // v0.54 (Item 1): the wizard hit Microsoft's sign-in page and
+        // the driver signed back in with the account's own password.
+        cdp.TwoFactorReauth += (_, ev) => _logs.Log("2FA Setup", "Sign-in page par dobara sign-in kar rahe hain (" + ev.Email + ") taake 2FA setup aage badhe — account ka apna password use ho raha hai.");
         // v0.51 (Item 1): the 2FA driver clicked a post-creation notice.
         cdp.FillNoticeClicked += (_, ev) => _logs.Log("2FA Setup", $"Post-creation step '{ev.Step}' ({ev.Email}) — button click kar diya, wizard aage badhega." + (string.IsNullOrEmpty(ev.Diag) ? "" : $" — engine ne ye dekha: {ev.Diag}"));
         // v0.51 (Item 2): the TOTP code put outcome, per attempt.
@@ -3973,6 +4010,10 @@ public partial class MainWindow : Window
         // start line has a cause in the Logs.
         _logs.Log("2FA Setup", "2FA slot khula (" + email + " khatm) — agla queued wizard shuru hoga.");
         PumpTwoFactorQueue();
+        // v0.54 (Item 2): the batch ends here too — the FillFinished
+        // handlers only see creations drain; a slot freeing with no
+        // creations left AND no 2FA pending is the batch's true end.
+        if (_bulkRunning && ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     // The wizard showed the manual secret KEY — save it NOW (it is
@@ -4281,7 +4322,7 @@ public partial class MainWindow : Window
         if (entry == null || entry.Status != "Done") return;
         entry.Status = "Active";
         UpdateBulkProgress();
-        if (ActiveBulkCount() == 0) FinishBulk();
+        if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     // Effective proxy for the updater download. overrideMode: per-account value
@@ -4967,6 +5008,20 @@ public partial class MainWindow : Window
 
     private int ActiveBulkCount() => _bulkQueue.Count(b => b.Status == "Creating" || b.Status == "Waiting verification");
 
+    // v0.54 (Item 2): a bulk batch is NOT complete while any bulk
+    // account's 2FA wizard is still running or queued — the batch used
+    // to be declared finished the moment the last creation row left
+    // "Creating", while 2FA wizards were still pending (live
+    // 2026-12-06: account 2 treated as done when account 1 finished).
+    // Every FinishBulk call site checks this first.
+    private bool BulkTwoFactorPending()
+    {
+        if (!string.IsNullOrEmpty(_twoFactorRunningEmail)
+            && _bulkQueue.Any(b => string.Equals(b.Email, _twoFactorRunningEmail, StringComparison.OrdinalIgnoreCase)))
+            return true;
+        return _twoFactorQueue.Any(t => _bulkQueue.Any(b => string.Equals(b.Email, t.Email, StringComparison.OrdinalIgnoreCase)));
+    }
+
     // v0.25 (Item 11): a finished row — Done, 2FA-done Active, or
     // user-closed Account ready. The progress + completion counts
     // include all three; "Done" alone undercounted the batch (an
@@ -5508,7 +5563,7 @@ public partial class MainWindow : Window
                 // (one window at a time; a Failed entry never queues).
                 if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window));
                 else LogTwoFactorSkipped(entry.Email);
-                if (ActiveBulkCount() == 0) FinishBulk();
+                if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
             // Microsoft refused this signup (v0.08): mark Failed + record
             // the page error so the user sees the real creation rate.
@@ -5565,7 +5620,7 @@ public partial class MainWindow : Window
                 // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
                 ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
-                if (ActiveBulkCount() == 0) FinishBulk();
+                if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
         }
         else if (cdp != null)
@@ -5590,7 +5645,7 @@ public partial class MainWindow : Window
                 // (one window at a time; a Failed entry never queues).
                 if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp));
                 else LogTwoFactorSkipped(entry.Email);
-                if (ActiveBulkCount() == 0) FinishBulk();
+                if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
             // v0.43 (Item 11): NO pure-log subscriptions here — the
             // single-create wiring in StartSignupAsync already logs
@@ -5616,7 +5671,7 @@ public partial class MainWindow : Window
                 // v0.16 (Task 3, F2): the flow is dead, its pause goes too.
                 ClearVerificationFor(entry.Email);
                 UpdateBulkProgress();
-                if (ActiveBulkCount() == 0) FinishBulk();
+                if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
         }
         entry.Status = "Waiting verification";
@@ -5653,7 +5708,7 @@ public partial class MainWindow : Window
             if (entry.Status == "Done") MarkBulkEntryActive(entry.Email);
             ClearVerificationFor(entry.Email);
             UpdateBulkProgress();
-            if (ActiveBulkCount() == 0 && entry.Status != "Active") FinishBulk();
+            if (ActiveBulkCount() == 0 && entry.Status != "Active" && !BulkTwoFactorPending()) FinishBulk();
             return;
         }
         if (outcome.Kind == CreationOutcomeKind.Created || entry.Status == "Done")
@@ -5669,7 +5724,7 @@ public partial class MainWindow : Window
                     FailBulkEntry(entry, "Bulk save failed: " + ex.Message);
                     _logs.Log("Error Occurred", "Bulk save failed for " + entry.Email + ": " + ex.Message);
                     UpdateBulkProgress();
-                    if (ActiveBulkCount() == 0) FinishBulk();
+                    if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
                     return;
                 }
             }
@@ -5677,7 +5732,7 @@ public partial class MainWindow : Window
             _logs.Log("Account Creation Completed", "Bulk queue: browser window closed for " + entry.Email + " after the account was created — Account ready.");
             ClearVerificationFor(entry.Email);
             UpdateBulkProgress();
-            if (ActiveBulkCount() == 0) FinishBulk();
+            if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             return;
         }
         if (entry.Status != "Creating" && entry.Status != "Waiting verification") return;
@@ -5689,7 +5744,7 @@ public partial class MainWindow : Window
         // v0.16 (Task 3, F2): the window is gone, its pause goes too.
         ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
-        if (ActiveBulkCount() == 0) FinishBulk();
+        if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     private void BulkNextBtn_Click(object s, RoutedEventArgs e)
@@ -5709,7 +5764,7 @@ public partial class MainWindow : Window
         // verification is over, whatever the window was waiting on.
         ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
-        if (ActiveBulkCount() == 0) FinishBulk();
+        if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     private void BulkSkipBtn_Click(object s, RoutedEventArgs e)
@@ -5723,7 +5778,7 @@ public partial class MainWindow : Window
         // v0.16 (Task 3, F2): a skipped entry is not verified anymore.
         ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
-        if (ActiveBulkCount() == 0) FinishBulk();
+        if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     // v0.40 (Item 8): a second completion event while the dialog is
@@ -5843,7 +5898,7 @@ public partial class MainWindow : Window
             // its pause goes even while the batch keeps running.
             ClearVerificationFor(email);
             UpdateBulkProgress();
-            if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
+            if (_bulkRunning && ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
         }
         else if (entry == null)
         {
@@ -5926,7 +5981,7 @@ public partial class MainWindow : Window
                 FailBulkEntry(pend.Entry, "Extension not responding in " + pend.Browser + " — extension is profile mein installed nahi. CDP par switch karke dobara try karein.");
                 ClearVerificationFor(pend.Email);
                 UpdateBulkProgress();
-                if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
+                if (_bulkRunning && ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             }
             else
             {
@@ -6102,7 +6157,7 @@ public partial class MainWindow : Window
         // v0.16 (Task 5): saved — queue this entry's 2FA setup.
         if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
         else LogTwoFactorSkipped(entry.Email);
-        if (_bulkRunning && ActiveBulkCount() == 0) FinishBulk();
+        if (_bulkRunning && ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
     // v0.50 (Item 10 — MANUAL DOB): the DOB the user typed on the

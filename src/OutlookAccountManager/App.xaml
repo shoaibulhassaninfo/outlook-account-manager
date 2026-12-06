@@ -1725,10 +1725,14 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontSize" Value="{DynamicResource AppFontSize}"/>
         <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <!-- v0.54 (Item 6): mockup .check min-height 32px — the old
+             19px rows left the box + label floating at the top of
+             their line; the template root is centred vertically. -->
+        <Setter Property="MinHeight" Value="32"/>
         <Setter Property="Template">
           <Setter.Value>
             <ControlTemplate TargetType="CheckBox">
-              <StackPanel Orientation="Horizontal">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource CardBrush}"
                         BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1">
                   <Path x:Name="Check" Data="M 3.5 9 L 7 12.5 L 13.5 5" Stroke="{DynamicResource AmberBrush}"

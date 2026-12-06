@@ -183,6 +183,8 @@
   var twoFactorActive = false;
   var twoFactorLastRequestAt = 0;
   var twoFactorLastCodeRequestAt = 0;
+  // v0.54 (Item 1): throttle for the 2FA re-auth sign-in attempt.
+  var twoFactorLastSignInAt = 0;
   var twoFactorLastCodeEntered = '';
   var twoFactorReportedKey = '';
   var twoFactorReportedRecovery = '';
@@ -432,7 +434,7 @@
       // extension console too, deduped — a steady page logs once, a
       // changed page logs again. The C# drivers log the same diag in
       // the app Logs; the extension path has no C# tick.
-      if (res.diag && res.diag !== twoFactorLastDiag) { twoFactorLastDiag = res.diag; log('2FA diag: ' + res.diag); }
+      if (res.diag && !res.diagRepeat && res.diag !== twoFactorLastDiag) { twoFactorLastDiag = res.diag; log('2FA diag: ' + res.diag); }
       // v0.37 (Item 4): the wizard can start without the app's 2FA
       // request (creation finished but FillFinished never fired) —
       // fall back to the stored signup fill's email so the key /
@@ -490,6 +492,26 @@
         return;
       }
       if (res.needSignIn) {
+        // v0.54 (Item 1): the wizard landed on Microsoft's sign-in
+        // page (re-auth) — sign back in with the account's OWN
+        // password (the fill data saved at creation) instead of
+        // pausing forever (live 2026-12-06). A challenge page is
+        // never filled (the engine reports it and we pause); the
+        // attempt is throttled to once per 5 s. No password on file
+        // = the old banner behaviour (the user signs in by hand).
+        var _pw = (fillData && fillData.password) || '';
+        if (_pw && Date.now() - twoFactorLastSignInAt >= 5000) {
+          twoFactorLastSignInAt = Date.now();
+          try {
+            var _sr = E.twoFactorSignIn(email, _pw);
+            if (_sr && (_sr.action || _sr.waiting)) {
+              twoFactorBannerStep = '';
+              hideBanner();
+              log('2FA re-auth: signing in again to continue 2FA setup');
+              return;
+            }
+          } catch (e2) {}
+        }
         if (twoFactorBannerStep !== 'signin') {
           twoFactorBannerStep = 'signin';
           reportStatus('twofactor-signin', '');

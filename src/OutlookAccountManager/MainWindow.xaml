@@ -315,7 +315,7 @@
                    PageTitle/PageSubtitle styles as the other pages. -->
               <StackPanel Margin="0,0,0,14">
                 <TextBlock Text="{DynamicResource Nav_Dashboard}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{DynamicResource Dash_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                <TextBlock Text="{DynamicResource Dash_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
               </StackPanel>
               <!-- Verification banner (shows only while a verification is pending) -->
               <Border x:Name="VerifyBanner" Visibility="Collapsed" CornerRadius="10" Background="{DynamicResource NoteAmberBgBrush}" BorderBrush="{DynamicResource NoteAmberBorderBrush}" BorderThickness="1" Padding="12,11" Margin="0,0,0,14">
@@ -649,7 +649,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Mgr_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Mgr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Mgr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                   <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="9" Background="{DynamicResource AmberTintBrush}" BorderThickness="0" Padding="10,3">
                   <TextBlock x:Name="ManagerBadge" Text="0 Accounts • 0 Active" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
@@ -772,7 +772,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Add_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Add_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Add_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                                 </Grid>
               <Grid>
@@ -828,7 +828,7 @@
                         <Border Style="{StaticResource FieldBorderStyle}">
                           <TextBox x:Name="AddTwoFactorKey" IsReadOnly="True"/>
                         </Border>
-                        <Button x:Name="CopyTwoFactorKeyBtn" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CopyTwoFactorKeyBtn_Click"><TextBlock Text="{DynamicResource TwoFa_CopyKey}" VerticalAlignment="Center"/></Button>
+                        <Button x:Name="CopyTwoFactorKeyBtn" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="CopyTwoFactorKeyBtn_Click"><TextBlock Text="{DynamicResource TwoFa_CopyKey}" VerticalAlignment="Center"/></Button>
                       </Grid>
                       <TextBlock Text="{DynamicResource TwoFa_RecoveryLabel}" Style="{StaticResource FieldLabel}"/>
                       <Border Style="{StaticResource FieldBorderStyle}" Margin="0,0,0,8">
@@ -872,7 +872,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Cr_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Cr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Cr_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                                 </Grid>
               <Grid Margin="0,0,0,14">
@@ -899,7 +899,7 @@
                         </Border>
                       </StackPanel>
                     </Grid>
-                    <Button  Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,14" Click="CrSuggestNamesBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDice}" Fill="{DynamicResource AmberHoverBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenName}" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button  Style="{StaticResource MiniButton}" HorizontalAlignment="Left" Margin="0,0,0,11" Click="CrSuggestNamesBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDice}" Fill="{DynamicResource AmberHoverBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenName}" VerticalAlignment="Center"/></StackPanel></Button>
                     <TextBlock Text="{DynamicResource F_Dob}" Style="{StaticResource FieldLabel}"/>
                     <Grid Margin="0,0,0,4">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -911,12 +911,6 @@
                       <TextBox x:Name="CrRecovery" LostFocus="RecoveryBox_LostFocus"/>
                     </Border>
                     <TextBlock Text="{DynamicResource Cr_RecoveryHint}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5"/>
-                    <!-- v0.14 (Task 4): skip the recovery-email step (default = Settings). -->
-                    <CheckBox x:Name="CrSkipRecovery" Content="{DynamicResource Cr_SkipRecovery}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,4"/>
-                    <TextBlock Text="{DynamicResource Cr_SkipRecoveryNote}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
-                    <!-- v0.16 (Task 5): set up two-step verification after creation (default = Settings). -->
-                    <CheckBox x:Name="CrSetupTwoFactor" Content="{DynamicResource TwoFa_SetupAfterCreate}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,4"/>
-                    <TextBlock Text="{DynamicResource TwoFa_SetupAfterCreateNote}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
                 <StackPanel Grid.Column="1" Margin="7,0,0,0">
@@ -928,7 +922,7 @@
                         <TextBox x:Name="CrUsername" TextChanged="CrUsername_TextChanged" LostFocus="CrUsername_LostFocus"/>
                       </Border>
                       <TextBlock x:Name="CrEmailPreview" Text="" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,12"/>
-                      <Button x:Name="CrGenUserBtn"  Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,14" Click="CrGenUserBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDice}" Fill="{DynamicResource AmberHoverBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenUser}" VerticalAlignment="Center"/></StackPanel></Button>
+                      <Button x:Name="CrGenUserBtn"  Style="{StaticResource MiniButton}" HorizontalAlignment="Left" Margin="0,0,0,11" Click="CrGenUserBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoDice}" Fill="{DynamicResource AmberHoverBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenUser}" VerticalAlignment="Center"/></StackPanel></Button>
                       <TextBlock Text="{DynamicResource F_Password}" Style="{StaticResource FieldLabel}"/>
                       <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -939,7 +933,7 @@
                           </Grid>
                         </Border>
                         <Button x:Name="CrEyeBtn" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="CrEyeBtn_Click"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid><Path x:Name="CrEyeShow" Data="{StaticResource GeoEye}" Fill="{DynamicResource AmberBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/><Path x:Name="CrEyeHide" Data="{StaticResource GeoEyeSlash}" Fill="{DynamicResource AmberBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/></Grid><TextBlock x:Name="CrEyeText" Text="{DynamicResource F_Show}" VerticalAlignment="Center" Margin="7,0,0,0" Grid.Column="1"/></Grid></Button>
-                        <Button Grid.Column="2"  Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenPass}" VerticalAlignment="Center"/></StackPanel></Button>
+                        <Button Grid.Column="2"  Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="CrGenerateBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Cr_GenPass}" VerticalAlignment="Center"/></StackPanel></Button>
                       </Grid>
                       <Grid Margin="0,0,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoEye}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,7,0"/><TextBlock  Foreground="{DynamicResource MutedBrush}" FontSize="12.5" Text="{DynamicResource Cr_PassHint}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
 
@@ -958,6 +952,13 @@
                       <TextBlock Text="{DynamicResource Ip_Mode}" Style="{StaticResource FieldLabel}" Margin="0,12,0,0"/><ComboBox x:Name="CrIpModeCombo" SelectionChanged="IpModeCombo_Changed"><ComboBoxItem Content="Global" IsSelected="True"/><ComboBoxItem Content="System"/><ComboBoxItem Content="Custom"/><ComboBoxItem Content="Free"/></ComboBox>
                       <TextBlock x:Name="CrFreeIpWarn" Text="{DynamicResource Cr_FreeIpWarn}" FontSize="12.5" Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                       <TextBlock Text="{DynamicResource Ip_OverrideNote}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      <!-- v0.54 (Item 6): mockup puts these two options in the Browser & IP card (after IP Mode, before the amber note) — moved from the Personal Details card. -->
+                      <!-- v0.14 (Task 4): skip the recovery-email step (default = Settings). -->
+                      <CheckBox x:Name="CrSkipRecovery" Content="{DynamicResource Cr_SkipRecovery}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,4"/>
+                      <TextBlock Text="{DynamicResource Cr_SkipRecoveryNote}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap"/>
+                      <!-- v0.16 (Task 5): set up two-step verification after creation (default = Settings). -->
+                      <CheckBox x:Name="CrSetupTwoFactor" Content="{DynamicResource TwoFa_SetupAfterCreate}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,4"/>
+                      <TextBlock Text="{DynamicResource TwoFa_SetupAfterCreateNote}" Foreground="{DynamicResource MutedBrush}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,0"/>
 
                     </StackPanel>
                   </Border>
@@ -973,7 +974,7 @@
               <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel>
                   <Grid Margin="0,0,0,4"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Path Data="{StaticResource GeoTileGrid}" Fill="{DynamicResource PurpleBrush}" Width="16" Height="16" Stretch="Uniform" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Style="{StaticResource CardTitle}" Text="{DynamicResource Bulk_Title}" Grid.Column="1" VerticalAlignment="Center"/></Grid>
-                  <TextBlock Text="{DynamicResource Bulk_Sub}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                  <TextBlock Text="{DynamicResource Bulk_Sub}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,3,0,12"/>
                   <Grid Margin="0,0,0,11">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,5,0">
@@ -987,7 +988,7 @@
                       </Border>
                     </StackPanel>
                   </Grid>
-                  <Button  Style="{StaticResource SecondaryButton}" HorizontalAlignment="Stretch" Margin="0,0,0,12" Click="BulkSuggestNamesBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Bulk_GenNames}" VerticalAlignment="Center"/></StackPanel></Button>
+                  <Button  Style="{StaticResource MiniButton}" HorizontalAlignment="Left" Margin="0,0,0,11" Click="BulkSuggestNamesBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Bulk_GenNames}" VerticalAlignment="Center"/></StackPanel></Button>
                   <Grid Margin="0,0,0,11">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Margin="0,0,5,0">
@@ -1044,7 +1045,7 @@
                       </Grid>
                     </Border>
                     <Button x:Name="BulkEyeBtn" Grid.Column="1" Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="BulkEyeBtn_Click"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><Grid><Path x:Name="BulkEyeShow" Data="{StaticResource GeoEye}" Fill="{DynamicResource AmberBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center"/><Path x:Name="BulkEyeHide" Data="{StaticResource GeoEyeSlash}" Fill="{DynamicResource AmberBrush}" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed"/></Grid><TextBlock x:Name="BulkEyeText" Text="{DynamicResource F_Show}" VerticalAlignment="Center" Margin="7,0,0,0" Grid.Column="1"/></Grid></Button>
-                    <Button x:Name="BulkGenPassBtn" Grid.Column="2"  Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="BulkGenPassBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Bulk_GenPass}" VerticalAlignment="Center"/></StackPanel></Button>
+                    <Button x:Name="BulkGenPassBtn" Grid.Column="2"  Style="{StaticResource MiniButton}" Margin="8,0,0,0" Click="BulkGenPassBtn_Click"><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="{StaticResource GeoRefresh}" Fill="{DynamicResource AmberBrush}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource Bulk_GenPass}" VerticalAlignment="Center"/></StackPanel></Button>
                   </Grid>
                   <TextBlock Text="{DynamicResource Bulk_Concurrency}" Style="{StaticResource FieldLabel}"/>
                   <!-- v0.42: HTML .seg segmented control replaces the
@@ -1171,7 +1172,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Multi_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Multi_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Multi_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                   <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="9" Background="{DynamicResource AmberTintBrush}" BorderThickness="0" Padding="10,3">
                   <TextBlock x:Name="MultiBadge" Text="Queue: 0 waiting" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
@@ -1296,7 +1297,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Br_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Br_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Br_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                   <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="9" Background="{DynamicResource AmberTintBrush}" BorderThickness="0" Padding="10,3">
                   <TextBlock x:Name="BrowserBadge" Text="0 Browsers Detected" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
@@ -1587,7 +1588,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Mob_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Mob_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Mob_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                 </StackPanel>
                 <Border Grid.Column="1" CornerRadius="12" Background="#F5A623" Padding="7,2" VerticalAlignment="Center">
                   <TextBlock Text="{DynamicResource Nav_MobileTabBadge}" FontSize="9.5" FontWeight="ExtraBold" Foreground="#3A2A1C"/>
@@ -1705,7 +1706,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Exp_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Exp_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Exp_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                   <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="9" Background="{DynamicResource AmberTintBrush}" BorderThickness="0" Padding="10,3">
                   <TextBlock x:Name="ExportBadge" Text="No export yet" FontSize="11" FontWeight="ExtraBold" Foreground="{DynamicResource PillOrangeFgBrush}"/>
@@ -1809,7 +1810,7 @@
             <StackPanel>
               <StackPanel Margin="0,0,0,14">
                 <TextBlock Text="{DynamicResource Log_Title}" Style="{StaticResource PageTitle}"/>
-                <TextBlock Text="{DynamicResource Log_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                <TextBlock Text="{DynamicResource Log_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
               </StackPanel>
               <!-- v0.42: HTML stat chips row (Today / Success / Warnings /
                    Errors) — replaces the top-right badge AND the right-side
@@ -1986,7 +1987,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                   <TextBlock Text="{DynamicResource Set_Title}" Style="{StaticResource PageTitle}"/>
-                  <TextBlock Text="{DynamicResource Set_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,3,0,0"/>
+                  <TextBlock Text="{DynamicResource Set_Subtitle}" Style="{StaticResource PageSubtitle}" Margin="0,2,0,0"/>
                   </StackPanel>
                                 </Grid>
               <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,14">

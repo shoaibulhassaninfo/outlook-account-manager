@@ -92,8 +92,8 @@ check('ExportPreviewGrid stays read-only (IsReadOnly="True")',
   'unchanged');
 
 // --- Version. ---
-check('VERSION is 0.53', ver === '0.53', `got ${ver}`);
-check('AppVersion Display is v0.53', av.includes('Display = "v0.53"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.54', ver === '0.54', `got ${ver}`);
+check('AppVersion Display is v0.54', av.includes('Display = "v0.54"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

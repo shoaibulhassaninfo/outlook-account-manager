@@ -999,6 +999,15 @@ public sealed class CdpBrowserService
     // v0.53 (Item 2): the engine's 60 s settling clock was started
     // on the first 2FA tick (the engine is guaranteed injected then).
     private bool _twoFactorSessionStartNotified;
+    // v0.54 (Item 1): 2FA re-auth — the wizard's entry URL (EnableTfa,
+    // for the post-sign-in return), whether a re-auth sign-in click
+    // happened, whether the return was tried, and how many sign-in
+    // attempts failed (2 failures = pause, never loop on a wrong
+    // password).
+    private string? _twoFactorEntryUrl;
+    private bool _twoFactorReauthDone;
+    private bool _twoFactorReauthReturnTried;
+    private int _twoFactorSignInAttempts;
 
     // Events — same names/shapes as BrowserWindow, so MainWindow hooks
     // this session exactly like a built-in window (FillFinished ->
@@ -1048,6 +1057,11 @@ public sealed class CdpBrowserService
     /// tick (step + URL + key reason + frames). Fired once per
     /// distinct diag; the main window logs it.</summary>
     public event EventHandler<TwoFactorDiagEventArgs>? TwoFactorDiag;
+    /// <summary>v0.54 (Item 1): the 2FA wizard hit Microsoft's
+    /// sign-in page (re-auth) and the driver signed back in with the
+    /// account's own password. Fired per sign-in click; the main
+    /// window logs it.</summary>
+    public event EventHandler<TwoFactorReauthEventArgs>? TwoFactorReauth;
     /// <summary>v0.43 (Item 10): Microsoft's Loading interstitial is
     /// showing — the drivers wait patiently. Fired once per loading
     /// episode; the main window logs the wait.</summary>
@@ -1140,6 +1154,11 @@ public sealed class CdpBrowserService
     private void RaiseTwoFactorDiag(string diag)
     {
         Raise(() => TwoFactorDiag?.Invoke(this, new TwoFactorDiagEventArgs(_originalEmail, diag)));
+    }
+
+    private void RaiseTwoFactorReauth(string action)
+    {
+        Raise(() => TwoFactorReauth?.Invoke(this, new TwoFactorReauthEventArgs(_originalEmail, action)));
     }
 
     private void Raise(Action action)
@@ -2844,11 +2863,16 @@ public sealed class CdpBrowserService
                 _twoFactorLastDiag = pausedDiag;
                 RaiseTwoFactorDiag(pausedDiag);
             }
-            else if (!string.IsNullOrEmpty(pausedDiag) && DateTime.UtcNow - _lastStillWaitingUtc >= TimeSpan.FromSeconds(90))
+            // v0.54 (Item 5): the engine now sends a diag ONCE
+            // (diagRepeat=true on repeats) — the old else-if re-read
+            // the same diag string and could re-log an identical line
+            // (live 2026-12-06: 13:54:31 + 13:54:33). On a repeat,
+            // re-log the STORED last diag on the 90 s cadence only.
+            else if (Flag("diagRepeat") && DateTime.UtcNow - _lastStillWaitingUtc >= TimeSpan.FromSeconds(90))
             {
                 _lastStillWaitingUtc = DateTime.UtcNow;
                 RaiseStillWaiting(_pausedKind, step);
-                RaiseTwoFactorDiag(pausedDiag);
+                if (!string.IsNullOrEmpty(_twoFactorLastDiag)) RaiseTwoFactorDiag(_twoFactorLastDiag);
             }
             if (step is "identity" or "signin" or "unknown") return;
             var progressStep = step is "key" or "recovery" or "recovery-generate" or "finishing" or "done" or "intro" or "choose-app" or "setup-app" or "app-password" or "notice" or "passkey" or "staysignedin";
@@ -2965,6 +2989,16 @@ public sealed class CdpBrowserService
             && !Flag("settling")
             && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 60)
         {
+            // v0.54 (Item 1): a re-auth sign-in happened but the wizard
+            // never came back — return to the wizard's entry URL
+            // (EnableTfa) ONCE, instead of the Additional page (which
+            // can only generate a recovery code, never finish setup).
+            if (_twoFactorReauthDone && !_twoFactorReauthReturnTried)
+            {
+                _twoFactorReauthReturnTried = true;
+                await NavigateAsync(_twoFactorEntryUrl ?? _twoFactorFallbackUrl);
+                return;
+            }
             _twoFactorFallbackTried = true;
             await NavigateAsync(_twoFactorFallbackUrl);
             return;
@@ -2997,7 +3031,18 @@ public sealed class CdpBrowserService
             return; // next tick sees the verify-code step
         }
         if (Flag("needIdentity")) { PauseForChallenge("twofactor-identity"); return; }
-        if (Flag("needSignIn") || Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
+        // v0.54 (Item 1): the wizard landed on Microsoft's sign-in
+        // page (re-auth) — sign back in with the account's OWN
+        // password instead of pausing forever (live 2026-12-06).
+        // TryTwoFactorSignInAsync returns false when there is no
+        // password to use, a challenge is showing, or the sign-in
+        // failed twice — then the pause below is the right fallback.
+        if (Flag("needSignIn"))
+        {
+            if (await TryTwoFactorSignInAsync()) return;
+            PauseForChallenge("twofactor-help"); return;
+        }
+        if (Flag("needOther")) { PauseForChallenge("twofactor-help"); return; }
         // v0.42 (2FA combined page): the page wants a code but the code
         // input cannot be found — pause with guidance, never click Next
         // on an empty code box.
@@ -3062,6 +3107,52 @@ public sealed class CdpBrowserService
         catch { return false; }
     }
 
+    // v0.54 (Item 1): 2FA re-auth — the wizard landed on Microsoft's
+    // sign-in page and the engine only paused there (live 2026-12-06:
+    // login.srf, "twofactor-help" forever). Sign back in with the
+    // account's OWN password: the in-memory creation data first
+    // (this session created the account minutes ago), Windows
+    // Credential Manager second (saved there at creation). The
+    // password travels only into the page's own field via the engine
+    // (same pattern as the TOTP code above) — never into a log, never
+    // into storage. A challenge page is never filled (the engine
+    // reports it and we pause); two failed attempts pause too — never
+    // loop on a wrong password. True = the engine clicked something
+    // or is waiting on a load (next tick decides); false = pause.
+    private async Task<bool> TryTwoFactorSignInAsync()
+    {
+        try
+        {
+            if (_twoFactorSignInAttempts >= 2) return false;
+            string? password = _fill?.Password;
+            if (string.IsNullOrEmpty(password))
+            {
+                try { password = CredentialService.Read(_originalEmail); } catch { password = null; }
+            }
+            if (string.IsNullOrEmpty(password)) return false;
+            if (!await EnsureFillEngineAsync()) return false;
+            var script = "try{var E=window.OAMFillEngine;if(!E||!E.twoFactorSignIn)'null';else JSON.stringify(E.twoFactorSignIn(" + JsonSerializer.Serialize(_originalEmail) + "," + JsonSerializer.Serialize(password) + "));}catch(e){'null';}";
+            var raw = await EvaluateAsync(script);
+            if (string.IsNullOrEmpty(raw) || raw == "null") return false;
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            bool SFlag(string n) => root.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.True;
+            string SText(string n) => root.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
+            if (SFlag("challenge") || SFlag("noField")) return false;
+            if (SFlag("failed")) { _twoFactorSignInAttempts++; return false; }
+            if (SFlag("waiting")) return true;
+            var action = SText("action");
+            if (!string.IsNullOrEmpty(action))
+            {
+                _twoFactorReauthDone = true;
+                RaiseTwoFactorReauth(action);
+                return true;
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
     // v0.25 (Item 10): switch THIS CDP session — the same browser,
     // same profile, same signed-in cookies — into 2FA setup mode and
     // navigate it to the wizard's entry URL. The fill loop is
@@ -3084,6 +3175,10 @@ public sealed class CdpBrowserService
         _twoFactorNoAdvanceButtonLogged = false;
         _twoFactorLastDiag = "";
         _twoFactorSessionStartNotified = false;
+        _twoFactorEntryUrl = url;
+        _twoFactorReauthDone = false;
+        _twoFactorReauthReturnTried = false;
+        _twoFactorSignInAttempts = 0;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
         _twoFactorFallbackUrl = fallbackUrl;
@@ -3342,7 +3437,7 @@ return JSON.stringify(R);
     // BrowserWindow.TwoFactorDriverScript — the same wizard, the same
     // driver, whichever window runs it.
     private const string TwoFactorDriverScript = @"(function(){try{
-var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',noticeDiag:'',settling:false,done:false,waiting:false,action:''};
+var E=window.OAMFillEngine;var R={step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',diagRepeat:false,noticeDiag:'',settling:false,done:false,waiting:false,action:''};
 if(!E)return JSON.stringify(R);
 // v0.51 (Item 1): the post-creation notice / passkey /
 // stay-signed-in interstitial can sit between creation-finish and
@@ -3353,7 +3448,7 @@ if(!E)return JSON.stringify(R);
 // 'unknown' from detectStep and falls through untouched.
 var _ps=E.detectStep();
 if(_ps==='notice'||_ps==='passkey'||_ps==='staysignedin'){try{E.fillStep(_ps,{});}catch(e){}R.step=_ps;R.waiting=true;R.action='postcreation';try{R.noticeDiag=E.noticeDiagText?E.noticeDiagText():'';}catch(e2){}return JSON.stringify(R);}
-var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.noAdvanceButton=!!o.noAdvanceButton;R.diag=o.diag||'';R.settling=!!o.settling;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
+var o=E.twoFactorStep();R.step=o.step||'unknown';R.key=o.key||'';R.recoveryCode=o.recoveryCode||'';R.needIdentity=!!o.needIdentity;R.needSignIn=!!o.needSignIn;R.needOther=!!o.needOther;R.needCode=!!o.needCode;R.codeInputMissing=!!o.codeInputMissing;R.keyUnreadable=!!o.keyUnreadable;R.keyDiag=o.keyDiag||'';R.noAdvanceButton=!!o.noAdvanceButton;R.diag=o.diag||'';R.diagRepeat=!!o.diagRepeat;R.settling=!!o.settling;R.done=!!o.done;R.waiting=!!o.waiting;R.action=o.action||'';
 return JSON.stringify(R);
-}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',noticeDiag:'',settling:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
+}catch(e){return JSON.stringify({step:'unknown',key:'',recoveryCode:'',needIdentity:false,needSignIn:false,needOther:false,needCode:false,codeInputMissing:false,keyUnreadable:false,keyDiag:'',noAdvanceButton:false,diag:'',diagRepeat:false,noticeDiag:'',settling:false,done:false,waiting:false,action:'',error:String((e&&e.message)||e)});}})()";
 }
