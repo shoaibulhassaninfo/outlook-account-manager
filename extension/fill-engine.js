@@ -1629,15 +1629,22 @@
   // not block the fallback); any second button (Cancel / Next / ...)
   // vetoes it, and so does a second OK button. Our own banner's
   // buttons never count. Returns the button or null.
-  function findGenericOkButton() {
+  // v0.54 (Item 3): a modal sits OVER a page that has its own
+  // visible buttons — the whole-page scan vetoes the modal's OK on
+  // those. Tier 1 scans ONLY inside [role="dialog"] /
+  // [aria-modal="true"] containers first; the whole-page scan is
+  // the fallback when there is no dialog at all.
+  function scanOkButtonsIn(roots) {
     try {
-      var docs = collectDocs();
       var okBtn = null;
       var others = 0;
-      for (var i = 0; i < docs.length; i++) {
-        var bs = docs[i].querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
+      var seen = [];
+      for (var i = 0; i < roots.length; i++) {
+        var bs = roots[i].querySelectorAll('button, [role="button"], input[type="submit"], input[type="button"]');
         for (var j = 0; j < bs.length; j++) {
           var b = bs[j];
+          if (seen.indexOf(b) !== -1) continue;
+          seen.push(b);
           if (!isVisible(b) || b.disabled) continue;
           try { if (b.closest && b.closest('#oam-autofill-banner')) continue; } catch (e2) {}
           var txt = ((b.tagName === 'INPUT' ? (b.value || '') : (b.textContent || '')) + '').trim().replace(/\s+/g, ' ');
@@ -1651,9 +1658,37 @@
     } catch (e) {}
     return null;
   }
+  function findGenericOkButton() {
+    try {
+      var docs = collectDocs();
+      var dialogs = [];
+      for (var i = 0; i < docs.length; i++) {
+        try {
+          var ds = docs[i].querySelectorAll('[role="dialog"], [aria-modal="true"]');
+          for (var k = 0; k < ds.length; k++) dialogs.push(ds[k]);
+        } catch (e2) {}
+      }
+      if (dialogs.length) {
+        var inDlg = scanOkButtonsIn(dialogs);
+        if (inDlg) return inDlg;
+      }
+      return scanOkButtonsIn(docs);
+    } catch (e) {}
+    return null;
+  }
+
+  // v0.54 (Item 3): the STRICT overlay — headings + the notice's
+  // exact title phrase only. detectStep() calls this at the TOP, so
+  // a modal wins over any field step on any host; the generic-OK
+  // fallback (below) stays late, where a field step has already
+  // been ruled out.
+  function postCreationOverlayStrict() {
+    var r = forEachDoc(function (d) { return postCreationOverlayIn(d); });
+    return r || '';
+  }
 
   function postCreationOverlay() {
-    var r = forEachDoc(function (d) { return postCreationOverlayIn(d); });
+    var r = postCreationOverlayStrict();
     if (r) return r;
     // v0.53 (Item 3): unclassified post-creation interstitial — the
     // notice wording is a variant the overlay patterns miss (live
@@ -1812,6 +1847,17 @@
       // FIRST, before any field/heading test, so a setup page's own
       // Continue button is never mistaken for a signup step.
       if (isSetupPage()) return 'setup';
+      // v0.54 (Item 3): the notice / passkey / stay-signed-in modal
+      // wins over EVERY field step on EVERY host. The old code
+      // checked the overlay only after the field branches, so a
+      // modal sitting over a page with a visible password/email
+      // field was read as that field step and the OK was never
+      // clicked (live 2026-12-06: no notice line at all). Strict
+      // patterns only here (headings + exact title phrase); the
+      // generic-OK fallback stays at the late position below, where
+      // a field step has already been ruled out.
+      var _ovTop = postCreationOverlayStrict();
+      if (_ovTop) return _ovTop;
       // v0.42 (Edge live): the overlay wins over 'done' on the inbox
       // page too — a notice modal can sit on /mail|/owa, and the old
       // unconditional return reported done without ever looking.
@@ -2379,6 +2425,11 @@
         // engine saw (headings, buttons, iframe hint), so the next
         // live report names the exact page shape.
         var okBtn = findButtonByText(/^(ok|okay|got it)$/i);
+        // v0.54 (Item 3): the detector may have found this notice
+        // through the generic-OK fallback (a sole OK button the
+        // text finder reads differently) — try that button too
+        // before reporting no-button.
+        if (!okBtn) okBtn = findGenericOkButton();
         if (okBtn) {
           okBtn.click();
           // v0.53 (Item 3): the click is logged with what the page
@@ -3028,6 +3079,28 @@
   // — keyMatchValid is the same guard the reader uses, so the
   // evidence survives. Emails are left alone: the Logs already
   // carry the account email by design.
+  // v0.54 (Item 5): diag-once — the same stuck page must log ONE
+  // diag line, however many ticks / drivers / handlers see it (live
+  // 2026-12-06: 13:54:31 + 13:54:33 identical lines, same hash —
+  // the v0.53 _twoFactorLastDiag did not survive a reset /
+  // double-emit). The engine is the single source: a diag identical
+  // to the last one SENT is replaced by '' + diagRepeat=true, so
+  // the C# drivers (which log only non-empty diags) stay silent on
+  // repeats. The 90 s still-waiting cadence re-logs from the C#
+  // side's stored copy, so it survives this suppression.
+  // twoFactorSessionStart() clears it — a restarted wizard logs its
+  // pages again even if the words are the same.
+  var _lastDiagSent = '';
+  function setDiagOnce(out, text) {
+    try {
+      var t = String(text || '');
+      if (!t) { out.diag = ''; out.diagRepeat = false; return; }
+      if (t === _lastDiagSent) { out.diag = ''; out.diagRepeat = true; return; }
+      _lastDiagSent = t;
+      out.diag = t;
+      out.diagRepeat = false;
+    } catch (e) { out.diag = String(text || ''); out.diagRepeat = false; }
+  }
   function redactSecretsInText(text) {
     try {
       var t = String(text || '');
@@ -3074,6 +3147,15 @@
         if (ht) heads.push(ht);
       }
       var collapsed = String(docBodyText(doc) || '').replace(/\s+/g, ' ').trim();
+      // v0.54 (Item 5): a half-loaded page's body IS its script bundle
+      // (live 2026-12-06: hash 4a04e00, JS noise in the Logs) — the
+      // page's words are not there yet, so say "[loading]" instead of
+      // logging minified script. A 300-char run with no space at all
+      // is the same signature (minified code, never prose).
+      if (/^\(function|^function\(|!function\(/.test(collapsed) || /function\(e,r\)\{/.test(collapsed)
+        || (collapsed.length > 100 && collapsed.indexOf(' ') === -1)) {
+        return { heading: heads.join(' | '), snippet: '[loading]', hash: shortHash('[loading]') };
+      }
       var redacted = redactSecretsInText(collapsed);
       return { heading: heads.join(' | '), snippet: redacted.substring(0, 300), hash: shortHash(redacted) };
     } catch (e) { return { heading: '', snippet: '', hash: '' }; }
@@ -3115,6 +3197,9 @@
   var _twoFactorSessionStartAt = 0;
   function twoFactorSessionStart(ts) {
     try {
+      // v0.54 (Item 5): a restarted wizard logs its pages again —
+      // the diag-once memory belongs to the previous run.
+      _lastDiagSent = '';
       // ts === 0 clears the clock (tests; production never calls it
       // with 0 — the engine module resets on navigation anyway).
       if (ts === 0) { _twoFactorSessionStartAt = 0; return; }
@@ -3401,6 +3486,61 @@
     } catch (e) { return false; }
   }
 
+  // v0.54 (Item 1): 2FA re-auth — the wizard lands on login.live.com
+  // / login.srf (Microsoft wants a fresh sign-in before EnableTfa)
+  // and the old engine only ever paused there (live 2026-12-06:
+  // "twofactor-help" forever, key/code never reached). The
+  // account's OWN password — created minutes ago by the tool —
+  // signs it back in: valid credentials, not a bypass. A challenge
+  // page (press-hold / captcha) is NEVER filled — it reports
+  // challenge and the driver pauses with guidance, as before.
+  // Returns {action} on a click ('signedInEmail' /
+  // 'signedInPassword'), {waiting} when the page is still loading
+  // or the click is throttled, {challenge} / {noField} / {failed}
+  // when the driver must pause. The driver (C# / content.js) calls
+  // this when twoFactorStep reports needSignIn; twoFactorStep
+  // itself stays a pure detector.
+  function twoFactorSignIn(email, password) {
+    var out = { action: '', challenge: false, noField: false, failed: false, waiting: false };
+    try {
+      if (challengePresent()) { out.challenge = true; return out; }
+      var pwEl = findPassword();
+      if (pwEl) {
+        if (!password) { out.noField = true; return out; }
+        if (pwEl.value && pwEl.value === password) {
+          if (clickNext()) out.action = 'signedInPassword'; else out.waiting = true;
+          return out;
+        }
+        var pw = writeVerifiedField(pwEl, password, 'password');
+        if (pw === 'waiting') { out.waiting = true; return out; }
+        if (pw === 'failed' || pw === 'rejected') { out.failed = true; return out; }
+        if (!pwEl.value || pwEl.value !== password) { out.failed = true; return out; }
+        if (clickNext()) out.action = 'signedInPassword'; else out.waiting = true;
+        return out;
+      }
+      var emEl = findEmail();
+      if (emEl) {
+        if (!email) { out.noField = true; return out; }
+        if (emEl.value && emEl.value === email) {
+          if (clickNext()) out.action = 'signedInEmail'; else out.waiting = true;
+          return out;
+        }
+        var ew = writeVerifiedField(emEl, email, 'email');
+        if (ew === 'waiting') { out.waiting = true; return out; }
+        if (ew === 'failed' || ew === 'rejected') { out.failed = true; return out; }
+        if (!emEl.value) { out.failed = true; return out; }
+        if (clickNext()) out.action = 'signedInEmail'; else out.waiting = true;
+        return out;
+      }
+      // No field yet — a half-loaded login.srf shows script text, no
+      // fields (live 2026-12-06: frames=0, JS-bundle body). While the
+      // 60 s settling window runs, wait; after it, the driver pauses.
+      if (twoFactorSettling()) { out.waiting = true; return out; }
+      out.noField = true;
+      return out;
+    } catch (e) { out.failed = true; return out; }
+  }
+
   // Which 2FA wizard screen is showing — detected from the PAGE.
   // Steps: signin | identity | intro | choose-app | setup-app | qr |
   // key | verify-code | recovery | recovery-generate | finishing |
@@ -3541,7 +3681,7 @@
   // branches (identity / signin) and the end of twoFactorStep, so a
   // paused step always leaves its evidence in the Logs.
   function setTwoFactorDiag(out) {
-    try { out.diag = 'step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix(); } catch (e2) {}
+    try { setDiagOnce(out, 'step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix()); } catch (e2) {}
   }
 
   var lastCantScanClickAt = 0; // re-click guard: the link can linger
@@ -3571,7 +3711,7 @@
         || (out.step === 'qr' && !findTwoFactorCantScan());
       if (twoFactorSettling() && settlingStuck && !twoFactorReadKey()) {
         out.settling = true;
-        try { out.diag = 'waiting for wizard to load | step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix(); } catch (e2) {}
+        try { setDiagOnce(out, 'waiting for wizard to load | step=' + out.step + ' url=' + diagUrl() + ' keyDiag=' + (keyDiagText() || '-') + ' ' + msFrameInfo() + ' ' + captureDiagSuffix()); } catch (e2) {}
         return out;
       }
       if (out.step === 'intro') {
@@ -3842,6 +3982,9 @@
     // v0.16 (Task 5): two-step-verification wizard driver.
     detectTwoFactorStep: detectTwoFactorStep,
     twoFactorStep: twoFactorStep,
+    // v0.54 (Item 1): 2FA re-auth — the drivers and the extension
+    // call this when twoFactorStep reports needSignIn.
+    twoFactorSignIn: twoFactorSignIn,
     findTwoFactorOtherOption: findTwoFactorOtherOption,
     findTwoFactorCantScan: findTwoFactorCantScan,
     // v0.25 (Item 10): the rest of the wizard sequence.
