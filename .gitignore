@@ -13,3 +13,6 @@ src/OutlookAccountManager/Assets/app.ico
 # base64 form (logo-classic.ico.b64) is committed; CI decodes it
 # back to logo-classic.ico before the build.
 src/OutlookAccountManager/Assets/logo-classic.ico
+# v0.55 (Item 4): the classic logo PNG render source — same rule:
+# only logo-classic.png.b64 is committed; CI decodes it.
+src/OutlookAccountManager/Assets/logo-classic.png
