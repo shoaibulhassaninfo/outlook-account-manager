@@ -172,13 +172,13 @@ for (const s of [16, 32, 48, 128]) {
 }
 const manifest = fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8');
 check('extension manifest version is 0.55.0 (v0.55 — the manifest tracks VERSION)',
-  manifest.includes('"version": "0.55.0"'), 'version untouched');
+  manifest.includes('"version": "0.56.0"'), 'version untouched');
 
 // --- Version. ---
 const ver = fs.readFileSync(versionFile, 'utf8').trim();
 const av = fs.readFileSync(appVersionCs, 'utf8');
-check('VERSION is 0.55', ver === '0.55', `got ${ver}`);
-check('AppVersion Display is v0.55', av.includes('Display = "v0.55"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.56', ver === '0.56', `got ${ver}`);
+check('AppVersion Display is v0.56', av.includes('Display = "v0.56"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

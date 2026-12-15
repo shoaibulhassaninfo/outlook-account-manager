@@ -128,11 +128,16 @@ foreach ($stage in 'Launch', 'ProcessAlive', 'PortListening', 'JsonEndpoint', 'J
 }
 
 # 2. Discovery order: TCP port wait before /json/list, GET gated on it.
+# v0.56 collateral: the handshake fallback (FetchFreshPageCandidatesAsync)
+# also GETs /json/list, earlier in the file than discovery — the order
+# rule is about DISCOVERY, so both positions are measured from the
+# DiscoverWebSocketUrlAsync method start.
 if ($cdp -notmatch 'IsPortListeningAsync') { $errors += 'CdpBrowserService: IsPortListeningAsync missing (TCP port wait)' }
 if ($cdp -notmatch 'TcpClient') { $errors += 'CdpBrowserService: TCP port wait is not a TcpClient connect' }
 if ($cdp -notmatch 'ConnectAsync\(IPAddress\.Loopback, port') { $errors += 'CdpBrowserService: port wait does not connect to the loopback port' }
-$portWaitAt = $cdp.IndexOf('await IsPortListeningAsync(Port)')
-$jsonAt = $cdp.IndexOf('GetAsync($"http://127.0.0.1:{Port}/json/list")')
+$discoveryAt = $cdp.IndexOf('DiscoverWebSocketUrlAsync(string kind)')
+$portWaitAt = if ($discoveryAt -ge 0) { $cdp.IndexOf('await IsPortListeningAsync(Port)', $discoveryAt) } else { -1 }
+$jsonAt = if ($discoveryAt -ge 0) { $cdp.IndexOf('GetAsync($"http://127.0.0.1:{Port}/json/list")', $discoveryAt) } else { -1 }
 if ($portWaitAt -lt 0 -or $jsonAt -lt 0 -or $portWaitAt -gt $jsonAt) { $errors += 'CdpBrowserService: the TCP port wait does not run before the /json/list GET' }
 if ($cdp -notmatch '(?s)if \(portListening\)\s*\{.*?GetAsync\(\$"http://127\.0\.0\.1:\{Port\}/json/list"\)') { $errors += 'CdpBrowserService: /json/list is not gated on the port listening first' }
 
