@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -474,6 +474,9 @@ public partial class BrowserWindow : Window
     private string? _twoFactorEntryUrl;
     private bool _twoFactorReauthDone;
     private bool _twoFactorReauthReturnTried;
+    // v0.55 (Item 2): when the re-auth sign-in click happened — the
+    // return-to-EnableTfa timer runs from HERE, not from wizard start.
+    private DateTime _twoFactorReauthAt = DateTime.MinValue;
     private int _twoFactorSignInAttempts;
 
     private sealed class TabView
@@ -680,6 +683,7 @@ public partial class BrowserWindow : Window
         _twoFactorEntryUrl = url;
         _twoFactorReauthDone = false;
         _twoFactorReauthReturnTried = false;
+        _twoFactorReauthAt = DateTime.MinValue;
         _twoFactorSignInAttempts = 0;
         _twoFactorRecoveryReportedCode = null;
         _twoFactorCodeAttempts = 0;
@@ -1698,21 +1702,29 @@ public partial class BrowserWindow : Window
             _twoFactorProgressSeen = true;
             _twoFactorNoticeLogged = false;
         }
+        // v0.55 (Item 2): re-auth happened but the wizard never came
+        // back (Microsoft lands on the account home page, step
+        // 'unknown') — return to EnableTfa ONCE, 20 s after the
+        // sign-in click. The v0.54 return lived INSIDE the 60 s
+        // no-progress fallback below, which requires
+        // !_twoFactorProgressSeen — when any wizard step (intro /
+        // choose-app) was seen BEFORE the re-auth, the return never
+        // fired and the wizard stalled on the home page forever
+        // (key never read, no code, empty Excel column).
+        if (_twoFactorReauthDone && !_twoFactorReauthReturnTried && step == "unknown"
+            && !Flag("settling")
+            && (DateTime.UtcNow - _twoFactorReauthAt).TotalSeconds >= 20)
+        {
+            _twoFactorReauthReturnTried = true;
+            var returnUrl = _twoFactorEntryUrl ?? _twoFactorFallbackUrl;
+            if (!string.IsNullOrEmpty(returnUrl)) Navigate(returnUrl);
+            return;
+        }
         else if (!_twoFactorProgressSeen && !_twoFactorFallbackTried && step == "unknown"
             && !string.IsNullOrEmpty(_twoFactorFallbackUrl)
             && !Flag("settling")
             && (DateTime.UtcNow - _twoFactorStartedAt).TotalSeconds >= 60)
         {
-            // v0.54 (Item 1): a re-auth sign-in happened but the wizard
-            // never came back — return to the wizard's entry URL
-            // (EnableTfa) ONCE, instead of the Additional page (which
-            // can only generate a recovery code, never finish setup).
-            if (_twoFactorReauthDone && !_twoFactorReauthReturnTried)
-            {
-                _twoFactorReauthReturnTried = true;
-                Navigate(_twoFactorEntryUrl ?? _twoFactorFallbackUrl);
-                return;
-            }
             _twoFactorFallbackTried = true;
             Navigate(_twoFactorFallbackUrl);
             return;
@@ -1761,8 +1773,17 @@ public partial class BrowserWindow : Window
         if (Flag("codeInputMissing")) { PauseForChallenge("twofactor-help"); return; }
         if (Flag("needCode"))
         {
-            // No key, no code — the key step was missed (page reloaded,
-            // wizard restarted). Pause, never invent a key or a code.
+            // v0.55 (Item 2): no in-memory key does not always mean no
+            // key — the wizard may have shown (and saved) it in an
+            // earlier session / the extension path, or this session
+            // restarted past the key page. Read the saved key from
+            // Windows Credential Manager (same target the wizard
+            // writes) before pausing; only a genuinely missing key
+            // pauses. Never invent a key or a code.
+            if (string.IsNullOrEmpty(_twoFactorKey))
+            {
+                try { _twoFactorKey = CredentialService.ReadTwoFactorKey(_originalEmail); } catch { _twoFactorKey = null; }
+            }
             if (string.IsNullOrEmpty(_twoFactorKey)) { PauseForChallenge("twofactor-help"); return; }
             // A code that dies in under 10 s may expire mid-submit —
             // wait for the next window instead of entering a dying code.
@@ -1870,6 +1891,7 @@ public partial class BrowserWindow : Window
             if (!string.IsNullOrEmpty(action))
             {
                 _twoFactorReauthDone = true;
+                _twoFactorReauthAt = DateTime.UtcNow;
                 RaiseTwoFactorReauth(action);
                 return true;
             }
