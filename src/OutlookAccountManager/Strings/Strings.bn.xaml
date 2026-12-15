@@ -647,6 +647,21 @@ No = mark Login Failed</system:String>
   <system:String x:Key="Set_DefaultRecovery">ডিফল্ট রিকভারি ইমেল</system:String>
   <system:String x:Key="Set_DefaultRecoveryNote">একবার সংরক্ষণ করুন, প্রতিটি সাইনআপে নিজে থেকেই আসবে — Create ফর্মে আগে থেকে ভরা থাকবে। কোনো একটি অ্যাকাউন্টের জন্য আলাদা চাইলে Create ফর্মে বদলে নিন; ডিফল্ট একই থাকবে।</system:String>
   <system:String x:Key="Set_SetupTwoFactorNote">চালু থাকলে অ্যাকাউন্ট তৈরির পর two-step verification সেটআপ built-in ব্রাউজারে খুলবে। উইজার্ডের পরিচয় ধাপটি আপনার; শুধুমাত্র authenticator কোডটি নিজে থেকে বসবে।</system:String>
+  <!-- v0.55 (Item 1): 2FA mode setting + one-time pop-up; (Items 2+5) export missing-key wording; (Item 3) startup timing. -->
+  <system:String x:Key="Set_TwoFactorMode">Two-step verification (2FA) মোড</system:String>
+  <system:String x:Key="Set_TwoFactorModeAuto">Auto — অ্যাকাউন্ট তৈরির পর 2FA নিজে থেকে সেট আপ হবে</system:String>
+  <system:String x:Key="Set_TwoFactorModeManual">Manual — 2FA আমি নিজে করব</system:String>
+  <system:String x:Key="Set_TwoFactorModeNote">Auto: অ্যাকাউন্ট তৈরি হলেই 2FA উইজার্ড নিজে চলবে (single + bulk)। Manual: উইজার্ড কখনো নিজে চলবে না — অ্যাকাউন্ট তবুও সেভ হবে, আর 2FA আপনি ব্রাউজারে নিজে সম্পূর্ণ করবেন। Accounts পেজের 'Set up 2FA' বোতাম দুই মোডেই কাজ করে।</system:String>
+  <system:String x:Key="Log_TwoFactorManualFmt">2FA manual মোড — {0}-এর two-step verification ব্রাউজারে নিজে সম্পূর্ণ করুন (Settings > 2FA মোড: Manual)। অ্যাকাউন্ট সেভ হয়েছে; 2FA ON নিশ্চিত না হওয়া পর্যন্ত 2FA ব্যাজ বন্ধ থাকবে।</system:String>
+  <system:String x:Key="Exp_TwoFactorKeyMissing">(2FA key সেভ নেই)</system:String>
+  <system:String x:Key="Exp_RecoveryCodeMissing">(recovery code সেভ নেই)</system:String>
+  <system:String x:Key="Title_TwoFactorModeTip">নতুন সেটিং: 2FA Auto নাকি Manual?</system:String>
+  <system:String x:Key="Msg_TwoFactorModeTip">একটি নতুন সেটিং যোগ হয়েছে। অ্যাকাউন্ট তৈরি হলে two-step verification (2FA) নিজে চলবে (Auto), নাকি আপনি নিজে করতে চান (Manual)?
+
+'Settings খুলুন' চাপুন এবং বেছে নিন — 2FA মোড অপশনটি হাইলাইট হয়ে যাবে। আপনি বেছে না নেওয়া পর্যন্ত কিছুই বদলাবে না: এখন Auto চলছে।</system:String>
+  <system:String x:Key="Btn_TwoFactorModeSettings">Settings খুলুন</system:String>
+  <system:String x:Key="Btn_TwoFactorModeLater">পরে</system:String>
+  <system:String x:Key="Log_StartupTimingFmt">Startup timing (মোট {1} ms): {0}</system:String>
   <system:String x:Key="Set_Margin">Window Margin (px)</system:String>
   <system:String x:Key="Set_MaxConcurrent">Max Concurrent Sessions (default)</system:String>
   <system:String x:Key="Set_MinimizeToTray">বন্ধ করলে ট্রেতে মিনিমাইজ করুন (ব্যাকগ্রাউন্ড মোড)।</system:String>

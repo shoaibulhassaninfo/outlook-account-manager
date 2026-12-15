@@ -113,9 +113,9 @@ check('CI decode step still present (build.yml restores app.ico from app.ico.b64
 const mw = fs.readFileSync(mainXaml, 'utf8');
 const about = mw.slice(mw.indexOf('SettingsTabAbout'));
 function imagePin(name, size, extra) {
-  const re = new RegExp(`<Image[^>]*Source="pack://application:,,,/Assets/logo-classic\\.ico"[^>]*Width="${size}" Height="${size}"[^>]*>`);
+  const re = new RegExp(`<Image[^>]*Source="pack://application:,,,/Assets/logo-classic\\.png" RenderOptions\\.BitmapScalingMode="HighQuality"[^>]*Width="${size}" Height="${size}"[^>]*>`);
   const m = mw.match(re);
-  check(`${name} shows the classic logo (logo-classic.ico Image ${size}x${size})`,
+  check(`${name} shows the classic logo (logo-classic.png Image ${size}x${size}, v0.55 crisp)`,
     !!m && (!extra || m[0].includes(extra)), m ? 'found' : 'MISSING');
 }
 imagePin('top header logo', '34');
@@ -129,8 +129,8 @@ check('no drawn "O" logo TextBlock remains (FontSize 16 — header chip)',
 check('no .bo Border remains (44x44 banner / 42x42 About, CornerRadius 11)',
   !mw.includes('Width="44" Height="44" CornerRadius="11"') && !mw.includes('Width="42" Height="42" CornerRadius="11"'),
   'the gradient + "O" logo Borders are replaced by the logo image');
-check('About references logo-classic.ico exactly once (the logo Image — no stale .bo, no second icon)',
-  (about.match(/Assets\/logo-classic\.ico/g) || []).length === 1, `got ${(about.match(/Assets\/logo-classic\.ico/g) || []).length} reference(s) in the About section`);
+check('About references logo-classic.png exactly once (the logo Image — no stale .bo, no second icon)',
+  (about.match(/Assets\/logo-classic\.png/g) || []).length === 1, `got ${(about.match(/Assets\/logo-classic\.png/g) || []).length} reference(s) in the About section`);
 check('the only remaining Text="O" is the Mobile keyboard letter key (10.5px, not a logo)',
   (mw.match(/Text="O"/g) || []).length === 1 && mw.includes('Text="O" FontSize="10.5"'),
   'keyboard QWERTY row "O" key untouched');
@@ -171,14 +171,14 @@ for (const s of [16, 32, 48, 128]) {
     sha256(buf) === OLD_ICON_SHA256[s] ? 'STILL THE OLD ICON — not regenerated' : 'differs from the old icon');
 }
 const manifest = fs.readFileSync(path.join(root, 'extension/manifest.json'), 'utf8');
-check('extension manifest version is 0.54.0 (v0.54 — the manifest tracks VERSION)',
-  manifest.includes('"version": "0.54.0"'), 'version untouched');
+check('extension manifest version is 0.55.0 (v0.55 — the manifest tracks VERSION)',
+  manifest.includes('"version": "0.55.0"'), 'version untouched');
 
 // --- Version. ---
 const ver = fs.readFileSync(versionFile, 'utf8').trim();
 const av = fs.readFileSync(appVersionCs, 'utf8');
-check('VERSION is 0.54', ver === '0.54', `got ${ver}`);
-check('AppVersion Display is v0.54', av.includes('Display = "v0.54"'), 'Display must equal v<version> (v0.45 lesson)');
+check('VERSION is 0.55', ver === '0.55', `got ${ver}`);
+check('AppVersion Display is v0.55', av.includes('Display = "v0.55"'), 'Display must equal v<version> (v0.45 lesson)');
 
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

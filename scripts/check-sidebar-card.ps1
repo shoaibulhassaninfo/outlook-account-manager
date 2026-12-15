@@ -8,9 +8,9 @@
 #     v0.33: Bold/700 was one step too heavy vs the HTML .ok)
 #   Row 2: "Device:" + machine name (bold #F3E7D3)
 #   Row 3 (dim #A68F73, 11.5px): "1 of 2 devices"
-#   Row 4 (v0.36, his order 2026-11-30 11:52 EST): "Developed by
-#     Shoaib Azeez" — only the NAME is a link (amber #F5A623) to
-#     https://shoaibazeez.com; the prefix is i18n Set_AboutDevelopedBy.
+#   Row 4 (v0.36; v0.55 renamed): "Developed by Meta Box
+#     Elevate" — only the NAME is a link (amber #F5A623) to
+#     https://share.google/W6NwtHOGuRd02Ed1H; prefix i18n.
 # Style: margin-top auto (8px gap above, v0.36 — was 14), translucent-white tint +
 # faint border, radius 10, padding 11x12, 12px, text #CBB99F.
 # Wiring is LIVE from LicenseService — never hardcoded: status from
@@ -105,7 +105,8 @@ foreach ($c in '#CBB99F', '#4ADE80', '#F3E7D3', '#A68F73') {
 # v0.36 (his order 11:52 EST): the credit line lives INSIDE the card —
 # "Developed by" (i18n Set_AboutDevelopedBy) + the NAME as an amber
 # link to his website. Only the name is clickable.
-if ($xaml -notmatch 'NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"') { $errors += 'MainWindow.xaml : sidebar license card must carry the "Developed by Shoaib Azeez" credit — name linked amber (#F5A623) to https://shoaibazeez.com (v0.36)' }
+if ($xaml -notmatch 'NavigateUri="https://share.google/W6NwtHOGuRd02Ed1H" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"><Run Text="Meta Box Elevate"/>') { $errors += 'MainWindow.xaml : sidebar license card must carry the "Developed by Meta Box Elevate" credit — name linked amber (#F5A623) to https://share.google/W6NwtHOGuRd02Ed1H (v0.36 credit, v0.55 renamed)' }
+if ($xaml -match 'shoaibazeez\.com') { $errors += 'MainWindow.xaml : old credit URL shoaibazeez.com still present (v0.55 credit change)' }
 if ($xaml -notmatch 'Text="\{DynamicResource Set_AboutDevelopedBy\}"') { $errors += 'MainWindow.xaml : credit line must use the i18n prefix Set_AboutDevelopedBy (v0.36)' }
 if ($cs -notmatch 'private void DeveloperLink_RequestNavigate\(object sender, (System\.Windows\.Navigation\.)?RequestNavigateEventArgs e\)') { $errors += 'MainWindow.xaml.cs : DeveloperLink_RequestNavigate handler missing — the credit link would do nothing (v0.36)' }
 
@@ -156,4 +157,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-sidebar-card OK (license card: 8px gap (v0.36 — moved up for the credit line), no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740; Active is light green ExtraBold #4ADE80, explicit brush, v0.33 rule 11; v0.36 credit line inside the card: Developed by Shoaib Azeez, name linked amber to shoaibazeez.com).'
+Write-Host 'check-sidebar-card OK (license card: 8px gap (v0.36 — moved up for the credit line), no branding box, 3 live texts + mockup colours + Padding 11,12, wired from LicenseService with count collapse; fixed nav, no NavScrollViewer, MinHeight 740; Active is light green ExtraBold #4ADE80, explicit brush, v0.33 rule 11; credit line inside the card: Developed by Meta Box Elevate, name linked amber to share.google/W6NwtHOGuRd02Ed1H (v0.55)).'

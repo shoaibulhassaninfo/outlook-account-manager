@@ -156,4 +156,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-v052 OK (frame-aware 2FA readers + Secret-key read + qr guard, recovery Next widened + noAdvanceButton, pause dedupe + resume-on-progress, diag in Logs, startup version log, i18n 814x4, node test 16/16).'
+Write-Host 'check-v052 OK (frame-aware 2FA readers + Secret-key read + qr guard, recovery Next widened + noAdvanceButton, pause dedupe + resume-on-progress, diag in Logs, startup version log, i18n 826x4, node test 16/16).'

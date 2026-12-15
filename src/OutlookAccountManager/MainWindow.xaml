@@ -1,4 +1,4 @@
-<Window x:Class="OutlookAccountManager.MainWindow"
+﻿<Window x:Class="OutlookAccountManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Outlook Automation Tool" Width="1440" Height="900" MinWidth="980" MinHeight="740"
@@ -17,7 +17,7 @@
           <!-- v0.50 item 8: final logo (V1 Orbit O bold, his 12:12 EST pick) —
                the header mark is now the new app.ico image, replacing the
                drawn "O" chip. One logo everywhere (v0.44 order). -->
-          <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="34" Height="34" Stretch="Uniform" VerticalAlignment="Center"/>
+          <Image Source="pack://application:,,,/Assets/logo-classic.png" RenderOptions.BitmapScalingMode="HighQuality" Width="34" Height="34" Stretch="Uniform" VerticalAlignment="Center"/>
           <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold" Foreground="#FFFFFF"/>
             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="11.5" Foreground="{DynamicResource LightTextBrush}" Margin="0,1,0,0"/>
@@ -282,9 +282,10 @@
                License status / Device (machine name) / used-of-limit,
                all wired live from LicenseService, never hardcoded.
                v0.36 (his order, 11:52 EST): the card moved slightly UP
-               (gap 14 -> 8) and carries the "Developed by Shoaib Azeez"
-               credit at the bottom — the NAME is a link to his website
-               (https://shoaibazeez.com), amber like the theme accent. -->
+               (gap 14 -> 8) and carries the "Developed by Meta Box
+               Elevate" credit at the bottom (v0.55 rename) — the NAME
+               is a link (https://share.google/W6NwtHOGuRd02Ed1H,
+               exactly as given), amber like the theme accent. -->
           <Border Grid.Row="1" CornerRadius="10" Background="#14FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" Margin="0,8,0,0" Padding="11,12">
             <StackPanel>
               <Grid Margin="0,0,0,4">
@@ -298,7 +299,7 @@
                 <TextBlock x:Name="SideDeviceName" Grid.Column="1" FontSize="12" FontWeight="Bold" Foreground="#F3E7D3" Text=""/>
               </Grid>
               <TextBlock x:Name="SideLicenseCount" FontSize="11.5" Foreground="#A68F73" Text=""/>
-              <TextBlock Margin="0,8,0,0" FontSize="11.5" Foreground="#A68F73"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
+              <TextBlock Margin="0,8,0,0" FontSize="11.5" Foreground="#A68F73"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://share.google/W6NwtHOGuRd02Ed1H" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="#F5A623"><Run Text="Meta Box Elevate"/></Hyperlink></TextBlock>
             </StackPanel>
           </Border>
         </Grid>
@@ -386,7 +387,7 @@
                          pick) — the banner mark is now the new app.ico image,
                          replacing the mockup .bo Border (gradient + "O").
                          Same 44x44 slot, logo image only. -->
-                    <Image Grid.Column="1" Source="pack://application:,,,/Assets/logo-classic.ico" Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"/>
+                    <Image Grid.Column="1" Source="pack://application:,,,/Assets/logo-classic.png" RenderOptions.BitmapScalingMode="HighQuality" Width="44" Height="44" Stretch="Uniform" VerticalAlignment="Center"/>
                   </Grid>
                 </Border>
               </Grid>
@@ -1640,7 +1641,7 @@
                            the Outlook subtitle, email + password fields and
                            a "Sign in" button (was: blue "Outlook" text,
                            email only, "Next" button, "Create account"). -->
-                      <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="40" Height="40" Stretch="Uniform" HorizontalAlignment="Center"/>
+                      <Image Source="pack://application:,,,/Assets/logo-classic.png" RenderOptions.BitmapScalingMode="HighQuality" Width="40" Height="40" Stretch="Uniform" HorizontalAlignment="Center"/>
                       <TextBlock Text="Sign in" FontSize="15" FontWeight="ExtraBold" HorizontalAlignment="Center" Margin="0,16,0,4"/>
                       <TextBlock Text="Outlook — use your Microsoft account." FontSize="12.5" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,16"/>
                       <Border CornerRadius="5" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1" Background="{DynamicResource CardBrush}" Padding="12,10">
@@ -2039,6 +2040,19 @@
                     <!-- v0.16 (Task 5): set up two-step verification after creation (default ON). -->
                     <CheckBox x:Name="SetSetupTwoFactor" Content="{DynamicResource Set_SetupTwoFactor}" IsChecked="True" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,4"/>
                     <TextBlock Text="{DynamicResource Set_SetupTwoFactorNote}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                    <!-- v0.55 (Item 1): 2FA mode — Auto (wizard khud chale) ya
+                         Manual (user khud kare). The Border is the one-time
+                         pop-up's highlight target (amber flash + focus). -->
+                    <Border x:Name="SetTwoFactorModeCard" CornerRadius="9" BorderBrush="Transparent" BorderThickness="2" Padding="6" Margin="-6,0,-6,8">
+                      <StackPanel>
+                        <TextBlock Text="{DynamicResource Set_TwoFactorMode}" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="SetTwoFactorMode">
+                          <ComboBoxItem Tag="Auto" IsSelected="True"><TextBlock Text="{DynamicResource Set_TwoFactorModeAuto}"/></ComboBoxItem>
+                          <ComboBoxItem Tag="Manual"><TextBlock Text="{DynamicResource Set_TwoFactorModeManual}"/></ComboBoxItem>
+                        </ComboBox>
+                        <TextBlock Text="{DynamicResource Set_TwoFactorModeNote}" FontSize="12.5" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                      </StackPanel>
+                    </Border>
                     <Grid Margin="0,0,0,11">
                       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                       <StackPanel Grid.Column="0" Margin="0,0,5,0">
@@ -2239,7 +2253,7 @@
                         <!-- Header row: logo 42 + title 15.5/800 + subtitle 12/600 muted, gap 13, margin-bottom 8. -->
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <!-- v0.50 item 8: final logo image (was the drawn .bo Border). -->
-                          <Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>
+                          <Image Source="pack://application:,,,/Assets/logo-classic.png" RenderOptions.BitmapScalingMode="HighQuality" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>
                           <StackPanel Margin="13,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="Outlook Automation Tool" FontSize="15.5" FontWeight="ExtraBold"/>
                             <TextBlock Text="{DynamicResource Hdr_Subtitle}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,0"/>
@@ -2289,10 +2303,11 @@
                           <Button x:Name="LicenseChangeKeyBtn" Content="{DynamicResource Lic_ChangeKey}" Style="{StaticResource SecondaryButton}" Click="LicenseChangeKeyBtn_Click" HorizontalAlignment="Left"/>
                           <Button x:Name="LicenseDeactivateKeyBtn" Content="{DynamicResource Lic_Deactivate}" Style="{StaticResource SecondaryButton}" Click="LicenseDeactivateKeyBtn_Click" HorizontalAlignment="Left" Margin="8,0,0,0"/>
                         </StackPanel>
-                        <!-- v0.36: "Developed by Shoaib Azeez" credit — his order (11:51 EST).
-                             Only the NAME is a link (https://shoaibazeez.com), opens in the
-                             default browser; the "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->
-                        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource MutedBrush}"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://shoaibazeez.com" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="{DynamicResource BlueBrush}"><Run Text="Shoaib Azeez"/></Hyperlink></TextBlock>
+                        <!-- v0.36 credit, v0.55 renamed: "Developed by Meta Box Elevate".
+                             Only the NAME is a link (https://share.google/W6NwtHOGuRd02Ed1H,
+                             exactly as given), opens in the default browser; the
+                             "Developed by" prefix is i18n (Set_AboutDevelopedBy). -->
+                        <TextBlock Margin="0,12,0,0" Foreground="{DynamicResource MutedBrush}"><Run Text="{DynamicResource Set_AboutDevelopedBy}"/><Run Text=" "/><Hyperlink NavigateUri="https://share.google/W6NwtHOGuRd02Ed1H" RequestNavigate="DeveloperLink_RequestNavigate" Foreground="{DynamicResource BlueBrush}"><Run Text="Meta Box Elevate"/></Hyperlink></TextBlock>
                       </StackPanel>
                     </Border>
                     <!-- Card 2 — "What this tool does": mockup .feat-list (7px amber dot, 12.5/600, hairline dividers). -->

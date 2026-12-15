@@ -18,7 +18,8 @@
 #     App.xaml history note "Segoe UI removed" is prose, not a reference).
 #  7. ActivationWindow KeyBox FontFamily setter is the pack URI.
 #  8. TextFormattingMode="Display" + UseLayoutRounding + SnapsToDevicePixels
-#     on all 8 Window roots (MainWindow + 7 Views) — the blur fix.
+#     on all 9 Window roots (MainWindow + 8 Views; v0.55 added
+#     TwoFactorModeTipWindow) — the blur fix.
 #
 # Negative test: run with -Negative to verify the script FAILS on the
 # old pattern (AppFontFamily back to "Segoe UI", pack URI dropped).
@@ -118,7 +119,7 @@ foreach ($f in $windowFiles) {
   if ($t -notmatch 'UseLayoutRounding="True"') { $errors += "$([System.IO.Path]::GetFileName($f)): Window root has no UseLayoutRounding (blur fix)" }
   if ($t -notmatch 'SnapsToDevicePixels="True"') { $errors += "$([System.IO.Path]::GetFileName($f)): Window root has no SnapsToDevicePixels (blur fix)" }
 }
-if ($displayCount -ne 8) { $errors += "Expected TextFormattingMode=Display on 8 Window roots, found $displayCount" }
+if ($displayCount -ne 9) { $errors += "Expected TextFormattingMode=Display on 9 Window roots, found $displayCount" }
 
 if ($Negative) {
   if ($errors.Count -eq 0) { Write-Host 'check-fonts-nunito NEGATIVE TEST FAILED: script passed on the old (Segoe UI) pattern'; exit 1 }

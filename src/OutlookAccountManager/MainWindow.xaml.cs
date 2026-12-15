@@ -73,10 +73,19 @@ public partial class MainWindow : Window
     // never kill the whole app. The user sees a warning listing what did
     // not load, and the full cause goes to crash.log.
     private readonly List<string> _startupProblems = new();
+    // v0.55 (Item 3): startup phase timings (ms), logged as ONE
+    // summary line in the Logs page so a slow open on his PC shows
+    // exactly which phase eats the time (before this, only >2 s
+    // steps reached startup.log and nothing reached the Logs).
+    private readonly List<string> _startupTimings = new();
+    private readonly Stopwatch _startupClock = Stopwatch.StartNew();
 
     public MainWindow()
     {
         InitializeComponent();
+        // v0.55 (Item 3): XAML load + field initialisers (SQLite /
+        // settings open) — the first timed phase.
+        _startupTimings.Add($"InitializeComponent={_startupClock.ElapsedMilliseconds}ms");
         // v0.21 (Item 4): the license client follows the app's IP Mode
         // (proxy) setting — the activation call goes through the same
         // proxy the browsers use, instead of always going direct
@@ -84,7 +93,11 @@ public partial class MainWindow : Window
         // whose traffic goes through a proxy).
         _license.SettingsProvider = () => _settings.Current;
         _logs = new LogService(_db);
-        SafeStartupStep("Log history", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
+        // v0.55 (Item 3): the log-history DB read is DEFERRED past
+        // first paint (MainWindow_Loaded_DeferredStartup) — the
+        // window must show before SQLite history is read. Entries
+        // written during startup are in the DB, so the deferred
+        // load still shows them, in order.
         // v0.44 (Item 3): About row shows just the version ("v0.43") like the mockup — the title above already names the tool.
         AboutVersionText.Text = AppVersion.Display;
         SafeStartupStep("LoadAccounts", LoadAccounts);
@@ -227,14 +240,16 @@ public partial class MainWindow : Window
         // loaded — before the user can touch any tab. Loaded (not the
         // constructor): the activation dialog needs a visible owner.
         Loaded += MainWindow_Loaded_License;
-        SafeStartupStep("RefreshResources", RefreshResources);
+        // v0.55 (Item 3): RefreshResources (PerformanceCounter first
+        // call is notoriously slow) is deferred past first paint —
+        // the 2 s resource timer covers it from then on.
         // v0.52 (Item 5): the running version AND the exe path, on
         // every launch — the v0.51 live report could not tell whether
         // the user was even running v0.51 (no version anywhere in the
         // Logs; the 1-hour update throttle can hide a fresh release).
         // The next screenshot proves the build AND the location.
         SafeStartupStep("StartupLog", () => _logs.Log("Application Started", L.T("Log_StartedFmt", AppVersion.Display, Environment.ProcessPath ?? AppContext.BaseDirectory)));
-        SafeStartupStep("PruneLogs", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
+        // v0.55 (Item 3): PruneLogs (SQLite DELETE) deferred too.
         SafeStartupStep("ShowPage", () =>
         {
             // "Last open tab" startup behaviour: reopen the tab the user
@@ -257,11 +272,19 @@ public partial class MainWindow : Window
         // XAML is fully loaded now: events may run. Populate the grids once
         // (LoadAccounts' ApplyFilter returned early while _initialized was false).
         _initialized = true;
-        SafeStartupStep("ApplyFilter", () => { ApplyFilter(); ApplyLogFilter(); RefreshExportPreview(); RefreshRecentExports(); });
+        SafeStartupStep("ApplyFilter", () => { ApplyFilter(); ApplyLogFilter(); RefreshExportPreview(); });
+        // v0.55 (Item 3): deferred startup work runs at Background
+        // priority after Loaded (first paint + license gate first):
+        // log history, resource counters, log prune, recent-exports
+        // folder scan. None of it is needed for the first frame.
+        Loaded += MainWindow_Loaded_DeferredStartup;
         // v0.50 (Item 10 — MANUAL DOB): the startup auto-pick is
         // DELETED — the DOB fields start empty and the user picks /
         // types the DOB himself (form or page). The dice buttons still
         // regenerate a random 18+ date on demand (RandomDob18Plus).
+        // v0.55 (Item 3): one timing line per launch in the Logs —
+        // his next screenshot shows where the open time goes.
+        try { _logs.Log("Application Started", L.T("Log_StartupTimingFmt", string.Join(", ", _startupTimings), _startupClock.ElapsedMilliseconds)); } catch { }
         if (_startupProblems.Count > 0)
         {
             var msg = L.T("Msg_StartupProblems", string.Join("\n- ", _startupProblems), CrashLog.LogPath);
@@ -281,8 +304,35 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded_License(object? sender, RoutedEventArgs e)
     {
         Loaded -= MainWindow_Loaded_License;
+        // v0.55 (Item 3): license validation is async — the window is
+        // already visible (tabs locked by the ShowPage guard) while
+        // it runs; the tool unlocks only after validate succeeds and
+        // a network timeout leaves the lock in place (NO-GRACE rule
+        // unchanged). Timed into the Logs like every startup phase.
+        var sw = Stopwatch.StartNew();
         await EnsureLicensedAsync();
+        sw.Stop();
+        try { _logs.Log("Application Started", L.T("Log_StartupTimingFmt", $"LicenseValidate={sw.ElapsedMilliseconds}ms", sw.ElapsedMilliseconds)); } catch { }
         LogInputRenderCheck();
+    }
+
+    // v0.55 (Item 3): work the first frame does not need, run once
+    // at Background priority after Loaded — the window paints (and
+    // the license gate runs) before any of it. Each step keeps its
+    // SafeStartupStep guard + timing; a second summary line names
+    // the deferred phases so the split is visible in the Logs.
+    private void MainWindow_Loaded_DeferredStartup(object? sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded_DeferredStartup;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            var before = _startupTimings.Count;
+            SafeStartupStep("Log history (deferred)", () => _logs.LoadRecent(_settings.Current.LogRetentionDays));
+            SafeStartupStep("RefreshResources (deferred)", RefreshResources);
+            SafeStartupStep("PruneLogs (deferred)", () => _db.PruneLogs(_settings.Current.LogRetentionDays));
+            SafeStartupStep("RecentExports (deferred)", RefreshRecentExports);
+            try { _logs.Log("Application Started", L.T("Log_StartupTimingFmt", string.Join(", ", _startupTimings.Skip(before)), _startupClock.ElapsedMilliseconds)); } catch { }
+        }));
     }
 
     // v0.45 (item 1 — invisible typed text, live v0.44): the palette/style
@@ -345,6 +395,9 @@ public partial class MainWindow : Window
             // FIRST launch of the day only (same-day relaunch stays
             // quiet; the stamp lives in settings).
             MaybeShowDailyVpnTip();
+            // v0.55 (Item 1): one-time 2FA mode pop-up (first launch
+            // after the update only — the flag persists in settings).
+            MaybeShowTwoFactorModeTip();
             return true;
         }
         // v0.21 (Item 4): the REAL failure reason in the log too
@@ -379,6 +432,8 @@ public partial class MainWindow : Window
         // VPN tip shows once right now (and stamps today, so a
         // same-day relaunch does not repeat it).
         ShowVpnTipAfterActivation();
+        // v0.55 (Item 1): one-time 2FA mode pop-up (see above).
+        MaybeShowTwoFactorModeTip();
         return true;
     }
 
@@ -491,8 +546,9 @@ public partial class MainWindow : Window
         DialogService.ShowError(failText, L.T("Lic_DeactivateTitle"));
     }
 
-    // v0.36: "Developed by Shoaib Azeez" credit link (Settings → About) —
-    // opens his website (https://shoaibazeez.com) in the default browser.
+    // v0.36 credit link, v0.55 renamed "Developed by Meta Box Elevate"
+    // (Settings → About + sidebar card) — opens the credit link
+    // (https://share.google/W6NwtHOGuRd02Ed1H) in the default browser.
     private void DeveloperLink_RequestNavigate(object sender, RequestNavigateEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); } catch { }
@@ -550,6 +606,9 @@ public partial class MainWindow : Window
         finally
         {
             sw.Stop();
+            // v0.55 (Item 3): every phase is timed into the Logs
+            // summary line, not only the >2 s ones.
+            _startupTimings.Add($"{name}={sw.ElapsedMilliseconds}ms");
             if (sw.Elapsed.TotalSeconds > 2)
                 StartupLog.Write(name, sw.Elapsed);
         }
@@ -3330,8 +3389,7 @@ public partial class MainWindow : Window
                 // v0.25 (Item 10): the target carries THIS window, so
                 // the wizard runs in the creation session (same
                 // cookies), not a new unsigned-in window.
-                if (fill.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window));
-                else LogTwoFactorSkipped(effectiveEmail);
+                MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window), fill.SetupTwoFactor);
             };
         }
         else if (cdp != null)
@@ -3459,8 +3517,7 @@ public partial class MainWindow : Window
                 // so the wizard runs in the creation session (same
                 // cookies) — the 0.24 live failure was a new
                 // unsigned-in window here.
-                if (fill.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp));
-                else LogTwoFactorSkipped(effectiveEmail);
+                MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp), fill.SetupTwoFactor);
             };
         }
         else
@@ -3689,6 +3746,28 @@ public partial class MainWindow : Window
     // code requests for them are ignored, so two wizards never drive
     // the same account.
     private readonly HashSet<string> _twoFactorFallbackStarted = new(StringComparer.OrdinalIgnoreCase);
+
+    // v0.55 (Item 1): the ONE gate every AUTOMATIC post-creation 2FA
+    // queue goes through (single + bulk + extension paths — parity).
+    // setupRequested=false (the form checkbox is off) keeps the old
+    // skipped log. Mode=Manual never queues the wizard: the account
+    // is already saved + Active, the badge stays off, and the Logs
+    // say plainly that he completes 2FA himself. The explicit
+    // "Set up 2FA" button does NOT come through here — it always
+    // works, in both modes.
+    private void MaybeQueueTwoFactorAfterCreation(TwoFactorTarget target, bool setupRequested)
+    {
+        if (!setupRequested) { LogTwoFactorSkipped(target.Email); return; }
+        if (string.Equals(_settings.Current.TwoFactorMode, "Manual", StringComparison.OrdinalIgnoreCase))
+        {
+            _logs.Log("2FA Setup", L.T("Log_TwoFactorManualFmt", target.Email));
+            return;
+        }
+        QueueTwoFactorSetup(target);
+    }
+
+    private void MaybeQueueTwoFactorAfterCreation(string email, bool setupRequested)
+        => MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(email, TwoFactorKind.External), setupRequested);
 
     private void QueueTwoFactorSetup(string email)
     {
@@ -5382,6 +5461,50 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    // v0.55 (Item 1): ONE-TIME pop-up about the new 2FA mode setting
+    // (Auto / Manual) — first launch after the update only. The
+    // shown-flag is persisted the moment it has been shown (either
+    // button), so it never appears again. "Settings kholo" lands on
+    // Settings > General with the 2FA mode option highlighted (amber
+    // flash + focus) so the choice is made right there; "Baad mein"
+    // just closes — nobody is trapped. Never throws.
+    private void MaybeShowTwoFactorModeTip()
+    {
+        try
+        {
+            if (_settings.Current.TwoFactorModePopupShown) return;
+            var openSettings = Views.TwoFactorModeTipWindow.ShowTip(this);
+            _settings.Current.TwoFactorModePopupShown = true;
+            try { _settings.Save(); } catch { }
+            if (!openSettings) return;
+            ShowPage("Settings");
+            ShowSettingsTab(0);
+            HighlightTwoFactorModeOption();
+        }
+        catch { }
+    }
+
+    // v0.55 (Item 1): amber flash around the 2FA mode option + focus
+    // on its combo, so the pop-up's Settings button lands the user
+    // exactly on the choice. The flash clears itself after ~2.5 s.
+    private void HighlightTwoFactorModeOption()
+    {
+        try
+        {
+            SetTwoFactorModeCard.BorderBrush = new SolidColorBrush(Color.FromRgb(0xF5, 0xA6, 0x23));
+            SetTwoFactorModeCard.BringIntoView();
+            SetTwoFactorMode.Focus();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                try { SetTwoFactorModeCard.BorderBrush = Brushes.Transparent; } catch { }
+            };
+            timer.Start();
+        }
+        catch { }
+    }
+
     // v0.27 (Item 5): BLOCK pop-up — the moment Microsoft blocks a
     // creation (proxy OR System IP), this dialog says so and advises
     // a VPN (koi bhi VPN theek hai). The Edge line (Shoaib
@@ -5561,8 +5684,7 @@ public partial class MainWindow : Window
                 UpdateBulkProgress();
                 // v0.16 (Task 5): saved — queue this entry's 2FA setup
                 // (one window at a time; a Failed entry never queues).
-                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window));
-                else LogTwoFactorSkipped(entry.Email);
+                MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window), entry.Status == "Done" && entry.SetupTwoFactor);
                 if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
             // Microsoft refused this signup (v0.08): mark Failed + record
@@ -5643,8 +5765,7 @@ public partial class MainWindow : Window
                 UpdateBulkProgress();
                 // v0.16 (Task 5): saved — queue this entry's 2FA setup
                 // (one window at a time; a Failed entry never queues).
-                if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp));
-                else LogTwoFactorSkipped(entry.Email);
+                MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp), entry.Status == "Done" && entry.SetupTwoFactor);
                 if (ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
             };
             // v0.43 (Item 11): NO pure-log subscriptions here — the
@@ -6091,8 +6212,7 @@ public partial class MainWindow : Window
             AutoSaveSingleCreated(pend.Email, pend.DisplayName, pend.Browser, pend.IpMode,
                 pend.FirstName, pend.LastName, pend.RecoveryEmail, pend.Password);
             // v0.16 (Task 5): external creation done — queue 2FA setup.
-            if (pend.SetupTwoFactor) QueueTwoFactorSetup(pend.Email);
-            else LogTwoFactorSkipped(pend.Email);
+            MaybeQueueTwoFactorAfterCreation(pend.Email, pend.SetupTwoFactor);
             // v0.16 (Task 3, F1): the external fill finished — its pause
             // is over (both the original and the possibly-renamed email).
             ClearVerificationFor(originalEmail);
@@ -6111,8 +6231,7 @@ public partial class MainWindow : Window
                 ComboText(CrBrowserCombo), ComboText(CrIpModeCombo),
                 CrFirstName.Text.Trim(), CrLastName.Text.Trim(), CrRecovery.Text.Trim(), GetCrPassword());
             // v0.16 (Task 5): external creation done — queue 2FA setup.
-            if (CrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
-            else LogTwoFactorSkipped(originalEmail);
+            MaybeQueueTwoFactorAfterCreation(originalEmail, CrSetupTwoFactor.IsChecked == true);
             // v0.16 (Task 3, F1): external fill finished — pause over.
             ClearVerificationFor(originalEmail);
             return;
@@ -6125,8 +6244,7 @@ public partial class MainWindow : Window
                 _settings.Current.DefaultBrowser, null,
                 "", "", DashCrRecovery.Text.Trim(), GetDashCrPassword());
             // v0.16 (Task 5): external creation done — queue 2FA setup.
-            if (DashCrSetupTwoFactor.IsChecked == true) QueueTwoFactorSetup(originalEmail);
-            else LogTwoFactorSkipped(originalEmail);
+            MaybeQueueTwoFactorAfterCreation(originalEmail, DashCrSetupTwoFactor.IsChecked == true);
             // v0.16 (Task 3, F1): external fill finished — pause over.
             ClearVerificationFor(originalEmail);
             return;
@@ -6155,8 +6273,7 @@ public partial class MainWindow : Window
         ClearVerificationFor(entry.Email);
         UpdateBulkProgress();
         // v0.16 (Task 5): saved — queue this entry's 2FA setup.
-        if (entry.Status == "Done" && entry.SetupTwoFactor) QueueTwoFactorSetup(entry.Email);
-        else LogTwoFactorSkipped(entry.Email);
+        MaybeQueueTwoFactorAfterCreation(entry.Email, entry.Status == "Done" && entry.SetupTwoFactor);
         if (_bulkRunning && ActiveBulkCount() == 0 && !BulkTwoFactorPending()) FinishBulk();
     }
 
@@ -6473,6 +6590,14 @@ public partial class MainWindow : Window
                     try { recCode = CredentialService.ReadRecoveryCode(a.Email); }
                     catch { recCode = null; }
                     if (string.IsNullOrEmpty(twoFa)) missingTwoFactorCount++;
+                    // v0.55 (Items 2+5): a genuinely missing key / code
+                    // must SAY so in the cell — a silent empty cell reads
+                    // as "export forgot it" (live 2026-12-15: Excel 2FA
+                    // column empty, no way to tell why). The wording is
+                    // unmistakably not a key (parenthesised prose), so it
+                    // can never be pasted into an authenticator by mistake.
+                    if (string.IsNullOrEmpty(twoFa)) twoFa = L.T("Exp_TwoFactorKeyMissing");
+                    if (string.IsNullOrEmpty(recCode)) recCode = L.T("Exp_RecoveryCodeMissing");
                 }
                 rows.Add(new ExportService.ExportRow { Account = a, Password = pwd, TwoFactorKey = twoFa, RecoveryCode = recCode });
             }
@@ -6814,6 +6939,11 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(BulkRecovery.Text)) BulkRecovery.Text = s.DefaultRecoveryEmail;
         if (string.IsNullOrWhiteSpace(DashCrRecovery.Text)) DashCrRecovery.Text = s.DefaultRecoveryEmail;
         SetSetupTwoFactor.IsChecked = s.SetupTwoFactorAfterCreation;
+        // v0.55 (Item 1): 2FA mode combo — select by Tag ("Auto" /
+        // "Manual"); anything unknown falls back to Auto.
+        foreach (ComboBoxItem i in SetTwoFactorMode.Items)
+            if ((string)i.Tag == (string.Equals(s.TwoFactorMode, "Manual", StringComparison.OrdinalIgnoreCase) ? "Manual" : "Auto"))
+                SetTwoFactorMode.SelectedItem = i;
         // Create-form defaults follow the setting (0.14, Task 4) — the
         // user can still uncheck per form / per bulk entry.
         CrSkipRecovery.IsChecked = s.SkipRecoveryEmail;
@@ -6989,6 +7119,8 @@ public partial class MainWindow : Window
         st.SkipRecoveryEmail = SetSkipRecovery.IsChecked == true;
         st.DefaultRecoveryEmail = SetDefaultRecovery.Text.Trim(); // v0.19 (Item 3) — belt & braces; the field also saves immediately on TextChanged
         st.SetupTwoFactorAfterCreation = SetSetupTwoFactor.IsChecked == true;
+        // v0.55 (Item 1): 2FA mode — Tag carries the stored value.
+        st.TwoFactorMode = (SetTwoFactorMode.SelectedItem as ComboBoxItem)?.Tag as string ?? "Auto";
         st.SecureCredentialStorage = SetSecureStorage.IsChecked == true;
         st.StartWithWindows = SetStartup.IsChecked == true;
         st.CheckForUpdatesOnStartup = SetCheckUpdates.IsChecked == true;

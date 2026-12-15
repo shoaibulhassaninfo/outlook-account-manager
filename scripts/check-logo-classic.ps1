@@ -25,9 +25,15 @@
 #     a CI runner reusing a workspace, or a local copy swapped by
 #     hand) would have sailed through and embedded the bold logo.
 #  2. MainWindow.xaml: all 4 in-app <Image> controls use
-#     logo-classic.ico; NO in-app <Image> uses app.ico.
-#  3. csproj: logo-classic.ico is a Resource; ApplicationIcon and
-#     Win32Icon stay app.ico (exe icon = new bold logo).
+#     logo-classic.PNG (v0.55 Item 4 — WPF stretched the .ico small
+#     frame to 34-44px and it rendered blurry black/bluish, live
+#     2026-12-15) with BitmapScalingMode=HighQuality; NO in-app
+#     <Image> uses app.ico or logo-classic.ico any more.
+#  3. csproj: logo-classic.ico AND logo-classic.png are Resources;
+#     ApplicationIcon and Win32Icon stay app.ico (exe icon = new).
+#  8 (v0.55 Item 4): logo-classic.png.b64 decodes to the classic
+#     256px PNG (sha256 80ddea58…, byte-identical to the PNG layer
+#     inside logo-classic.ico); the decoded .png is git-ignored.
 #  4. build.yml has a "Restore classic in-app logo" CI step.
 #  5. .iss SetupIconFile stays app.ico (installer exe icon = new).
 #  6. Mockup: .app-logo data URI decodes to the classic PNG inside
@@ -78,7 +84,7 @@ if ($mockupMissing) { Write-Host 'check-logo-classic SKIP: mockup not found at .
 $gitignore = Get-Content -Raw (Join-Path $Root '.gitignore')
 
 if ($Negative) {
-  $xaml = $xaml.Replace('logo-classic.ico', 'app.ico')
+  $xaml = $xaml.Replace('logo-classic.png', 'app.ico')
 }
 
 # 1. logo-classic.ico.b64 is the recovered old logo.
@@ -109,14 +115,20 @@ if (Test-Path $icoPath) {
   Write-Host 'check-logo-classic: logo-classic.ico not present on disk — CI decodes it from the .b64 (rule 1 above); the on-disk rule runs when the file exists.'
 }
 
-# 2. The 4 in-app <Image> controls use the classic logo, never app.ico.
-$classicRefs = ([regex]::Matches($xaml, 'Source="pack://application:,,,/Assets/logo-classic\.ico"')).Count
-if ($classicRefs -ne 4) { $errors += "MainWindow.xaml: $classicRefs in-app <Image> controls use logo-classic.ico, expected 4 (v0.51 Item 5)" }
+# 2. The 4 in-app <Image> controls render the classic 256px PNG
+#    (v0.55 Item 4 — the .ico small frame stretched blurry), with
+#    HighQuality scaling; never app.ico, never logo-classic.ico.
+$classicRefs = ([regex]::Matches($xaml, 'Source="pack://application:,,,/Assets/logo-classic\.png" RenderOptions\.BitmapScalingMode="HighQuality"')).Count
+if ($classicRefs -ne 4) { $errors += "MainWindow.xaml: $classicRefs in-app <Image> controls use logo-classic.png + HighQuality, expected 4 (v0.55 Item 4 — blurry .ico stretch)" }
 $appIconRefs = ([regex]::Matches($xaml, 'Source="pack://application:,,,/Assets/app\.ico"')).Count
 if ($appIconRefs -ne 0) { $errors += "MainWindow.xaml: $appIconRefs in-app <Image> control(s) still use app.ico — the in-app logo must be the OLD one (v0.51 Item 5)" }
+$icoRefs = ([regex]::Matches($xaml, 'Source="pack://application:,,,/Assets/logo-classic\.ico"')).Count
+if ($icoRefs -ne 0) { $errors += "MainWindow.xaml: $icoRefs in-app <Image> control(s) still use logo-classic.ico — WPF stretches its small frame blurry; render the PNG (v0.55 Item 4)" }
 
-# 3. csproj: classic is a Resource; exe icon stays app.ico.
+# 3. csproj: classic .ico (identity) + .png (render) are Resources;
+#    exe icon stays app.ico.
 if (-not $csproj.Contains('<Resource Include="Assets\logo-classic.ico" />')) { $errors += 'csproj: logo-classic.ico is not a Resource (v0.51 Item 5 — the in-app logo would not load)' }
+if (-not $csproj.Contains('<Resource Include="Assets\logo-classic.png" />')) { $errors += 'csproj: logo-classic.png is not a Resource (v0.55 Item 4 — the crisp in-app logo would not load)' }
 if (-not $csproj.Contains('<ApplicationIcon>Assets\app.ico</ApplicationIcon>')) { $errors += 'csproj: ApplicationIcon is not app.ico (v0.51 Item 5 — the exe/desktop icon must stay the NEW bold logo)' }
 if (-not $csproj.Contains('<Win32Icon>Assets\app.ico</Win32Icon>')) { $errors += 'csproj: Win32Icon is not app.ico (v0.51 Item 5)' }
 
@@ -125,6 +137,20 @@ if (-not $buildYml.Contains('Restore classic in-app logo')) { $errors += 'build.
 
 # 5. Installer exe icon stays the new logo.
 if (-not $iss.Contains('SetupIconFile=..\src\OutlookAccountManager\Assets\app.ico')) { $errors += '.iss: SetupIconFile is not app.ico (v0.51 Item 5 — the installer exe icon must stay the NEW bold logo)' }
+
+# 8 (v0.55 Item 4). The PNG render source is the classic 256px PNG.
+$pngB64Path = Join-Path $Root 'src/OutlookAccountManager/Assets/logo-classic.png.b64'
+if (-not (Test-Path $pngB64Path)) { $errors += 'Assets/logo-classic.png.b64 missing (v0.55 Item 4 — the crisp logo must be a text asset so push-files can carry it)' }
+else {
+  $pngBytes = [Convert]::FromBase64String((Get-Content -Raw $pngB64Path).Trim())
+  $shaPng = [System.Security.Cryptography.SHA256]::Create()
+  $pngHash = ([BitConverter]::ToString($shaPng.ComputeHash($pngBytes)) -replace '-', '').ToLower()
+  if ($pngHash -ne '80ddea5835a6e0cf5531ef5c2f5b218fa0dfd6fc28ab609aaaadfb118bf4ff77') { $errors += "logo-classic.png.b64 sha256 $pngHash is not the classic 256px PNG 80ddea58… (v0.55 Item 4)" }
+  if ($null -ne $script:classicPngSha -and $pngHash -ne $script:classicPngSha) { $errors += 'logo-classic.png.b64 is not byte-identical to the PNG layer inside logo-classic.ico (v0.55 Item 4)' }
+  if ($pngBytes.Length -ne 17581) { $errors += "logo-classic.png.b64 is $($pngBytes.Length) bytes, expected 17581 (v0.55 Item 4)" }
+}
+if (-not $gitignore.Contains('logo-classic.png')) { $errors += '.gitignore does not ignore the decoded logo-classic.png (v0.55 Item 4 — binaries never go through push-files)' }
+if (-not $buildYml.Contains('Restore classic in-app logo PNG')) { $errors += 'build.yml: no "Restore classic in-app logo PNG" step (v0.55 Item 4 — CI would build without the crisp in-app logo)' }
 
 # 6. Mockup: .app-logo is the classic PNG, not the new one (skipped on CI — see header).
 if (-not $mockupMissing) {
@@ -152,5 +178,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-if ($mockupMissing) { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images use it, exe/installer icons stay the NEW bold app.ico, CI restores it; mockup rules SKIPPED — mockup absent on this machine).' }
-else { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images use it, exe/installer icons stay the NEW bold app.ico, CI restores it, mockup .app-logo is the classic PNG).' }
+if ($mockupMissing) { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images render its 256px PNG crisp, exe/installer icons stay the NEW bold app.ico, CI restores both; mockup rules SKIPPED — mockup absent on this machine).' }
+else { Write-Host 'check-logo-classic OK (logo-classic.ico.b64 is the recovered old logo sha256 e9a767a9…, 4 in-app Images render its 256px PNG crisp, exe/installer icons stay the NEW bold app.ico, CI restores both, mockup .app-logo is the classic PNG).' }

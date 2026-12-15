@@ -313,6 +313,24 @@ public sealed class AppSettings
     // (same mirror pattern as SkipRecoveryEmail); old settings.json
     // files without this key deserialize to the default (true).
     public bool SetupTwoFactorAfterCreation { get; set; } = true;
+    // v0.55 (Item 1 — Shoaib, 2026-12-15): 2FA MODE. "Auto" (default)
+    // = the wizard runs by itself after creation, exactly as before.
+    // "Manual" = the wizard NEVER auto-runs after creation (single +
+    // bulk parity); the account still saves and becomes Active, the
+    // 2FA badge stays off, and the Logs say plainly that he completes
+    // 2FA himself in the browser. The explicit "Set up 2FA" button
+    // (Accounts page) always works in both modes — Manual only stops
+    // the AUTOMATIC run. Old settings.json files without this key
+    // deserialize to "Auto" (the initializer default).
+    public string TwoFactorMode { get; set; } = "Auto";
+    // v0.55 (Item 1, one-time pop-up): after the update, the FIRST
+    // launch shows a one-time pop-up about the new 2FA mode setting
+    // (Auto ya Manual?) with a button into Settings and a "Baad mein"
+    // dismiss. This flag persists in settings.json the moment it has
+    // been shown (either button) — it never shows again. Old files
+    // without the key deserialize to false, so every existing user
+    // sees it exactly once after updating.
+    public bool TwoFactorModePopupShown { get; set; } = false;
     // Browser Options page fields (0.04).
     public bool BrowserSeparateProfile { get; set; } = true;
     public bool BrowserAutoFill { get; set; } = true;

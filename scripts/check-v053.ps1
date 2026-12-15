@@ -48,7 +48,7 @@
 #  4. Stubs.cs mirrors the NoticeClickedEventArgs Diag property.
 #  5. content.js: session start once per page + diag in the console
 #     (deduped) + notice capture with the click.
-#  6. i18n: no new strings in v0.53 — the count stays 814 x 4.
+#  6. i18n: no new strings in v0.53 — the count is 826 x 4 (814 + 12 v0.55 keys).
 #  7. Node test test-v053-2fa.js passes (27/27) — every new case
 #     FAILS on the v0.52 tree (verified against the staged
 #     v0.52-push release tree).
@@ -143,11 +143,11 @@ if ($main.Contains("var key = category + `"|`" + email + `"|`" + kind;")) { $err
 $diagSites = ([regex]::Matches($main, "ev\.Diag")).Count
 if ($diagSites -lt 4) { $errors += "MainWindow: ev.Diag used at only $diagSites site(s), expected 4 (all FillNoticeClicked handlers) (v0.53 Item 3 — the click must carry what the page said)" }
 
-# 4. i18n: no new strings in v0.53 — the count stays 814 x 4.
+# 4. i18n: no new strings in v0.53 — the count is 826 x 4 (814 + 12 v0.55 keys).
 foreach ($lang in @('en', 'ur', 'bn', 'es')) {
   $x = Get-Content -Raw (Join-Path $Root "src/OutlookAccountManager/Strings/Strings.$lang.xaml")
   $count = ([regex]::Matches($x, 'x:Key="')).Count
-  if ($count -ne 814) { $errors += "Strings.$lang.xaml: $count keys, expected 814 (v0.53 adds no strings — a count change means a string was added without i18n)" }
+  if ($count -ne 826) { $errors += "Strings.$lang.xaml: $count keys, expected 826 (814 + 12 v0.55 keys; v0.53 added no strings — a count change means a string was added without i18n)" }
 }
 
 # 5. Node test passes on this tree.
@@ -172,4 +172,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-v053 OK (live-page capture + redaction, 60 s settling, generic-OK notice fallback, diag while paused + 90 s reminder, pause dedupe, diag on every stuck step, i18n 814x4, node test 27/27).'
+Write-Host 'check-v053 OK (live-page capture + redaction, 60 s settling, generic-OK notice fallback, diag while paused + 90 s reminder, pause dedupe, diag on every stuck step, i18n 826x4, node test 27/27).'

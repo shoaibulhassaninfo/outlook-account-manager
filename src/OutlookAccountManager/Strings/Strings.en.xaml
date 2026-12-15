@@ -647,6 +647,21 @@ This is only a suggestion, not a promise that blocks will stop.</system:String>
   <system:String x:Key="Set_DefaultRecovery">Default recovery email</system:String>
   <system:String x:Key="Set_DefaultRecoveryNote">Saved once and reused for every signup — pre-filled on the Create form. To use a different address for one account only, change it on the Create form instead; the default stays.</system:String>
   <system:String x:Key="Set_SetupTwoFactorNote">When on, the two-step-verification setup opens in the built-in browser after an account is created. The wizard's identity step is yours; only the authenticator code is entered automatically.</system:String>
+  <!-- v0.55 (Item 1): 2FA mode setting + one-time pop-up; (Items 2+5) export missing-key wording; (Item 3) startup timing. -->
+  <system:String x:Key="Set_TwoFactorMode">Two-step verification (2FA) mode</system:String>
+  <system:String x:Key="Set_TwoFactorModeAuto">Auto — set up 2FA automatically after creation</system:String>
+  <system:String x:Key="Set_TwoFactorModeManual">Manual — I will set up 2FA myself</system:String>
+  <system:String x:Key="Set_TwoFactorModeNote">Auto: the 2FA wizard runs by itself when an account is created (single + bulk). Manual: the wizard never runs automatically — the account still saves, and you complete 2FA yourself in the browser. The 'Set up 2FA' button on the Accounts page works in both modes.</system:String>
+  <system:String x:Key="Log_TwoFactorManualFmt">2FA manual mode — complete two-step verification for {0} yourself in the browser (Settings > 2FA mode: Manual). The account is saved; the 2FA badge stays off until 2FA is confirmed on.</system:String>
+  <system:String x:Key="Exp_TwoFactorKeyMissing">(2FA key not saved)</system:String>
+  <system:String x:Key="Exp_RecoveryCodeMissing">(recovery code not saved)</system:String>
+  <system:String x:Key="Title_TwoFactorModeTip">New setting: 2FA Auto or Manual?</system:String>
+  <system:String x:Key="Msg_TwoFactorModeTip">A new setting has been added. When an account is created, should two-step verification (2FA) run automatically (Auto), or do you want to do it yourself (Manual)?
+
+Tap 'Open Settings' to choose — the 2FA mode option will be highlighted for you. Nothing changes until you pick: Auto is the current behaviour.</system:String>
+  <system:String x:Key="Btn_TwoFactorModeSettings">Open Settings</system:String>
+  <system:String x:Key="Btn_TwoFactorModeLater">Later</system:String>
+  <system:String x:Key="Log_StartupTimingFmt">Startup timing ({1} ms total): {0}</system:String>
   <system:String x:Key="Set_Margin">Window Margin (px)</system:String>
   <system:String x:Key="Set_MaxConcurrent">Max Concurrent Sessions (default)</system:String>
   <system:String x:Key="Set_MinimizeToTray">Minimize to tray on close (background mode).</system:String>

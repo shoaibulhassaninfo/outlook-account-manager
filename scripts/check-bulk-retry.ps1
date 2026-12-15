@@ -235,7 +235,9 @@ if ($directBlocked -ne 1) {
 }
 
 # 8. 2FA parity — same Task 5 flow, no parallel path in retry.
-if ($mwcs -notmatch 'if \(entry\.Status == "Done" && entry\.SetupTwoFactor\) QueueTwoFactorSetup\(entry\.Email\);') {
+# v0.55 Item 1: the site goes through MaybeQueueTwoFactorAfterCreation
+# (Auto queues, Manual logs) with the same Done + SetupTwoFactor gate.
+if ($mwcs -notmatch 'MaybeQueueTwoFactorAfterCreation\(entry\.Email, entry\.Status == "Done" && entry\.SetupTwoFactor\);') {
   $errors += "MainWindow.xaml.cs : StartBulkEntry must still queue 2FA per finished entry (Task 5 parity — retry included, via the same flow)"
 }
 if ($retry -match 'QueueTwoFactorSetup') {

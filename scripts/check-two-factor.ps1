@@ -336,16 +336,16 @@ if ($mwcs -notmatch 'SetSetupTwoFactor\.IsChecked = s\.SetupTwoFactorAfterCreati
 # window was the 0.24 live failure. External kinds (no live session)
 # keep the string overload, and every site that does NOT queue says
 # so in the Logs (LogTwoFactorSkipped).
-if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window))')) {
+if ($mwcs -notmatch [regex]::Escape('MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(effectiveEmail, TwoFactorKind.BuiltIn, window: window), fill.SetupTwoFactor);')) {
   $errors += "MainWindow.xaml.cs : single built-in FillFinished must queue 2FA in the CREATION window (TwoFactorTarget BuiltIn window: window)"
 }
-if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp))')) {
+if ($mwcs -notmatch [regex]::Escape('MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(effectiveEmail, TwoFactorKind.Cdp, cdp: cdp), fill.SetupTwoFactor);')) {
   $errors += "MainWindow.xaml.cs : single CDP FillFinished must queue 2FA in the CREATION session (TwoFactorTarget Cdp cdp: cdp)"
 }
-if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window))')) {
+if ($mwcs -notmatch [regex]::Escape('MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(entry.Email, TwoFactorKind.BuiltIn, window: window), entry.Status == "Done" && entry.SetupTwoFactor);')) {
   $errors += "MainWindow.xaml.cs : bulk built-in FillFinished must queue 2FA in the CREATION window (TwoFactorTarget BuiltIn window: window)"
 }
-if ($mwcs -notmatch [regex]::Escape('QueueTwoFactorSetup(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp))')) {
+if ($mwcs -notmatch [regex]::Escape('MaybeQueueTwoFactorAfterCreation(new TwoFactorTarget(entry.Email, TwoFactorKind.Cdp, cdp: cdp), entry.Status == "Done" && entry.SetupTwoFactor);')) {
   $errors += "MainWindow.xaml.cs : bulk CDP FillFinished must queue 2FA in the CREATION session (TwoFactorTarget Cdp cdp: cdp)"
 }
 if ($mwcs -notmatch 'private void QueueTwoFactorSetup\(string email\)') {
@@ -360,14 +360,21 @@ if ($mwcs -notmatch 'private void PumpTwoFactorQueue\(\)') {
 if ($mwcs -notmatch 'if \(_twoFactorRunning\) return;') {
   $errors += "MainWindow.xaml.cs : PumpTwoFactorQueue must guard on _twoFactorRunning (no parallel wizards)"
 }
-foreach ($site in @('QueueTwoFactorSetup(pend.Email);', 'QueueTwoFactorSetup(originalEmail);')) {
+foreach ($site in @('MaybeQueueTwoFactorAfterCreation(pend.Email, pend.SetupTwoFactor);', 'MaybeQueueTwoFactorAfterCreation(originalEmail, CrSetupTwoFactor.IsChecked == true);')) {
   if ($mwcs -notmatch [regex]::Escape($site)) {
     $errors += "MainWindow.xaml.cs : external completion site '$site' missing (string overload is CORRECT for External kind)"
   }
 }
-$skipped = ([regex]::Matches($mwcs, [regex]::Escape('else LogTwoFactorSkipped('))).Count
-if ($skipped -lt 8) {
-  $errors += "MainWindow.xaml.cs : LogTwoFactorSkipped must appear at all 8 completion sites (single built-in + single CDP + bulk built-in + bulk CDP + pending + single external + dashboard + CompleteBulkEntry) — found $skipped"
+# v0.55 Item 1: the 8 completion sites pass setupRequested to
+# MaybeQueueTwoFactorAfterCreation, which logs LogTwoFactorSkipped
+# (not requested) / Log_TwoFactorManualFmt (Manual mode) centrally —
+# the per-site 'else LogTwoFactorSkipped(' shape is gone by design.
+$helperSites = ([regex]::Matches($mwcs, [regex]::Escape('MaybeQueueTwoFactorAfterCreation('))).Count
+if ($helperSites -ne 11) {
+  $errors += "MainWindow.xaml.cs : MaybeQueueTwoFactorAfterCreation must appear 11 times (2 definitions + 1 forward + 8 completion sites) — found $helperSites"
+}
+if ($mwcs -notmatch [regex]::Escape('LogTwoFactorSkipped(target.Email);')) {
+  $errors += "MainWindow.xaml.cs : helper must log LogTwoFactorSkipped when 2FA was not requested (v0.55 Item 1)"
 }
 
 # 11. Pause states for the user's steps.
