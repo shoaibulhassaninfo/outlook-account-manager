@@ -36,6 +36,18 @@
 //    helpers (derived url, normalize) plus a live stub BiDi
 //    server proving the REAL Firefox discovery returns the
 //    /session url and never asks /json. Same sandbox SKIP as B/C.
+// K. Vivaldi target picking (v0.56, live error 2026-12-15: the
+//    driver attached to Vivaldi's internal UI page target and
+//    Page.enable timed out after 30 s): pure classifier cases —
+//    internal pages (vivaldi://, chrome-extension://, edge://…)
+//    are never picked, about:blank stays usable, only-internal
+//    lists report "all internal browser pages".
+// L. Vivaldi mock CDP endpoint (v0.56): a stub /json/list +
+//    /json/new + WebSocket server whose UI target never answers
+//    Page.enable — discovery must skip it, the handshake must
+//    fall through to the next candidate, only-internal discovery
+//    must create a real tab, and a lone silent target must attach
+//    degraded (no Page.enable). Same sandbox SKIP as B/C.
 using System;
 using System.Collections.Generic;
 using System.Net;
@@ -81,6 +93,40 @@ Check(CdpBrowserService.ClassifyAttachStage(false, true, false, false) == CdpBro
 Check(CdpBrowserService.ClassifyAttachStage(false, true, false, true) == CdpBrowserService.AttachStage.FirstRunStall, "A17 port open, /json silent, stalled -> FirstRunStall");
 Check(CdpBrowserService.ClassifyAttachStage(false, true, true, false) == CdpBrowserService.AttachStage.JsonTargets, "A18 /json answered, no usable target -> JsonTargets");
 Check(CdpBrowserService.ClassifyAttachStage(false, true, true, true) == CdpBrowserService.AttachStage.JsonTargets, "A19 /json answered, no usable target (stall flag irrelevant) -> JsonTargets");
+
+// --- K. Vivaldi internal-page target picking (v0.56) ---------------------
+// The live shape: Vivaldi's HTML UI is a type=page target listed
+// FIRST; the real tab is second. The old picker took the UI page.
+Check(Pick("[{\"type\":\"page\",\"url\":\"vivaldi://startpage\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/UI\"},{\"type\":\"page\",\"url\":\"https://signup.live.com/signup\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/REAL\"}]", out var wsK1, out var dK1)
+    && wsK1 == "ws://127.0.0.1:9/devtools/page/REAL" && dK1.Contains("1 internal page(s) skipped"),
+    "K1 vivaldi:// UI target first -> real tab picked, internal skipped (got: " + wsK1 + " / " + dK1 + ")");
+Check(Pick("[{\"type\":\"page\",\"url\":\"chrome-extension://mpognobbkildjkofajifpdfhcoklimli/main.html\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/UI\"},{\"type\":\"page\",\"url\":\"about:blank\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/BLANK\"}]", out var wsK2, out _)
+    && wsK2 == "ws://127.0.0.1:9/devtools/page/BLANK",
+    "K2 chrome-extension:// UI first -> about:blank tab picked (about:blank stays usable)");
+Check(!Pick("[{\"type\":\"page\",\"url\":\"vivaldi://startpage\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/UI\"},{\"type\":\"page\",\"url\":\"chrome://newtab/\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/NT\"}]", out _, out var dK3)
+    && dK3.Contains("all internal browser pages"),
+    "K3 only internal page targets -> no pick, 'all internal browser pages' (got: " + dK3 + ")");
+var candsK4 = CdpBrowserService.PickPageTargetCandidates(
+    "[{\"type\":\"page\",\"url\":\"vivaldi://startpage\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/UI\"},{\"type\":\"page\",\"url\":\"https://a.example/\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/A\"},{\"type\":\"page\",\"url\":\"https://b.example/\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/B\"}]", out _);
+Check(candsK4.Count == 2 && candsK4[0].EndsWith("/A") && candsK4[1].EndsWith("/B"),
+    "K4 candidates keep list order, internal excluded (got: " + string.Join(",", candsK4) + ")");
+Check(CdpBrowserService.IsInternalPageUrl("vivaldi://startpage")
+    && CdpBrowserService.IsInternalPageUrl("chrome://settings")
+    && CdpBrowserService.IsInternalPageUrl("edge://newtab/")
+    && CdpBrowserService.IsInternalPageUrl("devtools://devtools/bundled/inspector.html")
+    && CdpBrowserService.IsInternalPageUrl("about:config")
+    && CdpBrowserService.IsInternalPageUrl("view-source:https://example.com")
+    && !CdpBrowserService.IsInternalPageUrl("https://signup.live.com/signup")
+    && !CdpBrowserService.IsInternalPageUrl("about:blank")
+    && !CdpBrowserService.IsInternalPageUrl("")
+    && !CdpBrowserService.IsInternalPageUrl(null),
+    "K5 IsInternalPageUrl table (internal schemes yes; https/about:blank/empty/null no)");
+Check(Pick("[{\"type\":\"page\",\"url\":\"https://signup.live.com/signup\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/REAL\"}]", out var wsK6, out _)
+    && wsK6 == "ws://127.0.0.1:9/devtools/page/REAL",
+    "K6 CONTROL normal single real tab still picked");
+Check(Pick("[{\"type\":\"page\",\"url\":\"edge://newtab/\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/NT\"},{\"type\":\"page\",\"url\":\"https://signup.live.com/signup\",\"webSocketDebuggerUrl\":\"ws://127.0.0.1:9/devtools/page/REAL\"}]", out var wsK7, out _)
+    && wsK7 == "ws://127.0.0.1:9/devtools/page/REAL",
+    "K7 edge://newtab first -> real tab picked (Edge/Chrome newtab never attached)");
 
 // --- B/C. Live stub-endpoint discovery (reflection) ----------------------
 // Skip flag: this Linux sandbox blocks loopback TCP from .NET
@@ -222,6 +268,83 @@ CheckBatch(3, "FirstRunStall", "never answered", "B4 port open, /json silent -> 
     }
     if (IsSandboxBlocked(wsStage)) { skippedLive = true; Console.WriteLine("SKIP C dead ws endpoint (sandbox blocks loopback TCP from dotnet processes)"); }
     else Check(wsStage.Contains("Stage: WebSocket"), "C dead ws endpoint -> Stage: WebSocket (got: " + wsStage + ")");
+}
+
+// --- L. Vivaldi mock CDP endpoint (v0.56) --------------------------------
+// MockCdpServer serves /json/list + PUT /json/new and per-target
+// WebSockets; a "silent" target swallows Page.enable without a
+// reply — the exact Vivaldi UI behaviour from the live error.
+// Pre-check first (same pattern as J): when this sandbox blocks
+// .NET loopback, SKIP fast instead of burning discovery deadlines.
+async Task ConnectAsync(CdpBrowserService svc, string wsUrl)
+{
+    var m = typeof(CdpBrowserService).GetMethod("ConnectAndNavigateAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    await (Task)m.Invoke(svc, new object[] { wsUrl, "https://signup.live.com/signup" })!;
+}
+using (var probeMock = new MockCdpServer(new[] { ("REAL", "https://signup.live.com/signup", true) }))
+{
+    if (await IsLoopbackBlockedAsync(probeMock.Port))
+    {
+        skippedLive = true;
+        Console.WriteLine("SKIP L1-L4 Vivaldi mock CDP endpoint (sandbox blocks loopback TCP from dotnet processes)");
+    }
+    else
+    {
+        // L1: discovery skips the vivaldi:// UI target.
+        using (var mock = new MockCdpServer(new[]
+        {
+            ("UI", "vivaldi://startpage", false),
+            ("REAL", "https://signup.live.com/signup", true),
+        }))
+        {
+            try
+            {
+                var ws = await DiscoverAsync(ServiceOnPort(mock.Port), "Vivaldi");
+                Check(ws == mock.WsUrl("REAL"), "L1 discovery skips vivaldi:// UI target, returns real tab (got: " + ws + ")");
+            }
+            catch (Exception ex) { Check(false, "L1 discovery skips vivaldi:// UI target (got: " + StageOf(ex) + ")"); }
+        }
+        // L2: handshake falls through a silent-Page.enable target.
+        using (var mock = new MockCdpServer(new[]
+        {
+            ("SLOW", "https://example.com/", false),
+            ("REAL", "https://signup.live.com/signup", true),
+        }))
+        {
+            var svc = ServiceOnPort(mock.Port);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                await ConnectAsync(svc, mock.WsUrl("SLOW"));
+                Check(svc.LastAttachDetail.Contains("page target 2 of 2") && sw.Elapsed < TimeSpan.FromSeconds(20),
+                    "L2 silent Page.enable on target 1 -> attaches target 2 in " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s (detail: " + svc.LastAttachDetail + ")");
+            }
+            catch (Exception ex) { Check(false, "L2 silent Page.enable fallback (got: " + ex.Message + ")"); }
+        }
+        // L3: only internal targets -> discovery creates a real tab.
+        using (var mock = new MockCdpServer(new[] { ("UI", "vivaldi://startpage", false) }))
+        {
+            try
+            {
+                var ws = await DiscoverAsync(ServiceOnPort(mock.Port), "Vivaldi");
+                Check(mock.SawCreateNew && ws == mock.WsUrl("CREATED"),
+                    "L3 only internal targets -> /json/new creates a tab, discovery returns it (got: " + ws + ")");
+            }
+            catch (Exception ex) { Check(false, "L3 only-internal create-tab (got: " + StageOf(ex) + ")"); }
+        }
+        // L4: lone silent target -> degraded attach without Page.enable.
+        using (var mock = new MockCdpServer(new[] { ("ONLY", "https://example.com/", false) }))
+        {
+            var svc = ServiceOnPort(mock.Port);
+            try
+            {
+                await ConnectAsync(svc, mock.WsUrl("ONLY"));
+                Check(svc.LastAttachDetail.Contains("without Page.enable"),
+                    "L4 lone silent target -> degraded attach without Page.enable (detail: " + svc.LastAttachDetail + ")");
+            }
+            catch (Exception ex) { Check(false, "L4 degraded attach (got: " + ex.Message + ")"); }
+        }
+    }
 }
 
 // --- D. DescribeFailure ----------------------------------------------------
@@ -660,6 +783,176 @@ sealed class StubBidiServer : IDisposable
         catch { /* client went away / server stopping */ }
     }
     // Reads one complete masked client frame, returns its text.
+    private async Task<string?> ReadFrameAsync(NetworkStream stream)
+    {
+        var h = new byte[2];
+        if (await ReadExactAsync(stream, h, 2) < 2) return null;
+        var masked = (h[1] & 0x80) != 0;
+        var len = h[1] & 0x7F;
+        long payloadLen = len;
+        if (len == 126)
+        {
+            var ext = new byte[2];
+            if (await ReadExactAsync(stream, ext, 2) < 2) return null;
+            payloadLen = (ext[0] << 8) | ext[1];
+        }
+        else if (len == 127)
+        {
+            var ext = new byte[8];
+            if (await ReadExactAsync(stream, ext, 8) < 8) return null;
+            payloadLen = BitConverter.ToInt64(ext.Reverse().ToArray(), 0);
+        }
+        var mask = new byte[4];
+        if (masked && await ReadExactAsync(stream, mask, 4) < 4) return null;
+        if (payloadLen > 1_000_000) return null;
+        var payload = new byte[payloadLen];
+        if (await ReadExactAsync(stream, payload, (int)payloadLen) < payloadLen) return null;
+        if (masked)
+            for (long i = 0; i < payloadLen; i++) payload[i] ^= mask[i % 4];
+        return Encoding.UTF8.GetString(payload);
+    }
+    private async Task<int> ReadExactAsync(NetworkStream stream, byte[] buf, int count)
+    {
+        var got = 0;
+        while (got < count)
+        {
+            var n = await stream.ReadAsync(buf.AsMemory(got, count - got), _cts.Token);
+            if (n == 0) break;
+            got += n;
+        }
+        return got;
+    }
+    public void Dispose() { _cts.Cancel(); _listener.Stop(); }
+}
+
+// Mock CDP endpoint (v0.56, section L): serves GET /json/list and
+// PUT /json/new over raw TCP and per-target WebSockets at
+// /devtools/page/<id>. A target whose PageEnableReplies is false
+// SWALLOWS Page.enable without any reply — the Vivaldi UI page
+// behaviour from the 2026-12-15 live error; every other command
+// gets {"id":N,"result":{}}. PUT /json/new adds a CREATED
+// about:blank target that answers everything. Any other websocket
+// path (the loopback pre-check's /session) is accepted and
+// drained so the pre-check can tell "blocked" from "broken stub".
+sealed class MockCdpServer : IDisposable
+{
+    private readonly TcpListener _listener;
+    private readonly CancellationTokenSource _cts = new();
+    private readonly List<(string Id, string Url, bool PageEnableReplies)> _targets;
+    private readonly object _lock = new();
+    public int Port { get; }
+    public bool SawCreateNew { get; private set; }
+    public MockCdpServer(IEnumerable<(string Id, string Url, bool PageEnableReplies)> targets)
+    {
+        _targets = targets.ToList();
+        _listener = new TcpListener(IPAddress.Loopback, 0);
+        _listener.Start();
+        Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+        _ = AcceptLoopAsync();
+    }
+    public string WsUrl(string id) => "ws://127.0.0.1:" + Port + "/devtools/page/" + id;
+    private string TargetJson((string Id, string Url, bool PageEnableReplies) t) =>
+        "{\"id\":\"" + t.Id + "\",\"type\":\"page\",\"url\":\"" + t.Url
+        + "\",\"webSocketDebuggerUrl\":\"" + WsUrl(t.Id) + "\"}";
+    private async Task AcceptLoopAsync()
+    {
+        while (!_cts.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_cts.Token); }
+            catch { return; }
+            _ = HandleAsync(client);
+        }
+    }
+    private async Task HandleAsync(TcpClient client)
+    {
+        using var _ = client;
+        try
+        {
+            var stream = client.GetStream();
+            var buf = new byte[4096];
+            var got = new StringBuilder();
+            while (!got.ToString().Contains("\r\n\r\n"))
+            {
+                var n = await stream.ReadAsync(buf, _cts.Token);
+                if (n == 0) return;
+                got.Append(Encoding.ASCII.GetString(buf, 0, n));
+                if (got.Length > 8192) return;
+            }
+            var head = got.ToString();
+            var firstLine = head.Split("\r\n")[0];
+            if (firstLine.StartsWith("GET /json/list", StringComparison.Ordinal))
+            {
+                string body;
+                lock (_lock) body = "[" + string.Join(",", _targets.Select(TargetJson)) + "]";
+                await WriteHttpJsonAsync(stream, body);
+                return;
+            }
+            if (firstLine.StartsWith("PUT /json/new", StringComparison.Ordinal))
+            {
+                (string, string, bool) created;
+                lock (_lock)
+                {
+                    SawCreateNew = true;
+                    created = ("CREATED", "about:blank", true);
+                    if (!_targets.Any(t => t.Id == "CREATED")) _targets.Add(created);
+                }
+                await WriteHttpJsonAsync(stream, TargetJson(created));
+                return;
+            }
+            if (!head.Contains("Upgrade: websocket", StringComparison.OrdinalIgnoreCase)) return;
+            // WebSocket handshake.
+            var key = "";
+            foreach (var line in head.Split("\r\n"))
+                if (line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
+                    key = line["Sec-WebSocket-Key:".Length..].Trim();
+            if (key.Length == 0) return;
+            using var sha1 = System.Security.Cryptography.SHA1.Create();
+            var accept = Convert.ToBase64String(sha1.ComputeHash(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + accept + "\r\n\r\n"), _cts.Token);
+            var path = firstLine.Split(' ')[1];
+            var targetId = path.StartsWith("/devtools/page/", StringComparison.Ordinal)
+                ? path["/devtools/page/".Length..] : "";
+            bool pageEnableReplies;
+            lock (_lock) pageEnableReplies = _targets.FirstOrDefault(t => t.Id == targetId).PageEnableReplies;
+            // Command loop: reply to everything except a swallowed
+            // Page.enable on a silent target.
+            while (true)
+            {
+                var frame = await ReadFrameAsync(stream);
+                if (frame == null) return;
+                var id = 0;
+                var method = "";
+                try
+                {
+                    using var doc = JsonDocument.Parse(frame);
+                    if (doc.RootElement.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number)
+                        id = idEl.GetInt32();
+                    if (doc.RootElement.TryGetProperty("method", out var mEl) && mEl.ValueKind == JsonValueKind.String)
+                        method = mEl.GetString() ?? "";
+                }
+                catch { return; }
+                if (method == "Page.enable" && !pageEnableReplies) continue; // swallowed — no reply, ever
+                var payload = Encoding.UTF8.GetBytes("{\"id\":" + id + ",\"result\":{}}");
+                var header = new List<byte> { 0x81 };
+                if (payload.Length < 126) header.Add((byte)payload.Length);
+                else if (payload.Length <= ushort.MaxValue) { header.Add(126); header.AddRange(BitConverter.GetBytes((ushort)payload.Length).Reverse()); }
+                else { header.Add(127); header.AddRange(BitConverter.GetBytes((ulong)payload.Length).Reverse()); }
+                await stream.WriteAsync(header.ToArray(), _cts.Token);
+                await stream.WriteAsync(payload, _cts.Token);
+            }
+        }
+        catch { /* client went away / server stopping */ }
+    }
+    private async Task WriteHttpJsonAsync(NetworkStream stream, string body)
+    {
+        var payload = Encoding.UTF8.GetBytes(body);
+        var head = Encoding.ASCII.GetBytes(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + payload.Length + "\r\nConnection: close\r\n\r\n");
+        await stream.WriteAsync(head, _cts.Token);
+        await stream.WriteAsync(payload, _cts.Token);
+    }
     private async Task<string?> ReadFrameAsync(NetworkStream stream)
     {
         var h = new byte[2];
