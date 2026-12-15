@@ -35,6 +35,9 @@
 #  2. The classic bytes sit at a different offset than the bold
 #     app.ico bytes — two distinct resource streams, not one file
 #     masquerading as both.
+#  3. (v0.55 Item 4) The classic 256px PNG bytes verbatim in the
+#     DLL — that PNG is what the 4 in-app Images actually render
+#     now (the .ico small frame stretched blurry, live 2026-12-15).
 # Negative test: run with -Negative to verify the script FAILS when
 # the expected bytes are absent (one byte of the classic pattern is
 # flipped, so the verbatim match cannot be found).
@@ -95,6 +98,12 @@ if ($classicAt -lt 0) { $errors += "Published DLL does not contain the classic l
 # BrowserLogoService maps Built-in to it — so bold bytes ARE present,
 # legitimately; the catch is classic masquerading as bold).
 $boldAt = Find-Verbatim $boldBytes
+
+# 3. (v0.55 Item 4) Classic PNG render-source bytes verbatim.
+$pngB64 = (Get-Content -Raw (Join-Path $Root 'src/OutlookAccountManager/Assets/logo-classic.png.b64')).Trim()
+$pngBytes = [Convert]::FromBase64String($pngB64)
+$pngAt = Find-Verbatim $pngBytes
+if ($pngAt -lt 0) { $errors += "Published DLL does not contain the classic logo-classic.png bytes verbatim (sha256 80ddea58…) (v0.55 Item 4 — the crisp in-app logo would not render)" }
 if ($classicAt -ge 0 -and $boldAt -ge 0 -and $classicAt -eq $boldAt) { $errors += "Published DLL classic and bold .ico bytes share offset $classicAt (v0.52 Item 5 — logo-classic.ico would be the bold logo in the shipped build)" }
 
 if ($Negative) {
@@ -107,4 +116,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host "check-published-logo OK (published DLL contains the classic logo-classic.ico bytes verbatim at offset $classicAt, as a distinct resource stream from the bold app.ico at offset $boldAt)."
+Write-Host "check-published-logo OK (published DLL contains the classic logo-classic.ico bytes verbatim at offset $classicAt, as a distinct resource stream from the bold app.ico at offset $boldAt; classic 256px PNG render source verbatim at offset $pngAt)."

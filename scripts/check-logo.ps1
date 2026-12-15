@@ -23,7 +23,7 @@
 #     .../> in the same slots; the Mobile phone frame (40) is unchanged;
 #     no drawn "O" logo TextBlock (FontSize 19/16) and no .bo Border
 #     (44x44 / 42x42, CornerRadius 11) remain; About references
-#     logo-classic.ico exactly once.
+#     logo-classic.png exactly once (v0.55 Item 4 crisp PNG).
 #  5. Extension icons icon16/32/48/128.png are RGBA PNGs of the right size
 #     whose SHA256 is the regenerated-from-512 set (not the old logo).
 #  6. The measured JS test (scripts/test-v050-new-logo.js) exits 0.
@@ -69,7 +69,7 @@ $workflow = Get-Content -Raw (Join-Path $Root '.github/workflows/build.yml')
 if ($Negative) {
   # v0.49 tree: a truncated .b64 (wrong bytes) + no About logo Image.
   $b64 = $b64.Substring(0, 100)
-  $mw = $mw.Replace('<Image Source="pack://application:,,,/Assets/logo-classic.ico" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>', '')
+  $mw = $mw.Replace('<Image Source="pack://application:,,,/Assets/logo-classic.png" RenderOptions.BitmapScalingMode="HighQuality" Width="42" Height="42" Stretch="Uniform" VerticalAlignment="Center"/>', '')
 }
 
 # 1. The .b64 is the new asset and decodes to the new 7-size .ico.
@@ -125,8 +125,8 @@ foreach ($pin in @(
   @('40', 'Mobile phone-frame logo')
 )) {
   $size = $pin[0]
-  if ($mw -notmatch [regex]::Escape("Source=`"pack://application:,,,/Assets/logo-classic.ico`" Width=`"$size`" Height=`"$size`"")) {
-    $errors += "Rule 4: $($pin[1]) is not a logo-classic.ico Image ${size}x${size} (v0.51 item 5 — the in-app logo is the OLD thin-ring Orbit O)"
+  if ($mw -notmatch [regex]::Escape("Source=`"pack://application:,,,/Assets/logo-classic.png`" RenderOptions.BitmapScalingMode=`"HighQuality`" Width=`"$size`" Height=`"$size`"")) {
+    $errors += "Rule 4: $($pin[1]) is not a logo-classic.png Image ${size}x${size} + HighQuality (v0.51 item 5 OLD thin-ring; v0.55 Item 4 crisp PNG)"
   }
 }
 if ($mw -match 'Text="O" FontSize="19"') { $errors += 'Rule 4: drawn "O" logo TextBlock (FontSize 19, banner/About .bo) still present' }
@@ -137,8 +137,8 @@ $aboutIdx = $mw.IndexOf('SettingsTabAbout')
 if ($aboutIdx -lt 0) { $errors += 'Rule 4: SettingsTabAbout not found in MainWindow.xaml' }
 else {
   $about = $mw.Substring($aboutIdx)
-  $refs = ([regex]::Matches($about, 'Assets/logo-classic.ico')).Count
-  if ($refs -ne 1) { $errors += "Rule 4: About references logo-classic.ico $refs time(s), expected exactly 1 (the logo Image)" }
+  $refs = ([regex]::Matches($about, 'Assets/logo-classic.png')).Count
+  if ($refs -ne 1) { $errors += "Rule 4: About references logo-classic.png $refs time(s), expected exactly 1 (the logo Image)" }
 }
 
 # 5. Extension icons regenerated from the 512 PNG.
@@ -188,5 +188,5 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-logo OK (new V1 Orbit O bold exe icon: .b64 decodes to the 7-size .ico 93854 bytes + local .ico identical + header 34 / banner 44 / About 42 / Mobile 40 all CLASSIC logo-classic.ico Images (v0.51 item 5) + 4 extension icons regenerated from the 512 PNG).'
+Write-Host 'check-logo OK (new V1 Orbit O bold exe icon: .b64 decodes to the 7-size .ico 93854 bytes + local .ico identical + header 34 / banner 44 / About 42 / Mobile 40 all CLASSIC logo-classic.png Images (v0.51 item 5, v0.55 Item 4 crisp) + 4 extension icons regenerated from the 512 PNG).'
 exit 0

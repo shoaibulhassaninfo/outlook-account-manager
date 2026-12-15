@@ -63,7 +63,7 @@
 #     checkboxes + notes live in the Browser & IP card; CheckBox
 #     MinHeight 32 + centred template root; Bulk_Sub margin 0,3,0,12;
 #     PageSubtitle margin-top 2 on all 10 pages.
-#  6. i18n: no new strings in v0.54 — the count stays 814 x 4.
+#  6. i18n: no new strings in v0.54 — the count is 826 x 4 (814 + 12 v0.55 keys).
 #  7. Node test test-v054-2fa.js passes (35/35) — every new case
 #     FAILS on the genuine v0.53 tree (verified against the 0.53 tag
 #     checkout: 9 passed / 15 failed; R3 is a control, N3 a guard).
@@ -183,11 +183,11 @@ $setup = $mainx.IndexOf('x:Name="CrSetupTwoFactor"')
 if ($skip -lt 0 -or $setup -lt 0) { $errors += 'MainWindow.xaml: CrSkipRecovery / CrSetupTwoFactor missing (v0.54 Item 6 — the move lost a control)' }
 elseif ($skip -lt $ovr -or $setup -lt $ovr) { $errors += 'MainWindow.xaml: CrSkipRecovery / CrSetupTwoFactor are still before the Browser & IP card (v0.54 Item 6 — mockup puts them after IP Mode)' }
 
-# 5. i18n: no new strings in v0.54 — the count stays 814 x 4.
+# 5. i18n: no new strings in v0.54 — the count is 826 x 4 (814 + 12 v0.55 keys).
 foreach ($lang in @('en', 'ur', 'bn', 'es')) {
   $x = Get-Content -Raw (Join-Path $Root "src/OutlookAccountManager/Strings/Strings.$lang.xaml")
   $count = ([regex]::Matches($x, 'x:Key="')).Count
-  if ($count -ne 814) { $errors += "Strings.$lang.xaml: $count keys, expected 814 (v0.54 adds no strings — a count change means a string was added without i18n)" }
+  if ($count -ne 826) { $errors += "Strings.$lang.xaml: $count keys, expected 826 (814 + 12 v0.55 keys; v0.54 added no strings — a count change means a string was added without i18n)" }
 }
 
 # 6. Node test passes on this tree.
@@ -212,4 +212,4 @@ if ($errors.Count -gt 0) {
   $errors | ForEach-Object { Write-Host "  - $_" }
   exit 1
 }
-Write-Host 'check-v054 OK (2FA re-auth sign-in + return, bulk 2FA gating, notice strict overlay + dialog-tier OK, diag-once + [loading], Create-page alignment, i18n 814x4, node test 35/35).'
+Write-Host 'check-v054 OK (2FA re-auth sign-in + return, bulk 2FA gating, notice strict overlay + dialog-tier OK, diag-once + [loading], Create-page alignment, i18n 826x4, node test 35/35).'
