@@ -810,6 +810,9 @@
         '<td data-label="Actions"><div class="actions">' +
           '<button type="button" class="btn" data-act="devices" data-id="' + esc(lic.id) + '">' + (openKeyId === lic.id ? 'Hide Devices' : 'Devices') + '</button>' +
           '<button type="button" class="btn danger" data-act="revoke" data-id="' + esc(lic.id) + '"' + (st === 'Revoked' ? ' disabled' : '') + '>Revoke</button>' +
+          (st === 'Revoked'
+            ? '<button type="button" class="btn danger" data-act="delete" data-id="' + esc(lic.id) + '">Delete</button>'
+            : '') +
         '</div></td>';
       keysBody.appendChild(tr);
 
@@ -853,6 +856,12 @@
             'Revoke Key',
             function(){ revokeKey(lic); });
         }
+        if(act === 'delete'){
+          askConfirm('Key permanent delete karein?',
+            'Key ' + maskKey(lic.key_code) + ' (' + (lic.note || 'no note') + ') PERMANENT delete ho jayegi — server (Supabase) se bhi delete ho jayegi, sirf dashboard se nahi chhupegi. Is key ke devices aur usage history bhi saath delete ho jayenge. Ye action wapas nahi aa sakta.',
+            'Permanent Delete',
+            function(){ deleteKey(lic); });
+        }
       });
     });
   }
@@ -864,6 +873,41 @@
     sb.from('licenses').update({ status: 'revoked' }).eq('id', lic.id).then(function(res){
       if(res.error){ showDashError('Revoke nahi ho saka: ' + res.error.message); return; }
       toast('Key ' + maskKey(lic.key_code) + ' revoke kar di gayi — is key wale devices par tool band ho jayega.');
+      loadAll();
+    });
+  }
+  /* Permanent delete (2026-12-15): sirf revoked key par button aata hai;
+     asal delete server par delete_license RPC karta hai (migration 4) —
+     key + devices + usage rows. RPC abhi Supabase mein na bana ho to saaf
+     message aata hai, kuch delete nahi hota. */
+  function deleteKey(lic){
+    sb.rpc('delete_license', { p_license_id: lic.id }).then(function(res){
+      if(res.error){
+        var m = String(res.error.message || '');
+        if(res.error.code === '42883' || res.error.code === 'PGRST202' ||
+           /delete_license/.test(m) && /(does not exist|Could not find|not found)/i.test(m)){
+          showDashError('Delete nahi ho saka — delete_license wala SQL abhi Supabase mein nahi chalaya gaya. Pehle docs/supabase-migration-delete-license.sql ka poora SQL Supabase Dashboard → SQL Editor mein chalao, phir dobara Delete dabao. Key abhi waisi ki waisi hai, kuch delete nahi hua.');
+        } else {
+          showDashError('Delete nahi ho saka: ' + m);
+        }
+        return;
+      }
+      var row = (res.data && res.data[0]) || {};
+      if(!row.ok){
+        if(row.reason === 'still_active'){
+          showDashError('Ye key abhi ACTIVE hai — server ne delete rok diya. Pehle Revoke karo, phir Delete dabao.');
+        } else if(row.reason === 'not_found'){
+          showDashError('Ye key server par nahi mili — shayad pehle hi delete ho chuki hai. List refresh kar raha hoon.');
+          loadAll();
+        } else {
+          showDashError('Delete nahi ho saka: ' + (row.reason || 'unknown wajah'));
+        }
+        return;
+      }
+      licensesCache = licensesCache.filter(function(l){ return String(l.id) !== String(lic.id); });
+      if(openKeyId === lic.id) openKeyId = null;
+      renderKeys();
+      toast('Key ' + maskKey(lic.key_code) + ' permanent delete kar di gayi — server se bhi gayi, wapas nahi aayegi.');
       loadAll();
     });
   }
