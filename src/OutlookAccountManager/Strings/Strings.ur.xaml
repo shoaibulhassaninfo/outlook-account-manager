@@ -647,6 +647,21 @@ Ye sirf suggestion hai, VPN se block khatam hone ka waada nahi.</system:String>
   <system:String x:Key="Set_DefaultRecovery">Default Recovery Email</system:String>
   <system:String x:Key="Set_DefaultRecoveryNote">Ek dafa save karo, har signup mein khud aa jayega — Create form par pehle se bhara milega. Kisi ek account ke liye alag chahiye to Create form par badal do; default wahi rahega.</system:String>
   <system:String x:Key="Set_SetupTwoFactorNote">On ho to account banne ke baad two-step verification setup built-in browser mein khul jata hai. Wizard ka identity step aap ka hai; sirf authenticator code khud bhar jata hai.</system:String>
+  <!-- v0.55 (Item 1): 2FA mode setting + one-time pop-up; (Items 2+5) export missing-key wording; (Item 3) startup timing. -->
+  <system:String x:Key="Set_TwoFactorMode">Two-step verification (2FA) mode</system:String>
+  <system:String x:Key="Set_TwoFactorModeAuto">Auto — account banne ke baad 2FA khud set up ho</system:String>
+  <system:String x:Key="Set_TwoFactorModeManual">Manual — 2FA main khud karunga</system:String>
+  <system:String x:Key="Set_TwoFactorModeNote">Auto: account bante hi 2FA wizard khud chalega (single + bulk). Manual: wizard kabhi khud nahi chalega — account phir bhi save hoga, aur 2FA aap browser mein khud complete karein ge. Accounts page wala 'Set up 2FA' button dono modes mein kaam karta hai.</system:String>
+  <system:String x:Key="Log_TwoFactorManualFmt">2FA manual mode — {0} ki two-step verification browser mein khud complete karein (Settings > 2FA mode: Manual). Account save ho gaya hai; 2FA badge tab tak off rahega jab tak 2FA ON confirm na ho.</system:String>
+  <system:String x:Key="Exp_TwoFactorKeyMissing">(2FA key save nahi hai)</system:String>
+  <system:String x:Key="Exp_RecoveryCodeMissing">(recovery code save nahi hai)</system:String>
+  <system:String x:Key="Title_TwoFactorModeTip">Nayi setting: 2FA Auto ya Manual?</system:String>
+  <system:String x:Key="Msg_TwoFactorModeTip">Ek nayi setting add hui hai. Jab account bane to two-step verification (2FA) khud chale (Auto), ya aap khud karna chahte hain (Manual)?
+
+'Settings kholo' dabayein aur choose karein — 2FA mode wala option highlight ho jayega. Jab tak aap choose na karein kuch nahi badlega: abhi Auto chal raha hai.</system:String>
+  <system:String x:Key="Btn_TwoFactorModeSettings">Settings kholo</system:String>
+  <system:String x:Key="Btn_TwoFactorModeLater">Baad mein</system:String>
+  <system:String x:Key="Log_StartupTimingFmt">Startup timing (kul {1} ms): {0}</system:String>
   <system:String x:Key="Set_Margin">Window Margin (px)</system:String>
   <system:String x:Key="Set_MaxConcurrent">Max Concurrent Sessions (default)</system:String>
   <system:String x:Key="Set_MinimizeToTray">Close par tray mein minimize karein (background mode).</system:String>

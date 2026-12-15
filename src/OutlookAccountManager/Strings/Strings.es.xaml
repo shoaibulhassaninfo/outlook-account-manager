@@ -647,6 +647,21 @@ Esto es solo una sugerencia, no una promesa de que los bloqueos se detendrán.</
   <system:String x:Key="Set_DefaultRecovery">Correo de recuperación predeterminado</system:String>
   <system:String x:Key="Set_DefaultRecoveryNote">Guárdalo una vez y se reutilizará en cada registro: aparecerá ya escrito en el formulario de creación. Para usar otro en una sola cuenta, cámbialo en el formulario; el predeterminado no cambiará.</system:String>
   <system:String x:Key="Set_SetupTwoFactorNote">Si está activado, la configuración de la verificación en dos pasos se abre en el navegador integrado después de crear una cuenta. El paso de identidad es tuyo; solo el código del autenticador se introduce automáticamente.</system:String>
+  <!-- v0.55 (Item 1): 2FA mode setting + one-time pop-up; (Items 2+5) export missing-key wording; (Item 3) startup timing. -->
+  <system:String x:Key="Set_TwoFactorMode">Modo de verificación en dos pasos (2FA)</system:String>
+  <system:String x:Key="Set_TwoFactorModeAuto">Auto — configurar 2FA automáticamente tras crear la cuenta</system:String>
+  <system:String x:Key="Set_TwoFactorModeManual">Manual — configuraré 2FA yo mismo</system:String>
+  <system:String x:Key="Set_TwoFactorModeNote">Auto: el asistente 2FA se ejecuta solo al crear una cuenta (individual + bulk). Manual: el asistente nunca se ejecuta automáticamente — la cuenta se guarda igualmente y completas 2FA tú mismo en el navegador. El botón 'Set up 2FA' de la página Accounts funciona en ambos modos.</system:String>
+  <system:String x:Key="Log_TwoFactorManualFmt">Modo manual 2FA — completa la verificación en dos pasos de {0} tú mismo en el navegador (Settings > modo 2FA: Manual). La cuenta está guardada; la insignia 2FA seguirá apagada hasta que 2FA se confirme activado.</system:String>
+  <system:String x:Key="Exp_TwoFactorKeyMissing">(clave 2FA no guardada)</system:String>
+  <system:String x:Key="Exp_RecoveryCodeMissing">(código de recuperación no guardado)</system:String>
+  <system:String x:Key="Title_TwoFactorModeTip">Nueva configuración: ¿2FA Auto o Manual?</system:String>
+  <system:String x:Key="Msg_TwoFactorModeTip">Se ha añadido una nueva configuración. Al crear una cuenta, ¿la verificación en dos pasos (2FA) debe ejecutarse automáticamente (Auto) o quieres hacerlo tú mismo (Manual)?
+
+Pulsa 'Abrir Settings' para elegir — la opción de modo 2FA quedará resaltada. Nada cambia hasta que elijas: Auto es el comportamiento actual.</system:String>
+  <system:String x:Key="Btn_TwoFactorModeSettings">Abrir Settings</system:String>
+  <system:String x:Key="Btn_TwoFactorModeLater">Más tarde</system:String>
+  <system:String x:Key="Log_StartupTimingFmt">Tiempo de inicio ({1} ms en total): {0}</system:String>
   <system:String x:Key="Set_Margin">Margen de ventana (px)</system:String>
   <system:String x:Key="Set_MaxConcurrent">Sesiones simultáneas máx. (predeterminado)</system:String>
   <system:String x:Key="Set_MinimizeToTray">Minimizar a la bandeja al cerrar (modo en segundo plano).</system:String>
