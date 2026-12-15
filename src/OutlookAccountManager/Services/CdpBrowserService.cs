@@ -1322,21 +1322,101 @@ public sealed class CdpBrowserService
             await ConnectBidiAsync(wsUrl, url);
             return;
         }
+        // v0.56 (Vivaldi live error 2026-12-15): the handshake walks
+        // page-target CANDIDATES instead of betting the launch on
+        // one target. Discovery's pick goes first, then a fresh
+        // /json/list re-read adds any other real page targets
+        // (internal browser-UI pages are never candidates — see
+        // PickPageTargetCandidates). Page.enable gets 5 s, not
+        // 30 s: a target that never answers it (Vivaldi's UI page
+        // did exactly that) falls through to the next candidate in
+        // seconds. If every candidate's Page.enable stays silent
+        // but a WebSocket did connect, one degraded attempt attaches
+        // WITHOUT Page.enable — it only turns on Page events, and
+        // DispatchMessage ignores those; Page.navigate +
+        // Runtime.evaluate (the fill engine) do not need it.
+        var candidates = new List<string> { wsUrl };
+        foreach (var fresh in await FetchFreshPageCandidatesAsync())
+            if (!candidates.Contains(fresh)) candidates.Add(fresh);
+        if (candidates.Count > 3) candidates = candidates.Take(3).ToList();
+
+        string? firstConnectError = null;
+        string? lastHandshakeError = null;
+        string? firstConnectedCandidate = null;
+        foreach (var candidate in candidates)
+        {
+            var (ok, error, connected) = await TryHandshakeCandidateAsync(candidate, url, requirePageEnable: true);
+            if (ok)
+            {
+                LastAttachStage = AttachStage.Attached;
+                LastAttachDetail = candidates.IndexOf(candidate) == 0
+                    ? "attached over CDP"
+                    : "attached over CDP (page target " + (candidates.IndexOf(candidate) + 1) + " of " + candidates.Count + " — earlier target(s) never answered Page.enable)";
+                LastAttachTrace = "";
+                return;
+            }
+            if (connected)
+            {
+                firstConnectedCandidate ??= candidate;
+                lastHandshakeError = error;
+            }
+            else firstConnectError ??= error;
+        }
+        if (firstConnectedCandidate != null)
+        {
+            var (ok, error, _) = await TryHandshakeCandidateAsync(firstConnectedCandidate, url, requirePageEnable: false);
+            if (ok)
+            {
+                LastAttachStage = AttachStage.Attached;
+                LastAttachDetail = "attached over CDP without Page.enable (the browser never answered it — Page events are not used by the fill engine)";
+                LastAttachTrace = "";
+                return;
+            }
+            lastHandshakeError = error;
+        }
+        LastAttachStage = AttachStage.WebSocket;
+        if (firstConnectedCandidate == null)
+        {
+            // No candidate's WebSocket even connected — keep the
+            // exact pre-v0.56 wording for this failure.
+            LastAttachDetail = "WebSocket connect to " + wsUrl + " failed: " + RedactProxyCredentials(firstConnectError ?? "unknown error");
+            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail);
+        }
+        LastAttachDetail = "CDP handshake failed after the WebSocket connected: "
+            + RedactProxyCredentials(lastHandshakeError ?? "unknown error")
+            + " (tried " + candidates.Count + " page target(s))";
+        throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail);
+    }
+
+    // v0.56: one handshake attempt against one page target —
+    // connect (10 s cap; the old code waited forever), Page.enable
+    // (5 s, unless degraded), Fetch.enable for proxy auth,
+    // Page.navigate (10 s). Returns (attached, error, wsConnected)
+    // and NEVER throws: the caller decides between the next
+    // candidate, the degraded attempt, and the failure dialog. On
+    // failure the socket + receive loop are fully torn down so the
+    // next candidate starts clean (StartReceiveLoop no-ops while a
+    // previous loop still runs, and a late loop exit faults ALL
+    // pending commands — teardown awaits it first).
+    private async Task<(bool Ok, string? Error, bool Connected)> TryHandshakeCandidateAsync(
+        string candidateWsUrl, string url, bool requirePageEnable)
+    {
         _ws = new ClientWebSocket();
         try
         {
-            await _ws.ConnectAsync(new Uri(wsUrl), CancellationToken.None);
+            using var connectCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _ws.ConnectAsync(new Uri(candidateWsUrl), connectCts.Token);
         }
         catch (Exception ex)
         {
-            LastAttachStage = AttachStage.WebSocket;
-            LastAttachDetail = "WebSocket connect to " + wsUrl + " failed: " + RedactProxyCredentials(ex.Message);
-            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
+            await TeardownCandidateSocketAsync();
+            return (false, ex.Message, false);
         }
         StartReceiveLoop();
         try
         {
-            await SendCommandAsync("Page.enable", null);
+            if (requirePageEnable)
+                await SendCommandAsync("Page.enable", null, timeoutSeconds: 5);
             // v0.27 (Item 4-CDP): Chromium + proxy credentials — the
             // Fetch domain answers the proxy-auth challenge itself
             // (Fetch.continueWithAuth, ProvideCredentials) instead
@@ -1346,20 +1426,48 @@ public sealed class CdpBrowserService
             if (HasProxyCredentials && !BrowserKind.Equals("Firefox", StringComparison.OrdinalIgnoreCase))
             {
                 using var fetchDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { handleAuthRequests = true }));
-                await SendCommandAsync("Fetch.enable", fetchDoc.RootElement);
+                await SendCommandAsync("Fetch.enable", fetchDoc.RootElement, timeoutSeconds: 5);
             }
             using var navDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { url }));
-            await SendCommandAsync("Page.navigate", navDoc.RootElement);
+            await SendCommandAsync("Page.navigate", navDoc.RootElement, timeoutSeconds: 10);
+            return (true, null, true);
         }
         catch (Exception ex)
         {
-            LastAttachStage = AttachStage.WebSocket;
-            LastAttachDetail = "CDP handshake failed after the WebSocket connected: " + RedactProxyCredentials(ex.Message);
-            throw new InvalidOperationException("Stage: " + AttachStage.WebSocket + " — " + LastAttachDetail, ex);
+            await TeardownCandidateSocketAsync();
+            return (false, ex.Message, true);
         }
-        LastAttachStage = AttachStage.Attached;
-        LastAttachDetail = "attached over CDP";
-        LastAttachTrace = "";
+    }
+
+    // v0.56: full socket teardown between handshake candidates —
+    // cancel + await the receive loop (its finally faults pending
+    // commands; that must land BEFORE the next candidate registers
+    // any), then dispose the socket.
+    private async Task TeardownCandidateSocketAsync()
+    {
+        try { _receiveCts?.Cancel(); } catch { }
+        try { if (_receiveTask != null) await _receiveTask.WaitAsync(TimeSpan.FromSeconds(1)); } catch { }
+        _receiveTask = null;
+        FaultPendingCommands(new InvalidOperationException("The browser session was stopped."));
+        try { _ws?.Dispose(); } catch { }
+        _ws = null;
+    }
+
+    // v0.56: fresh usable page-target candidates from /json/list
+    // for the handshake fallback. Best-effort: any failure (port
+    // gone, bad shape) yields an empty list and the handshake
+    // simply tries discovery's pick alone, as before.
+    private async Task<List<string>> FetchFreshPageCandidatesAsync()
+    {
+        try
+        {
+            if (_http == null || Port <= 0) return new List<string>();
+            using var res = await _http.GetAsync($"http://127.0.0.1:{Port}/json/list");
+            if (!res.IsSuccessStatusCode) return new List<string>();
+            var body = await res.Content.ReadAsStringAsync();
+            return PickPageTargetCandidates(body, out _);
+        }
+        catch { return new List<string>(); }
     }
 
     // v0.27 (Item 1): the BiDi connect — reuses the socket + session
@@ -1720,22 +1828,46 @@ public sealed class CdpBrowserService
         catch { return false; }
     }
 
-    // Picks the page target out of a /json/list body. Pure + public
-    // so the attach-stage test can drive it against stub bodies on
-    // Linux (no browser needed). Firefox's /json shape is tolerated:
-    // the body may be a bare array (Chrome/Edge) or an object with a
-    // "targets" array, and a target counts as a page when its type
-    // is "page" OR when it has no "type" but carries a
-    // webSocketDebuggerUrl. Returns false with a detail naming the
-    // shape when nothing usable is there — never throws on a bad
-    // shape, so a wrong shape is a reported stage, not a crash.
-    public static bool TryPickPageTarget(string jsonBody, out string? webSocketUrl, out string detail)
+    // v0.56 (Vivaldi live error 2026-12-15): is this target URL one
+    // of the browser's OWN internal pages, never a real web tab?
+    // Vivaldi's whole UI is an HTML page (vivaldi:// / a
+    // chrome-extension:// UI page) listed as type "page" — often
+    // FIRST in /json/list. The old picker took the first page
+    // target, attached to the Vivaldi UI, and Page.enable never
+    // replied there: 30 s dead wait, then "Browser launch failed".
+    // Internal pages are never attach candidates. about:blank IS a
+    // real navigable tab (the usual fresh-profile first tab) and
+    // stays usable; a missing/empty URL (Firefox tolerance shape)
+    // is not internal either. Pure + public for the attach test.
+    public static bool IsInternalPageUrl(string? url)
     {
-        webSocketUrl = null;
+        if (string.IsNullOrWhiteSpace(url)) return false;
+        var u = url.Trim();
+        if (u.Equals("about:blank", StringComparison.OrdinalIgnoreCase)) return false;
+        foreach (var scheme in new[]
+        {
+            "vivaldi:", "chrome:", "chrome-untrusted:", "chrome-extension:",
+            "devtools:", "edge:", "brave:", "opera:", "about:", "view-source:",
+        })
+        {
+            if (u.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    // All usable page-target WebSocket URLs in a /json/list body,
+    // in list order, internal browser-UI pages excluded (v0.56).
+    // The connect handshake walks this list: a target that never
+    // answers Page.enable falls through to the next candidate
+    // instead of killing the launch. Detail names the shape/counts
+    // exactly like TryPickPageTarget always has. Pure + public.
+    public static List<string> PickPageTargetCandidates(string jsonBody, out string detail)
+    {
+        var candidates = new List<string>();
         if (string.IsNullOrWhiteSpace(jsonBody))
         {
             detail = "/json/list answered with an empty body";
-            return false;
+            return candidates;
         }
         JsonElement root;
         try
@@ -1746,7 +1878,7 @@ public sealed class CdpBrowserService
         catch (JsonException ex)
         {
             detail = "/json/list answered with an unparsable body (" + ex.Message + ")";
-            return false;
+            return candidates;
         }
         JsonElement targets = default;
         var isArray = false;
@@ -1759,10 +1891,11 @@ public sealed class CdpBrowserService
         if (!isArray)
         {
             detail = "/json/list answered with an unexpected shape (" + root.ValueKind + " — expected an array, or an object with a \"targets\" array)";
-            return false;
+            return candidates;
         }
         var targetCount = 0;
         var pageCount = 0;
+        var internalCount = 0;
         foreach (var target in targets.EnumerateArray())
         {
             targetCount++;
@@ -1771,21 +1904,47 @@ public sealed class CdpBrowserService
                 || (!hasType && target.TryGetProperty("webSocketDebuggerUrl", out _));
             if (!isPage) continue;
             pageCount++;
+            var url = target.TryGetProperty("url", out var uu) && uu.ValueKind == JsonValueKind.String
+                ? uu.GetString() : null;
+            if (IsInternalPageUrl(url)) { internalCount++; continue; }
             if (target.TryGetProperty("webSocketDebuggerUrl", out var w)
                 && w.ValueKind == JsonValueKind.String
                 && !string.IsNullOrEmpty(w.GetString()))
             {
-                webSocketUrl = w.GetString();
-                detail = targetCount + " target(s), " + pageCount + " page target(s)";
-                return true;
+                candidates.Add(w.GetString()!);
             }
         }
-        detail = targetCount == 0
-            ? "/json/list answered with 0 targets"
-            : pageCount == 0
-                ? "/json/list answered with " + targetCount + " target(s), 0 page targets"
-                : "/json/list answered with " + pageCount + " page target(s), none with a webSocketDebuggerUrl";
-        return false;
+        detail = candidates.Count > 0
+            ? targetCount + " target(s), " + pageCount + " page target(s)"
+                + (internalCount > 0 ? ", " + internalCount + " internal page(s) skipped" : "")
+            : targetCount == 0
+                ? "/json/list answered with 0 targets"
+                : pageCount == 0
+                    ? "/json/list answered with " + targetCount + " target(s), 0 page targets"
+                    : internalCount == pageCount
+                        ? "/json/list answered with " + pageCount + " page target(s), all internal browser pages (e.g. vivaldi://) — no real web page target yet"
+                        : "/json/list answered with " + pageCount + " page target(s), none with a webSocketDebuggerUrl";
+        return candidates;
+    }
+
+    // Picks the page target out of a /json/list body. Pure + public
+    // so the attach-stage test can drive it against stub bodies on
+    // Linux (no browser needed). Firefox's /json shape is tolerated:
+    // the body may be a bare array (Chrome/Edge) or an object with a
+    // "targets" array, and a target counts as a page when its type
+    // is "page" OR when it has no "type" but carries a
+    // webSocketDebuggerUrl. Returns false with a detail naming the
+    // shape when nothing usable is there — never throws on a bad
+    // shape, so a wrong shape is a reported stage, not a crash.
+    // v0.56: the FIRST USABLE candidate wins — internal browser-UI
+    // pages (Vivaldi) are skipped, never attached (see
+    // IsInternalPageUrl); only-internal lists report false so
+    // discovery keeps polling / creates a real tab.
+    public static bool TryPickPageTarget(string jsonBody, out string? webSocketUrl, out string detail)
+    {
+        var candidates = PickPageTargetCandidates(jsonBody, out detail);
+        webSocketUrl = candidates.Count > 0 ? candidates[0] : null;
+        return webSocketUrl != null;
     }
 
     // Discovers the page WebSocket URL, naming the exact stage it
@@ -1833,6 +1992,16 @@ public sealed class CdpBrowserService
         var portListening = false;
         var jsonAnswered = false;
         var lastTargetsDetail = "";
+        // v0.56 (Vivaldi): /json/list answering with ONLY internal
+        // browser-UI page targets means the browser is up but no
+        // real tab exists yet (Vivaldi start page / welcome, or the
+        // --new-window tab never materialised). After a short grace
+        // for the real tab to appear on its own, ask the browser to
+        // create one (PUT /json/new) instead of polling a list that
+        // can never yield a usable target until the deadline.
+        var internalOnlySince = (DateTime?)null;
+        var createTargetAttempts = 0;
+        var lastCreateTargetAttempt = DateTime.MinValue;
         string? lastError = null;
         DateTime? exitedNoticedAt = null;
         var stallNoted = false;
@@ -1998,6 +2167,37 @@ public sealed class CdpBrowserService
                             if (TryPickPageTarget(body, out var wsUrl, out var targetsDetail))
                                 return wsUrl!;
                             lastTargetsDetail = targetsDetail;
+                            // v0.56 (Vivaldi): only internal UI page
+                            // targets — give the real tab a 2 s
+                            // grace to appear, then create one via
+                            // PUT /json/new (Chromium requires PUT;
+                            // GET is 405 since Chrome 111). Capped
+                            // at 3 attempts, 3 s apart, so a browser
+                            // that refuses cannot tab-spam. The
+                            // next poll picks the created tab up.
+                            if (targetsDetail.Contains("all internal browser pages"))
+                            {
+                                internalOnlySince ??= DateTime.UtcNow;
+                                if (createTargetAttempts < 3
+                                    && DateTime.UtcNow - internalOnlySince.Value >= TimeSpan.FromSeconds(2)
+                                    && DateTime.UtcNow - lastCreateTargetAttempt >= TimeSpan.FromSeconds(3))
+                                {
+                                    createTargetAttempts++;
+                                    lastCreateTargetAttempt = DateTime.UtcNow;
+                                    try
+                                    {
+                                        using var createRes = await _http!.PutAsync(
+                                            $"http://127.0.0.1:{Port}/json/new?about:blank", null);
+                                        Note(AttachStage.JsonTargets + ": only internal page target(s) — asked the browser to create a real tab via /json/new (HTTP "
+                                            + (int)createRes.StatusCode + ", attempt " + createTargetAttempts + ")");
+                                    }
+                                    catch (Exception cex)
+                                    {
+                                        Note(AttachStage.JsonTargets + ": /json/new create-tab request failed (" + cex.Message + ", attempt " + createTargetAttempts + ")");
+                                    }
+                                }
+                            }
+                            else internalOnlySince = null;
                         }
                     }
                     catch (Exception ex) { lastError = ex.Message; }
@@ -2329,7 +2529,7 @@ public sealed class CdpBrowserService
     // Sends one command and returns its "result" object. Replies are
     // matched by id through the pending map (see StartReceiveLoop);
     // unrelated events are dispatched, not skipped.
-    private async Task<JsonElement> SendMessageAsync(string method, JsonElement? parameters, bool bidi)
+    private async Task<JsonElement> SendMessageAsync(string method, JsonElement? parameters, bool bidi, int timeoutSeconds = 30)
     {
         if (_ws == null) throw new InvalidOperationException("CDP is not connected.");
         var id = Interlocked.Increment(ref _nextId);
@@ -2370,16 +2570,24 @@ public sealed class CdpBrowserService
         // timeout surfaces as a catchable failure and the loop keeps
         // ticking instead of dying. A late reply afterwards is
         // harmless (the receive loop TrySets a removed command).
-        try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30)); }
+        // v0.56: the attach handshake passes a SHORT timeout
+        // (Page.enable 5 s) so a target that never answers falls
+        // through to the next candidate in seconds, not after the
+        // 30 s dead wait the Vivaldi live error showed. The fill
+        // loop keeps the generous 30 s default.
+        try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds)); }
         catch (TimeoutException)
         {
             lock (_pendingLock) { _pendingCommands.Remove(id); }
-            throw new InvalidOperationException("CDP " + method + " timed out after 30 s (no reply from the browser).");
+            throw new InvalidOperationException("CDP " + method + " timed out after " + timeoutSeconds + " s (no reply from the browser).");
         }
     }
 
     private Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters) =>
         SendMessageAsync(method, parameters, bidi: false);
+
+    private Task<JsonElement> SendCommandAsync(string method, JsonElement? parameters, int timeoutSeconds) =>
+        SendMessageAsync(method, parameters, bidi: false, timeoutSeconds);
 
     private Task<JsonElement> SendBidiCommandAsync(string method, JsonElement? parameters) =>
         SendMessageAsync(method, parameters, bidi: true);
