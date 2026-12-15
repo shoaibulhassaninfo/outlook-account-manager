@@ -6,9 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <Version>0.54</Version>
-    <AssemblyVersion>0.54.0.0</AssemblyVersion>
-    <FileVersion>0.54.0.0</FileVersion>
+    <Version>0.55</Version>
+    <AssemblyVersion>0.55.0.0</AssemblyVersion>
+    <FileVersion>0.55.0.0</FileVersion>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Win32Icon>Assets\app.ico</Win32Icon>
     <Company>Shoaib Azeez</Company>
@@ -46,6 +46,13 @@
   <ItemGroup>
     <Resource Include="Assets\app.ico" />
     <Resource Include="Assets\logo-classic.ico" />
+    <!-- v0.55 (Item 4): the classic logo as a 256px PNG — WPF stretches
+         the .ico small frame to 34-44px and it renders BLURRY (live
+         2026-12-15: black/bluish + blur). The 4 in-app Images render
+         this PNG (byte-identical to the 256 layer inside the .ico);
+         the .ico stays as the identity-verified classic asset.
+         Same binary rule: only logo-classic.png.b64 is committed. -->
+    <Resource Include="Assets\logo-classic.png" />
     <Resource Include="Assets\BrowserLogos\chrome.png" />
     <Resource Include="Assets\BrowserLogos\firefox.png" />
     <Resource Include="Assets\BrowserLogos\edge.png" />
