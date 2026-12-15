@@ -206,11 +206,13 @@ for (const lang of ['en', 'ur', 'bn', 'es']) {
     total === 826 && missing.length === 0,
     `total=${total} missing=${missing.join(',')}`);
 }
-// V1: version.
-check('V1 VERSION is 0.55', read('VERSION').trim() === '0.55');
-check('V1 extension manifests are 0.55.0',
-  read('extension/manifest.json').includes('"version": "0.55.0"') &&
-  read('extension/manifest.firefox.json').includes('"version": "0.55.0"'));
+// V1: version (collateral pin updated v0.56: VERSION and the
+// extension manifests must agree, whatever the current version).
+const v1Version = read('VERSION').trim();
+check('V1 VERSION present (0.55+)', /^0\.(5[5-9]|[6-9]\d)$/.test(v1Version));
+check('V1 extension manifests match VERSION',
+  read('extension/manifest.json').includes('"version": "' + v1Version + '.0"') &&
+  read('extension/manifest.firefox.json').includes('"version": "' + v1Version + '.0"'));
 
 // C1: credit change (his order 2026-12-15).
 check('C1 both credit surfaces show Meta Box Elevate linked to the exact URL',
